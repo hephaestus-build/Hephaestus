@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -15,6 +16,11 @@ public interface RepositoryReadersProvider {
         RepositoryReads capture(long workspace, long provider, @Nullable Long monitor);
 
         void recordLoss(ReadersRead read);
+    }
+
+    interface PublicProofs {
+        /** The workspaces whose monitor holds a proof that the provider's repository is public, in id order. */
+        List<Long> workspacesWithPublicProof(long providerId, long nativeId);
     }
 
     record Credential(long connectionId, long generation, long lifecycleGeneration) {}

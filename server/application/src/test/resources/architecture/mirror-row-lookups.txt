@@ -51,12 +51,16 @@ work.scm.domain.commit.identity.CommitIdentityResolutionService#apply -> CommitI
 work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.issue.DeletedIssues#erase -> IssueRepository#findAllById | NO_REQUEST a deletion event of the provider, or the deletion sweep of a sync, names the issue
+work.scm.domain.issue.DeletedIssues#eraseOne -> IssueRepository#deleteClosingLinks | NO_REQUEST a deletion event of the provider, or the deletion sweep of a sync, names the issue
+work.scm.domain.issue.DeletedIssues#find -> IssueRepository#findIssuesToProve | NO_REQUEST the deletion sweep of a sync names the repository
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByParentIssueId | HELD the version is of an item that the source access admitted
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#findByIdWithRepository | HELD the version is of an item that the source access admitted
 work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> IssueCommentRepository#findStoredByIssueId | HELD the version is of an item that the source access admitted
 work.scm.domain.item.PullRequestChecksSource#checks -> PullRequestRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffAuthors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffContributors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#issueCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewAuthors | HELD the capture holds an item of the workspace that the source access admitted
@@ -81,8 +85,8 @@ work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commi
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.scm.domain.item.ScmRepositoryAccess#remote -> RepositoryRepository#findById | CHECKED the access checks that the workspace monitors the repository
-work.scm.domain.item.ScmRepositoryItemLifecycle#onMonitoringChanged -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
-work.scm.domain.item.ScmRepositoryItemLifecycle#onMonitoringChanged -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
+work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
+work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace
@@ -100,6 +104,7 @@ work.scm.domain.repository.RepositoryObservationStore#invalidateReaderListings -
 work.scm.domain.repository.RepositoryObservationStore#isPublic -> EntityManager#find | NO_REQUEST only the GitLab repository sync asks, for the repository that it just read
 work.scm.domain.repository.RepositoryObservationStore#readersListed -> RepositoryObservationQueries#markReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
 work.scm.domain.repository.RepositoryObservationStore#readersUnlisted -> RepositoryObservationQueries#clearReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#restrictPublicAccess -> RepositoryObservationQueries#nativeIdOf | NO_REQUEST the GitLab sync or webhook names the repository of the monitor that it just read; the answer is only the id at GitLab
 work.scm.domain.repository.RepositoryObservationStore#restrictPublicAccess -> RepositoryObservationQueries#restrictPublicAccess | NO_REQUEST a sync or webhook records what the provider reported about the repository
 work.scm.domain.repository.ScmStoredRepositoryVisibility#stored -> RepositoryRepository#findById | HELD the scan holds the repository item of the workspace; the answer is its visibility only
 work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> CommitRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only

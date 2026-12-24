@@ -10,10 +10,10 @@ import { useAccountDangerZone } from "@/areas/accounts/hooks/use-account-danger-
 import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
-import { useOwnSupportShares } from "@/areas/accounts/hooks/use-own-support-shares";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
@@ -78,6 +78,7 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
+	isProblemType,
 	problemDetailOf,
 	problemIsRetryable,
 	problemStatusOf,
@@ -152,7 +153,6 @@ export const Route = createFileRoute("/_authenticated/settings")({
 function RouteComponent() {
 	const passkeys = usePasskeySettings();
 	const dangerZoneProps = useAccountDangerZone({ onAccountDeleted: openSignInAfterDeletion });
-	const supportSharesProps = useOwnSupportShares();
 	const operatorStatementProps = useOperatorStatement();
 	const leaveWorkspaceProps = useLeaveWorkspace();
 	const queryClient = useQueryClient();
@@ -335,16 +335,25 @@ function RouteComponent() {
 
 	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
 	const aiChoiceRetry = readRetry(aiChoiceQuery);
+	const rereadAiChoiceUses = () => {
+		// Every workspace's setup page reads the same answer.
+		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+		// The choice decides whether Hephaestus can answer outside a workspace.
+		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+	};
 	const aiChoiceMutation = useMutation({
 		...updateAccountAiChoiceMutation(),
 		onSuccess: (data) => {
 			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
-			// Every workspace's setup page reads the same answer.
-			void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
-			// The choice decides whether Hephaestus can answer outside a workspace.
-			void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+			rereadAiChoiceUses();
 		},
-		onError: () => {
+		onError: (error) => {
+			// The choice is saved and only its recovery record waits, so the page shows it as saved.
+			if (isProblemType(error, "journal-pending")) {
+				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
+				rereadAiChoiceUses();
+				return;
+			}
 			toast.error("We could not save your AI choice. Try again.");
 		},
 	});
@@ -736,7 +745,10 @@ function RouteComponent() {
 				}}
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
-					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
+					onSave: (choice) =>
+						aiChoiceMutation.mutate({
+							body: { choice, wordingVersion: AI_CHOICE_WORDING_VERSION },
+						}),
 					pending: aiChoiceMutation.isPending,
 					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
@@ -753,7 +765,6 @@ function RouteComponent() {
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
-				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
 				dangerZoneProps={dangerZoneProps}
 			/>

@@ -9,6 +9,8 @@ import {
 	getOwnPracticeProfileOverviewQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
+import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -73,6 +75,8 @@ const checked = (name: string | RegExp, role: "radio" | "switch" = "radio") =>
 	screen.getByRole(role, { name }).getAttribute("aria-checked") === "true";
 const checkedBox = (name: string) =>
 	screen.getByRole("checkbox", { name }).getAttribute("aria-checked") === "true";
+const aiChoiceWrite = (choice: string) =>
+	`ai-choice ${JSON.stringify({ choice, wordingVersion: AI_CHOICE_WORDING_VERSION })}`;
 const ASK_ON_FIRST_VISIT = "Ask members to set up on their first visit";
 const disabled = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
 
@@ -131,13 +135,73 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		expect(choices).toStrictEqual([]);
 		fireEvent.click(save);
-		await waitFor(() => expect(choices).toStrictEqual([{ choice: "NO_AI" }]));
+		await waitFor(() =>
+			expect(choices).toStrictEqual([
+				{ choice: "NO_AI", wordingVersion: AI_CHOICE_WORDING_VERSION },
+			]),
+		);
 		await screen.findByText(
 			"Your AI choice is set and holds in all your workspaces. Connect Slack and you’re in.",
 		);
 		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
 		expect(checked(/^No AI /u)).toBe(true);
 		expect(disabled("Save AI choice")).toBe(true);
+	});
+
+	it("reads a saved answer again when only its recovery record waits", async () => {
+		let current: WorkspaceOnboarding = {
+			...firstVisit,
+			aiChoice: "CLOUD",
+			aiOptions,
+			links: [slack],
+		};
+		mockWorkspace(current);
+		const choices: unknown[] = [];
+		server.use(
+			http.get("*/workspaces/acme/onboarding/me", () => HttpResponse.json(current)),
+			http.put("*/workspaces/acme/onboarding/me/ai-choice", async ({ request }) => {
+				choices.push(await request.json());
+				current = { ...current, aiChoice: "NO_AI" };
+				return HttpResponse.json(
+					{
+						status: 503,
+						detail: "We are still saving its recovery record.",
+						type: problemType("journal-pending"),
+					},
+					{ status: 503 },
+				);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/onboarding");
+		fireEvent.click(await screen.findByRole("radio", { name: /^No AI /u }, ROUTE_RENDER_WAIT));
+		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+		await waitFor(() =>
+			expect(
+				queryClient.getQueryData<WorkspaceOnboarding>(
+					getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
+				)?.aiChoice,
+			).toBe("NO_AI"),
+		);
+		await waitFor(() => expect(disabled("Save AI choice")).toBe(true));
+		expect(screen.queryByText("We could not save your AI choice")).toBeNull();
+		expect(screen.queryByText("We are still saving its recovery record.")).toBeNull();
+
+		// Going back to the earlier answer is a change, so it is sent.
+		server.use(
+			http.put("*/workspaces/acme/onboarding/me/ai-choice", async ({ request }) => {
+				choices.push(await request.json());
+				current = { ...current, aiChoice: "CLOUD" };
+				return HttpResponse.json(current);
+			}),
+		);
+		fireEvent.click(screen.getByRole("radio", { name: CLOUD }));
+		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+		await waitFor(() =>
+			expect(choices).toStrictEqual([
+				{ choice: "NO_AI", wordingVersion: AI_CHOICE_WORDING_VERSION },
+				{ choice: "CLOUD", wordingVersion: AI_CHOICE_WORDING_VERSION },
+			]),
+		);
 	});
 
 	it("keeps the loaded setup when a refetch fails, then retries it", async () => {
@@ -334,7 +398,7 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("radio", { name: CLOUD }));
 		fireEvent.click(screen.getByRole("button", { name: "Save and connect Slack" }));
 		await waitFor(() => expect(link).toHaveBeenCalledOnce());
-		expect(order).toStrictEqual(['ai-choice {"choice":"CLOUD"}', "linkAccount"]);
+		expect(order).toStrictEqual([aiChoiceWrite("CLOUD"), "linkAccount"]);
 		link.mockRestore();
 	});
 
@@ -383,7 +447,7 @@ describe("workspace member onboarding route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(savedWorkspace).toBe("acme");
-		expect(writes).toStrictEqual(['ai-choice {"choice":"NO_AI"}']);
+		expect(writes).toStrictEqual([aiChoiceWrite("NO_AI")]);
 		expect(
 			queryClient.getQueryData<WorkspaceOnboarding>(
 				getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),

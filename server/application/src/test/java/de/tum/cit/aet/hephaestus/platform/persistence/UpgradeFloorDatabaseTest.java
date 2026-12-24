@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -41,9 +40,15 @@ class UpgradeFloorDatabaseTest {
     @Test
     void shouldUpgradeWhenTheDatabaseIsOnTheFloorRelease() throws Exception {
         TestDatabase database = emptyDatabase();
-        updateThroughFloor(database, true);
+        installStartingSchema(database);
+        // Such a database ran the change set whose identity the starting schema carries, so it holds that checksum.
+        assertThat(jdbc(database)
+                        .update(
+                                "UPDATE databasechangelog SET md5sum = '9:00000000000000000000000000000000' WHERE id = ?",
+                                UpgradeFloor.ID))
+                .isEqualTo(1);
         List<@Nullable String> history = jdbc(database).queryForList(HISTORY, String.class);
-        assertThat(history).last().isEqualTo(floorRow());
+        assertThat(history).contains(floorRow());
 
         assertThat(migrate(database)).isZero();
 
@@ -57,7 +62,9 @@ class UpgradeFloorDatabaseTest {
     @Test
     void shouldRefuseWithoutChangesWhenTheDatabaseIsBelowTheFloorRelease() throws Exception {
         TestDatabase database = emptyDatabase();
-        updateThroughFloor(database, false);
+        installStartingSchema(database);
+        assertThat(jdbc(database).update("DELETE FROM databasechangelog WHERE id = ?", UpgradeFloor.ID))
+                .isEqualTo(1);
         List<@Nullable String> history = jdbc(database).queryForList(HISTORY, String.class);
         assertThat(history).isNotEmpty().doesNotContain(floorRow());
 
@@ -74,18 +81,9 @@ class UpgradeFloorDatabaseTest {
         return UpgradeFloor.FILE + "::" + UpgradeFloor.ID + "::hephaestus";
     }
 
-    /** Runs every change set up to the floor release's newest one, with or without that change set. */
-    private static void updateThroughFloor(TestDatabase database, boolean withFloor) throws Exception {
+    private static void installStartingSchema(TestDatabase database) throws Exception {
         try (var liquibase = liquibase(database)) {
-            var contexts = new Contexts("prod");
-            var labels = new LabelExpression();
-            var pending = liquibase.listUnrunChangeSets(contexts, labels);
-            int floor = IntStream.range(0, pending.size())
-                    .filter(index -> pending.get(index).getFilePath().endsWith(UpgradeFloor.FILE)
-                            && pending.get(index).getId().equals(UpgradeFloor.ID))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(UpgradeFloor.FILE + " is not in the changelog"));
-            liquibase.update(withFloor ? floor + 1 : floor, contexts, labels);
+            liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
         }
     }
 

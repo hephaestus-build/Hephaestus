@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -130,7 +130,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private CredentialBundleConverter converter;
 
     @Autowired
-    private ConnectionProblemRecorder problems;
+    private ConnectionProblemService problems;
 
     @Autowired
     private StoredCredentials sourceCredentials;
@@ -903,6 +903,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         tokens,
                         sharedTokens,
                         registrar,
+                        problems,
                         storedConnections,
                         activeWorkspaces,
                         () -> true,

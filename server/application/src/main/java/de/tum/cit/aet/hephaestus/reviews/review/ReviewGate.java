@@ -133,14 +133,35 @@ public class ReviewGate {
         return selectable(json.convertValue(practice.current().definition(), PracticeDefinition.class), descriptor);
     }
 
+    /**
+     * Whether work activity can start a review of the practice, because it names a review event. Every other review
+     * obeys the switch for requests ({@link #refusal(ReviewWorkspace, ReviewOrigin)}).
+     */
+    boolean startsFromActivity(PracticeFacts practice) {
+        return !json.convertValue(practice.current().definition(), PracticeDefinition.class)
+                .reviewOn()
+                .events()
+                .isEmpty();
+    }
+
+    /**
+     * Why no review of an item of its kind selects the practice in use, or empty when one can. A kind without a
+     * descriptor offers nothing. A scan of a repository does not ask this.
+     */
+    Optional<TrialRefusal> refusal(PracticeFacts practice, @Nullable ItemDescriptor descriptor) {
+        return Optional.ofNullable(
+                refusal(json.convertValue(practice.current().definition(), PracticeDefinition.class), descriptor));
+    }
+
     private Optional<PracticeDefinition> selectable(PracticeDefinition definition, ItemDescriptor descriptor) {
         return refusal(definition, descriptor) == null ? Optional.of(definition) : Optional.empty();
     }
 
     /** Why the definition is not selectable for the item kind, or null when it is. */
-    private @Nullable TrialRefusal refusal(PracticeDefinition definition, ItemDescriptor descriptor) {
+    private @Nullable TrialRefusal refusal(PracticeDefinition definition, @Nullable ItemDescriptor descriptor) {
         if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS;
-        if (UnofferedItemCapabilities.of(descriptor, definition) != null) return TrialRefusal.UNOFFERED_CAPABILITIES;
+        if (descriptor == null || UnofferedItemCapabilities.of(descriptor, definition) != null)
+            return TrialRefusal.UNOFFERED_CAPABILITIES;
         if (UncapturableReads.of(sources, definition.reads(), descriptor.kind().value()) != null)
             return TrialRefusal.UNCAPTURABLE_READS;
         return null;

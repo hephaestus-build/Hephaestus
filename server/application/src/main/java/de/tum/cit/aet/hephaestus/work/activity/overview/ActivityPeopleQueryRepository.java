@@ -89,14 +89,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """ + PUBLIC_PERSON + """
         )
         """;
-    String MONITORS = """
-        monitored AS (
-            SELECT DISTINCT r.id, r.provider_id FROM repository_to_monitor m
-            JOIN repository r ON r.name_with_owner = m.name_with_owner
-            WHERE m.workspace_id = :#{#scope.workspaceId()} AND
-        """ + MONITOR_AUTHORITY + PUBLIC_REPOSITORY_FILTER + """
-        )
-        """;
     String NORMALIZED_HEAD = """
         , normalized AS (
             SELECT DISTINCT ON (e.actor_id, e.event_type, e.target_id)
@@ -109,6 +101,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     // mark is a staff choice, and a count of one or none would tell a reader the mark on an author they know.
     String INTERNAL_HELPED_AUTHOR = " AND author_machine.user_id IS NULL ";
     String NORMALIZED_HELPED = " THEN pr.author_id END AS helped_id ";
+    /**
+     * The scope names its repositories, which {@link #findRepositories} read in the same transaction. Joining the
+     * monitors again here makes the planner expect one repository, and then it reads the events once per repository.
+     */
     String SOURCE_HEAD = """
             FROM activity_event e
             JOIN "user" u ON u.id = e.actor_id
@@ -118,8 +114,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             LEFT JOIN activity_automation author_machine ON author_machine.workspace_id = :#{#scope.workspaceId()} AND author_machine.user_id = pr.author_id
             WHERE e.workspace_id = :#{#scope.workspaceId()}
               AND u.type IN ('USER', 'BOT')
-              AND EXISTS (SELECT 1 FROM monitored mr WHERE mr.id = e.repository_id AND mr.provider_id = u.provider_id)
+              AND EXISTS (SELECT 1 FROM repository r WHERE r.id = e.repository_id AND r.provider_id = u.provider_id)
         """;
+
     String PUBLIC_SOURCE = """
               AND u.id IN (SELECT id FROM public_people)
               AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED')
@@ -163,12 +160,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String NORMALIZED_TAIL = NORMALIZED_EVENTS_END + MARKED_HEAD;
     // People helped counts every human author of a reviewed pull request in a public repository, as the provider
     // shows them. Counting only authors who chose to show would tell a reader each known author's choice.
-    String PUBLIC_EVENTS =
-            PUBLIC_PEOPLE + ", " + MONITORS + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_EVENTS_END;
-    String NORMALIZED =
-            PUBLIC_PEOPLE + ", " + MONITORS + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_TAIL;
+    String PUBLIC_EVENTS = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_EVENTS_END;
+    String NORMALIZED = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_TAIL;
 
-    String INTERNAL_NORMALIZED = "WITH " + HIDDEN_ACTORS + ", " + MONITORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
+    String INTERNAL_NORMALIZED = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
             + NORMALIZED_HELPED
             + INTERNAL_SOURCE + NORMALIZED_TAIL;
     String HEADLINE_COUNTS = """
@@ -480,6 +475,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return new ActivityCoverageDTO(row.getSince(), row.getComplete(), row.getTotal());
     }
 
+    /** Who acted in the period: reading the actors of all time costs more than the timeline itself. */
     @Query(value = "WITH " + HIDDEN_ACTORS + """
         SELECT u.id FROM "user" u
         WHERE u.type = 'USER' AND u.id""" + NOT_HIDDEN + """
@@ -489,9 +485,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
             AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
                 WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
-                    AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id)
+                    AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
+                    AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """, nativeQuery = true)
-    List<Long> findActorIds(@Param("scope") ActivityScope scope);
+    List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
 
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.actor_id = :person)

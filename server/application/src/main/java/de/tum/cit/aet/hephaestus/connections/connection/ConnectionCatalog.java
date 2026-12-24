@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sum
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -35,7 +34,7 @@ public class ConnectionCatalog {
     private final IntegrationCatalog tools;
     private final ConnectableKinds connectable;
     private final ConnectionErasures erasures;
-    private final RepositoryMonitorSources monitors;
+    private final ConnectedRepositories repositories;
     private final EndingTokens endingTokens;
 
     @Transactional(readOnly = true)
@@ -148,6 +147,6 @@ public class ConnectionCatalog {
     private @Nullable ConnectionProblemDTO problem(long workspaceId, @Nullable ConnectionProblem problem) {
         Set<Long> projects = problem == null ? Set.of() : problem.projectIds();
         return ConnectionProblemDTO.from(
-                problem, projects.isEmpty() ? List.of() : monitors.monitoredNames(workspaceId, projects));
+                problem, projects.isEmpty() ? List.of() : repositories.names(workspaceId, projects));
     }
 }

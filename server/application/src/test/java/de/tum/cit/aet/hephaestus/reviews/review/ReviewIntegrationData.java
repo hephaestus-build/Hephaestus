@@ -19,12 +19,14 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -214,6 +216,24 @@ public class ReviewIntegrationData {
         var fingerprints = facts.putObject("sourceFingerprints");
         sources.forEach((kind, fingerprint) -> fingerprints.put(kind.value(), fingerprint));
         return facts;
+    }
+
+    /** {@code result} as its review admits it for {@code developer}, without citations and problems. */
+    public static AdmittedResultSnapshot admitted(Result result, @Nullable Long developer) {
+        var candidate = new ResultCandidate(
+                result.getPracticeId(),
+                Objects.requireNonNull(result.getPracticeVersionId()),
+                result.getItemId(),
+                Objects.requireNonNull(result.getItemVersion()),
+                developer,
+                result.getOutcome(),
+                "Recorded result",
+                "The captured work supports this result.",
+                new ResultEvidence(List.of(), null, null, List.of()),
+                null,
+                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                List.of());
+        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
     }
 
     @Transactional

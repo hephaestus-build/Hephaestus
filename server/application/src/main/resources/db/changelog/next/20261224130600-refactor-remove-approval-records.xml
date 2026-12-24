@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798075082000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="feedback" columnName="state"/>
+            <columnExists tableName="feedback" columnName="checks"/>
+            <columnExists tableName="feedback_copy" columnName="readback"/>
+            <columnExists tableName="feedback_decision" columnName="decided_at"/>
+            <columnExists tableName="agent_action" columnName="restore_outcome"/>
+        </preConditions>
+        <comment>Rows to delete: the approvals and the rejections of the ended mode Approve first (feedback_decision.action APPROVE and REJECT). Since that mode ended (ADR 0121, update of 2026-12-09), no server records a new one. The withdrawals and the restorations stay. Rows to correct first: the mark APPROVED in the checks of feedback, so that exactly the feedback with an approval has it. Servers of the ended mode wrote the mark with an approval, but also when they refused one and stored no decision. Feedback without an approval loses the mark, and with it the note of the refused approval. Feedback with an approval and no mark gets the mark, with no check in it and the time of its last approval. The review timing leaves out feedback with the mark, as it left out feedback with an approval, so no shown time changes. Then: feedback whose last such decision is a rejection, that was never sent, that no newer feedback replaced, and whose own state is not REJECTED. Each release stored the rejection in the state too, so no such row is expected, but until this release the end of a mark read the decision when the state was another one. The feedback becomes REJECTED, which nothing leaves, its planned copies are withheld, and its waiting send ends. A send that still waits for a restore check stays, and it finds no planned copy to write. Replaced feedback keeps its state, because nothing leaves that state either. Feedback that was delivered, that has a posted copy, or whose write can still be on the work keeps its state, because a rejection takes back nothing that was sent. The change set is one transaction, so no mark and no rejection is lost when it stops.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            UPDATE feedback f SET checks = f.checks - 'APPROVED'
+            WHERE f.checks -> 'APPROVED' IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM feedback_decision d
+                              WHERE d.feedback_id = f.id AND d.workspace_id = f.workspace_id AND d.action = 'APPROVE');
+            UPDATE feedback f SET checks = f.checks || jsonb_build_object('APPROVED', jsonb_build_object(
+                'checks', jsonb_build_array(),
+                'evaluatedAt', to_char(a.decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
+            FROM (SELECT feedback_id, workspace_id, max(decided_at) AS decided_at
+                  FROM feedback_decision WHERE action = 'APPROVE' GROUP BY feedback_id, workspace_id) a
+            WHERE a.feedback_id = f.id AND a.workspace_id = f.workspace_id AND f.checks -> 'APPROVED' IS NULL;
+            WITH last_decision AS (
+                SELECT DISTINCT ON (feedback_id) feedback_id, workspace_id, action
+                FROM feedback_decision
+                WHERE action IN ('APPROVE', 'REJECT')
+                ORDER BY feedback_id, decided_at DESC, id::text DESC
+            ), rejected AS (
+                UPDATE feedback f SET state = 'REJECTED', stop_reason = NULL
+                FROM last_decision d
+                WHERE d.feedback_id = f.id AND d.workspace_id = f.workspace_id AND d.action = 'REJECT'
+                  AND f.state NOT IN ('REJECTED', 'REPLACED', 'DELIVERED') AND f.delivered_at IS NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM feedback_copy c
+                      WHERE c.feedback_id = f.id AND c.workspace_id = f.workspace_id
+                        AND (c.posted_at IS NOT NULL OR c.external_ref IS NOT NULL OR c.state = 'WRITE_STARTED'
+                             OR (c.write_started_at IS NOT NULL AND c.readback IS DISTINCT FROM 'ABSENT')))
+                RETURNING f.id, f.workspace_id
+            ), withheld AS (
+                UPDATE feedback_copy c SET state = 'WITHHELD', stop_reason = NULL, last_error = NULL
+                FROM rejected r
+                WHERE c.feedback_id = r.id AND c.workspace_id = r.workspace_id AND c.state = 'PLANNED'
+            )
+            UPDATE agent_action a SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+                   ended_at = clock_timestamp(), updated_at = clock_timestamp()
+            FROM rejected r
+            WHERE a.workspace_id = r.workspace_id AND starts_with(a.idempotency_key, 'feedback:' || r.id || ':')
+              AND a.state IN ('PROPOSED', 'ADMITTED') AND a.restore_outcome IS DISTINCT FROM 'PENDING';
+            DELETE FROM feedback_decision WHERE action IN ('APPROVE', 'REJECT');
+        </sql>
+        <rollback>
+            <stop>The deleted approvals and rejections cannot be made again. Restore the verified pre-upgrade database backup to bring them back.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798075082000-2" author="hephaestus">
+        <comment>feedback_decision.action no longer accepts APPROVE and REJECT, and the two checks on what an approval or a rejection stored go. NOT VALID adds the check without a table scan, so the table is locked only for a moment; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_decision DROP CONSTRAINT ck_feedback_decision_approval_digest, DROP CONSTRAINT ck_feedback_decision_approve_reason, DROP CONSTRAINT ck_feedback_decision_action, ADD CONSTRAINT ck_feedback_decision_action CHECK (action IN ('WITHDRAW','RESTORE')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE feedback_decision DROP CONSTRAINT ck_feedback_decision_action, ADD CONSTRAINT ck_feedback_decision_action CHECK (action IN ('APPROVE','REJECT','WITHDRAW','RESTORE')) NOT VALID, ADD CONSTRAINT ck_feedback_decision_approval_digest CHECK (action NOT IN ('APPROVE','REJECT') OR content_digest IS NOT NULL) NOT VALID, ADD CONSTRAINT ck_feedback_decision_approve_reason CHECK (action &lt;&gt; 'APPROVE' OR reason IS NULL) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798075082000-3" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_decision VALIDATE CONSTRAINT ck_feedback_decision_action;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

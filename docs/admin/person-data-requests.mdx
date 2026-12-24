@@ -39,7 +39,7 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 ## Answer an access request
 
 You deliver the records to the person's own data exports.
-You never receive them yourself ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
 1. [Preview the data](#preview-the-data) of the person's account.
    Add only identities that the account holds.
@@ -125,10 +125,32 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - The provider login of a workspace that is installed on the person's own GitHub or GitLab account. It stays as the name of that workspace.
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
-A result about another developer goes only when its review copied the person's words, for example a comment on that work.
+
+A result about another developer also goes when its review copied the person's words or changes.
+An example is a comment or a commit of the person on that work.
+The copy record of the review names these people.
+It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
+
+A result whose record only marks the person stays, unless its text holds one of the person's names.
+The same rule applies to the person's mark in the record of feedback.
+
+Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
+It uses the names that it stores with the request.
+It does not find an earlier login or display name, a nickname, or a first name alone.
+It also does not find another name that the person used only on commits without a link.
+A name that is also a common word, such as "Main", can match a text about something else.
+That result then goes too.
+
+Git does not tell whether a committer also changed the commit of another author.
+So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
+The committer of a commit that a coding tool wrote counts as its author.
+
+The upgrade that adds this mark does not change earlier records.
+Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
+
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
-The feedback on a result that stays goes when the feedback's own record names the person.
+The feedback on a result that stays goes when the feedback's own record names the person without this mark.
 
 Erasing one person can still delete feedback of another developer that never used the person's words.
 This happens when the feedback has no complete record and its review read the person's words:
@@ -259,10 +281,13 @@ These limits apply:
 - A commit without a link to the person keeps their email, message and file list.
   On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
   Hephaestus asks only while it has no record of the people who contributed to the commit.
+  After an erasure removed the author, one answer of GitHub is enough.
   On GitLab, they stay.
 - One commit can hold the person more than once, for example as its author and as a co-author.
-  An entry that has an email but no link to the person can stay.
-  This happens when an entry with another role or another email has the link.
+  If the erasure removes the author, it also removes a committer with the same email, and the other way round.
+  This also applies when a later sync, push or capture brings that email.
+  A committer or author who is linked to another person stays.
+  An entry without a link to the person can stay if it is a co-author or has another email.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
@@ -487,9 +512,13 @@ After the server deletes a result, the query no longer lists its ID under `resul
 
 ### A purged workspace still holds an erased person's login
 
-**Cause:** An older release kept an erased person's login on a workspace installed on that person's own account.
-If that workspace was purged after the erasure, its slug, account login and connection names can still hold the login.
-The current release removes the login at the purge. It cannot find these older workspaces by itself.
+**Cause:** The purge of a workspace on an erased person's own account removes the login from its slug, account login and connection names.
+The purge can miss a workspace that Hephaestus did not mark. Examples:
+
+- An older release erased the person or purged the workspace.
+  The current release marks such a workspace only if GitHub reports its App installation again before the purge.
+- Someone connected the workspace to the person's account with a GitHub token after the erasure started.
+  After you purge such a workspace, do the steps below.
 
 **Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 3.
 
@@ -540,9 +569,11 @@ The current release removes the login at the purge. It cannot find these older w
    If a check fails, it answers `409` and changes nothing.
    Otherwise, it replaces the namespace as an erasure does, and it changes only the connections that you named.
    It also keeps the old slug reserved only as a keyed hash.
+   If it answers `503` with `journal-pending`, the replacement took effect. The server retries the journal copy. Do not repeat the call.
 
 The replacement is final. Hephaestus cannot restore the login.
 The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
+The privacy journal records it as `NAMESPACE_ERASED`, with the workspace and the connections that you named.
 
 **Check:** The query no longer lists the workspace.
 

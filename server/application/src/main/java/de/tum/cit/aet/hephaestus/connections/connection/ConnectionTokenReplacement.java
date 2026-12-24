@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -43,7 +41,7 @@ public class ConnectionTokenReplacement {
     private final ConnectionRepository connections;
     private final ReplaceToken replaceToken;
     private final TokenChecks checks;
-    private final RepositoryMonitorQuery monitors;
+    private final ConnectedRepositories repositories;
     private final WorkspaceLocks workspaces;
     private final WorkspaceAdmins admins;
     private final ConfigAuditPort configAudit;
@@ -54,7 +52,7 @@ public class ConnectionTokenReplacement {
             ConnectionRepository connections,
             ReplaceToken replaceToken,
             TokenChecks checks,
-            RepositoryMonitorQuery monitors,
+            ConnectedRepositories repositories,
             WorkspaceLocks workspaces,
             WorkspaceAdmins admins,
             ConfigAuditPort configAudit,
@@ -63,7 +61,7 @@ public class ConnectionTokenReplacement {
         this.connections = connections;
         this.replaceToken = replaceToken;
         this.checks = checks;
-        this.monitors = monitors;
+        this.repositories = repositories;
         this.workspaces = workspaces;
         this.admins = admins;
         this.configAudit = configAudit;
@@ -155,9 +153,7 @@ public class ConnectionTokenReplacement {
     /** Repositories that are unavailable now do not count, because one that is gone would block every new token. */
     private List<Long> monitored(Connection connection) {
         if (connection.getKind().family() != IntegrationFamily.SCM) return List.of();
-        return monitors.available(connection.getWorkspaceId()).stream()
-                .map(MonitoredRepository::nativeId)
-                .toList();
+        return List.copyOf(repositories.reachableIds(connection.getWorkspaceId()));
     }
 
     /** The connection that the provider checks the new token for, and the credential that the write may replace. */

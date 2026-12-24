@@ -26,9 +26,11 @@ const joinUrl = (workspaceSlug: string, token: string) =>
 export function TeamJoinLink({
 	workspaceSlug,
 	team,
+	mentorOff,
 }: {
 	workspaceSlug: string;
 	team: TeamProjectRow;
+	mentorOff: boolean;
 }) {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, teamId: team.id };
@@ -68,6 +70,7 @@ export function TeamJoinLink({
 				onCreate={() => create.mutate({ path })}
 				onCopy={(url) => copyToClipboard(url, "Join link copied")}
 				onRevoke={() => setRevoking(team)}
+				mentorOff={mentorOff}
 				pending={create.isPending || revoke.isPending}
 			/>
 			<RevokeTeamProjectJoinLinkDialog

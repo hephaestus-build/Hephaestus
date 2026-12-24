@@ -206,6 +206,19 @@ export const ConfirmDelete = meta.story({
 	},
 });
 
+/** The server configuration can bring any provider back, so the dialog does not call the deletion final. */
+export const ConfirmDeleteNamesTheConfiguration = meta.story({
+	args: { dependentAccounts: { status: "ready", count: 0 } },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete GitHub" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toHaveTextContent(
+			"the next start of the server can add it again and turn it on",
+		);
+		await expect(dialog).not.toHaveTextContent("You cannot undo this");
+	},
+});
+
 const longName = "Verbundanmeldung".repeat(12);
 
 /** An admin chooses the name, so a long one without spaces wraps in both confirmations. */

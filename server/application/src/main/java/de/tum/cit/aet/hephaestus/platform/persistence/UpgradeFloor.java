@@ -10,8 +10,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * migration history must hold the newest change set of that release. If it does not, the migrate run refuses it before
  * Liquibase reads the history, and nothing changes. A database without history is a new install.
  *
- * <p>{@code scripts/check-changelog-compatibility.ts} reads these constants and requires {@link #FILE} on the latest
- * release tag. The release upgrade test starts from {@link #RELEASE} until 1.0.0.
+ * <p>{@code scripts/check-changelog-compatibility.ts} reads these constants and requires the latest release tag to
+ * hold {@link #FILE}, or a baseline with {@link #ID}. The release upgrade test starts from {@link #RELEASE} until 1.0.0.
  */
 final class UpgradeFloor {
 

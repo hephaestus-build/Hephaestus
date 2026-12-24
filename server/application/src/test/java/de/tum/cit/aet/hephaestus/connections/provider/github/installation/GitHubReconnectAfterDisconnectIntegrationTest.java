@@ -625,7 +625,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
                 .reconcile();
         // The start only logs a failure. It asks this after it reported the installation.
-        for (long installation : installations) verify(appTokens).isInstallationMarkedSuspended(installation);
+        for (long installation : installations) verify(appTokens).isInstallationSuspended(installation);
     }
 
     private void forgetHistory(Workspace workspace) {

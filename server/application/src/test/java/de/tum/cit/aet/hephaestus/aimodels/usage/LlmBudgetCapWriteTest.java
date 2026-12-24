@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
@@ -14,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,7 +89,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     void theInstanceCapWriteSetsTheSharedModelCapAndFreesTheJobsHeldOnIt() {
         when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
 
-        adminService.updateBudget(SLUG, new BigDecimal("250.00"));
+        adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(new BigDecimal("250.00"), null));
 
         assertThat(workspace.getMonthlyLlmBudgetUsd()).isEqualByComparingTo("250.00");
         // The other purse is a different person's money and this write is not about it.
@@ -99,11 +103,25 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().entityType()).isEqualTo(ConfigAuditEntityType.WORKSPACE_INSTANCE_LLM_BUDGET);
         assertThat(entry.getValue().workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(entry.getValue().after())
-                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(new BigDecimal("250.00")));
+                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(new BigDecimal("250.00"), LlmBudgetChoice.LIMIT));
 
         // Raising a cap must free the jobs held on it immediately, not up to an hour later — and only
         // for this workspace, or one admin's raise would un-hold every tenant's parked work.
         verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
+    }
+
+    @Test
+    void shouldLeaveTheBudgetAndAuditUntouchedWhenTheRequestHasNoChoice() {
+        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+        var request = new UpdateLlmBudgetRequestDTO(null, null);
+
+        assertThatThrownBy(() -> adminService.updateBudget(SLUG, request))
+                .isInstanceOf(BudgetChoiceRequiredException.class);
+
+        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
+        assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isNull();
+        verify(workspaceRepository, never()).save(workspace);
+        verifyNoInteractions(configAudit, runs);
     }
 
     @Test
@@ -121,8 +139,28 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().entityType()).isEqualTo(ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET);
         assertThat(entry.getValue().workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(entry.getValue().after())
-                .isEqualTo(new LlmUsageService.OwnProviderLlmBudgetSnapshot(new BigDecimal("40.00")));
+                .isEqualTo(new LlmUsageService.OwnProviderLlmBudgetSnapshot(
+                        new BigDecimal("40.00"), LlmBudgetChoice.LIMIT));
 
         verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
+    }
+
+    @Test
+    @DisplayName("choosing no limit records a person's choice, and the audit names the choice it replaced")
+    void choosingNoLimitRecordsAPersonsChoiceAndTheAuditNamesTheChoiceItReplaced() {
+        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+
+        adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(null, true));
+
+        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
+        assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);
+        // The other purse stays without a choice: one person's choice never decides the other purse.
+        assertThat(workspace.getMonthlyByoLlmBudgetUnlimitedOrigin()).isNull();
+        var entry = ArgumentCaptor.forClass(ConfigAuditEntry.class);
+        verify(configAudit).record(entry.capture());
+        assertThat(entry.getValue().before())
+                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(null, LlmBudgetChoice.NOT_CHOSEN));
+        assertThat(entry.getValue().after())
+                .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(null, LlmBudgetChoice.NO_LIMIT));
     }
 }

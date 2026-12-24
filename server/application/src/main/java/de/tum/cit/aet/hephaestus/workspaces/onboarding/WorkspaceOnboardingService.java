@@ -60,10 +60,9 @@ class WorkspaceOnboardingService {
                 .map(AccountDirectory.AccountView::aiChoice)
                 .orElse(null);
         var linkOptions = links.options(context.id(), accountId, policy.getRequiredConnectionIds());
+        var member = members.findByWorkspace_IdAndId_AccountId(context.id(), accountId);
         @Nullable
-        Long seenRevision = members.findByWorkspace_IdAndId_AccountId(context.id(), accountId)
-                .map(Membership::getOnboardingSeenRevision)
-                .orElse(null);
+        Long seenRevision = member.map(Membership::getOnboardingSeenRevision).orElse(null);
         // A member who has already answered, and whom this workspace asks nothing else of, never
         // sees the page; a member who skipped it sees it again only once the owner changes the
         // setup.
@@ -74,6 +73,7 @@ class WorkspaceOnboardingService {
                 context.displayName(),
                 policy.isEnabled(),
                 needsSetup,
+                member.map(Membership::isGetStartedHidden).orElse(false),
                 choice,
                 availability.options(context.id()).stream()
                         .map(option -> new WorkspaceOnboardingDTO.WorkspaceAiOptionDTO(
@@ -105,9 +105,10 @@ class WorkspaceOnboardingService {
      * accepted.
      */
     @Transactional
-    public WorkspaceOnboardingDTO choose(WorkspaceContext context, long accountId, AiChoice choice) {
+    public WorkspaceOnboardingDTO choose(
+            WorkspaceContext context, long accountId, AiChoice choice, @Nullable String wording) {
         requireMember(context.id(), accountId);
-        writeChoice(accountId, choice);
+        writeChoice(accountId, choice, wording);
         return memberState(context, accountId);
     }
 
@@ -118,8 +119,8 @@ class WorkspaceOnboardingService {
     }
 
     @Transactional
-    public AccountAiChoiceDTO chooseForAccount(long accountId, AiChoice choice) {
-        var row = writeChoice(accountId, choice);
+    public AccountAiChoiceDTO chooseForAccount(long accountId, AiChoice choice, @Nullable String wording) {
+        var row = writeChoice(accountId, choice, wording);
         return new AccountAiChoiceDTO(row.aiChoice(), row.aiChoiceAt());
     }
 
@@ -128,8 +129,8 @@ class WorkspaceOnboardingService {
                 model.name(), model.brand(), model.connectionPlatform(), model.dataHandlingTier());
     }
 
-    private AccountDirectory.AccountView writeChoice(long accountId, AiChoice choice) {
-        choices.setAiChoice(accountId, choice);
+    private AccountDirectory.AccountView writeChoice(long accountId, AiChoice choice, @Nullable String wording) {
+        choices.setAiChoice(accountId, choice, wording);
         return choices.find(accountId).orElseThrow();
     }
 
@@ -148,6 +149,16 @@ class WorkspaceOnboardingService {
                 .orElseThrow();
         member.setOnboardingSeenRevision(revision);
         members.save(member);
+    }
+
+    @Transactional
+    public WorkspaceOnboardingDTO setGetStartedHidden(WorkspaceContext context, long accountId, boolean hidden) {
+        // The lock is the first read of the row: Hibernate does not refresh a row that the transaction already read.
+        members.lockMembership(context.id(), accountId)
+                .filter(member -> member.getLeftAt() == null)
+                .orElseThrow(WorkspaceOnboardingService::notAMember)
+                .setGetStartedHidden(hidden);
+        return memberState(context, accountId);
     }
 
     @Transactional(readOnly = true)
@@ -202,8 +213,11 @@ class WorkspaceOnboardingService {
 
     private void requireMember(long workspaceId, long accountId) {
         if (memberships.membershipsForAccount(accountId).stream()
-                .noneMatch(member -> member.workspaceId() == workspaceId))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Join this workspace before you start onboarding.");
+                .noneMatch(member -> member.workspaceId() == workspaceId)) throw notAMember();
+    }
+
+    private static ResponseStatusException notAMember() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Join this workspace before you start onboarding.");
     }
 
     private Workspace lockWorkspace(long id) {

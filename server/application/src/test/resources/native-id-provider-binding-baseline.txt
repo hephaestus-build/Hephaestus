@@ -58,6 +58,11 @@ src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository
 # MonitoredRepositoryScope.NATIVE_RTM_R binds the provider in the same condition.
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 0fcf45bdbfabc717714e88bb273b18716cb7a467ff175958c4cb478947fa924a
 
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:189 m.nativeid =
+# A monitor names no provider, and a disconnected workspace has none to bind. The only caller asks each workspace again
+# under its lock: WorkspaceRepositoryMonitorService.isExcludedAtSource compares the provider and its server.
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | m.nativeid = | ff2967f89873b4d961014b7a10da1b68f72b44647d069a267d4c4fa535ec65cb
+
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:195 WorkspaceIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 299e5913537cce401d8bef386c145a3dea64989f63c7c3a322f038a1afdea9a4
 
@@ -66,25 +71,6 @@ src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository
 
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:200 WorkspaceIdAndNativeIdAndIdNot
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeIdAndIdNot | 31937e9ccc42ec93e81e8ca57f620af8dd697d5473de1e48560cdf70c326aeb5
-
-# src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml:5 e.native_id = m.native_id
-src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml | e.native_id = m.native_id | 9c6361ce6baec6ed2c23fd1d1609f20e6ca1b6de9487674a3179c444636a1f25
-
-# src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml:5 t.native_id = m.native_id
-src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml | t.native_id = m.native_id | 9c6361ce6baec6ed2c23fd1d1609f20e6ca1b6de9487674a3179c444636a1f25
-
-# src/main/resources/db/changelog/next/20261121123743-fix-gitlab-sync-continues-capped-window.xml:10 rtm.native_id = r.native_id
-src/main/resources/db/changelog/next/20261121123743-fix-gitlab-sync-continues-capped-window.xml | rtm.native_id = r.native_id | de3d1b927512ec9ddb785d675ce954f116573b2be210622c40f46786b02f6fed
-
-# src/main/resources/db/changelog/next/20261124152315-feat-resource-visibility-class.xml:52 rtm.native_id = r.native_id
-src/main/resources/db/changelog/next/20261124152315-feat-resource-visibility-class.xml | rtm.native_id = r.native_id | e1f41036bc80be0d28c12fa6eeaa9d0925e919be8cbc23636afcdd666695b507
-
-# src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml:100 native_id = p_native_id
-src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml | native_id = p_native_id | 3c01259a95d1bc6d8d69dcb76f3b67e1699383b9802c36a20928e8ebedfec32c
-
-# The same join compares provider_type and provider_origin, which identity_provider holds unique together.
-# src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml:66 present.subject =
-src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml | present.subject = | 813bc8e2f3a97ce778780fe65c6971450d7738e617eedfa7eff4d9e9e5d06eae
 
 # src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
 # A delivery names a hook before its tool is known. Each caller of ConnectionWebhooks.holders binds the tool:

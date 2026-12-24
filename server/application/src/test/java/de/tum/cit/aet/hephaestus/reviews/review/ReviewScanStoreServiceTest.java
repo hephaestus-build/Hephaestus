@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -55,7 +54,7 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
                 mock(ItemIndexService.class),
                 mock(ProductItemRepository.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                mock(ReviewSnapshotQuery.class),
+                mock(ReviewSnapshotQueryService.class),
                 mock(ReviewRuntimeQuery.class),
                 new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json));
     }

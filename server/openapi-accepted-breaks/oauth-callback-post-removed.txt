@@ -1,2 +1,0 @@
-# #7401: GitHub and Slack send the browser back with GET, and no client of ours uses POST.
-in API POST /oauth/callback/{kind} api removed without deprecation

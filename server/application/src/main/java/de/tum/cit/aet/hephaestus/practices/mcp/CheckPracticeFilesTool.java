@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -22,7 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
  * it and without calling a model.
  */
 @Component
-@McpToolFor(controller = PracticeFileController.class, method = "check", savesNothing = true)
+@McpToolFor(
+        controller = PracticeFileController.class,
+        method = "check",
+        scope = McpScope.PRACTICES_READ,
+        savesNothing = true)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class CheckPracticeFilesTool implements McpTool {

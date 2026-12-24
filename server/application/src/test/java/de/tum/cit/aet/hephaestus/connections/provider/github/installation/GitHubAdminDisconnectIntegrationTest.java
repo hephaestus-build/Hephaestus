@@ -236,7 +236,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var connection = connectedByAPerson(installation);
         binding.reportSuspension(installation.id(), true);
         var appTokens = mock(GitHubAppTokenService.class);
-        when(appTokens.isInstallationMarkedSuspended(installation.id())).thenReturn(true);
+        when(appTokens.isInstallationSuspended(installation.id())).thenReturn(true);
 
         restart(appTokens, installation);
 

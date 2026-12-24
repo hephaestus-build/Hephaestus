@@ -602,6 +602,9 @@ A host adopts new tooling only after it applies a release, so an older verifier 
 The job stops before publication if one refuses.
 
 The Version PR's release evidence preflight runs the same verifiers and accepted breaks first, with `check-previous-verifier.ts --preflight`.
+Between two releases, the current version is already published.
+The preflight of a merge group then stands for the release after it, so the current version is one of its verifiers.
+
 No signed draft exists yet, so each verifier gets the joint lock that the release would sign.
 Its chart has the repository and version that the release pushes, and a zero digest.
 `scripts/previous-verifier-probe.ts` calls the lock, evidence and chart-value checks of that verifier's own tree, which its `prepare-release-chart.ts` calls too.
@@ -969,7 +972,7 @@ The first failing verdict opens the issue and notifies the maintainer team.
 Later failing verdicts add nothing, and the next passing verdict closes the issue.
 
 A check that ends without a verdict, for example after a GitHub API error or a timeout, concludes nothing about the hosts.
-The report then fails, and **CI / Scheduled failures** reports the run.
+The report then fails, and the [main status](./ci-cd.mdx#main-status) issue names the run.
 A host that you remove from the watch sends no more verdicts, so close its open issue by hand.
 The hosts' own Alertmanager notifies no one unless its site configuration names a receiver.
 

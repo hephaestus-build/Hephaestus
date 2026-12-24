@@ -146,6 +146,7 @@ const policyGates = [
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:promise-inputs",
 	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
@@ -339,6 +340,9 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:promise-inputs": run(
+				"node --test scripts/check-promise-inputs.test.ts && node scripts/check-promise-inputs.ts",
+			),
 			"gate:api-operation-classification": run(
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
@@ -497,6 +501,7 @@ export default defineConfig({
 				),
 				...repositoryGates,
 				"gate:api-pagination",
+				"gate:promise-inputs",
 				"gate:architecture-debt",
 				"gate:owned-code",
 				"gate:server-test-analysis",
@@ -569,11 +574,12 @@ export default defineConfig({
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
-			// The pagination policy reads only server/openapi.yaml, which selects this scope.
+			// The pagination policy and the promise inputs read only server/openapi.yaml, which selects this scope.
 			"affected:server": group([
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:promise-inputs",
 				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",

@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -41,7 +39,6 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     private final SourceConnections sources;
     private final GitHubCalls gitHub;
-    private final GitHubApp app;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
@@ -51,7 +48,6 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     public GitHubConnectionSyncStateProvider(
             SourceConnections sources,
             GitHubCalls gitHub,
-            GitHubApp app,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,
@@ -59,7 +55,6 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
             Clock clock) {
         this.sources = sources;
         this.gitHub = gitHub;
-        this.app = app;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
         this.repositoryRepository = repositoryRepository;
@@ -83,9 +78,8 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                         .isPresent()
                 ? Boolean.TRUE
                 : null;
-        Long installationId = connection.map(SourceConnection::installationId).orElse(null);
-
-        boolean vendorHealthDegraded = installationId != null && app.isInstallationMarkedSuspended(installationId);
+        boolean vendorHealthDegraded =
+                connection.filter(source -> source.health().providerSuspended()).isPresent();
 
         return new ConnectionSyncDetails(
                 webhookRegistered,

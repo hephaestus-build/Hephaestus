@@ -154,6 +154,8 @@ A search with the recorded checkout digest backs a claim only when it also names
 Admission does not run a model's pattern.
 It reads the words of a plain pattern: words joined by `|`, with `\b` or a leading `(?i)` if needed.
 Any other pattern names nothing.
+Examples are a pattern with a space, a slash, a dot or a bracket.
+The runner's ask and the refusal say so for such a search, with what it holds.
 
 Each claim must hold one of those words.
 A search that ignored case must be able to find the claim's word: `auth` counts for "authentication", and `retries` does not count for "retry".

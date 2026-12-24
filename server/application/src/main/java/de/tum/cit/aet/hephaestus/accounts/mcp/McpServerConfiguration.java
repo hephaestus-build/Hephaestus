@@ -4,12 +4,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures;
 import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.util.ToolInputValidator;
+import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +26,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.AnnotationUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.function.RouterFunction;
@@ -39,6 +45,9 @@ import tools.jackson.databind.json.JsonMapper;
 class McpServerConfiguration {
 
     static final String ENDPOINT = ApiPath.of("/workspaces/{workspaceSlug}/mcp");
+
+    /** The key of a refusal's problem in the {@code _meta} of the tool result. Clients read it, so it never changes. */
+    static final String PROBLEM_META = "build.hephaestus/problem";
 
     /**
      * What a client reads once, when it connects: what the endpoint is for and where each task starts. Tool
@@ -85,18 +94,18 @@ class McpServerConfiguration {
     }
 
     /**
-     * Every request passes its grant check, then the write-scope check, before the MCP server sees it. The filter
+     * Every request passes its grant check, then the check of the called tool's scope, before the MCP server sees it. The filter
      * added last runs first, so the grant guard is added last.
      */
     @Bean
     RouterFunction<ServerResponse> mcpRoutes(
             WebMvcStatelessServerTransport mcpTransport,
             McpRequestGuard grantGuard,
-            List<McpTool> tools,
+            McpToolScopes scopes,
             JsonMapper jsonMapper) {
         return mcpTransport
                 .getRouterFunction()
-                .filter(new McpWriteScopeFilter(tools, jsonMapper, grantGuard))
+                .filter(new McpScopeFilter(scopes, jsonMapper, grantGuard))
                 .filter(grantGuard);
     }
 
@@ -105,6 +114,7 @@ class McpServerConfiguration {
             WebMvcStatelessServerTransport mcpTransport,
             JsonMapper jsonMapper,
             List<McpTool> tools,
+            McpToolScopes scopes,
             ApplicationContext applicationContext,
             MeterRegistry meterRegistry,
             McpGrantUsage grants) {
@@ -114,10 +124,13 @@ class McpServerConfiguration {
                 () -> McpCallGrant.current().ifPresent(grant -> grants.recordUse(grant.workspaceId(), grant.grantId()));
         List<McpStatelessServerFeatures.SyncToolSpecification> specifications = tools.stream()
                 .map(tool -> new McpStatelessServerFeatures.SyncToolSpecification(
-                        tool.definition(), (context, request) -> invoke(tool, request, refusals, metrics, recordUse)))
+                        tool.definition(),
+                        (context, request) -> invoke(tool, scopes, request, refusals, metrics, recordUse)))
                 .toList();
         return McpServer.sync(mcpTransport)
                 .jsonMapper(new JacksonMcpJsonMapper(McpTools.withNulls(jsonMapper)))
+                // invoke checks the arguments, because the SDK would refuse them with text alone.
+                .validateToolInputs(false)
                 .serverInfo("hephaestus", "1")
                 .instructions(INSTRUCTIONS)
                 .capabilities(
@@ -125,6 +138,9 @@ class McpServerConfiguration {
                 // Tools run on the request thread, where the security and workspace contexts live.
                 .immediateExecution(true)
                 .tools(specifications)
+                .addToolFilter((context, tool) -> McpCallGrant.current()
+                        .filter(grant -> scopes.lists(tool.name(), grant.scopes()))
+                        .isPresent())
                 .build();
     }
 
@@ -135,35 +151,50 @@ class McpServerConfiguration {
      */
     static McpSchema.CallToolResult invoke(
             McpTool tool,
+            McpToolScopes scopes,
             McpSchema.CallToolRequest request,
             McpRefusals refusals,
             McpToolMetrics metrics,
             Runnable recordUse) {
         String name = tool.definition().name();
-        // The write-scope filter answers the challenge; this check is the one that a write never passes without the
-        // scope.
-        if (tool.writes() && !McpCallGrant.current().map(McpCallGrant::writes).orElse(false)) {
+        // The scope filter answers the challenge; this check is the one that no call passes without the tool's scope.
+        Optional<McpScope> needed = scopes.of(name);
+        if (McpCallGrant.current()
+                .filter(grant -> needed.filter(grant.scopes()::contains).isPresent())
+                .isEmpty()) {
             metrics.record(name, McpToolMetrics.Outcome.REFUSED);
             return error(
-                    "This client may only read this workspace. Ask an admin to connect it again and allow changes.");
+                    HttpStatus.FORBIDDEN,
+                    "This client does not have the permission that this tool needs. Ask an admin to connect it"
+                            + " again and to allow it.");
+        }
+        Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
+        McpSchema.CallToolResult mismatch =
+                ToolInputValidator.validate(tool.definition(), arguments, true, McpJsonDefaults.getSchemaValidator());
+        if (mismatch != null) {
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    ((McpSchema.TextContent) mismatch.content().getFirst()).text());
         }
         McpSchema.CallToolResult result;
         try {
-            result = tool.call(request.arguments() == null ? Map.of() : request.arguments());
+            result = tool.call(arguments);
             metrics.record(name, McpToolMetrics.Outcome.OK);
         } catch (AccessDeniedException refused) {
             metrics.record(name, McpToolMetrics.Outcome.REFUSED);
-            return error("Your role in this workspace does not allow this tool. Only a workspace admin or owner can"
-                    + " use it: ask an owner to make you an admin, or connect the client with an admin's account.");
+            return error(
+                    HttpStatus.FORBIDDEN,
+                    "Your role in this workspace does not allow this tool. Only a workspace admin or owner can"
+                            + " use it: ask an owner to make you an admin, or connect the client with an admin's"
+                            + " account.");
         } catch (ResponseStatusException refused) {
             if (refused.getStatusCode().is5xxServerError()) {
                 return failed(name, refused, metrics);
             }
             metrics.record(name, McpToolMetrics.Outcome.REFUSED);
-            String reason = refused.getReason();
-            return error(reason == null ? "The request was refused." : reason);
+            return error(refused.getBody());
         } catch (RuntimeException failed) {
-            Optional<String> refusal = refusals.clientError(controllerOf(tool), failed);
+            Optional<ProblemDetail> refusal = refusals.clientError(controllerOf(tool), failed);
             if (refusal.isPresent()) {
                 metrics.record(name, McpToolMetrics.Outcome.REFUSED);
                 return error(refusal.get());
@@ -183,7 +214,7 @@ class McpServerConfiguration {
     private static McpSchema.CallToolResult failed(String name, RuntimeException failure, McpToolMetrics metrics) {
         metrics.record(name, McpToolMetrics.Outcome.FAILED);
         log.error("mcp: tool {} failed", name, failure);
-        return error("The tool failed. Try again later.");
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "The tool failed. Try again later.");
     }
 
     /** The controller of the handler that the tool stands for, whose advice decides how a refusal reads. */
@@ -192,9 +223,35 @@ class McpServerConfiguration {
         return handler == null ? Object.class : handler.controller();
     }
 
-    static McpSchema.CallToolResult error(String message) {
+    private static McpSchema.CallToolResult error(HttpStatus status, String detail) {
+        return error(ProblemDetail.forStatusAndDetail(status, detail));
+    }
+
+    /**
+     * The problem's detail as text, and the problem itself in {@code _meta}. It is not structured content: version 1 of
+     * the TypeScript SDK checks the structured content of an error against the tool's output schema too, and then
+     * throws the refusal away.
+     */
+    private static McpSchema.CallToolResult error(ProblemDetail problem) {
+        String detail = problem.getDetail() != null ? problem.getDetail() : problem.getTitle();
+        if (detail == null) {
+            detail = "The request was refused.";
+        }
+        Map<String, Object> members = new LinkedHashMap<>();
+        if (problem.getProperties() != null) {
+            members.putAll(problem.getProperties());
+        }
+        // RFC 9457 § 3.1.1: a problem without a type has the type about:blank.
+        URI type = problem.getType();
+        members.put("type", type == null ? "about:blank" : type.toString());
+        members.put("status", problem.getStatus());
+        if (problem.getTitle() != null) {
+            members.put("title", problem.getTitle());
+        }
+        members.put("detail", detail);
         return McpSchema.CallToolResult.builder()
-                .addTextContent(message)
+                .addTextContent(detail)
+                .meta(Map.of(PROBLEM_META, members))
                 .isError(true)
                 .build();
     }

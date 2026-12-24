@@ -80,6 +80,7 @@ public class FeedbackCopiedIdentities {
         return new CopiedPeople(
                 false,
                 Stream.concat(people, assignments.peopleOfResults(workspaceId).stream())
+                        .map(PersonCopyIdentity::withWords)
                         .distinct()
                         .toList());
     }

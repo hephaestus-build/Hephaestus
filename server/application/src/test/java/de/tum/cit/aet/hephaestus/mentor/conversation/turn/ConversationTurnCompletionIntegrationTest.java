@@ -58,8 +58,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
-import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
+import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -115,7 +115,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     private FailedEventPublications failedPublications;
 
     @Autowired
-    private IncompleteEventPublications incompletePublications;
+    private EventPublicationRegistry publicationRegistry;
 
     private Workspace workspace;
     private long account;
@@ -257,8 +257,14 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(settled(shown)).isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
         databaseBack(shown);
 
-        // A restart runs every publication that is not complete.
-        incompletePublications.resubmitIncompletePublications(publication -> true);
+        // A process that dies leaves its publication in processing. The staleness check marks it failed, and
+        // redelivery takes it.
+        jdbc.update(
+                "UPDATE event_publication SET status = 'PROCESSING' WHERE event_type = ?",
+                ConversationReceiptsDue.class.getName());
+        DuePublications.age(jdbc, ConversationReceiptsDue.class);
+        publicationRegistry.markStalePublicationsFailed(status -> Duration.ofMinutes(15));
+        failedPublications.resubmit(ResubmissionOptions.defaults().withMinAge(Duration.ZERO));
 
         assertThat(settled(shown)).isEqualTo("DELIVERED/POSTED/true/m8a1b2c3");
     }

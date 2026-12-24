@@ -113,7 +113,7 @@ export const Empty = meta.story({
 /** With the team mentor off there are no team projects to create, and the page says how to start. */
 export const MentorOff = meta.story({
 	args: {
-		state: { status: "off" },
+		state: { status: "off", list: { status: "ready", teams: [] } },
 		mentor: { enabled: false, pending: false, onChange: fn() },
 	},
 	play: async ({ args, canvas }) => {
@@ -125,6 +125,55 @@ export const MentorOff = meta.story({
 		await expect(args.mentor.onChange).toHaveBeenCalledWith(true);
 		// The switch shows the saved value until the route saves the change.
 		await expect(toggle).not.toBeChecked();
+	},
+});
+
+/** With the team mentor off an admin can still take access away, but gives none. */
+export const MentorOffWithTeams = meta.story({
+	args: {
+		state: { status: "off", list: { status: "ready", teams: [WAYFINDING, EMPTY_TEAM] } },
+		mentor: { enabled: false, pending: false, onChange: fn() },
+	},
+	play: async ({ args, canvas }) => {
+		const team = within(canvas.getByRole("article", { name: "Team Wayfinding" }));
+		await expect(team.queryByRole("combobox")).toBeNull();
+		await expect(team.queryByRole("button", { name: "Offer a review setup" })).toBeNull();
+		await userEvent.click(
+			team.getByRole("button", { name: "Remove Alan Turing from Team Wayfinding" }),
+		);
+		await expect(args.onRemoveMember).toHaveBeenCalledWith(WAYFINDING, ALAN);
+		await userEvent.click(team.getByRole("button", { name: "Remove team project" }));
+		await expect(args.onRemoveTeam).toHaveBeenCalledWith(WAYFINDING);
+	},
+});
+
+/** A failed read of the teams does not hide that the team mentor is off. */
+export const MentorOffWithFailedTeams = meta.story({
+	args: {
+		state: {
+			status: "off",
+			list: {
+				status: "error",
+				error: new TypeError("Failed to fetch"),
+				pending: false,
+				onRetry: fn(),
+			},
+		},
+		mentor: { enabled: false, pending: false, onChange: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "The team mentor is off" })).toBeVisible();
+		await expect(canvas.getByText("Team projects could not load")).toBeVisible();
+	},
+});
+
+export const MentorOffWhileTeamsLoad = meta.story({
+	args: {
+		state: { status: "off", list: { status: "loading", rows: 2 } },
+		mentor: { enabled: false, pending: false, onChange: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "The team mentor is off" })).toBeVisible();
 	},
 });
 

@@ -45,7 +45,6 @@ import type {
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
-import { receivedShares } from "@/areas/mentor/support-share/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -296,6 +295,9 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/settings", () =>
 		HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 	),
+	http.get("*/admin/llm/new-workspace-budget", () =>
+		HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 50 }),
+	),
 	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
 		HttpResponse.json(
@@ -303,7 +305,6 @@ export const instanceHandlers = [
 		),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
-	http.get("*/admin/support-shares", () => HttpResponse.json(receivedShares)),
 ];
 
 /**

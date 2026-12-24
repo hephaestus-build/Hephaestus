@@ -1901,66 +1901,68 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             try {
                 int holderPid = holder.get(20, SECONDS);
                 var syncing = threads.submit(() -> {
-                    if (writer == ProviderWriter.SELECTED) {
-                        assertThat(projection.project(workspaceId))
-                                .isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
-                    } else if (writer == ProviderWriter.SELECTION) {
-                        selectionService.updateGitLabRepositorySelection(
-                                WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
-                                RepositorySelection.SELECTED);
-                    } else if (writer == ProviderWriter.WEBHOOK) {
-                        var route = new GitLabEventInterceptor.AdmittedRoute(
-                                connectionId,
-                                workspaceId,
-                                Objects.requireNonNull(gitLab.getId()),
-                                COURSE_ID,
-                                COURSE,
-                                new Proof(UUID.randomUUID(), generation));
-                        var profile = new GitLabUserLookup(
-                                "gid://gitlab/User/" + STUDENT,
-                                "student",
-                                "student",
-                                null,
-                                GITLAB_URL + "/student",
-                                null,
-                                null);
-                        var reported = new GitLabEventInterceptor.ReportedMembership(
-                                COURSE_ID,
-                                List.of(new GitLabGroupMemberResponse(
-                                        new GitLabGroupMemberResponse.GitLabMemberUser(
-                                                "gid://gitlab/User/" + STUDENT,
-                                                "student",
-                                                "student",
-                                                null,
-                                                GITLAB_URL + "/student",
-                                                null),
-                                        new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
-                        GitLabRouteTestFixtures.handleMembership(
-                                route,
-                                projectAdmission
-                                        .captureConnection(workspaceId, route.providerId())
-                                        .orElseThrow(),
-                                Map.of(STUDENT, profile),
-                                reported,
-                                () -> transactionTemplate.executeWithoutResult(status -> handle(
-                                        memberHandler,
-                                        new GitLabMemberEventDTO(
-                                                GitLabMemberEventDTO.EVENT_USER_UPDATE,
-                                                "intro",
-                                                COURSE,
-                                                COURSE_ID,
-                                                "student",
-                                                "student",
-                                                null,
-                                                STUDENT,
-                                                "MAINTAINER",
-                                                null,
-                                                null,
-                                                null,
-                                                null))));
-                    } else {
-                        organizationMembershipListener.onOrganizationMembershipsSynced(
-                                OrganizationSyncedEvent.complete(course.getId(), COURSE));
+                    switch (writer) {
+                        case SELECTED ->
+                            assertThat(projection.project(workspaceId))
+                                    .isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
+                        case SELECTION ->
+                            selectionService.updateGitLabRepositorySelection(
+                                    WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
+                                    RepositorySelection.SELECTED);
+                        case WEBHOOK -> {
+                            var route = new GitLabEventInterceptor.AdmittedRoute(
+                                    connectionId,
+                                    workspaceId,
+                                    Objects.requireNonNull(gitLab.getId()),
+                                    COURSE_ID,
+                                    COURSE,
+                                    new Proof(UUID.randomUUID(), generation));
+                            var profile = new GitLabUserLookup(
+                                    "gid://gitlab/User/" + STUDENT,
+                                    "student",
+                                    "student",
+                                    null,
+                                    GITLAB_URL + "/student",
+                                    null,
+                                    null);
+                            var reported = new GitLabEventInterceptor.ReportedMembership(
+                                    COURSE_ID,
+                                    List.of(new GitLabGroupMemberResponse(
+                                            new GitLabGroupMemberResponse.GitLabMemberUser(
+                                                    "gid://gitlab/User/" + STUDENT,
+                                                    "student",
+                                                    "student",
+                                                    null,
+                                                    GITLAB_URL + "/student",
+                                                    null),
+                                            new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
+                            GitLabRouteTestFixtures.handleMembership(
+                                    route,
+                                    projectAdmission
+                                            .captureConnection(workspaceId, route.providerId())
+                                            .orElseThrow(),
+                                    Map.of(STUDENT, profile),
+                                    reported,
+                                    () -> transactionTemplate.executeWithoutResult(status -> handle(
+                                            memberHandler,
+                                            new GitLabMemberEventDTO(
+                                                    GitLabMemberEventDTO.EVENT_USER_UPDATE,
+                                                    "intro",
+                                                    COURSE,
+                                                    COURSE_ID,
+                                                    "student",
+                                                    "student",
+                                                    null,
+                                                    STUDENT,
+                                                    "MAINTAINER",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null))));
+                        }
+                        case ROSTER ->
+                            organizationMembershipListener.onOrganizationMembershipsSynced(
+                                    OrganizationSyncedEvent.complete(course.getId(), COURSE));
                     }
                 });
                 var blockedProvider = await().atMost(Duration.ofSeconds(20))

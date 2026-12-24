@@ -74,8 +74,9 @@ class PracticeScriptRunRecorder {
      *
      * @param report the collected report; {@code null} when the runner wrote none, which records each admissible practice
      *     as {@link ScriptRunStatus#NOT_FINISHED}
+     * @param receivedAt when the report arrived, which the start of each practice is counted back from
      */
-    void record(ReviewJob job, byte @Nullable [] report, Instant finishedAt) {
+    void record(ReviewJob job, byte @Nullable [] report, Instant receivedAt, Instant finishedAt) {
         List<ReviewAssignmentSnapshot> admissible;
         try {
             // The runner is given only the admissible practices, so only they can be missing from its report.
@@ -108,10 +109,20 @@ class PracticeScriptRunRecorder {
                             calls(run),
                             finishedAt,
                             run.error(),
+                            startedAt(job, run, receivedAt),
                             run.durationMs());
                 })
                 .toList());
         afterCommit(() -> reported.forEach(run -> scripts(run).increment()));
+    }
+
+    /** The sandbox says how long ago, not when, so its clock does not matter. A start before the attempt is false. */
+    private static @Nullable Instant startedAt(ReviewJob job, PracticeScriptRunReport run, Instant receivedAt) {
+        Integer agoMs = run.startedAgoMs();
+        Instant attemptStart = job.getExecutionStartedAt();
+        if (agoMs == null || attemptStart == null) return null;
+        Instant startedAt = receivedAt.minusMillis(agoMs);
+        return startedAt.isBefore(attemptStart) ? null : startedAt;
     }
 
     // The column has no schema of its own; the runner's review-session counts sit beside the host's calls.

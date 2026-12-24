@@ -58,7 +58,6 @@ import type {
 	CreateResultMarkResponse,
 	CreateReviewBatchResponse,
 	CreateReviewScheduleResponse,
-	CreateSupportShareResponse,
 	CreateTeamProjectJoinLinkResponse,
 	CreateWorkspaceResponse,
 	DeadlinePassedCard,
@@ -158,13 +157,11 @@ import type {
 	ListOwnItemReviewsResponse,
 	ListOwnResultsResponse,
 	ListOwnReviewsResponse,
-	ListOwnSupportSharesResponse,
 	ListPersonDataDeliveriesResponse,
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
 	ListProductFeedbackNeedsActionResponse,
-	ListReceivedSupportSharesResponse,
 	ListResearchReservedDaysResponse,
 	ListResponse,
 	ListResultMarksResponse,
@@ -196,9 +193,7 @@ import type {
 	PostedCard,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
-	PreviewSupportShareResponse,
 	ReadResponse,
-	ReadSupportShareResponse,
 	RecheckFeedbackDeliveryResponse,
 	RecordTeamDecisionResponse,
 	RefreshClientSessionResponse,
@@ -219,7 +214,6 @@ import type {
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
-	RevokeSupportShareResponse,
 	ScheduleErasureResponse,
 	SendCardCommandResponse,
 	SetConversationVoteResponse,
@@ -402,6 +396,9 @@ export const adminListLlmCallPoolsResponseTransformer = async (
 
 const llmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	if (data.keyRefusedAt) {
+		data.keyRefusedAt = new Date(data.keyRefusedAt);
+	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}
@@ -859,48 +856,6 @@ export const adminUpdateSilentModeResponseTransformer = async (
 	data: any,
 ): Promise<AdminUpdateSilentModeResponse> => {
 	data = instanceSettingsSchemaResponseTransformer(data);
-	return data;
-};
-
-const supportShareMessageSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	return data;
-};
-
-const supportShareTurnSchemaResponseTransformer = (data: any) => {
-	if (data.finishedAt) {
-		data.finishedAt = new Date(data.finishedAt);
-	}
-	data.queuedAt = new Date(data.queuedAt);
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-const supportShareReceivedSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	data.expiresAt = new Date(data.expiresAt);
-	data.messages = data.messages.map((item: any) =>
-		supportShareMessageSchemaResponseTransformer(item),
-	);
-	if (data.turn) {
-		data.turn = supportShareTurnSchemaResponseTransformer(data.turn);
-	}
-	return data;
-};
-
-export const listReceivedSupportSharesResponseTransformer = async (
-	data: any,
-): Promise<ListReceivedSupportSharesResponse> => {
-	data = data.map((item: any) => supportShareReceivedSchemaResponseTransformer(item));
-	return data;
-};
-
-export const readSupportShareResponseTransformer = async (
-	data: any,
-): Promise<ReadSupportShareResponse> => {
-	data = supportShareReceivedSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1388,32 +1343,6 @@ export const getSlackUserPreferencesResponseTransformer = async (
 	return data;
 };
 
-const supportShareSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	data.expiresAt = new Date(data.expiresAt);
-	if (data.lastReadAt) {
-		data.lastReadAt = new Date(data.lastReadAt);
-	}
-	if (data.revokedAt) {
-		data.revokedAt = new Date(data.revokedAt);
-	}
-	return data;
-};
-
-export const listOwnSupportSharesResponseTransformer = async (
-	data: any,
-): Promise<ListOwnSupportSharesResponse> => {
-	data = data.map((item: any) => supportShareSchemaResponseTransformer(item));
-	return data;
-};
-
-export const revokeSupportShareResponseTransformer = async (
-	data: any,
-): Promise<RevokeSupportShareResponse> => {
-	data = supportShareSchemaResponseTransformer(data);
-	return data;
-};
-
 const itemRefSchemaResponseTransformer = (data: any) => {
 	if (data.removedAt) {
 		data.removedAt = new Date(data.removedAt);
@@ -1540,6 +1469,9 @@ const workspaceListItemSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.deletionRequestedAt) {
+		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
 	}
@@ -1558,6 +1490,9 @@ const workspaceSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.deletionRequestedAt) {
+		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
 	}
@@ -2258,6 +2193,9 @@ export const submitHostVersionResponseTransformer = async (
 
 const workspaceLlmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	if (data.keyRefusedAt) {
+		data.keyRefusedAt = new Date(data.keyRefusedAt);
+	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}
@@ -4766,28 +4704,6 @@ export const scheduleErasureResponseTransformer = async (
 	data: any,
 ): Promise<ScheduleErasureResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
-	return data;
-};
-
-export const createSupportShareResponseTransformer = async (
-	data: any,
-): Promise<CreateSupportShareResponse> => {
-	data = supportShareSchemaResponseTransformer(data);
-	return data;
-};
-
-const supportSharePreviewSchemaResponseTransformer = (data: any) => {
-	data.messages = data.messages.map((item: any) =>
-		supportShareMessageSchemaResponseTransformer(item),
-	);
-	data.turn = supportShareTurnSchemaResponseTransformer(data.turn);
-	return data;
-};
-
-export const previewSupportShareResponseTransformer = async (
-	data: any,
-): Promise<PreviewSupportShareResponse> => {
-	data = supportSharePreviewSchemaResponseTransformer(data);
 	return data;
 };
 

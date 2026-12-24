@@ -13,14 +13,17 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -40,17 +43,10 @@ class ModulithVerificationTest {
             "/work/scm/gitlab/graphql/model/",
             "/connections/provider/outline/client/model/");
 
-    /**
-     * The eight classes that a released changelog names keep their old packages. Modulith would read each package as a
-     * module. {@code IntegrationStructuralRulesTest} allows exactly these classes there.
-     */
-    private static final List<String> FROZEN_MIGRATIONS = List.of("/hephaestus/core/", "/hephaestus/integration/");
-
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,
             location -> ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location)
-                    && VENDOR_MODELS.stream().noneMatch(location::contains)
-                    && FROZEN_MIGRATIONS.stream().noneMatch(location::contains));
+                    && VENDOR_MODELS.stream().noneMatch(location::contains));
 
     /** Modulith reads every class of a module again for each question about its dependencies. */
     private static final Map<String, List<ApplicationModuleDependency>> DEPENDENCIES = new ConcurrentHashMap<>();
@@ -128,6 +124,37 @@ class ModulithVerificationTest {
     @Test
     void shouldDeclareNoDependencyUpTheMentoringLayers() {
         assertThat(layerViolations(declaredDependencies())).isEmpty();
+    }
+
+    /**
+     * {@code ConnectionsStartsAloneIntegrationTest} starts the declared modules, so only this rule finds a declared one
+     * whose beans neither Connections nor a module below it needs any more. A module that is used for its types alone
+     * is such a module.
+     */
+    @Test
+    void shouldDeclareForConnectionsOnlyModulesWhoseBeansAreNeeded() {
+        var declared = declaredDependencies();
+
+        assertThat(withAllBelow(
+                        "connections",
+                        module -> Objects.requireNonNull(declared.get(module)).stream()
+                                .map(ModulithVerificationTest::moduleOf)))
+                .isEqualTo(withAllBelow(
+                        "connections",
+                        module -> MODULES.getModuleByName(module)
+                                .orElseThrow()
+                                .getBootstrapDependencies(MODULES)
+                                .map(needed -> needed.getIdentifier().toString())));
+    }
+
+    private static Set<String> withAllBelow(String module, Function<String, Stream<String>> below) {
+        var found = new HashSet<String>();
+        var next = new ArrayDeque<>(List.of(module));
+        while (!next.isEmpty()) {
+            String name = next.remove();
+            if (found.add(name)) below.apply(name).forEach(next::add);
+        }
+        return found;
     }
 
     /** A layer that names no module would leave every rule that reads the layers with nothing to check. */

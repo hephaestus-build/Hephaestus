@@ -349,5 +349,26 @@
     "questions": [],
     "quote": "Never match *all* or call __init__.",
     "quoted": true
+  },
+  {
+    "name": "emphasis around code that starts or ends with a period or a slash",
+    "criteria": "Do not commit **`.env`** files, and keep **`src/`** and *`/api/v2`* as they are.",
+    "questions": [],
+    "quote": "Do not commit .env files, and keep src/ and /api/v2 as they are.",
+    "quoted": true
+  },
+  {
+    "name": "a quote that drops the period of a name in emphasized code",
+    "criteria": "Do not commit **`.env`** files, and keep **`src/`** and *`/api/v2`* as they are.",
+    "questions": [],
+    "quote": "Do not commit env files",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the slash of a path in emphasized code",
+    "criteria": "Do not commit **`.env`** files, and keep **`src/`** and *`/api/v2`* as they are.",
+    "questions": [],
+    "quote": "keep src and",
+    "quoted": false
   }
 ]

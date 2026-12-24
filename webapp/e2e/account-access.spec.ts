@@ -19,7 +19,7 @@ import { problemType, type ProblemTypeSlug } from "@/lib/problem-detail";
 import { expect, loginAsDevAdmin, test } from "./fixtures.ts";
 import { expectFits, expectTabOrder, tabTo } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
-import { asReturningReader } from "./screenshots/first-visit.ts";
+import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
 import { E2E_API_URL } from "./urls.ts";
 
@@ -28,7 +28,7 @@ const PHONE = { width: 320, height: 640 };
 
 test.use({ colorScheme: "light", reducedMotion: "reduce", viewport: DESKTOP });
 
-test.beforeEach(async ({ context }) => asReturningReader(context));
+test.beforeEach(async ({ context }) => answerGetStarted(context, { hidden: true }));
 
 test.afterEach(async ({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 
@@ -403,6 +403,8 @@ test.describe("MCP client", () => {
 		const main = page.getByRole("main");
 		const allow = main.getByRole("button", { name: "Allow", exact: true });
 		const deny = main.getByRole("button", { name: "Deny" });
+		// The one choice that takes focus: changing practices includes reading them.
+		const change = main.getByRole("checkbox", { name: "Change practices" });
 		const retry = main.getByRole("button", { name: "Retry" });
 
 		await test.step("a failed read", async () => {
@@ -413,7 +415,7 @@ test.describe("MCP client", () => {
 			await expect(allow).toBeVisible();
 			await expect(main).toBeFocused();
 		});
-		await atEachWidth(page, async () => expectTabOrder(page, [allow, deny]));
+		await atEachWidth(page, async () => expectTabOrder(page, [change, allow, deny]));
 
 		await test.step("a sign-in check closes on Escape and gives focus back", async () => {
 			await context.route(
@@ -469,12 +471,14 @@ test.describe("MCP client", () => {
 		const main = page.getByRole("main");
 		const allow = main.getByRole("button", { name: "Confirm with passkey and allow" });
 		const deny = main.getByRole("button", { name: "Deny" });
+		// The one choice that takes focus: changing practices includes reading them.
+		const change = main.getByRole("checkbox", { name: "Change practices" });
 
 		await test.step("without a passkey, the page leads to the settings", async () => {
 			await page.goto(`/mcp/authorize?request=${REQUEST}`);
 			const add = main.getByRole("button", { name: "Add a passkey" });
 			await expect(add).toBeVisible();
-			await atEachWidth(page, async () => expectTabOrder(page, [add, deny]));
+			await atEachWidth(page, async () => expectTabOrder(page, [change, add, deny]));
 			await tabTo(page, add);
 			await page.keyboard.press("Enter");
 			await expect(page).toHaveURL((url) => url.pathname === "/settings");
@@ -487,7 +491,7 @@ test.describe("MCP client", () => {
 		await test.step("a refused check keeps focus on the button that repeats it", async () => {
 			await page.goto(`/mcp/authorize?request=${REQUEST}`);
 			await expect(allow).toBeVisible();
-			await atEachWidth(page, async () => expectTabOrder(page, [allow, deny]));
+			await atEachWidth(page, async () => expectTabOrder(page, [change, allow, deny]));
 			await device.failVerification(true);
 			await tabTo(page, allow);
 			await page.keyboard.press("Enter");

@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import java.util.Objects;
@@ -40,11 +42,15 @@ public class GitHubPullRequestReviewCommentEventHandler
 
     private final ProcessingContextFactory contextFactory;
     private final GitHubPullRequestReviewCommentProcessor commentProcessor;
+    private final GitHubWaitingEvents waitingEvents;
 
     GitHubPullRequestReviewCommentEventHandler(
-            ProcessingContextFactory contextFactory, GitHubPullRequestReviewCommentProcessor commentProcessor) {
+            ProcessingContextFactory contextFactory,
+            GitHubPullRequestReviewCommentProcessor commentProcessor,
+            GitHubWaitingEvents waitingEvents) {
         this.contextFactory = contextFactory;
         this.commentProcessor = commentProcessor;
+        this.waitingEvents = waitingEvents;
     }
 
     @Override
@@ -59,6 +65,9 @@ public class GitHubPullRequestReviewCommentEventHandler
 
     @Override
     public void handle(GitHubPullRequestReviewCommentEventDTO event, EventAttempt attempt) {
+        var comment = event.comment();
+        if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
+            waitingEvents.end(GitHubEventHeaders.reviewComment(comment.id()), attempt);
         attempt.once(() -> handleEvent(event));
     }
 

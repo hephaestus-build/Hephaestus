@@ -221,6 +221,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 workspace.getStatus(),
                 workspace.getClosingAt(),
                 workspace.getEraseAfter(),
+                workspace.getDeletionRequestedAt(),
                 workspace.getAccountLogin(),
                 Instant.EPOCH,
                 workspace.getFeatures().getPracticesEnabled(),

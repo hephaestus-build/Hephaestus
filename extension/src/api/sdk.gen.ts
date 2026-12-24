@@ -37,6 +37,9 @@ import type {
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
+	AdminClearNewWorkspaceLlmBudgetData,
+	AdminClearNewWorkspaceLlmBudgetErrors,
+	AdminClearNewWorkspaceLlmBudgetResponses,
 	AdminCompleteLlmModelPriceData,
 	AdminCompleteLlmModelPriceErrors,
 	AdminCompleteLlmModelPriceResponses,
@@ -94,6 +97,9 @@ import type {
 	AdminGetLlmUsageReportData,
 	AdminGetLlmUsageReportErrors,
 	AdminGetLlmUsageReportResponses,
+	AdminGetNewWorkspaceLlmBudgetData,
+	AdminGetNewWorkspaceLlmBudgetErrors,
+	AdminGetNewWorkspaceLlmBudgetResponses,
 	AdminGetOperatorStatementData,
 	AdminGetOperatorStatementErrors,
 	AdminGetOperatorStatementResponses,
@@ -196,6 +202,9 @@ import type {
 	AdminUpdateLoginProviderData,
 	AdminUpdateLoginProviderErrors,
 	AdminUpdateLoginProviderResponses,
+	AdminUpdateNewWorkspaceLlmBudgetData,
+	AdminUpdateNewWorkspaceLlmBudgetErrors,
+	AdminUpdateNewWorkspaceLlmBudgetResponses,
 	AdminUpdateOperatorStatementData,
 	AdminUpdateOperatorStatementErrors,
 	AdminUpdateOperatorStatementResponses,
@@ -252,7 +261,6 @@ import type {
 	AssignModelResponses,
 	AuthorizeMcpClientData,
 	AuthorizeMcpClientErrors,
-	AuthorizeMcpClientResponses,
 	BindPracticeGroupData,
 	BindPracticeGroupErrors,
 	BindPracticeGroupResponses,
@@ -348,9 +356,6 @@ import type {
 	CreateReviewScheduleData,
 	CreateReviewScheduleErrors,
 	CreateReviewScheduleResponses,
-	CreateSupportShareData,
-	CreateSupportShareErrors,
-	CreateSupportShareResponses,
 	CreateTeamProjectData,
 	CreateTeamProjectErrors,
 	CreateTeamProjectJoinLinkData,
@@ -890,9 +895,6 @@ import type {
 	ListOwnReviewsData,
 	ListOwnReviewsErrors,
 	ListOwnReviewsResponses,
-	ListOwnSupportSharesData,
-	ListOwnSupportSharesErrors,
-	ListOwnSupportSharesResponses,
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
@@ -917,9 +919,6 @@ import type {
 	ListProductFeedbackNeedsActionData,
 	ListProductFeedbackNeedsActionErrors,
 	ListProductFeedbackNeedsActionResponses,
-	ListReceivedSupportSharesData,
-	ListReceivedSupportSharesErrors,
-	ListReceivedSupportSharesResponses,
 	ListResearchReservedDaysData,
 	ListResearchReservedDaysErrors,
 	ListResearchReservedDaysResponses,
@@ -1032,9 +1031,6 @@ import type {
 	PreviewReviewScopeData,
 	PreviewReviewScopeErrors,
 	PreviewReviewScopeResponses,
-	PreviewSupportShareData,
-	PreviewSupportShareErrors,
-	PreviewSupportShareResponses,
 	PreviewTeamProjectJoinData,
 	PreviewTeamProjectJoinErrors,
 	PreviewTeamProjectJoinResponses,
@@ -1044,9 +1040,6 @@ import type {
 	ReadData,
 	ReadErrors,
 	ReadResponses,
-	ReadSupportShareData,
-	ReadSupportShareErrors,
-	ReadSupportShareResponses,
 	RecheckFeedbackDeliveryData,
 	RecheckFeedbackDeliveryErrors,
 	RecheckFeedbackDeliveryResponses,
@@ -1203,9 +1196,6 @@ import type {
 	RevokeSlackPersonalContextData,
 	RevokeSlackPersonalContextErrors,
 	RevokeSlackPersonalContextResponses,
-	RevokeSupportShareData,
-	RevokeSupportShareErrors,
-	RevokeSupportShareResponses,
 	RevokeTeamProjectJoinLinkData,
 	RevokeTeamProjectJoinLinkErrors,
 	RevokeTeamProjectJoinLinkResponses,
@@ -1308,6 +1298,9 @@ import type {
 	UpdateFeaturesData,
 	UpdateFeaturesErrors,
 	UpdateFeaturesResponses,
+	UpdateGetStartedData,
+	UpdateGetStartedErrors,
+	UpdateGetStartedResponses,
 	UpdateGitLabRepositorySelectionData,
 	UpdateGitLabRepositorySelectionErrors,
 	UpdateGitLabRepositorySelectionResponses,
@@ -2285,6 +2278,92 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/admin/llm/models/{id}/sharing",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Clear the shared-model budget that a new workspace starts with
+ *
+ * A workspace created afterwards has no choice for that budget until an instance admin makes one. Existing workspaces keep their own budget.
+ */
+export const adminClearNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminClearNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminClearNewWorkspaceLlmBudgetResponses,
+	AdminClearNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).delete<
+		AdminClearNewWorkspaceLlmBudgetResponses,
+		AdminClearNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+	});
+
+/**
+ * Get the shared-model budget that a new workspace starts with
+ */
+export const adminGetNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminGetNewWorkspaceLlmBudgetResponses,
+	AdminGetNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		AdminGetNewWorkspaceLlmBudgetResponses,
+		AdminGetNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+	});
+
+/**
+ * Choose the shared-model budget that a new workspace starts with: an amount, or no limit
+ *
+ * Applies only to workspaces created afterwards. The body is the one of a workspace's budget.
+ */
+export const adminUpdateNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdateNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminUpdateNewWorkspaceLlmBudgetResponses,
+	AdminUpdateNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminUpdateNewWorkspaceLlmBudgetResponses,
+		AdminUpdateNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -4008,52 +4087,6 @@ export const adminUpdateSilentMode = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the support shares you can read now
- */
-export const listReceivedSupportShares = <ThrowOnError extends boolean = false>(
-	options?: Options<ListReceivedSupportSharesData, ThrowOnError>,
-): RequestResult<
-	ListReceivedSupportSharesResponses,
-	ListReceivedSupportSharesErrors,
-	ThrowOnError
-> =>
-	(options?.client ?? client).get<
-		ListReceivedSupportSharesResponses,
-		ListReceivedSupportSharesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/support-shares",
-		...options,
-	});
-
-/**
- * Read a support share addressed to you
- *
- * Each read counts, and the person sees the count and the time of the last read.
- */
-export const readSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<ReadSupportShareData, ThrowOnError>,
-): RequestResult<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).get<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/support-shares/{shareId}",
-		...options,
-	});
-
-/**
  * List accounts (paged)
  */
 export const adminListUsers = <ThrowOnError extends boolean = false>(
@@ -4164,7 +4197,7 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Set or clear a workspace's monthly cap on host-funded LLM spend
+ * Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit
  */
 export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<AdminUpdateWorkspaceLlmBudgetData, ThrowOnError>,
@@ -4527,12 +4560,8 @@ export const listIdentityProviders = <ThrowOnError extends boolean = false>(
  */
 export const authorizeMcpClient = <ThrowOnError extends boolean = false>(
 	options?: Options<AuthorizeMcpClientData, ThrowOnError>,
-): RequestResult<AuthorizeMcpClientResponses, AuthorizeMcpClientErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AuthorizeMcpClientResponses,
-		AuthorizeMcpClientErrors,
-		ThrowOnError
-	>({
+): RequestResult<unknown, AuthorizeMcpClientErrors, ThrowOnError> =>
+	(options?.client ?? client).get<unknown, AuthorizeMcpClientErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -4608,6 +4637,10 @@ export const approveMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		],
 		url: "/mcp/oauth/requests/{requestId}/approval",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -6222,52 +6255,6 @@ export const getSlackUserPreferences = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/slack/preferences",
-		...options,
-	});
-
-/**
- * List your support shares, also the ended ones
- */
-export const listOwnSupportShares = <ThrowOnError extends boolean = false>(
-	options?: Options<ListOwnSupportSharesData, ThrowOnError>,
-): RequestResult<ListOwnSupportSharesResponses, ListOwnSupportSharesErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListOwnSupportSharesResponses,
-		ListOwnSupportSharesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/support-shares",
-		...options,
-	});
-
-/**
- * Revoke a support share now
- *
- * The recipient can no longer read it. It stays in your list as revoked.
- */
-export const revokeSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<RevokeSupportShareData, ThrowOnError>,
-): RequestResult<RevokeSupportShareResponses, RevokeSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		RevokeSupportShareResponses,
-		RevokeSupportShareErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/support-shares/{shareId}",
 		...options,
 	});
 
@@ -7970,7 +7957,7 @@ export const workspaceListAvailableLlmModels = <ThrowOnError extends boolean = f
 	});
 
 /**
- * Set or clear this workspace's monthly cap on its own-provider LLM spend
+ * Choose this workspace's monthly budget on its own-provider LLM spend: an amount, or no limit
  */
 export const updateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateWorkspaceLlmBudgetData, ThrowOnError>,
@@ -8641,6 +8628,28 @@ export const dismissMemberOnboarding = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/dismissal",
 		...options,
+	});
+
+/**
+ * Hide or show Get started in this workspace, on each of your devices
+ */
+export const updateGetStarted = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGetStartedData, ThrowOnError>,
+): RequestResult<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError> =>
+	(options.client ?? client).put<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/onboarding/me/get-started",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -12110,58 +12119,6 @@ export const updateWorkspaceSupportResources = <ThrowOnError extends boolean = f
 	});
 
 /**
- * Share this turn with one instance admin for 7 days
- */
-export const createSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<CreateSupportShareData, ThrowOnError>,
-): RequestResult<CreateSupportShareResponses, CreateSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CreateSupportShareResponses,
-		CreateSupportShareErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Show exactly what an instance admin would read if you share this turn
- */
-export const previewSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewSupportShareData, ThrowOnError>,
-): RequestResult<PreviewSupportShareResponses, PreviewSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewSupportShareResponses,
-		PreviewSupportShareErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Whether a sync is running in this workspace
  */
 export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
@@ -12186,7 +12143,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * List your team projects
  *
- * The team projects that you are a current member of, by name. A workspace admin also gets only their own.
+ * The team projects that you are a current member of, by name. A workspace admin also gets only their own. While the team mentor is off, you can leave a team but not open it.
  */
 export const listMyTeamProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListMyTeamProjectsData, ThrowOnError>,

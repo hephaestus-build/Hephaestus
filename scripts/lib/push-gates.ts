@@ -83,6 +83,7 @@ export const pushChecks = {
 		"scripts/check-openapi-lint.ts",
 		"scripts/check-api-operation-classification.ts",
 		"scripts/check-api-pagination.ts",
+		"scripts/check-promise-inputs.ts",
 		"scripts/check-architecture-debt.ts",
 		"scripts/check-module-borders.ts",
 		"scripts/check-moved-literals.ts",

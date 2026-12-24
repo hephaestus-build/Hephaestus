@@ -132,19 +132,10 @@ Thus, the boundary protects data and actions, not the extension's presence:
   Thus, a double click, reload, lost reply, or restarted worker never sends it twice.
   A request without an answer appears as unknown and is never retried.
   A `200 REFUSED` is the server's answer, shown unchanged.
-  Approval or rejection of feedback stays in the web app, which owns the complete decision package.
 - **Everything the page passes is untrusted.** The frame URL carries an opaque per-mounting token, provider, and validated theme enum.
-  For a list-row preview, it also carries the row's work address.
   None of this can open the report or select a workspace.
   The worker keeps the reader's open-state and workspace choices per tab, work, and session generation.
   Only the frame can set them.
-  A preview starts closed, regardless of how the page created it.
-- **A list row is a selector, not an authority.** The page can frame the preview itself and name any row.
-  The worker accepts the row address only as canonical work in the repository and kind shown by the tab.
-  It reads the tab with `tabs.get` and rereads it after every await.
-  Another list, filter, or page makes the result stale.
-  A row reaches only the line and reader's own comments (`get-context`, `get-work-feedback`).
-  Results, admin records, and review changes belong to the work page.
 - **The page can still observe the extension.** It can see that the report exists and its frame's
   size. The page and the frame exchange only readiness, height and theme messages. Nothing here hides
   that the user runs the extension or when they open the report.
@@ -170,25 +161,6 @@ We also checked the GitHub files view signed out:
 Providers keep hidden tab panes in the page, so only a visible slot counts, including panes hidden
 with `content-visibility` as GitLab uses for inactive views. Commits, checks, pipelines and
 repository pages have none. `e2e/provider-pages.ts` mirrors these shapes.
-
-On a repository's list, the provider's own title hook identifies rows, never an arbitrary list-item link.
-A row can carry other links, and a page can hold other lists.
-GitLab's work items put a full-row overlay link first.
-
-| List                                                     | Row and title                                                                                        | Preview                          |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------- |
-| GitHub `/pulls`                                          | `ul[data-listview-component=items-list] > li`, `h3 > a[data-testid=listitem-title-link]`             | last in the row, across its grid |
-| GitHub `/issues`                                         | `ul[data-listview-component=items-list] li` (virtualized), `h3 > a[data-testid=issue-pr-title-link]` | last in the row, across its grid |
-| GitLab `/-/merge_requests`, `/-/issues`, `/-/work_items` | `li[data-testid=issuable-container]`, `a[data-testid=issuable-title-link]` in `.issuable-main-info`  | last in `.issuable-main-info`    |
-
-The inspect control goes immediately after the title's heading, never inside it.
-Thus, the heading keeps the provider's name.
-The control sits above the row's overlay link.
-It stops the row's click, pointer, and key handlers, which would otherwise treat it as a row click.
-
-Providers reuse rows for other work.
-Every sync, including a changed link address, leaves exactly one control per row for the work the row now names.
-It closes a preview whose work no row names anymore.
 
 The worker registers content scripts at runtime, only for provider origins granted by the user.
 When grants change, it registers them again. GitHub and GitLab are single-page apps.
@@ -428,8 +400,7 @@ reader's results, practice, outcome and one sentence each, and under a not met r
 summary of each problem. Then the precise review time and the
 links into the web app. Nothing inside opens further, and nothing repeats what the line already says.
 
-A list row gets no report.
-It gets one unboxed line (`RowPreview`), filled immediately, with the same sentence and links to the first comments. Each action has one visible placement. The report omits successfully empty groups, but still shows loading and failure states.
+Each action has one visible placement. The report omits successfully empty groups, but still shows loading and failure states.
 
 Keep Hephaestus visibly identified even when the report has a warning or error. Provider styling
 must not make a Hephaestus result look like a provider's merge check.
@@ -448,11 +419,11 @@ second component tree or framework.
 
 - **Unit** (`test:extension`): provider URL grammar, RPC validation, sender checks, and the session state machine against a fake `browser` API.
   The state machine includes single-flight refresh and generation drops.
-  Tests cover sign-in, context resolution, list-row placement and alignment, and provider origins registered by grants.
+  Tests cover sign-in, context resolution, and provider origins registered by grants.
   Lint applies the web app's Vitest policy.
   Thus, a test narrows with `src/testing/required.ts`, not a branch.
 - **Stories** (`test:extension:stories`): designed states of each surface, rendered from props without network access.
-  They cover the report's identical height, the list row's single line, and flat opened reports.
+  They cover the report's identical height and flat opened reports.
   They also cover long lists, narrow windows, and provider themes.
   They cover the confirmation window's ready, sending, done, refused, unknown, and invalid states, plus settings.
   The accessibility check runs at `error`.
@@ -561,7 +532,6 @@ To publish it, you need, once:
    Justify each permission (`storage`, `identity`, `scripting`, and optional host permissions).
    Declare no remote code and the limited-use disclosure.
    After site permission, supported work addresses go automatically to the user's own instance.
-   A list row's work address goes only when the user presses its Hephaestus button.
    The extension collects no page content, sells nothing, and uses nothing for another purpose.
 
 **Release is blocked** until all these conditions hold:
@@ -615,8 +585,7 @@ Suggested listing description:
 > mistakes, so check it against your work. See what Hephaestus found on the pull request, merge
 > request or issue you are reading, right in the page on GitHub or GitLab. One line says how many
 > comments Hephaestus posted there for you and when the work was reviewed. Open it to jump to each comment and to see what the review
-> concluded about your work. Everything else is one link away in Hephaestus. On a repository's list,
-> press a row's Hephaestus button for a one-line preview without leaving the list.
+> concluded about your work. Everything else is one link away in Hephaestus.
 >
 > Ask for a review from the page: a small Hephaestus window shows exactly what will happen, and
 > nothing changes until you confirm there.
@@ -626,7 +595,7 @@ Suggested listing description:
 > On an allowed site, the extension sends each opened pull request, merge request, or issue address to that instance immediately.
 >
 > It uses the address to look up the review.
-> It sends a list row's address only when you press its Hephaestus button. It does not upload the page's
+> It does not upload the page's
 > text, look up any other page, or collect a browsing history. Feedback
 > meant for a developer's private practice page or for Hephaestus is never shown. A Hephaestus account and
 > access to a connected workspace are required.
@@ -677,7 +646,7 @@ the dashboard's private test-instructions field, keeping credentials out of the 
 1. Connect, sign in, finish the app's account setup if needed, and allow each demonstration site.
 2. Open the supplied issue and pull/merge-request links, and their changes. The practice review sits
    after the description and above the changed files. Open it and compare its comments and
-   results with the app. On a list, press a row's Hephaestus button and check the one line.
+   results with the app.
 3. Choose **Request review** on a disposable work item: the confirmation window names the work and
    workspace. Cancel once, then confirm once and check the outcome shown. Nothing in the page itself
    sends a change.

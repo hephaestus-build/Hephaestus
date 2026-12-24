@@ -6,10 +6,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Whether the mentor keeps an advice entry. The owner's dismissal is a separate fact. */
-@ContinuingLifecycle("A retired entry stays the one entry for its developer and practice; the next advice reopens it.")
+/** Whether the mentor keeps an entry of a team's guidance. */
+@ContinuingLifecycle("A retired entry stays the one entry for its team and practice; the next revision reopens it.")
 public enum AdviceState implements Lifecycle<AdviceState> {
-    /** The entry shows its latest revision, unless the owner dismissed it or its evidence is gone. */
+    /** The entry shows its latest revision, unless its evidence is gone. */
     CURRENT,
     /** The mentor retired it with a reason. A later revision makes it current again. */
     RETIRED;

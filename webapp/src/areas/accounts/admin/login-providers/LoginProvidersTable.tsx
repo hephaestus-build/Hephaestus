@@ -296,8 +296,9 @@ export function LoginProvidersTable({
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							Nobody can sign in or connect an account with this provider after that. No account is
-							deleted, but people who sign in with this provider need another one. You cannot undo
-							this.
+							deleted, but people who sign in with this provider need another one. If the
+							configuration of the server still sets this provider, the next start of the server can
+							add it again and turn it on. To keep it off, disable it instead.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<DependentAccountsNotice accounts={dependentAccounts} removal="delete" />

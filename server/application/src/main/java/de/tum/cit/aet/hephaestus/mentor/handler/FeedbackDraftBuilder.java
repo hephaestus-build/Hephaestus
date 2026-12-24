@@ -91,7 +91,7 @@ public final class FeedbackDraftBuilder {
                         refusal.rule(),
                         refusal.field());
                 throw new FeedbackTextRefusedException(
-                        piece.destination(), refusal.rule().name(), refusal.field());
+                        piece.destination(), refusal.rule().name(), refusal.field(), refusal.kind());
             }
             var support = piece.resultIds().stream()
                     .filter(byId::containsKey)

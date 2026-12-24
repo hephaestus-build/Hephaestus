@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -186,6 +187,34 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 WHERE j.kind = 'RECORD_DELETED' AND g.account_id = ?
                 """, Boolean.class, account)).containsExactly(true);
         });
+    }
+
+    @Test
+    void shouldConfirmTheSameAiChoiceAfterABucketOutage() {
+        long account =
+                Objects.requireNonNull(persistAccount("AI choice requester").getId());
+
+        when(bucket.store(any(), any())).thenReturn(false);
+        expectJournalPending(refuseAi(account));
+        assertThat(accounts.findById(account).orElseThrow().getAiChoice())
+                .as("the choice counts while its copy is pending")
+                .isEqualTo(AiChoice.NO_AI);
+        expectJournalPending(refuseAi(account));
+
+        when(bucket.store(any(), any())).thenReturn(true);
+        refuseAi(account).expectStatus().isOk().expectBody(Void.class);
+        assertThat(jdbc.queryForList("""
+                SELECT shipped_at IS NOT NULL FROM privacy_journal
+                WHERE kind = 'AI_CHOICE_NARROWED' AND (refs->>'accountId')::bigint = ?
+                """, Boolean.class, account)).containsExactly(true);
+    }
+
+    private WebTestClient.ResponseSpec refuseAi(long account) {
+        return client.put()
+                .uri("/user/ai-choice")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .bodyValue(Map.of("choice", "NO_AI", "wordingVersion", "2026-12-23"))
+                .exchange();
     }
 
     /**

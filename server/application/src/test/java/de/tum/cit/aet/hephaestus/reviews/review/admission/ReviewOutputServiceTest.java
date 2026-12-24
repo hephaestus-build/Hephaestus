@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateParser;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.NotMetCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
@@ -82,20 +83,27 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamBoardDescriptor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -720,7 +728,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
         assertWithheld(
                 CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED + ", but no search of the whole checkout names what it says is absent");
+                NAMED
+                        + ", but no search of the whole checkout names what it says is absent: \"No @ControllerAdvice exists in the checkout.\"");
     }
 
     @ParameterizedTest
@@ -825,7 +834,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .record(job);
         assertWithheld(
                 CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED + ", but no search of the whole checkout names what it says is absent");
+                NAMED
+                        + ", but no search of the whole checkout names what it says is absent: \"No other tests cover AuthService.\"."
+                        + " The search \"test\" does not count, because each of its words is too short, too general, or starts or ends with _ or -");
     }
 
     @Test
@@ -839,7 +850,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .record(job);
         assertWithheld(
                 CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED + ", but no search of the whole checkout names what it says is absent");
+                NAMED
+                        + ", but no search of the whole checkout names what it says is absent: \"The repository has no retries.\"");
     }
 
     /**
@@ -867,9 +879,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                                 }))
                 .record(job);
 
-        assertWithheld(
+        assertWithheldAs(
                 CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED + ", but no search of the whole checkout names what it says is absent");
+                "That names a whole category, and no search of words can show that one is absent");
     }
 
     /**
@@ -903,7 +915,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             assertThat(staged).isEmpty();
             assertWithheld(
                     CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                    NAMED + ", but no search of the whole checkout names what it says is absent");
+                    NAMED + ", but no search of the whole checkout names what it says is absent: \"" + prerequisite
+                            + "\"");
         }
     }
 
@@ -2361,19 +2374,196 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         verifyNoInteractions(membership, results);
     }
 
+    private static Stream<Arguments> searchesThatDoNotCount() {
+        return Stream.of(
+                Arguments.of(
+                        "No design record exists in the repository.",
+                        "charts/base|ADR|design record",
+                        "a slash and a space"),
+                Arguments.of(
+                        "The repository has no container build file.",
+                        "podman compose|buildpack|pack_files",
+                        "a space"),
+                Arguments.of("No code handles an expired badge.", "badge.*expired", "a dot and the character \"*\""),
+                Arguments.of("Nothing in the project catches QueueClosed.", "(queue|Queue)Closed", "a bracket"),
+                Arguments.of(
+                        "The repository has no retry limit.", "retry\\s+limit", "a backslash and the character \"+\""),
+                Arguments.of("No other file uses settings.yaml.", "settings.yaml", "a dot"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("searchesThatDoNotCount")
+    void shouldNameTheClaimAndTheSearchThatDidNotCountWhenItWithholdsAnAbsence(
+            String absence, String pattern, String reason) {
+        pr50Capture(SourceCompleteness.COMPLETE);
+        var request = pr50ErrorHandling(List.of(searched(PR50_HEAD, "(?i)" + pattern)), worded(absence));
+        String message = WORDED + ", but no search of the whole checkout names what it says is absent: \"" + absence
+                + "\". The search \"" + pattern + "\" does not count, because it holds " + reason;
+
+        assertThat(service.check(job, request))
+                .containsExactly(new ReviewOutputService.Refused(CandidateRefusal.ABSENCE_NOT_SEARCHED, message));
+        verifyNoInteractions(membership, results);
+
+        prepare(job, request).record(job);
+        assertThat(staged).isEmpty();
+        assertWithheld(CandidateRefusal.ABSENCE_NOT_SEARCHED, message);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"(?i)zzz_absent_marker", "(?i)mail queue|badge printer"})
+    void shouldStillWithholdAnAbsenceWhenItsOnlySearchWasForSomethingElse(String pattern) {
+        pr50Capture(SourceCompleteness.COMPLETE);
+
+        prepare(
+                        job,
+                        pr50ErrorHandling(
+                                List.of(searched(PR50_HEAD, pattern)),
+                                worded("No design record exists in the repository.")))
+                .record(job);
+
+        assertWithheldAs(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No design record exists in the repository.");
+    }
+
+    /** The store refuses a longer detail, and that would stop the whole attempt. */
+    @Test
+    void shouldKeepTheRefusalWithinTheStoredLengthWhenTheClaimAndTheSearchesAreLong() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+        var searches = IntStream.range(0, 20)
+                .mapToObj(search -> searched(PR50_HEAD, search + "\uD83D\uDE42\uD83D\uDE80\uD83E\uDDED".repeat(80)))
+                .toList();
+        String absence = "No design record exists in the repository" + ", its pages or its archive".repeat(20);
+
+        var refusals = service.check(job, pr50ErrorHandling(searches, worded(absence)));
+
+        assertThat(refusals).singleElement().satisfies(refused -> {
+            assertThat(refused.message())
+                    .contains("No design record exists in the repository", "\uD83D\uDE42…\" does not count")
+                    .endsWith("17 more do not count")
+                    .hasSizeLessThanOrEqualTo(1000);
+            assertThat(refused.message().codePoints())
+                    .as("no half of a character")
+                    .noneMatch(point -> Character.getType(point) == Character.SURROGATE);
+        });
+    }
+
+    @Test
+    void shouldOfferACorrectionWhenAClaimAboutTheCheckoutHasNoSearchOfIt() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+
+        assertThat(service.check(job, pr50ErrorHandling(List.of(), UnaryOperator.identity())))
+                .containsExactly(
+                        new ReviewOutputService.Refused(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED));
+        verifyNoInteractions(membership, results);
+    }
+
+    /** A left-out example claims nothing, so its note cannot withhold the problem that stays. */
+    @Test
+    void shouldJudgeOnlyWhatIsKeptWhenTheVerifierLeavesAnExampleOut() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), any(), any(), any()))
+                .thenAnswer(invocation -> ((NotMetCandidate) invocation.getArgument(3)).withoutExample());
+        var request = pr50ErrorHandling(List.of(), candidate -> {
+            var _ = worded("A negative page makes from negative.").apply(candidate);
+            candidate
+                    .putObject("example")
+                    .put("note", "No other file handles a negative page.")
+                    .set(
+                            "citation",
+                            candidate
+                                    .path("problems")
+                                    .get(0)
+                                    .path("citations")
+                                    .get(0)
+                                    .deepCopy());
+            return candidate;
+        });
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged).singleElement().satisfies(result -> {
+            assertThat(result.example()).isNull();
+            assertThat(result.problems()).hasSize(1);
+        });
+    }
+
+    /** Why the session does not hear of a refusal before its result is staged. */
+    private static final Map<CandidateRefusal, String> WITHOUT_CORRECTION = Map.ofEntries(
+            Map.entry(CandidateRefusal.MALFORMED_CANDIDATE, "The runner refuses the shape when it is submitted."),
+            Map.entry(CandidateRefusal.OUTCOME_PROBLEM_MISMATCH, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.WARRANT_OUTCOME_MISMATCH, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.RESULT_CITATIONS_REQUIRED, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.EXAMPLE_OUTCOME_MISMATCH, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.DUPLICATE_PROBLEM_KEY, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.BASIS_STATE_UNSUPPORTED, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.BASIS_REVISION_UNSUPPORTED, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.UNDECLARED_SOURCE_CITED, "The runner refuses it when it is submitted."),
+            Map.entry(CandidateRefusal.BASIS_WITNESS_MISSING, "The runner refuses the witness when it is submitted."),
+            Map.entry(CandidateRefusal.MET_COVERAGE_INCOMPLETE, "The runner asks the session to read the rest first."),
+            Map.entry(CandidateRefusal.COVERAGE_INCONSISTENT, "The runner writes the receipts, not the session."),
+            Map.entry(CandidateRefusal.SOURCE_UNAVAILABLE, "The capture does not hold the source for any answer."),
+            Map.entry(CandidateRefusal.UNFINISHED_RUN_CITED, "The cited run has no outcome that an answer could use."),
+            Map.entry(CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM, "Admission leaves the example out instead."));
+
+    /** A new refusal either has a correction with its own ask in the runner, or says here why it has none. */
+    @ParameterizedTest
+    @EnumSource(CandidateRefusal.class)
+    void shouldTellTheSessionOfARefusalOrSayWhyNot(CandidateRefusal refusal) throws IOException {
+        boolean correctable = ReviewOutputService.CORRECTABLE.contains(refusal);
+        assertThat(WITHOUT_CORRECTION.containsKey(refusal))
+                .as("%s has a reason to stay without a correction", refusal)
+                .isNotEqualTo(correctable);
+        if (!correctable) return;
+        var runner = Files.readString(Path.of("src/main/resources/agent/pi-runner.ts"));
+        var asks = runner.substring(runner.indexOf("const CORRECTION_ASKS"));
+        assertThat(asks.substring(0, asks.indexOf("\n};")))
+                .as("the runner's ask for %s", refusal)
+                .containsPattern("\n\t" + refusal.wireValue() + ":");
+    }
+
     @Test
     void shouldOfferACorrectionForAParserRefusalThatACorrectionCanAnswer() {
         pr50Capture(SourceCompleteness.COMPLETE);
         var request = pr50ErrorHandling(List.of(searched(PR50_HEAD)), candidate -> {
-            ((ObjectNode) candidate.path("problems").get(0).path("basis")).put("head", 3);
+            var problems = (ArrayNode) candidate.path("problems");
+            ((ObjectNode) problems.get(0).path("basis")).put("head", 3);
+            var second = ((ObjectNode) problems.get(0)).deepCopy();
+            ((ObjectNode) second.path("basis")).put("head", 5);
+            problems.add(second);
             return candidate;
         });
 
-        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
-            assertThat(refused.reason()).isEqualTo(CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE);
-            assertThat(refused.message()).contains("its basis names citation 3, and it has 1");
-        });
+        // One refusal names every basis out of range, so one correction can fix them all.
+        assertThat(service.check(job, request))
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
+                        "problem 0: its basis names citation 3, and it has 1;"
+                                + " problem 1: its basis names citation 5, and it has 1"));
         verifyNoInteractions(membership, results);
+    }
+
+    /** The store refuses a longer detail, and with it the whole stage. The check still gives the correction all of it. */
+    @Test
+    void shouldStoreNoMoreOfALongRefusalThanTheStoreKeeps() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of());
+        var message = "The cited lines context/snapshot/main.txt:1-2 are not within exactly one element; ".repeat(20);
+        doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, message, null))
+                .when(verifier)
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
+        var request = boardNotMet("The row names no impact", """
+                {"type":"duty","criterionQuote":"at least one specifically named impact","event":0,
+                 "explanation":"The row holds a heading only"}""", "{}");
+
+        assertThat(service.check(job, request))
+                .containsExactly(
+                        new ReviewOutputService.Refused(CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, message));
+
+        prepare(job, request).record(job);
+        assertWithheldAs(
+                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+                message.substring(0, ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL - 1) + "…");
     }
 
     /** The duty differs from the pinned criteria by one word: one correction, and still no admission without it. */

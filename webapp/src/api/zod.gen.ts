@@ -170,10 +170,18 @@ export const zAccountAiChoice = z.object({
 
 export const zAccountAiChoiceRequest = z.object({
 	choice: zAiChoice,
+	wordingVersion: z
+		.string()
+		.regex(/\d{4}-\d{2}-\d{2}/)
+		.optional(),
 });
 
 export const zAiChoiceRequest = z.object({
 	choice: zAiChoice,
+	wordingVersion: z
+		.string()
+		.regex(/\d{4}-\d{2}-\d{2}/)
+		.optional(),
 });
 
 export const zAiModelBrand = z.enum([
@@ -1238,7 +1246,7 @@ export const zFeedbackCopySummary = z.object({
 	state: zFeedbackCardCopyState,
 });
 
-export const zFeedbackDecisionAction = z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]);
+export const zFeedbackDecisionAction = z.enum(["WITHDRAW", "RESTORE"]);
 
 export const zFeedbackDecisionReason = z.enum([
 	"INCORRECT",
@@ -1568,6 +1576,10 @@ export const zGeneratedPathReview = z.object({
 	patterns: z.array(z.string()),
 	reason: z.string().nullable(),
 	withheld: z.boolean(),
+});
+
+export const zGetStartedRequest = z.object({
+	hidden: z.boolean(),
 });
 
 export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
@@ -2458,6 +2470,16 @@ export const zLlmApiProtocol = z.enum([
 
 export const zLlmAuthMode = z.enum(["BEARER", "API_KEY"]);
 
+/**
+ * What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.
+ */
+export const zLlmBudgetChoice = z.enum([
+	"NOT_CHOSEN",
+	"LIMIT",
+	"NO_LIMIT",
+	"NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+]);
+
 export const zLlmBudgetVerdict = z.enum(["WITHIN", "EXHAUSTED", "UNVERIFIABLE"]);
 
 /**
@@ -2627,11 +2649,13 @@ export const zLlmUnmeasuredUsage = z.object({
 export const zAdminWorkspaceLlmUsage = z.object({
 	displayName: z.string(),
 	events: z.int(),
+	instanceBudgetChoice: zLlmBudgetChoice,
 	instanceBudgetVerdict: zLlmBudgetVerdict,
 	instanceMonthlyBudgetUsd: z.number().optional(),
 	instancePaused: z.boolean(),
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
+	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
 	ownProviderMonthlyBudgetUsd: z.number().optional(),
@@ -2739,6 +2763,13 @@ export const zLoginProviderView = z.object({
 });
 
 /**
+ * What the account allows on the consent page.
+ */
+export const zMcpConsentApproval = z.object({
+	scopes: z.array(z.string().min(1)).min(1).max(16),
+});
+
+/**
  * Where the browser goes next: the client's redirect, with the code or the refusal.
  */
 export const zMcpConsentRedirect = z.object({
@@ -2827,6 +2858,7 @@ export const zLlmConnection = z.object({
 	enabled: z.boolean(),
 	hasApiKey: z.boolean(),
 	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -2858,6 +2890,14 @@ export const zMovePracticeRequest = z.object({
 		.int()
 		.gte(0)
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
+ */
+export const zNewWorkspaceBudget = z.object({
+	choice: zLlmBudgetChoice,
+	monthlyBudgetUsd: z.number().optional(),
 });
 
 export const zNotificationPreferences = z.object({
@@ -5059,6 +5099,11 @@ export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
+	"REVIEWS_OFF",
+	"AUTOMATIC_REVIEWS_OFF",
+	"NO_MODEL",
+	"UNOFFERED_CAPABILITIES",
+	"UNCAPTURABLE_READS",
 	"DELIVERY_PAUSED",
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
@@ -6126,28 +6171,6 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zReviewHealthEvidence = z.union([
-	zQueueStallEvidence,
-	zQueueBudgetEvidence,
-	zDeliveryEvidence,
-	zFeedbackModeEvidence,
-	zScopeEvidence,
-]);
-
-export const zReviewHealthProblem = z.object({
-	code: zReviewHealthCode,
-	drillDown: z.string(),
-	evidence: zReviewHealthEvidence,
-	severity: zReviewHealthSeverity,
-});
-
-/**
- * Current problems with review operation or workspace configuration
- */
-export const zReviewHealth = z.object({
-	problems: z.array(zReviewHealthProblem),
-});
-
 export const zScriptKind = z.enum(["BUILTIN", "CUSTOM"]);
 
 export const zScriptNoResultCause = z.enum(["EVIDENCE_NOT_READ", "SESSION_ENDED"]);
@@ -6494,6 +6517,34 @@ export const zStopRestoreChecksRequest = z.object({
 	heldSince: z.string(),
 });
 
+export const zStoppedPracticesEvidence = z.object({
+	practicesStopped: z.int(),
+	slugs: z.array(z.string()),
+});
+
+export const zReviewHealthEvidence = z.union([
+	zQueueStallEvidence,
+	zQueueBudgetEvidence,
+	zStoppedPracticesEvidence,
+	zDeliveryEvidence,
+	zFeedbackModeEvidence,
+	zScopeEvidence,
+]);
+
+export const zReviewHealthProblem = z.object({
+	code: zReviewHealthCode,
+	drillDown: z.string(),
+	evidence: zReviewHealthEvidence,
+	severity: zReviewHealthSeverity,
+});
+
+/**
+ * Current problems with review operation or workspace configuration
+ */
+export const zReviewHealth = z.object({
+	problems: z.array(zReviewHealthProblem),
+});
+
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
  */
@@ -6585,113 +6636,6 @@ export const zSupportResourcesSource = z.enum(["WORKSPACE", "INSTANCE"]);
 export const zSupportResources = z.object({
 	source: zSupportResourcesSource.optional(),
 	text: z.string().optional(),
-});
-
-export const zSupportShareMessageAuthor = z.enum(["QUESTION", "ANSWER"]);
-
-/**
- * One message of a shared turn, exactly as the person saw it when they shared it.
- */
-export const zSupportShareMessage = z.object({
-	author: zSupportShareMessageAuthor,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	entryId: z.uuid(),
-	text: z.string(),
-});
-
-export const zSupportSharePreviewRequest = z.object({
-	includeText: z.boolean(),
-});
-
-/**
- * An instance admin who can receive a support share.
- */
-export const zSupportShareRecipient = z.object({
-	accountId: z.string(),
-	displayName: z.string(),
-});
-
-export const zSupportShareRequest = z.object({
-	includeText: z.boolean(),
-	recipientAccountId: z.string().regex(/[1-9][0-9]{0,18}/),
-	textDigest: z.string().length(64).optional(),
-});
-
-export const zSupportShareState = z.enum(["ACTIVE", "EXPIRED", "REVOKED"]);
-
-/**
- * A share as the person who made it sees it: to whom, until when, and how often it was read.
- */
-export const zSupportShare = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	includesText: z.boolean(),
-	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	readCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	recipient: zSupportShareRecipient,
-	revokedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	state: zSupportShareState,
-	turnId: z.uuid(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * The diagnostics of one conversation turn. It holds no text.
- */
-export const zSupportShareTurn = z.object({
-	attempt: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	failedCall: z.string().optional(),
-	failedCallStatus: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	failureReason: zConversationTurnFailureReason.optional(),
-	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	queuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	runId: z.uuid(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	status: zConversationTurnStatus,
-	surface: zConversationTurnSurface,
-	turnId: z.uuid(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * Exactly what the recipient will read, before the person shares it.
- */
-export const zSupportSharePreview = z.object({
-	messages: z.array(zSupportShareMessage),
-	recipients: z.array(zSupportShareRecipient),
-	textDigest: z.string().optional(),
-	turn: zSupportShareTurn,
-	validForDays: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing
- * else about them.
- */
-export const zSupportShareReceived = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	includesText: z.boolean(),
-	messages: z.array(zSupportShareMessage),
-	sharedBy: z.string(),
-	textWithheld: z.boolean(),
-	turn: zSupportShareTurn.optional(),
-	workspaceSlug: z.string(),
 });
 
 export const zSyncFreshness = z.enum(["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"]);
@@ -6989,7 +6933,7 @@ export const zTeamProjectDisclosure = z.enum([
 ]);
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -7914,10 +7858,11 @@ export const zUpdateInstanceLlmSettingsRequest = z.object({
 });
 
 /**
- * Set or clear a monthly LLM budget cap
+ * Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Both together, or neither, answers 422 budget-choice-required and changes nothing.
  */
 export const zUpdateLlmBudgetRequest = z.object({
 	monthlyBudgetUsd: z.number().gte(0).optional(),
+	unlimited: z.boolean().optional(),
 });
 
 /**
@@ -8685,6 +8630,7 @@ export const zWorkspaceLlmConnection = z.object({
 	enabled: z.boolean(),
 	hasApiKey: z.boolean(),
 	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -8763,12 +8709,14 @@ export const zWorkspaceLlmUsageReport = z.object({
 	byDay: z.array(zLlmUsageByDay),
 	byJobType: z.array(zLlmUsageByJobType),
 	fx: zFxRateInfo.optional(),
+	instanceBudgetChoice: zLlmBudgetChoice,
 	instanceBudgetVerdict: zLlmBudgetVerdict,
 	instanceMonthlyBudgetUsd: z.number().optional(),
 	instancePaused: z.boolean(),
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
 	month: z.string(),
+	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
 	ownProviderMonthlyBudgetUsd: z.number().optional(),
@@ -8831,6 +8779,7 @@ export const zWorkspaceOnboarding = z.object({
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
+	getStartedHidden: z.boolean(),
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
@@ -9062,6 +9011,7 @@ export const zWorkspace = z.object({
 	accountLogin: z.string(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
@@ -9086,6 +9036,7 @@ export const zWorkspaceListItem = z.object({
 	accountLogin: z.string(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),

@@ -5,12 +5,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Gives a workspace its source-control connection, in the transaction of the caller. */
@@ -22,6 +24,8 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     private final StoreCredential credentials;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceAdoption adoption;
+    private final WorkspaceNamespaceErasure namespaces;
+    private final NamespaceErasureConnectionRepository erasedAtPurge;
 
     @Override
     @Transactional
@@ -91,5 +95,21 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                         actor,
                         correlationId,
                         "Linked workspace to app installation " + installationId));
+    }
+
+    /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void leaveLoginToPurge(long workspaceId, IntegrationKind kind) {
+        if (namespaces
+                .lock(workspaceId)
+                .filter(WorkspaceNamespaceErasure.State::personal)
+                .isEmpty()) return;
+        namespaces.markPending(workspaceId);
+        erasedAtPurge.awaitPurge(
+                workspaceId,
+                connectionRepository.findByWorkspaceIdAndKind(workspaceId, kind).stream()
+                        .map(Connection::getId)
+                        .toArray(Long[]::new));
     }
 }

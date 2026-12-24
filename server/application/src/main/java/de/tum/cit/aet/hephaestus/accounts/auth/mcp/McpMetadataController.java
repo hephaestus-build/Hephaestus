@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpOfferedScopes;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,9 +34,15 @@ public class McpMetadataController {
     private static final String NO_MCP_ENDPOINT = "No MCP endpoint has this address.";
 
     private final McpResources resources;
+    private final McpOfferedScopes scopes;
 
-    McpMetadataController(McpResources resources) {
+    McpMetadataController(McpResources resources, McpOfferedScopes scopes) {
         this.resources = resources;
+        this.scopes = scopes;
+    }
+
+    private List<String> scopesSupported() {
+        return scopes.offered().stream().map(McpScope::value).toList();
     }
 
     @RateLimitExempt(reason = "answers a document from memory")
@@ -50,7 +58,7 @@ public class McpMetadataController {
         metadata.put("grant_types_supported", List.of("authorization_code", "refresh_token"));
         metadata.put("code_challenge_methods_supported", List.of("S256"));
         metadata.put("token_endpoint_auth_methods_supported", List.of("none"));
-        metadata.put("scopes_supported", List.of(McpScope.READ.value(), McpScope.WRITE.value()));
+        metadata.put("scopes_supported", scopesSupported());
         metadata.put("client_id_metadata_document_supported", true);
         metadata.put("authorization_response_iss_parameter_supported", true);
         return metadata;
@@ -78,7 +86,7 @@ public class McpMetadataController {
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("resource", resource);
         metadata.put("authorization_servers", List.of(resources.issuer()));
-        metadata.put("scopes_supported", List.of(McpScope.READ.value(), McpScope.WRITE.value()));
+        metadata.put("scopes_supported", scopesSupported());
         metadata.put("bearer_methods_supported", List.of("header"));
         return ResponseEntity.ok(metadata);
     }

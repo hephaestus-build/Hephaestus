@@ -137,8 +137,13 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                         .thenComparing(PersonIdentity::subject)
                         .thenComparing(i -> Objects.requireNonNullElse(i.teamId(), "")))
                 .toList();
-        return withSources(new PersonScope(
-                resolvedAccount, ordered, users.stream().distinct().sorted().toList()));
+        var userIds = users.stream().distinct().sorted().toList();
+        var names = mirrors.stream()
+                .flatMap(mirror -> mirror.names(userIds).stream())
+                .distinct()
+                .sorted()
+                .toList();
+        return withSources(new PersonScope(resolvedAccount, ordered, userIds, names));
     }
 
     @Override
@@ -158,7 +163,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 union(person.conversationIds(), sources.conversationIds()),
                 union(person.outlineDocumentIds(), sources.outlineDocumentIds()),
                 union(person.scmArtifactIds(), sources.scmArtifactIds()),
-                person.derivedJobIds());
+                person.derivedJobIds(),
+                person.names());
     }
 
     private static <T> List<T> union(List<T> first, List<T> second) {
@@ -192,7 +198,9 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 primary.userIds(),
                 conversations.stream().sorted().toList(),
                 documents.stream().sorted().toList(),
-                scmSources.stream().sorted().toList());
+                scmSources.stream().sorted().toList(),
+                List.of(),
+                primary.names());
     }
 
     /** Provider rows may retain different spellings of the same exact network origin. */

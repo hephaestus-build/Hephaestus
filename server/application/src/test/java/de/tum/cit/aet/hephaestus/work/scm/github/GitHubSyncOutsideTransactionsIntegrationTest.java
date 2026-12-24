@@ -111,6 +111,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
@@ -193,22 +194,26 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
                 """, Long.class, nativeId, providerId, "outside/" + unique));
 
+        JsonMapper mapper = GitHubGraphQlConfig.gitHubGraphQlObjectMapper(context.getBean(JsonMapper.class));
+        // A response decodes its body with its own codecs, not with those of the client. Without GitHub's mapper here,
+        // a number in the body has another Java type than in the application.
+        var codecsOfGitHub = ExchangeStrategies.builder()
+                .codecs(codecs -> codecs.customCodecs().register(new JacksonJsonDecoder(mapper)))
+                .build();
         // A filter answers from the script, so no request leaves the test. The WebClient has no exchange function of
-        // its
-        // own: with one, the GraphQL client would decode with default codecs instead of GitHub's mapper.
+        // its own: with one, the GraphQL client would decode with default codecs instead of GitHub's mapper.
         WebClient github = WebClient.builder()
                 .baseUrl("https://api.github.com/graphql")
                 .filter((request, next) -> {
                     requests.add(new Request(
                             Thread.currentThread().getName(),
                             TransactionSynchronizationManager.isActualTransactionActive()));
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    return Mono.just(ClientResponse.create(HttpStatus.OK, codecsOfGitHub)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                             .body(Objects.requireNonNull(answers.poll(), "GitHub was asked more than the test answers"))
                             .build());
                 })
                 .build();
-        JsonMapper mapper = GitHubGraphQlConfig.gitHubGraphQlObjectMapper(context.getBean(JsonMapper.class));
         HttpGraphQlClient client = HttpGraphQlClient.builder(github)
                 .codecConfigurer(codecs -> {
                     codecs.customCodecs().register(new JacksonJsonEncoder(mapper));

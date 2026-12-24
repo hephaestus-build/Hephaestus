@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
@@ -82,13 +82,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -125,12 +125,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -210,7 +212,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     @Autowired
     ReviewLineageService lineage;
 
-    @MockitoSpyBean
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
 
     @MockitoSpyBean
@@ -1723,9 +1725,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .hasSize(1);
     }
 
-    /** The composer's page of the private history can end before an older queued piece, so it cannot name that piece. */
-    @Test
-    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName() {
+    /**
+     * The composer's page of the private history can end before an older queued piece, so it cannot name that piece. The
+     * mentor's note after the seal never names one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName(boolean mentor) {
         UUID earlier = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
@@ -1738,7 +1744,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
         var next = conversationAboutThePractice(null);
 
-        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(next));
+        if (mentor) sealForMentor("MENTOR");
+        Supplier<PreparedPackage> prepare = () -> mentor
+                ? inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(next)))
+                : store.prepareAll(workspace.getId(), reviewId, List.of(next));
+
+        var receipt = prepare.get();
 
         assertThat(feedback.findById(queued).orElseThrow().getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(feedback.findById(next.id()).orElseThrow())
@@ -1746,7 +1757,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(queued, Feedback::getReplacesId);
         assertThat(feedback.findById(ofAnotherPractice).orElseThrow().getState())
                 .isEqualTo(FeedbackState.READY);
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next))).isEqualTo(receipt);
+        assertThat(prepare.get()).isEqualTo(receipt);
     }
 
     @Test
@@ -1980,9 +1991,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     /** Prepares the fixture's card for the developer and lets the developer read the page. */
     private UUID preparedCard(JsonNode fixture) {
         var composed = mapper.treeToValue(fixture.path("prepared"), ComposedFeedback.class);
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(supportingResult.getPracticeId());
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(workspace.getId());
@@ -1992,7 +2000,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(
                                 List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
-                        List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
                         Map.of())
@@ -2246,10 +2254,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+        return ReviewIntegrationData.admitted(result, developerId);
     }
 
     private static List<FeedbackCompositionTrace.Support> support(Result... results) {

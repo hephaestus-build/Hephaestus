@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.time.Duration;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -49,6 +50,9 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     private WebhookRegistrar registrar;
 
     @Mock
+    private ConnectionProblemService problems;
+
+    @Mock
     private StoredConnectionQuery connections;
 
     @Mock
@@ -65,6 +69,9 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         lenient().when(gitlab.isConfigured()).thenReturn(true);
         lenient().when(outline.isConfigured()).thenReturn(true);
         lenient().when(registrar.check(anyLong(), any(), anyBoolean(), any())).thenReturn(Outcome.COMPLETE);
+        lenient()
+                .when(registrar.check(anyLong(), any(), anyBoolean(), any(), anyBoolean()))
+                .thenReturn(Outcome.COMPLETE);
         lenient().when(connections.findActiveWorkspaceIds(any())).thenReturn(List.of(1L, 2L, 3L));
         lenient().when(workspaces.isActive(anyLong())).thenReturn(true);
         lenient().when(renewal.kind()).thenReturn(IntegrationKind.GITLAB);
@@ -74,6 +81,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
                 tokens,
                 sharedTokens,
                 registrar,
+                problems,
                 connections,
                 workspaces,
                 instance,
@@ -147,10 +155,12 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         lenient().when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
 
         upkeep.checkMissing();
-        upkeep.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+        upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
         upkeep.onActivated(new ConnectionLifecycleEvent.Activated(5L, 1L, IntegrationKind.GITLAB));
 
         verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
+        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(problems).reportRestoredAccess(5L, 1L);
     }
 
     /** The check of a token changes the connection, and a webhook that was created before that is not kept. */
@@ -168,29 +178,61 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     void shouldCheckTheWebhooksOfOneConnectionAtOnceWhenItGetsANewCredential() {
         when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
 
-        upkeep.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+        upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(registrar).check(eq(1L), eq(gitlab), eq(false), any());
+        verify(registrar).check(eq(1L), eq(gitlab), eq(false), any(), eq(false));
         verify(registrar, never()).isDueAgain(anyLong(), eq(outline));
+        verifyNoInteractions(problems);
+    }
+
+    /** A sync before the check could miss a change that comes before the new webhook. */
+    @Test
+    void shouldReportTheRestoredAccessOnceAndOnlyAfterTheCheckOfTheWebhooks() {
+        when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
+
+        upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
+
+        var order = inOrder(registrar, problems);
+        order.verify(registrar).check(eq(1L), eq(gitlab), eq(false), any(), eq(true));
+        order.verify(problems).reportRestoredAccess(5L, 1L);
+        verifyNoMoreInteractions(problems);
+    }
+
+    @Test
+    void shouldReportTheRestoredAccessWhenTheCheckOfTheWebhooksFails() {
+        when(registrar.isDueAgain(1L, gitlab)).thenThrow(new IllegalStateException("a fault"));
+
+        upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_UNREADABLE));
+
+        verify(problems).reportRestoredAccess(5L, 1L);
+    }
+
+    @Test
+    void shouldReportNoRestoredAccessOfAWorkspaceThatIsNotActive() {
+        when(workspaces.isActive(1L)).thenReturn(false);
+
+        upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
+
+        verifyNoInteractions(problems);
     }
 
     @Test
     void shouldReadTheWebhookAtOnceWhenANewCredentialArrivesWhileNoAddressIsStored() {
         instance.becomeUndecided();
 
-        upkeep.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+        upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(registrar).check(eq(1L), eq(gitlab), eq(true), any());
-        verify(registrar, times(1)).check(anyLong(), any(), anyBoolean(), any());
+        verify(registrar).check(eq(1L), eq(gitlab), eq(true), any(), eq(false));
+        verify(registrar, times(1)).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     /** The automatic renewal of a token stores a new credential too. */
     @Test
     void shouldAskTheProviderNothingWhenANewCredentialFindsNothingDue() {
-        upkeep.onCredentialsReplaced(new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB));
+        upkeep.onCredentialsReplaced(replaced(null));
 
         verify(tokens, never()).check(anyLong(), any());
-        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
+        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     @Test
@@ -243,5 +285,9 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         upkeep.onActivated(new ConnectionLifecycleEvent.Activated(5L, 1L, IntegrationKind.FIGMA));
 
         verifyNoInteractions(registrar, tokens);
+    }
+
+    private static ConnectionCredentialsReplacedEvent replaced(@Nullable ConnectionProblemType endedProblem) {
+        return new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB, endedProblem);
     }
 }

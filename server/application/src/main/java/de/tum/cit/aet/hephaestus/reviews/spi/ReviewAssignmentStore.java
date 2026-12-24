@@ -5,6 +5,9 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface ReviewAssignmentStore {
+    /** The longest withholding detail, in characters, that {@link #withhold} and {@link #fail} store. */
+    int MAX_WITHHOLDING_DETAIL = 1000;
+
     /**
      * Locks the review for the attempt that writes product proof for it, and says what the review is. The lock holds to
      * the end of the caller's transaction, so the writes of one attempt to the review's proof do not interleave.

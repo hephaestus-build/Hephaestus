@@ -196,7 +196,7 @@ public class ScmWorkCapture {
         var capturedAt = clock.instant();
         var commitPeople = commitPeople(
                 new ScmCaptureContext(pinned, request, stored, preparation, capturedAt, captured, Set.of()));
-        var leftOut = contributors.require(work, review, request.sources(), commitPeople.userIds(), retained);
+        var leftOut = contributors.require(work, review, request.sources(), commitPeople, retained);
         contributors.requireNamed(retainedOthers);
         // The retained author can differ from the author the stored work names now, so decide by the identity kept.
         if (occasion != null
@@ -211,7 +211,7 @@ public class ScmWorkCapture {
                 && !request.sources().contains(PullRequestContentSource.DIFF)
                 && request.permittedSources().contains(PullRequestContentSource.DIFF)
                 && !(commitPeople.complete()
-                        && contributors.permitsCommitRecords(work, review, commitPeople.userIds(), retained))) {
+                        && contributors.permitsCommitRecords(work, review, commitPeople, retained))) {
             // Withheld commit words do not withdraw the separately permitted pull request metadata.
             var permitted = new HashSet<>(request.permittedSources());
             permitted.remove(PullRequestContentSource.DIFF);

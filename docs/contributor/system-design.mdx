@@ -102,7 +102,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests and feedback approvals reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentor.conversation.web` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentor.conversation.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryWriter` and `LineNoteWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `delivery`, `mentor`, `reviews` and `workspaces` |
 | Review pipeline | Selection, capture, admission, composition and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
@@ -401,10 +401,6 @@ The account service owns the `account` update and the token revocation. It write
 
 `startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
 
-For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
-It checks the workspace and account before it returns any content.
-The support service checks who can share the turn and when the share expires.
-
 For a report about Hephaestus, the AI Models module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
 The report service owns the draft and decides whether to file it.
 The Delivery module uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
@@ -508,7 +504,7 @@ It then issues its own session JWT in a cookie.
 Slack and Outline are link-only identity providers.
 [ADR 0187](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md) records the sign-in rules, including the decision to permit Figma sign-in.
 [Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
-[Instance administration](./instance-admin) describes the recent-sign-in gate and support shares.
+[Instance administration](./instance-admin) describes the recent-sign-in gate.
 
 ## Practice reviews
 
@@ -520,7 +516,7 @@ The sandbox pulls the `REVIEW` run through the gateway, then the `REVIEW_COMPOSE
 Admission checks every result before composition and delivery, and missing required capture produces no result.
 [Agent runs § A review in its sandbox](./agent-runs.mdx#a-review-in-its-sandbox) gives the execution and retry boundaries.
 
-Feedback on the work waits for a workspace admin's approval by default.
+No feedback waits for an approval.
 Delivery checks the feedback mode and silent mode again before it posts.
 Workspace review history gives no access to a member's private Practice profile or Hephaestus feedback ([ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0047-the-practice-profile-has-one-reader.md)).
 

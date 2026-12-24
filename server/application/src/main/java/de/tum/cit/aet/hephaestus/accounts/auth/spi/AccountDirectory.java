@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -17,15 +16,13 @@ public interface AccountDirectory {
 
     Map<Long, AccountView> findAll(Collection<Long> accountIds);
 
-    /** The active instance admins, who can receive a person's support share. */
-    List<AccountView> activeInstanceAdmins();
-
     /** Locks an account eligible for retention in the caller's transaction. */
     boolean holdForRetention(long accountId);
 
     void setFeedbackDeliveryEnabled(long accountId, boolean enabled);
 
-    void setAiChoice(long accountId, @Nullable AiChoice choice);
+    /** @param wording the version of the wording that the person saw when they made the choice */
+    void setAiChoice(long accountId, @Nullable AiChoice choice, @Nullable String wording);
 
     /** The time zone of a developer who chose none, or whose choice this runtime does not know. */
     ZoneId DEFAULT_TIME_ZONE = ZoneOffset.UTC;

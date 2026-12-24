@@ -7,10 +7,9 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Which producer a sealed review hands off to (ADR 0160). Both settings stay off in production. The mentor writes
- * lasting advice, so it may produce only in a release later than the one that registers the advice stores in the
- * erasure inventory, and later than the first release that knows the producer on every replica. A release after both
- * removes {@link #allowMentorBeforeAdviceErasure}.
+ * Which producer a sealed review hands off to (ADR 0160). Both settings stay off in production, until a release opens
+ * the mentor. That release removes {@link #allowMentorBeforeAdviceErasure}, whose name is older than the removal of the
+ * unused store of personal advice.
  */
 @Getter
 @Setter

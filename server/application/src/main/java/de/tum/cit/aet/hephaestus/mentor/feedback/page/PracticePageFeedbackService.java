@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
@@ -47,7 +47,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 @Service
 @RequiredArgsConstructor
@@ -197,7 +196,7 @@ public class PracticePageFeedbackService {
     private record Card(
             Feedback feedback,
             List<ResultFacts> evidence,
-            Practice practice,
+            PresentPractice practice,
             WorkResolution resolution,
             @Nullable FeedbackResponseDTO response,
             @Nullable Instant closedAt,
@@ -268,8 +267,8 @@ public class PracticePageFeedbackService {
             @Nullable FeedbackCopySummaryDTO copy) {
         var feedback = card.feedback();
         var practice = card.practice();
-        var group = practice.getGroup();
-        String name = Objects.requireNonNull(practice.getCurrentVersion().getName());
+        var group = practice.group();
+        String name = Objects.requireNonNull(practice.current().title());
         String headline = PracticePageFeedbackBody.headlineOf(feedback.getBody());
         return new PracticePageFeedbackDTO(
                 feedback.getState() == FeedbackState.REPLACED
@@ -281,12 +280,12 @@ public class PracticePageFeedbackService {
                         ? null
                         : PracticePageFeedbackBody.messageOf(feedback.getBody()),
                 card.withdrawn() ? null : PracticePageFeedbackBody.nextStepOf(feedback.getBody()),
-                practice.getSlug(),
+                practice.slug(),
                 name,
-                group == null ? null : group.getSlug(),
-                group == null ? null : group.getName(),
-                guidance(practice, "whyItMatters"),
-                guidance(practice, "whatGoodLooksLike"),
+                group == null ? null : group.slug(),
+                group == null ? null : group.name(),
+                practice.current().whyItMatters(),
+                practice.current().whatGoodLooksLike(),
                 card.withdrawn()
                         ? List.of()
                         : card.evidence().stream()
@@ -315,11 +314,5 @@ public class PracticePageFeedbackService {
                 card.withdrawn(),
                 card.evidence().stream().anyMatch(ResultFacts::migratedHistory),
                 copy);
-    }
-
-    private static @Nullable String guidance(Practice practice, String key) {
-        JsonNode value =
-                practice.getCurrentVersion().getDefinition().path("guidance").get(key);
-        return value != null && value.isString() ? value.asString() : null;
     }
 }

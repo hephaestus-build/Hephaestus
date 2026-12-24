@@ -1528,7 +1528,18 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private GitLabScopeSync scopeSyncWithIssuesOnly(Repository... stored) {
         var projectSync = mock(GitLabProjectSyncService.class);
         for (Repository repository : stored) {
-            var metadata = mock(GitLabProjectResponse.class);
+            var metadata = new GitLabProjectResponse(
+                    "gid://gitlab/Project/" + repository.getNativeId(),
+                    repository.getNameWithOwner(),
+                    repository.getName(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
             when(projectSync.fetchProjectById(anyLong(), eq(repository.getNativeId())))
                     .thenReturn(Optional.of(metadata));
             when(projectSync.persistProject(eq(metadata), anyLong(), any())).thenReturn(Optional.of(repository));

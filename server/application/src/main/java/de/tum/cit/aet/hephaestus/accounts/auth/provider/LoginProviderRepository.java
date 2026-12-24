@@ -22,12 +22,14 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
     boolean existsByRegistrationId(String registrationId);
 
     /**
-     * Serializes the seed from the environment across servers that start at once, until the surrounding transaction
-     * ends, so the second server finds the first one's rows instead of failing on their unique registration id. The
-     * two-integer key space of ADR 0017 native auth ({@code classId=17}); {@code objId=2} is this seed.
+     * Serializes the changes that depend on the other providers, until the surrounding transaction ends. Servers that
+     * start at once seed one after the other, so the second finds the first one's rows instead of failing on their
+     * unique registration id. Admins who disable or delete providers at once go one after the other, so the second
+     * sees that only one is left. Taken before the lock of a row. The two-integer key space of ADR 0017 native auth
+     * ({@code classId=17}); {@code objId=2} is this lock.
      */
     @Query(value = "SELECT pg_advisory_xact_lock(17, 2)", nativeQuery = true)
-    void acquireSeedLock();
+    void acquireProvidersLock();
 
     /** One login app per SCM instance (uq on {@code type + base_url}) — guards seeding against duplicates. */
     boolean existsByTypeAndBaseUrl(LoginProvider.ProviderType type, String baseUrl);

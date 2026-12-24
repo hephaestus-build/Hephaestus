@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpConsentApprovalDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpConsentRedirectDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpConsentRequestDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpTokenErrorDTO;
@@ -13,11 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpTokenResponseDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -27,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -36,6 +40,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -70,6 +75,15 @@ public class McpAuthorizationController {
     @GetMapping("/authorize")
     @PreAuthorize("permitAll()")
     @Operation(summary = "Start an MCP client authorization (RFC 6749 § 4.1.1)", operationId = "authorizeMcpClient")
+    @ApiResponse(
+            responseCode = "302",
+            description = "The consent page of the web app, or the address of the client with an error",
+            headers =
+                    @Header(
+                            name = HttpHeaders.LOCATION,
+                            required = true,
+                            schema = @Schema(type = "string", format = "uri")),
+            content = @Content)
     public ResponseEntity<Void> authorize(
             @RequestParam(name = "response_type", required = false) @Nullable String responseType,
             @RequestParam(name = "client_id", required = false) @Nullable String clientId,
@@ -138,7 +152,8 @@ public class McpAuthorizationController {
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "MCP_CLIENT_APPROVED")
     @Operation(summary = "Approve an MCP client for a workspace", operationId = "approveMcpConsentRequest")
-    public ResponseEntity<McpConsentRedirectDTO> approve(@PathVariable UUID requestId) {
+    public ResponseEntity<McpConsentRedirectDTO> approve(
+            @PathVariable UUID requestId, @Valid @RequestBody McpConsentApprovalDTO approval) {
         Long accountId = browserAccount();
         Instant authTime = CurrentAccount.authTime();
         if (authTime == null) {
@@ -148,6 +163,7 @@ public class McpAuthorizationController {
         return switch (authorization.approve(
                 requestId,
                 accountId,
+                approval.scopes(),
                 new McpAuthorizationService.ApprovingSession(
                         CurrentAccount.requireJti(),
                         authTime,
@@ -165,6 +181,9 @@ public class McpAuthorizationController {
             case McpAuthorizationService.Approval.PasskeyRequired ignored ->
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "Confirm with your passkey, then approve the client.");
+            case McpAuthorizationService.Approval.InvalidScopes ignored ->
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Choose from the permissions that the client asked for.");
             case McpAuthorizationService.Approval.Gone ignored -> throw gone();
         };
     }

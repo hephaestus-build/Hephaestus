@@ -69,14 +69,16 @@ class ReviewSessions {
             Predicate<List<FeedbackDraft>> quiet) {
         var call = first;
         var answer = calls.ask(call);
+        @Nullable Step cut = null;
         if (answer instanceof ReviewModelCalls.Answer.Cut) {
             // A reasoning model that spent the output limit on its reasoning would spend it again on the same
             // prompt, so the second call is lean. The limit itself never grows.
             call = call.asLean();
+            cut = Step.of(ReviewOutcome.OUTPUT_LIMIT);
             answer = calls.ask(call);
         }
         var checked = checked(answer, check);
-        var asked = asked(call, answer, checked, null, quiet);
+        var asked = asked(call, answer, checked, cut, quiet);
         for (int left = CORRECTIONS; left > 0; left--) {
             boolean accepted = checked instanceof WorkPlaceCompositions.Check.Checked;
             var correction = correction(first.prompt(), answer, checked, accepted || left == 1);
