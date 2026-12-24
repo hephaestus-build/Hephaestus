@@ -32,7 +32,7 @@ It also sets it for an event with `onlyRemoves`. Such an event ends the access o
 Slack has five: the removal notices `app_uninstalled` and `tokens_revoked`, and the deletions `message_deleted`, `channel_deleted` and `group_deleted`.
 GitHub has four: the action `deleted` of the events `issues`, `issue_comment`, `pull_request_review_comment` and `repository`. The deletion of a label, a milestone or a team does not have the mark.
 Outline has three: `documents.delete` and `documents.permanent_delete` with the time of the document's last change, and `collections.delete`.
-`OutlineDeletion` reads them. A deletion of a document without that time has no mark, because its handler reads the document in Outline.
+`OutlineDeletion` reads them. A deletion has no mark if the delivery has no such time or does not show the document as deleted. Its handler then reads the document in Outline.
 GitLab has none.
 A suspended workspace still holds the token that a removal notice deletes, and the data that these events remove.
 A concurrent disconnect or workspace suspension commits before this check or waits until the inbox insert commits.
@@ -195,7 +195,7 @@ GitHub can restore a repository with its ID, so a deletion does not name its rep
 A deletion also does not name a pinned comment, so the deletion of that comment does not end the deletion of its issue.
 An Outline deletion does the same for the events of its document or collection.
 It does not end another deletion: a person can restore a document and delete it again under the same ID.
-So `OutlineSubjectKeyDeriver` gives a deletion no document or collection header. It also stores only the IDs and times of a deletion, because Outline sends the whole document with it.
+So `OutlineSubjectKeyDeriver` gives a deletion no document or collection header. It stores only the IDs and times of each delivery, because Outline sends the whole document with it.
 If a later Slack deletion is stored but still waits, a direct message or its edit changes nothing and gets no answer.
 
 An edit of a Slack direct message has the scope of its message. If the message waits, the edit fails and waits too.

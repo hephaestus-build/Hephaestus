@@ -11,7 +11,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -65,19 +64,34 @@ public class OutlineSubjectKeyDeriver {
     }
 
     /**
-     * What the inbox stores of the delivery. Outline sends the whole document with its deletion. Of that, the inbox keeps
-     * only what the handler reads: the IDs and the times. It keeps every other delivery as it came.
+     * What the inbox stores of a delivery: which event, on which document or collection, and when. Outline also sends the
+     * complete document, with its text and the people who wrote it, and it sends this also for collections that nobody
+     * selected. So the rest stays out of the inbox. A body that is no JSON stays as it is, and the
+     * pipeline refuses it.
      */
     public byte[] contentToStore(byte[] body) {
         JsonNode delivery = tryParse(body);
-        if (delivery == null || !OutlineDeletion.isReportedBy(textOrEmpty(delivery, "event"))) return body;
-        JsonNode about = delivery.path("payload");
+        if (delivery == null) return body;
         ObjectNode kept = objectMapper.createObjectNode();
-        for (String field : List.of("id", "webhookSubscriptionId", "event", "createdAt"))
-            kept.put(field, textOrEmpty(delivery, field));
-        ObjectNode keptAbout = kept.putObject("payload").put("id", textOrEmpty(about, "id"));
-        keptAbout.putObject("model").put("updatedAt", textOrEmpty(about.path("model"), "updatedAt"));
+        copyTexts(delivery, kept, "id", "webhookSubscriptionId", "event", "createdAt");
+        JsonNode about = delivery.path("payload");
+        ObjectNode keptAbout = kept.putObject("payload");
+        copyTexts(about, keptAbout, "id");
+        copyTexts(
+                about.path("model"),
+                keptAbout.putObject("model"),
+                "collectionId",
+                "updatedAt",
+                "archivedAt",
+                "deletedAt");
         return objectMapper.writeValueAsBytes(kept);
+    }
+
+    private static void copyTexts(JsonNode from, ObjectNode to, String... fields) {
+        for (String field : fields) {
+            JsonNode value = from.path(field);
+            if (value.isString()) to.set(field, value);
+        }
     }
 
     private static Map<String, String> headers(JsonNode payload, String route) {

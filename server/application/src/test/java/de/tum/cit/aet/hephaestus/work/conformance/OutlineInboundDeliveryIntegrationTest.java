@@ -24,13 +24,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import tools.jackson.databind.json.JsonMapper;
 
 class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final String ORIGIN = "https://wiki.example.com";
     private static final String OTHER_ORIGIN = "https://other-wiki.example.com";
 
+    /** Outline sends the complete document, also of a collection that no admin chose. */
     private static final String PAYLOAD = """
-            {"id":"private-document","text":"private work"}""";
+            {"id":"document-2","model":{"id":"document-2","collectionId":"collection-nobody-chose",
+             "title":"private title","text":"private work","data":{"type":"doc","content":"private work"},
+             "createdBy":{"id":"user-1","name":"private name"},"collaboratorIds":["user-1"],
+             "updatedAt":"2026-01-01T00:00:00Z","archivedAt":null}}""";
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
     private OutlineWebhookSigningSecret routes;
@@ -94,6 +101,18 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         String keyId = routingMac(key, "hephaestus-outline-route-key").substring(0, 16);
         String secret = routingMac(key, "hephaestus-outline-signing-secret\n" + routeId);
         return signed(connection, keyId + "/" + routeId, secret, event, id, PAYLOAD);
+    }
+
+    /** Only the event, the document, its collection and the time stay. No title, text or person does. */
+    @Override
+    protected String kept(Delivery delivery) {
+        var body = JSON.readTree(delivery.body());
+        return """
+                {"id":"%s","webhookSubscriptionId":"%s","event":"%s","payload":{"id":"document-2",\
+                "model":{"collectionId":"collection-nobody-chose","updatedAt":"2026-01-01T00:00:00Z"}}}""".formatted(
+                        body.path("id").asString(),
+                        body.path("webhookSubscriptionId").asString(),
+                        body.path("event").asString());
     }
 
     @Override
@@ -177,13 +196,13 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
         var forFirst = delivery(first, handledEvent(), UUID.randomUUID().toString());
         assertThat(post(forFirst)).isEqualTo(HttpStatus.ACCEPTED);
-        assertThat(storedPayloads(first)).containsExactly(forFirst.body());
+        assertThat(storedPayloads(first)).containsExactly(kept(forFirst));
         assertThat(storedPayloads(second)).isEmpty();
 
         var forSecond = delivery(second, handledEvent(), UUID.randomUUID().toString());
         assertThat(post(forSecond)).isEqualTo(HttpStatus.ACCEPTED);
-        assertThat(storedPayloads(first)).containsExactly(forFirst.body());
-        assertThat(storedPayloads(second)).containsExactly(forSecond.body());
+        assertThat(storedPayloads(first)).containsExactly(kept(forFirst));
+        assertThat(storedPayloads(second)).containsExactly(kept(forSecond));
     }
 
     @Test
