@@ -671,9 +671,9 @@ The web API already gives it. **Review drafts** shows the outcome with its summa
 The AI choice of a person whose work the trial read does not change the result.
 This replaces the **Cloud** rule of the update of 2026-11-16 and the decision of the update of 2026-12-15.
 
-**Why the AI choice does not apply.** A choice of **In-house** or **Cloud** limits the models for a person's own questions.
-A practice review, and so a trial, uses the workspace's model for every person ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
-The result no longer depends on the choice, so it does not tell the admin what a person chose.
+**Why the AI choice does not apply.** The choice decides if a review model may read the work, before the trial starts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+A trial that the choice refuses has no result. Its answer is the same for **In-house** and for **No AI**.
+A trial that runs gives the full result, and the result does not name the choice.
 
 **Data contract.** Trial output gains the `summary` and the `explanation` of the outcome.
 Each problem gains `explanation` and `workNextStep`, and each answer gains `workNextStep`.
@@ -696,3 +696,29 @@ The admin guide says to make sure first that the organization allows this provid
 **Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an AI choice changes what the requester gets, or when another account gets the result.
 `PracticeTrialServiceTest` fails when a trial tool gives the detail while the person is erased.
 `McpTrialTest` fails when a problem, a reason or a cited line is missing from the result.
+
+## Update — 2026-12-24: each tool has one scope, plans have their own, and the admin chooses each one
+
+This update changes decisions 6, 7 and 14, and one line of the Confirmation.
+
+**What was wrong.** The endpoint had two scopes for practices, and every request needed `practices:read`.
+A tool only said whether it writes.
+So tools for Mentoring Plans would open to every client that an admin allowed for practices.
+The consent page let the admin allow all requested scopes or none.
+
+**The change.**
+
+- **One scope for each tool (decision 14).** Each tool names exactly one scope in `@McpToolFor`, and every call compares that scope with the scopes of the grant. No request needs `practices:read` before anything else.
+- **Two scopes for plans.** `plans:read` admits reading plans, and `plans:draft` admits drafting them. No scope publishes a plan. A scope for practices admits no tool for plans, nor the other way round.
+- **What stays among practices.** `practices:write` still implies `practices:read`. `plans:draft` implies nothing.
+- **The refusal names the tool's scope.** A call of a tool whose scope the grant lacks gets the 403 of decision 14, with that tool's scope in `scope`.
+- **The list follows the subject.** `tools/list` shows a grant every tool for practices as soon as it holds one scope for practices, and the same for plans. Otherwise a client that may only read would never make the call whose 403 lets it ask for more.
+- **Only scopes that a tool names are offered (decision 6).** The metadata documents list them, and the authorization endpoint accepts no other. Until a tool for plans exists, these are the two scopes for practices.
+- **The admin chooses each scope (decision 7).** The approval names the chosen scopes, and the grant holds only these. An approval that names no scope, or one that the client did not request, answers 400 and writes nothing. The token response names the granted scopes ([RFC 6749 § 5.1](https://datatracker.ietf.org/doc/html/rfc6749#section-5.1)).
+
+**Existing grants.** They keep exactly the scopes that they store. There is no migration.
+
+**Confirmation.** `McpToolHandlerParityArchTest` fails when a tool names no scope, or when a tool for a mutation names a scope that only reads.
+`McpToolScopesTest` fails when a scope for practices reaches a tool for plans, or the other way round.
+`McpAuthorizationConformanceIntegrationTest` fails when a grant holds a scope that the admin did not choose, or when an approval adds one that the client did not request.
+`McpWriteToolsIntegrationTest` fails when a stored grant reads differently than before.

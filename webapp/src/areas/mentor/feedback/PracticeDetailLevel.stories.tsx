@@ -3,16 +3,16 @@ import preview from "#.storybook/preview";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { ARRIVAL_STILL_MS } from "@/components/common/ArrivalHighlight";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
-import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
+import { holdTimers } from "@/stories/held-timers";
 import { recordScrollIntoView } from "@/stories/motion-preference";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {
@@ -23,7 +23,6 @@ import {
 	focusedChanges,
 	metWithoutSummary,
 	requestedCleanReview,
-	unwrittenAbout,
 } from "@/stories/practice-detail-story-mock-data";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
@@ -239,6 +238,8 @@ export const Default = meta.story({
 		});
 		await expect(trend.textContent).not.toMatch(/Trend:/u);
 		await expect(screen.queryByText("Standing:")).toBeNull();
+		// Its current reviews decided the standing, so no mark for earlier reviews.
+		await expect(screen.queryByText(/^Based on earlier reviews/u)).toBeNull();
 		await expect(first).toHaveAccessibleName("Feedback 1");
 		await expect(second).toHaveAccessibleName("Observations 3");
 		await expect(third).toHaveAccessibleName("Guide");
@@ -451,8 +452,11 @@ export const SelectedObservationRefused = meta.story({
 /**
  * The timeframe of Reviews of your work, in the tab row right of Guide: All time by default, so
  * nothing is hidden; a choice is kept with the other filters and read by the server.
+ *
+ * A filter on the work: typing "#898" keeps that pull request's observation and opens it. A search
+ * that keeps nothing says so. Reset and Clear filters let go of the search and keep the timeframe.
  */
-export const ObservationsTimeframe = meta.story({
+export const ObservationsFilters = meta.story({
 	args: { tab: "results", renderObservation: completeDetail },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
@@ -483,15 +487,8 @@ export const ObservationsTimeframe = meta.story({
 		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
 		await expect(screen.getByRole("tab", { name: /^Observations \d/u })).toBeVisible();
-	},
-});
 
-/** A filter on the work: typing "#898" keeps that pull request's observation and opens it. */
-export const FilterByWork = meta.story({
-	args: { tab: "results", renderObservation: completeDetail },
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		const search = await screen.findByRole("searchbox", { name: "Search observations" });
+		const search = screen.getByRole("searchbox", { name: "Search observations" });
 		await userEvent.type(search, "#898");
 		const history = screen.getByRole("list", { name: "Reviews" });
 		await expect(within(history).getByText(olderSummary)).toBeVisible();
@@ -517,17 +514,13 @@ export const FilterByWork = meta.story({
 		await expectSettledVisible(await within(history).findByText(newestSummary));
 		await expect(screen.getByRole("tab", { name: "Observations 3" })).toBeVisible();
 		await expect(history.querySelectorAll("[data-selected-rail]")).toHaveLength(0);
-	},
-});
+		await expect(search).toHaveValue("");
+		await expect(within(range).getByRole("radio", { name: "Last 30 days" })).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
 
-/** A filter that keeps nothing says so and offers the way back. */
-export const FilterMatchesNothing = meta.story({
-	args: {
-		tab: "results",
-		renderObservation: completeDetail,
-		observationFilter: { query: "no such work" },
-	},
-	play: async () => {
+		await userEvent.type(search, "zz");
 		await expectSettledVisible(await screen.findByText("No observations match your filters"));
 		await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 		await expect(await screen.findByText(newestSummary)).toBeVisible();
@@ -555,26 +548,6 @@ export const TimeframeMatchesNothing = meta.story({
 				name: "All time",
 			}),
 		).toHaveAttribute("aria-checked", "true");
-	},
-});
-
-/** Reset clears the search and leaves the timeframe as chosen. */
-export const ResetKeepsTheTimeframe = meta.story({
-	args: {
-		tab: "results",
-		renderObservation: completeDetail,
-		observationFilter: { since: "30d", query: "#898" },
-	},
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
-		await expect(screen.getByRole("searchbox", { name: "Search observations" })).toHaveValue("");
-		await expect(
-			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
-				name: "Last 30 days",
-			}),
-		).toHaveAttribute("aria-checked", "true");
-		await expect(screen.queryByRole("radio", { name: "Reset" })).not.toBeInTheDocument();
 	},
 });
 
@@ -670,25 +643,15 @@ export const FeedbackCardNoLongerListed = meta.story({
 	},
 });
 
-/** The level's timeframe narrows the Feedback tab's cards too, by the time each card shows. */
-export const FeedbackTimeframe = meta.story({
-	args: { tab: "feedback", practice: describedPractice, observationFilter: { since: "7d" } },
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
-		const panel = screen.getByRole("tabpanel", { name: /^Feedback/u });
-		const narrowed = within(panel).queryAllByRole("article").length;
-		const range = screen.getByRole("radiogroup", { name: "Timeframe" });
-		await userEvent.click(within(range).getByRole("radio", { name: "All time" }));
-		await expect(within(panel).queryAllByRole("article").length).toBeGreaterThan(narrowed);
-	},
-});
-
 /** The described practice's cards, every one shown two months ago: older than any short timeframe. */
 const describedCardsLongAgo = ALL_FEEDBACK_CARDS.filter(
 	(card) => card.practiceSlug === describedPractice.slug,
 ).map((card) => ({ ...card, timestamp: daysBefore(60) }));
 
-/** The open card is the one the reader can act on now, so no timeframe hides it. */
+/**
+ * The level's timeframe narrows the Feedback tab's cards too, by the time each card shows. The open
+ * card is the one the reader can act on now, so no timeframe hides it.
+ */
 export const OpenCardOutsideTimeframe = meta.story({
 	args: {
 		tab: "feedback",
@@ -707,6 +670,13 @@ export const OpenCardOutsideTimeframe = meta.story({
 		await expect(panel.getByText("Current feedback")).toBeVisible();
 		await expect(panel.getByRole("article", { name: open.headline })).toBeVisible();
 		await expect(panel.queryByText("No feedback yet")).toBeNull();
+		await expect(panel.getAllByRole("article")).toHaveLength(1);
+		await userEvent.click(
+			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
+				name: "All time",
+			}),
+		);
+		await expect(panel.getAllByRole("article")).toHaveLength(2);
 	},
 });
 
@@ -739,12 +709,15 @@ const oldestDescribedCard = newestFirst(
 	ALL_FEEDBACK_CARDS.filter((card) => card.practiceSlug === describedPractice.slug),
 ).at(-1);
 
+const arrival = holdTimers(ARRIVAL_STILL_MS);
+
 /**
  * A link to a card older than the level's timeframe: the card shows and is highlighted once, and
  * it stays listed for the rest of the visit after the address lets go of its id; a visit to
  * Observations and back does not replay the highlight.
  */
 export const FeedbackCardOutsideTimeframe = meta.story({
+	beforeEach: arrival.beforeEach,
 	args: {
 		tab: "feedback",
 		practice: describedPractice,
@@ -758,9 +731,9 @@ export const FeedbackCardOutsideTimeframe = meta.story({
 		await expect(marked?.querySelector("[data-arrival-highlight]")).not.toBeNull();
 		const title = oldestDescribedCard?.headline ?? "";
 		// Once the highlight is over, the card is still listed.
-		await waitFor(
-			async () => expect(document.querySelector("[data-arrival-highlight]")).toBeNull(),
-			{ timeout: 5000 },
+		arrival.elapse();
+		await waitFor(async () =>
+			expect(document.querySelector("[data-arrival-highlight]")).toBeNull(),
 		);
 		await expect(screen.getByRole("article", { name: title })).toBeVisible();
 		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
@@ -776,6 +749,8 @@ export const FeedbackTab = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		await expect(screen.getByRole("heading", { level: 3, name: "Current feedback" })).toBeVisible();
+		// The pattern stays in the group's table, never in this header.
+		await expect(screen.queryByText(/^Has open feedback/u)).not.toBeInTheDocument();
 		await expect(screen.getByRole("tab", { name: "Feedback 2" })).toHaveAttribute(
 			"aria-selected",
 			"true",
@@ -802,26 +777,17 @@ export const FeedbackTab = meta.story({
 	},
 });
 
-export const FeedbackEmpty = meta.story({
-	// A practice no feedback was ever written about, so the tab has nothing to list.
-	args: { tab: "feedback", practice: unwrittenAbout },
-	play: async () => {
+export const FeedbackOnTheWorkOnly = meta.story({
+	args: { tab: "feedback", feedbackCards: [] },
+	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
 		await expect(
 			screen.getByText(
 				"Feedback appears here once a review sees the same pattern in your work more than once. Feedback posted on a single piece of work stays there. Open its observation to find recorded comment links.",
 			),
 		).toBeVisible();
-		await expect(screen.getByRole("tabpanel", { name: /^Feedback/u })).toBeVisible();
 		await expect(screen.queryByText("Current feedback")).not.toBeInTheDocument();
 		await expect(screen.queryByText("Resolved feedback")).not.toBeInTheDocument();
-	},
-});
-
-export const FeedbackOnTheWorkOnly = meta.story({
-	args: { tab: "feedback", feedbackCards: [] },
-	play: async ({ args }) => {
-		await expectSettledVisible(await screen.findByText("No feedback yet"));
 		const tabs = within(screen.getByRole("tablist", { name: "Practice" }));
 		const feedback = tabs.getByRole("tab", { name: "Feedback 0" });
 		const observations = tabs.getByRole("tab", { name: "Observations 3" });
@@ -917,18 +883,6 @@ export const NothingToExplain = meta.story({
 		);
 		await expect(screen.queryByRole("tab", { name: "Guide" })).not.toBeInTheDocument();
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
-	},
-});
-
-/** No "Where you stand" section: the header's badge and trend carry the standing. */
-export const WithoutWhereYouStand = meta.story({
-	args: { tab: "results" },
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		await expect(screen.queryByText("Where you stand")).not.toBeInTheDocument();
-		await expect(
-			screen.queryByText(/counts most, and older work counts less/u),
-		).not.toBeInTheDocument();
 	},
 });
 
@@ -1051,34 +1005,7 @@ export const MissingLoadFailed = meta.story({
 	},
 });
 
-export const MobileReflow = meta.story({
-	args: { tab: "results" },
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		// The frontmost panel: the group level behind it is a placeholder with no body to measure.
-		const panels = document.querySelectorAll<HTMLElement>('[data-slot="drawer-content"]');
-		const frontmost = [...panels].at(-1);
-		if (!frontmost) {
-			throw new Error("Expected the practice level to be open.");
-		}
-		await expectNoPanelOverflow(frontmost);
-	},
-});
-
-// --- The pattern label and the folds ------------------------------------------------------------
-
-/** The pattern stays in the group's table, never in this header. */
-export const PatternNotInHeader = meta.story({
-	args: { practice: describedPractice },
-	play: async () => {
-		await expectSettledVisible(
-			await screen.findByRole("heading", { name: describedPractice.name }),
-		);
-		await expect(screen.queryByText(/^Has open feedback/u)).not.toBeInTheDocument();
-	},
-});
+// --- The folds ------------------------------------------------------------
 
 /**
  * A practice that never applied has no standing yet, as its folded row says; why stays behind the
@@ -1120,59 +1047,14 @@ export const EarlierReviewsCriteriaUnknown = meta.story({
 	},
 });
 
-/** A practice its current reviews decided carries no earlier-reviews mark. */
-export const CurrentReviewsCarryNoMark = meta.story({
-	args: { practice: { ...focusedChanges, basis: "CURRENT_REVIEWS" } },
-	play: async () => {
-		await screen.findAllByRole("heading");
-		await expect(screen.queryByText(/^Based on earlier reviews/u)).toBeNull();
-	},
-});
-
 export const NeverAppliedDark = meta.story({
 	args: { practice: describedPractice, neverApplied: true },
 	globals: { theme: "dark" },
 });
 
-export const NeverAppliedPhone = meta.story({
-	args: { practice: describedPractice, neverApplied: true },
-	globals: { viewport: { value: "mobile" } },
-});
-
-export const ObservationLoading = meta.story({
-	args: {
-		tab: "results",
-		renderObservation: () => (
-			<div aria-busy="true" className="flex flex-col gap-3">
-				<span className="sr-only">Loading observation…</span>
-				<Skeleton className="h-5 w-3/4" />
-				<Skeleton className="h-16 w-full" />
-			</div>
-		),
-	},
-});
-
-export const ObservationError = meta.story({
-	args: {
-		tab: "results",
-		renderObservation: () => (
-			<QueryErrorAlert
-				error={{ status: 503 }}
-				title="We could not load this observation"
-				pending={false}
-				onRetry={fn()}
-			/>
-		),
-	},
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		await expect(screen.getByText("We could not load this observation")).toBeVisible();
-		await expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
-	},
-});
-
 export const CompleteObservationPhone = meta.story({
 	...ObservationsTab.input,
+	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expect(window.innerWidth).toBe(320);

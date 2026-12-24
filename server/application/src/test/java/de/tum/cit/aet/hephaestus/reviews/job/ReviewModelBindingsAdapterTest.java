@@ -33,4 +33,12 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
         assertThat(adapter.choiceExcludesReadyModel(1L, List.of(20L))).isTrue();
         assertThat(adapter.choiceExcludesReadyModel(1L, List.of(21L))).isFalse();
     }
+
+    @Test
+    void shouldNameAnOutageOnlyWhenNoReviewModelIsReady() {
+        when(routing.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
+
+        assertThat(adapter.noModelReady(1L)).isFalse();
+        assertThat(adapter.noModelReady(2L)).isTrue();
+    }
 }

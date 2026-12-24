@@ -376,7 +376,7 @@ Hephaestus never sends an open question as feedback.
 | **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
 | **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed yet. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
-| **Decision** | An admin action on feedback: withdraw or restore. A stored approve or reject decision stays as history. |  |
+| **Decision** | An admin action on feedback: withdraw or restore. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
 | **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
@@ -403,8 +403,12 @@ Unknown visibility never permits an automatic repeat write.
 
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
+
 A disagreement does not change an observation or a standing by itself.
-No staff surface shows it, its note or its existence (ADR 0197).
+It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
+The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
+
+No staff surface shows a disagreement, its note or its existence (ADR 0197).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -567,13 +571,14 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 
 An account's AI choice applies in every workspace.
 It covers personal scope: the person's own questions to Hephaestus, and reviews in a personal workspace.
+In-house also covers the team reviews about the person.
 A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
 | Choice | Meaning |
 | --- | --- |
-| In-house | In personal scope, allow new AI requests only to models declared In-house. |
+| In-house | In personal scope and in team reviews about the person, allow new AI requests only to models declared In-house. |
 | Cloud | In personal scope, also allow new AI requests to models declared Cloud. |
 | No AI | Refuse new AI requests and feedback delivery about the developer, in every workspace. |
 
@@ -591,7 +596,7 @@ An account without a choice gets no processing in personal scope.
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. No AI also stops team reviews about them. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. In-house also applies to team reviews about them. No AI stops those reviews. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |

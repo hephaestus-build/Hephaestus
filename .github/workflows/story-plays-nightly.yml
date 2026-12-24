@@ -3,7 +3,7 @@ name: CI / Story plays nightly
 # A pull request opens every story in a plain frame of the built Storybook only when the Storybook
 # setup changes (the `story-plays` filter). A change elsewhere, such as a component or a dependency,
 # can still make a play fail there and pass in the story tests, so the check runs each night on main.
-# A failure goes to the one issue that CI / Scheduled failures keeps for this workflow.
+# A failure goes to the one issue that CI / Main status keeps.
 
 on:
   schedule:

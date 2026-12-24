@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -42,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  * output (ADR 0110, Update 2026-11-30).
  */
 @Component
-@McpToolFor(controller = ReviewSummaryController.class, method = "listReviews")
+@McpToolFor(controller = ReviewSummaryController.class, method = "listReviews", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListReviewsTool implements McpTool {

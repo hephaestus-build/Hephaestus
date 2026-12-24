@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -10,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Deterministic removal of personal data and secrets from product feedback text. It runs on the person's text before
@@ -46,19 +49,20 @@ final class Redaction {
 
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?(-->|$)", Pattern.DOTALL);
     private static final Pattern HTML_TAG = Pattern.compile("</?[A-Za-z!][^>]*>");
-    private static final List<Pattern> SECRETS = List.of(
-            Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
-            Pattern.compile("\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}"),
-            Pattern.compile("\\bgithub_pat_[A-Za-z0-9_]{20,}"),
-            Pattern.compile("\\bglpat-[A-Za-z0-9_-]{16,}"),
-            Pattern.compile("\\bxox[abposr]-[A-Za-z0-9-]{10,}"),
-            Pattern.compile("\\bsk-[A-Za-z0-9_-]{16,}"),
-            Pattern.compile("\\bAKIA[0-9A-Z]{16}\\b"),
-            Pattern.compile("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"),
-            Pattern.compile("\\b[A-Fa-f0-9]{32,}\\b"),
-            // A long run of base64 or URL-safe characters that mixes cases and digits: a key, not a word.
-            Pattern.compile("\\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[A-Z])"
-                    + "[A-Za-z0-9+/_-]{32,}={0,2}"));
+    // What could be a credential of a known form, then what only looks like one. A report can become public, so it also
+    // loses an invented value. Only the word after "basic" stays: a report says "basic view" more often than a
+    // password.
+    private static final List<Pattern> SECRETS = Stream.concat(
+                    Arrays.stream(CredentialForm.values())
+                            .map(form -> form == CredentialForm.AUTHORIZATION_HEADER ? form.value() : form.candidate()),
+                    Stream.of(
+                            Pattern.compile("\\b[A-Fa-f0-9]{32,}\\b"),
+                            // A long run of base64 or URL-safe characters that mixes cases and digits: a key, not a
+                            // word.
+                            Pattern.compile(
+                                    "\\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[A-Z])"
+                                            + "[A-Za-z0-9+/_-]{32,}={0,2}")))
+            .toList();
     private static final Pattern EMAIL =
             Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
     private static final Pattern URL =

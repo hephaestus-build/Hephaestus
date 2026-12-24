@@ -12,6 +12,7 @@ import {
 import type {
 	ActivityPeople,
 	ActivityWork,
+	ActivityWorkList,
 	CursorPageDtoActivityWork,
 	OpenWork,
 	ReviewContext,
@@ -200,6 +201,17 @@ function workItem(id: number): Wire<ActivityWork> {
 		actions: [{ kind: "PULL_REQUEST_MERGED", count: 1 }],
 		lastOccurredAt: "2026-09-27T09:00:00Z",
 		people: [],
+	};
+}
+
+/** A range's list as one response; one repository's history is still loading. */
+function workList(content: Wire<ActivityWork>[]): Wire<ActivityWorkList> {
+	return {
+		from: people.from,
+		to: people.to,
+		coverage: { completeRepositories: 2, totalRepositories: 3 },
+		tooLong: false,
+		content,
 	};
 }
 
@@ -454,27 +466,126 @@ describe("Activity", () => {
 		]);
 	});
 
-	it("copies every page of the timeline, reading the rest at the largest page size", async () => {
-		server.use(pagedWork(record));
-		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/activity");
-
-		await user.click(
-			await screen.findByRole("button", { name: "Copy as Markdown" }, ROUTE_RENDER_WAIT),
+	it("shows the whole range as text in one read, and copies exactly that", async () => {
+		server.use(
+			http.get("*/workspaces/acme/activity/me/work", () =>
+				HttpResponse.json({ content: [workItem(1)] }),
+			),
+			http.get("*/workspaces/acme/activity/me/work/list", ({ request }) => {
+				record(request);
+				return HttpResponse.json(workList([1, 2, 3, 4].map(workItem)));
+			}),
 		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/activity?range=30d");
 
-		await screen.findByText("Copied 4 items as Markdown", undefined, ROUTE_RENDER_WAIT);
-		expect(
-			readsOf("/activity/me/work")
-				.filter((url) => url.searchParams.get("size") === "100")
-				.map((url) => url.searchParams.get("cursor")),
-		).toStrictEqual(["page-2", "page-3"]);
+		const open = await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT);
+		expect(readsOf("/activity/me/work/list")).toHaveLength(0);
+		await user.click(open);
+		await user.click(await screen.findByRole("button", { name: "Copy 4 items" }));
+
+		await screen.findByText("Copied 4 items", undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const lists = readsOf("/activity/me/work/list");
+		expect(lists.map((url) => url.searchParams.get("range"))).toStrictEqual(["30d"]);
 		const copied = await navigator.clipboard.readText();
-		expect(copied.split("\n").slice(2)).toStrictEqual(
+		expect(copied).toContain("The history of 1 of 3 repositories is not complete yet");
+		expect(copied.split("\n").filter((line) => line.startsWith("- "))).toStrictEqual(
 			[1, 2, 3, 4].map(
 				(id) => `- [Pull request ${id}](https://github.com/acme/app/pull/${id}) · #${id} · merged`,
 			),
 		);
+	});
+
+	it("keeps the dialog open when the browser refuses the clipboard", async () => {
+		server.use(
+			http.get("*/workspaces/acme/activity/me/work", () =>
+				HttpResponse.json({ content: [workItem(1)] }),
+			),
+			http.get("*/workspaces/acme/activity/me/work/list", () =>
+				HttpResponse.json(workList([workItem(1)])),
+			),
+		);
+		const user = userEvent.setup();
+		vi.spyOn(navigator.clipboard, "write").mockRejectedValue(new Error("Refused"));
+		vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Refused"));
+		renderRouteAtWithRouter("/w/acme/activity");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("button", { name: "Copy 1 item" }));
+
+		await screen.findByText(/could not copy/iu);
+		expect(screen.getByRole("dialog", { name: "Copy as text" })).not.toBeNull();
+	});
+
+	it("opens a category without the text that Back left open, and reads the text again when asked", async () => {
+		const second = deferred();
+		server.use(
+			http.get("*/workspaces/acme/activity/me/work", () =>
+				HttpResponse.json({ content: [workItem(1)] }),
+			),
+			http.get(
+				"*/workspaces/acme/activity/me/work/list",
+				() => HttpResponse.json(workList([workItem(1)])),
+				{ once: true },
+			),
+			http.get("*/workspaces/acme/activity/me/work/list", async () => {
+				await second.promise;
+				return HttpResponse.json(workList([workItem(1), workItem(2)]));
+			}),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/activity");
+		await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT);
+		const openReviews = async () => {
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/activity",
+					params: { workspaceSlug: "acme" },
+					search: { detail: ["activity:reviews"] },
+				});
+			});
+			return screen.findByRole("dialog", { name: /Reviews/u });
+		};
+		const copyIn = async (level: HTMLElement) =>
+			user.click(await within(level).findByRole("button", { name: "Copy as text" }));
+
+		await copyIn(await openReviews());
+		await screen.findByRole("button", { name: "Copy 1 item" });
+		await act(async () => {
+			router.history.back();
+		});
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const reopened = await openReviews();
+		expect(screen.queryByRole("dialog", { name: "Copy as text" })).toBeNull();
+
+		await copyIn(reopened);
+		await screen.findByText("Loading the text…");
+		expect(screen.queryByRole("button", { name: "Copy 1 item" })).toBeNull();
+		second.resolve();
+		await screen.findByRole("button", { name: "Copy 2 items" });
+	});
+
+	it("copies nothing from a range that holds too much, and asks for a shorter one", async () => {
+		server.use(
+			http.get("*/workspaces/acme/activity/me/work", () =>
+				HttpResponse.json({ content: [workItem(1)] }),
+			),
+			http.get("*/workspaces/acme/activity/me/work/list", () =>
+				HttpResponse.json({ ...workList([]), tooLong: true }),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/activity");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = within(await screen.findByRole("dialog"));
+		await dialog.findByText(/Choose a shorter range/u);
+		expect(dialog.queryByRole("button", { name: /^Copy/u })).toBeNull();
 	});
 
 	it("tells a member with no connected account in the workspace how to connect one", async () => {
@@ -1485,6 +1596,9 @@ describe("Workspace activity", () => {
 				record(request);
 				return HttpResponse.json({ content: [workItem(1)] });
 			}),
+			http.get("*/workspaces/acme/activity/work/list", () =>
+				HttpResponse.json(workList([workItem(1)])),
+			),
 		);
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter(
@@ -1493,8 +1607,9 @@ describe("Workspace activity", () => {
 		await screen.findByText("We could not load activity filters", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("Pull request 1");
 		expect(screen.getByRole("combobox", { name: "Team" }).textContent).toBe("backend");
-		await user.click(screen.getByRole("button", { name: "Copy as Markdown" }));
-		await screen.findByText("Copied 1 item as Markdown");
+		await user.click(screen.getByRole("button", { name: "Copy as text" }));
+		await user.click(await screen.findByRole("button", { name: "Copy 1 item" }));
+		await screen.findByText("Copied 1 item");
 		await expect(navigator.clipboard.readText()).resolves.toContain("## backend,");
 		const response = deferred<Response>();
 		server.use(
@@ -1511,7 +1626,7 @@ describe("Workspace activity", () => {
 			expect(retry.getAttribute("aria-disabled")).toBe("true");
 			expect(document.activeElement).toBe(retry);
 			expect(screen.getByText("Pull request 1")).not.toBeNull();
-			expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
+			expect(screen.getByRole("button", { name: "Copy as text" })).not.toBeNull();
 			expect(screen.getByRole("combobox", { name: "Team" }).textContent).toBe("backend");
 		} finally {
 			response.resolve(
@@ -1640,7 +1755,7 @@ describe("Workspace activity", () => {
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone", "Platform"]);
 			expect(screen.queryByText("We could not load activity filters")).toBeNull();
 			expect(screen.getByText("Pull request 1")).not.toBeNull();
-			expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
+			expect(screen.getByRole("button", { name: "Copy as text" })).not.toBeNull();
 			expect(router.state.location.search.team).toBe("backend");
 			expect(readsOf("/activity/work")).toHaveLength(1);
 			expect(readsOf("/activity/people")).toHaveLength(0);
@@ -1884,7 +1999,7 @@ describe("Workspace activity", () => {
 		// The page's own timeline has the work; the level, whose person is not known yet, does not.
 		await waitFor(() => expect(screen.getAllByText("Pull request 1")).toHaveLength(1));
 		expect(within(level).queryByText("Pull request 1")).toBeNull();
-		expect(within(level).queryByRole("button", { name: /Copy as Markdown/u })).toBeNull();
+		expect(within(level).queryByRole("button", { name: /Copy as text/u })).toBeNull();
 		held.resolve();
 	});
 
@@ -2924,7 +3039,7 @@ describe("Workspace activity", () => {
 			// refusal it was showing is gone.
 			await waitFor(() => expect(within(region).queryByText(refusal)).toBeNull());
 			expect(within(region).queryByText("Pull request 101")).toBeNull();
-			expect(within(region).queryByRole("button", { name: /Copy as Markdown/u })).toBeNull();
+			expect(within(region).queryByRole("button", { name: /Copy as text/u })).toBeNull();
 
 			await refresh();
 			expect(served).toStrictEqual([200, 403, 503, 200]);
@@ -2945,7 +3060,7 @@ describe("Workspace activity", () => {
 			expect(served).toStrictEqual([200, 503]);
 			expect(stateOf()?.status).toBe("error");
 			expect(within(region).queryByText("Pull request 101")).not.toBeNull();
-			expect(within(region).queryByRole("button", { name: /Copy as Markdown/u })).not.toBeNull();
+			expect(within(region).queryByRole("button", { name: /Copy as text/u })).not.toBeNull();
 
 			await within(region).findByText("We could not refresh activity");
 			await user.click(within(region).getByRole("button", { name: "Retry" }));

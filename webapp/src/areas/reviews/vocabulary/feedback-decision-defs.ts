@@ -1,4 +1,4 @@
-import { CircleCheckIcon, EyeIcon, EyeOffIcon, XCircleIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 
 import type { FeedbackDecision } from "@/api/types.gen";
 
@@ -8,20 +8,7 @@ export type FeedbackDecisionAction = FeedbackDecision["action"];
 export type FeedbackDecisionReason = NonNullable<FeedbackDecision["reasonCode"]>;
 
 // Decisions append to history; withdrawal and restoration cannot erase a posted copy.
-// Approve and Reject are history only: Approve first has ended, but stored decisions still show.
 export const FEEDBACK_DECISION_DEFS: StatusDefs<FeedbackDecisionAction> = {
-	APPROVE: {
-		label: "Approved",
-		icon: CircleCheckIcon,
-		badgeVariant: "success",
-		description: "A workspace admin approved the exact copies shown for sending.",
-	},
-	REJECT: {
-		label: "Rejected",
-		icon: XCircleIcon,
-		badgeVariant: "outline",
-		description: "A workspace admin decided this feedback should not be sent.",
-	},
 	WITHDRAW: {
 		label: "Withdrawn",
 		icon: EyeOffIcon,

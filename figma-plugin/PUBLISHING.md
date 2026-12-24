@@ -3,7 +3,7 @@
 The maintainer publishes from the Figma desktop app.
 An imported development plugin does not show the published icon.
 Use the [128 × 128 PNG](../docs/public/img/brand/figma-plugin-icon-128.png) for the listing.
-The [brand exporter](../docs/contributor/brand-assets.mdx) renders the [source SVG](../webapp/brand/hephaestus-mark.svg) at the full size of the icon.
+The [brand exporter](../docs/contributor/brand-assets.mdx) makes it. The panel and the widget show the same image.
 
 ## Listing
 

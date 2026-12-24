@@ -217,6 +217,44 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldGiveNoCountAndNoWholeFileListWhileTheCountsOfAPullRequestAreUnknown() {
+        PullRequest pr = pullRequest(course, 5, student);
+        Commit commit = commit(course, student, "Add the parser", yesterday, pr);
+        commit.setGitDetailsCapturedAt(yesterday);
+        commit.getFileChanges().add(fileChange(commit, "src/Parser.java", 40, 2));
+        commitRepository.save(commit);
+
+        JsonNode unknown = inspect(pr);
+        pr.setReadWholeAt(yesterday);
+        pr.setCommits(1);
+        pr.setChangedFiles(1);
+        pullRequestRepository.save(pr);
+        JsonNode known = inspect(pr);
+
+        assertThat(unknown.path("files")).hasSize(1);
+        assertThat(unknown.has("commitsOnProvider")).isFalse();
+        assertThat(unknown.has("changedFilesOnProvider")).isFalse();
+        assertThat(unknown.path("filesCoverage").asString()).isEqualTo("PARTIAL");
+        assertThat(known.path("commitsOnProvider").asInt()).isEqualTo(1);
+        assertThat(known.path("changedFilesOnProvider").asInt()).isEqualTo(1);
+        assertThat(known.path("filesCoverage").asString()).isEqualTo("COMPLETE");
+    }
+
+    @Test
+    void shouldSayWhetherClosedWorkIsMergedOnlyWhenThatIsStored() {
+        PullRequest commentedOnly = pullRequest(course, 6, student);
+        commentedOnly.setState(PullRequest.State.CLOSED);
+        commentedOnly = pullRequestRepository.save(commentedOnly);
+        PullRequest merged = pullRequest(course, 7, student);
+        merged.setState(PullRequest.State.CLOSED);
+        merged.setMergedAt(yesterday);
+        merged = pullRequestRepository.save(merged);
+
+        assertThat(inspect(commentedOnly).has("isMerged")).isFalse();
+        assertThat(inspect(merged).path("isMerged").asBoolean()).isTrue();
+    }
+
+    @Test
     void shouldGiveAnAssignedIssueWithItsDiscussionAndNoIssueTheDeveloperDoesNotOwnOrCannotSee() {
         Issue assigned = issue(course, 11, tutor, "Write the setup guide.");
         assigned.addAssignee(student);

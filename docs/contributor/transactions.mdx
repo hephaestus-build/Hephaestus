@@ -180,7 +180,8 @@ Add it when a transaction takes it together with a lock that is.
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
-| 15 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
+| 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
+| 16 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
 
 To prove a pair of transactions, use `MeetingTransactions` in a test that extends `BaseIntegrationTest`.
 It stops the first one after a statement that you name, lets the second one meet it, and fails when PostgreSQL finds a deadlock.
@@ -221,6 +222,9 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   The publication keeps the person's Slack identity.
   A sign-in can absorb the account into another account before the listener runs.
   So the listener also erases the results of the account that has the identity at that time.
+- **The review's key, by the end of a mentor request.** A pass that ends a request holds it by then, and tries the key before it writes the records (`ReviewKeyLock.tryHoldKey`).
+  A deletion of the review holds the key before it cascades to the request and the records.
+  If the key is busy, the pass leaves the request to the next one.
 - **The account row, by a departure.** A sync admits only the people whose keys it holds.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`, and keeps that lock until it commits.
   It skips that departure if the row is busy or the person is being erased.
@@ -240,9 +244,12 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
 - **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Feedback composition, repair and a feedback send (`FeedbackSendTransactions.admit`) take the fence after their review, item or feedback rows.
+  Feedback composition, repair, a feedback send (`FeedbackSendTransactions.admit`) and the end of a review take the fence after their review, item or feedback rows.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
-  The only exclusive holder of the write fence is a `DELETING` account, and the write fence does not wait for it.
+  An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
+  The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
+  So it can meet one of these writers in the opposite order, and PostgreSQL then rolls back one of the two.
+  The person repeats the sign-in or the cancellation. The next pass of any other writer tries again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
@@ -372,7 +379,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A provider inbox event and a person-data erasure step then try again in a later pass.
   An ended-version sweep tries again in its next run.
   An after-commit listener tries again through the registry.
-  A disconnect or a purge that an administrator starts answers `409`, and the administrator starts it again.
+  A disconnect that an administrator starts answers `409`, and the administrator starts it again.
+  A deletion that an owner starts answers `202`, and `WorkspaceDeletionJob` finishes it.
   An owner's purge or a scheduled one that PostgreSQL aborts with `40P01` runs again by itself, at most three times (`WorkspacePurgeTransaction`).
 - A turn locks no row of places 7 and 8. Its inserts take `FOR KEY SHARE` on the workspace row through their foreign keys.
   So an eraser takes the workspace row before the fence only in a mode that does not conflict with `FOR KEY SHARE`, such as `FOR SHARE` (`WorkspaceLocks.holdForErasure`).

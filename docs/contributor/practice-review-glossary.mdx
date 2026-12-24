@@ -78,7 +78,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Version kind** | What a review pinned: a repository at a commit, a submitted version, or an item at a revision. Examples of such an item are a pull request, an issue, a conversation thread and a document. Planned storage: the server will set it when it creates the review. Until then, the server derives it from the review's kind at each read. | ReviewSummaryDTO.versionKind, ReviewVersionKind |
 | **Practice level** | Whether a practice of a review reviews the reviewed version as a whole or each listed member of it. The version can be a repository at a commit, a submitted version or a pull request at a revision. A member can be a file. The observations of one level never add up to an observation of the other. | ReviewPracticeDTO.level, PracticeLevel |
 | **Review coverage** | The planned pairs of a review's practices at one practice level, by what became of them. In a closed review that is not a trial, each pair is reviewed, withheld or not reviewed. A reused pair counts as reviewed. It is not the coverage of one observation. | ReviewSummaryDTO.coverage, ReviewItemCountsDTO |
-| **Team feedback** | Proposed (ADR 0165). The record of how the feedback of a team review ended: delivered, or withheld with a reason code that no member sees. A review has at most one, and it never changes. | team_feedback, TeamFeedbackPort |
+| **Feedback record** | What Hephaestus did after a review, one record for each audience: the work, one person or a team project. Feedback is still to come, feedback was stored, or a reason code says why there is none. It holds no text. A record of a person or of the work can change from a reason to feedback. A team project's record never changes after it ended, and no member sees its reason code. | review_feedback, SilenceReason, ReviewSilences, TeamFeedbackPort |
 | **Review setup** | Proposed (ADR 0165, ADR 0167). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | review_setup, review_setup_practice, review_setup_team |
 | **Setup lineage** | The reviews that one review setup started, or the reviews that no setup started. A review keeps its lineage after its setup is deleted. Each lineage holds its own current observation of a practice, item and person, so a review ends an earlier observation only in its own lineage. Deleting a setup ends the open observations of its lineage with `SETUP_REMOVED`. Views of a person's work and the admin lists read the no-setup lineage. It is not the problem lineage. | review.lineage_setup_id, result.lineage_setup_id |
 | **Review scope**        | The repositories and people that a workspace permits Hephaestus to review.                                                                                    | review_scope_repository, membership.review_selected |
@@ -199,7 +199,6 @@ A person cannot ask for the feedback yet.
 
 A practice can inherit feedback mode from its group, then from its workspace.
 A null setting means inherit. It does not mean Off.
-Changing a setting does not approve an older proposal.
 Delivery pause and the person's external-feedback preference remain separate checks.
 The [user guide](/user/practice-reviews) owns their scope and controls.
 
@@ -220,6 +219,9 @@ The composer's **guardrails** check the destination, the observation references,
 ## Admission reasons
 
 `ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
+The refusal quotes the claim. When searches do not count, it names the first three with the reason for each. For a claim about a whole category it names no search.
+
+`CONSULTED_SOURCE_UNREAD` (`consulted_source_unread`) marks a withheld candidate that makes a claim about the whole checkout, without a search of the whole checkout to its end.
 
 `ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
 
@@ -293,7 +295,7 @@ A queued review that a newer event stopped at claim writes it. A claim also writ
 The next readiness edge of the item selects it again.
 
 When the newer review ends without measuring it, the last review of the version to end asks for one follow-up occasion, as for `SOURCES_MOVED`.
-That holds also when the newer review withheld the practice for a failure, or because the review settings changed.
+That holds also when the newer review withheld the practice for a failure, or in an earlier version because the review settings changed.
 
 A practice with the withheld membership reason `SOURCES_MOVED` did not start, because a source that it reads changed after the capture.
 No newer review of the item measured it or can still measure it.
@@ -561,7 +563,7 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |
 | **The composer's guardrails** | The composer's checks on each tool call and at commit: destination rules, observation reference validation, required Critical and Major problems and Markdown sanitization. | ADR 0121 |
-| **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A copy that waits for approval has no deadline yet, and neither has a send that a person starts. | ADR 0122 |
+| **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A send that a person starts does not have this deadline. When a person posts a copy that was withheld with `DEADLINE_PASSED`, its new deadline is two hours after they confirm. | ADR 0122 |
 | **Citation token** | A reference in an entry to a result at a version. The server renders the outcome from current rows, so the model never writes it. | ADR 0150 |
 | **Counts as** | What an item kind is for a claim about work. Its adapter declares it. `WORK` is reviewed work. `ACCOUNT` is the person's own account of work elsewhere. `CONTEXT` is never reviewed and never gets an observation. | ADR 0124 |
 | **Authorization recheck** | A check of current access before a consequential read or write: at context read, at model request and at each send outside the app. | ADR 0134 |

@@ -523,7 +523,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStartTheReviewWhateverTheMemberChoseAndWhileAnotherReviewOfTheItemRuns() {
-        directory.setAiChoice(alice, AiChoice.NO_AI);
+        directory.setAiChoice(alice, AiChoice.NO_AI, "2026-12-23");
         var first = submit(alice);
         var second = submit(alice, first);
 
@@ -582,8 +582,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldBindTheTeamReviewToTheModelWithoutAPersonWhateverTheMembersChose() {
-        directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY);
-        directory.setAiChoice(bob, AiChoice.NO_AI);
+        directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(bob, AiChoice.NO_AI, "2026-12-23");
         var version = submit(alice);
 
         UUID review = requested(alice, version);
@@ -600,8 +600,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldQueueTheTeamsReviewForItsModelWhenAMemberRequestsASubmittedVersion() {
-        directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY);
-        directory.setAiChoice(bob, AiChoice.NO_AI);
+        directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(bob, AiChoice.NO_AI, "2026-12-23");
         var version = submit(alice);
         priceTheReviewModel();
 

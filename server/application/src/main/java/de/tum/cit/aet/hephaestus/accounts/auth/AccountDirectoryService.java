@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
@@ -11,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,7 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
 public class AccountDirectoryService
-        implements AccountDirectory,
+        implements AccountAiChoiceExport,
+                AccountDirectory,
                 AccountIssuanceHolds,
                 CommittedConsentQuery,
                 FirstAgreementAnswers,
@@ -50,6 +55,7 @@ public class AccountDirectoryService
     private final IssuedJwtRepository tokens;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final PrivacyJournal journal;
 
     @Override
     @Transactional(readOnly = true)
@@ -136,16 +142,50 @@ public class AccountDirectoryService
 
     @Override
     @Transactional
-    public void setAiChoice(long accountId, @Nullable AiChoice choice) {
+    public void setAiChoice(long accountId, @Nullable AiChoice choice, @Nullable String wording) {
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         if (account.getStatus() != Account.Status.ACTIVE)
             throw new IllegalStateException("Only an active account can choose AI use");
+        var before = account.getAiChoice();
+        // PostgreSQL keeps microseconds: the journal names the moment that the account stores.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var previousAt = account.getAiChoiceAt();
+        // A recovery compares the times of the answers, and the clock can step back between two of them.
+        if (previousAt != null && !now.isAfter(previousAt)) now = previousAt.plus(1, ChronoUnit.MICROS);
         account.setAiChoice(choice);
-        account.setAiChoiceAt(choice == null ? null : clock.instant());
+        account.setAiChoiceAt(choice == null ? null : now);
+        account.setAiChoiceWording(choice == null ? null : wording);
         // This write discloses only the workspace scope, so a personal confirmation no longer covers the choice.
         account.setAiPersonalScopeAt(null);
         accounts.save(account);
+        if (choice != null && choice.permitsLessThan(before)) {
+            journal.record(PrivacyJournalKind.AI_CHOICE_NARROWED, narrowedAiChoice(accountId, choice, now, wording));
+        } else if (choice != null && choice == before) {
+            // The same answer again can be a retry of a request whose journal copy was still pending.
+            journal.confirmPending(
+                    PrivacyJournalKind.AI_CHOICE_NARROWED, Map.of("accountId", accountId, "choice", choice));
+        }
         events.publishEvent(new AiChoiceChangedEvent(accountId));
+    }
+
+    static Map<String, Object> narrowedAiChoice(
+            long accountId, AiChoice choice, Instant decidedAt, @Nullable String wording) {
+        Map<String, Object> refs =
+                new HashMap<>(Map.of("accountId", accountId, "choice", choice, "decidedAt", decidedAt));
+        if (wording != null) refs.put("wording", wording);
+        return refs;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AccountAiChoiceExport.@Nullable Choice choice(long accountId) {
+        return accounts.findById(accountId)
+                .filter(account -> account.getAiChoice() != null)
+                .map(account -> new AccountAiChoiceExport.Choice(
+                        Objects.requireNonNull(account.getAiChoice()).name(),
+                        Objects.requireNonNull(account.getAiChoiceAt()),
+                        account.getAiChoiceWording()))
+                .orElse(null);
     }
 
     @Override

@@ -601,7 +601,7 @@ const cited = (sourceKind: string, path: string, quote: string, line = 1): Evide
 	verification: null,
 });
 
-export const POSTED_SUMMARY_COMMENT = [
+const POSTED_SUMMARY_COMMENT = [
 	"<!-- hephaestus:practice-review:774b9e9b-2c40-4d6b-9e76-7094dda3a7a2 -->",
 	"The description needs its purpose and coverage. Use the description to name the need behind this change and identify which of the linked item's Done-when points it covers or defers.",
 	"",
@@ -958,7 +958,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				composedAt: "2026-07-28T13:42:00Z",
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
-				decisions: [{ action: "APPROVE", by: reviewAccounts.grace, at: "2026-07-28T13:42:40Z" }],
 			},
 			LONG_FEEDBACK,
 			{
@@ -1035,15 +1034,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				state: "REJECTED",
 				composedAt: "2026-07-28T13:41:20Z",
 				from: ["77777777-7777-7777-7777-777777777777"],
-				decisions: [
-					{
-						action: "REJECT",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T14:05:00Z",
-						reasonCode: "UNHELPFUL",
-						note: "The long comment already covers the test names.",
-					},
-				],
 			},
 			{
 				id: "eeeeeeee-3333-3333-3333-333333333333",
@@ -2116,8 +2106,6 @@ export function feedbackDecisions(feedbackId: string): FeedbackDecision[] {
 }
 
 const ALLOWED_FACTS: FeedbackCheckFacts = {
-	admittedRolloutRevision: "5",
-	evaluatedRolloutRevision: "5",
 	inScope: true,
 	evidenceAllowed: true,
 	incorrectBasis: false,
@@ -2158,9 +2146,6 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 		return checks;
 	}
 	checks.push(check("AUTOMATIC", 5));
-	if (spec.decisions?.some((decision) => decision.action === "APPROVE") === true) {
-		checks.push(check("APPROVED", 40));
-	}
 	if (spec.state !== "READY" && spec.state !== "REJECTED") {
 		checks.push(check("EGRESS", 50, null, { writeStarted: true }));
 	}
@@ -2254,7 +2239,7 @@ export const uncertainWriteFeedbackDetail: ReviewFeedbackDetail = feedbackDetail
 	"bbbbbbbb-6666-6666-6666-666666666666",
 );
 
-export const approvedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
+export const deliveredFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-3333-3333-3333-333333333333",
 );
 
@@ -2280,10 +2265,6 @@ export const failedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 
 export const unconfirmedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-4444-4444-4444-444444444444",
-);
-
-export const markedIncorrectFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"eeeeeeee-3333-3333-3333-333333333333",
 );
 
 export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
@@ -2832,30 +2813,6 @@ export const reviewUsageTwoAttempts: ReviewUsage = {
 	outputTokens: 914,
 	costUsd: "0.0425",
 	priced: true,
-	includesUpperBound: false,
-};
-
-export const reviewUsageUnpriced: ReviewUsage = {
-	attempts: [
-		{
-			attempt: 0,
-			jobId: "11111111-1111-1111-1111-111111111000",
-			pricingState: "UNPRICED",
-			includesUpperBound: false,
-			costUsd: null,
-			calls: 7,
-			inputTokens: 24_000,
-			outputTokens: 914,
-			reasoningTokens: 120,
-			cacheReadTokens: 0,
-			cacheWriteTokens: 0,
-		},
-	],
-	calls: 7,
-	inputTokens: 24_000,
-	outputTokens: 914,
-	costUsd: null,
-	priced: false,
 	includesUpperBound: false,
 };
 

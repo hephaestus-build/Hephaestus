@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -29,8 +27,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * The one writer of a feedback's delivery state. It counts each settled state that feedback reaches, and the time from
- * a review's occasion to its first posted copy, once the transaction commits.
+ * The one writer of a feedback's delivery state. It counts each settled state that feedback reaches, feedback that could
+ * not be written, and the time from a review's occasion to its first posted copy, once the transaction commits.
  */
 @Component
 @ConditionalOnServerRole
@@ -60,21 +58,15 @@ public class FeedbackOutcomes {
     private final MeterRegistry registry;
     private final FeedbackRepository feedback;
     private final FeedbackReviews reviews;
-    private final FeedbackDecisionRepository decisions;
 
     /**
      * Registers every settled state and every first delivery at zero. A series that first appears with a count has no
      * earlier sample, so {@code increase()} would miss it after each start.
      */
-    public FeedbackOutcomes(
-            MeterRegistry registry,
-            FeedbackRepository feedback,
-            FeedbackReviews reviews,
-            FeedbackDecisionRepository decisions) {
+    public FeedbackOutcomes(MeterRegistry registry, FeedbackRepository feedback, FeedbackReviews reviews) {
         this.registry = registry;
         this.feedback = feedback;
         this.reviews = reviews;
-        this.decisions = decisions;
         for (FeedbackDestination destination : FeedbackDestination.values()) {
             for (FeedbackState state : SETTLED) {
                 if (state != FeedbackState.WITHHELD) settled(destination, state, null);
@@ -82,10 +74,10 @@ public class FeedbackOutcomes {
             for (FeedbackStopReason reason : FeedbackStopReason.values()) {
                 settled(destination, FeedbackState.WITHHELD, reason);
             }
+            notWrittenTo(destination);
         }
         for (ReviewOrigin trigger : ReviewOrigin.values()) {
-            firstDelivery(trigger, false);
-            firstDelivery(trigger, true);
+            firstDelivery(trigger);
         }
     }
 
@@ -98,6 +90,14 @@ public class FeedbackOutcomes {
             counter.increment();
             logSettled(row, row.getState(), row.getStopReason());
         });
+    }
+
+    /**
+     * Counts feedback that could not be written, so it has no row. It writes no log line: a failed text for one person
+     * says that there was something private to say.
+     */
+    void notWritten(FeedbackDestination destination) {
+        afterCommit(notWrittenTo(destination)::increment);
     }
 
     /** Writes the delivery state of {@code row}, which holds the state that it replaces. */
@@ -144,16 +144,11 @@ public class FeedbackOutcomes {
                 && deliveredAt != null
                 && row.getDestination() != FeedbackDestination.PRACTICE_PAGE
                 && !feedback.hasOtherPostedFeedback(row.getWorkspaceId(), row.getReviewId(), row.getId())) {
-            // Read in the delivery's transaction: after the commit there is no transaction to read in. The reads are
+            // Read in the delivery's transaction: after the commit there is no transaction to read in. The read is
             // by key, once for each review.
             var review = reviews.timing(row.getWorkspaceId(), row.getReviewId());
             if (review.isPresent()) {
-                boolean approved = decisions
-                        .findLatestApproval(row.getWorkspaceId(), row.getId())
-                        .map(FeedbackDecision::getAction)
-                        .filter(action -> action == FeedbackDecisionAction.APPROVE)
-                        .isPresent();
-                Timer timer = firstDelivery(review.get().origin(), approved);
+                Timer timer = firstDelivery(review.get().origin());
                 Duration waited = Duration.between(review.get().orderedAt(), deliveredAt);
                 counts.add(() -> timer.record(waited.isNegative() ? Duration.ZERO : waited));
             }
@@ -180,6 +175,14 @@ public class FeedbackOutcomes {
     }
 
     private Counter settled(FeedbackDestination destination, FeedbackState state, @Nullable FeedbackStopReason reason) {
+        return counter(destination, state, reasonLabel(reason));
+    }
+
+    private Counter notWrittenTo(FeedbackDestination destination) {
+        return counter(destination, FeedbackState.WITHHELD, label(SilenceReason.NOT_WRITTEN.name()));
+    }
+
+    private Counter counter(FeedbackDestination destination, FeedbackState state, String reason) {
         return registry.counter(
                 FeedbackMetrics.FEEDBACK_SETTLED,
                 "destination",
@@ -187,7 +190,7 @@ public class FeedbackOutcomes {
                 "state",
                 label(state.name()),
                 "reason",
-                reasonLabel(reason));
+                reason);
     }
 
     /**
@@ -200,11 +203,10 @@ public class FeedbackOutcomes {
         return shown == null ? "none" : label(shown.name());
     }
 
-    private Timer firstDelivery(ReviewOrigin trigger, boolean approved) {
+    private Timer firstDelivery(ReviewOrigin trigger) {
         return Timer.builder(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
                 .description("From a review's occasion to its first posted copy")
                 .tag("trigger", label(trigger.name()))
-                .tag("approval", approved ? "approved" : "none")
                 .serviceLevelObjectives(FIRST_DELIVERY_BOUNDS)
                 .register(registry);
     }

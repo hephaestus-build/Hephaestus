@@ -100,7 +100,7 @@ function bodyFacts(
 	body: string,
 	title: string | undefined,
 	commits: readonly { message: string }[] | null,
-	fileCount: number,
+	fileCount: number | undefined,
 	cues: Set<Cue>,
 ) {
 	const own = ownContent(body);
@@ -154,6 +154,7 @@ function bodyFacts(
 		if (
 			ownWords > 0 &&
 			ownWords < 10 &&
+			fileCount !== undefined &&
 			fileCount > 5 &&
 			!cues.has("bodyRepeatsTitle") &&
 			!cues.has("checklistOnly")
@@ -214,6 +215,9 @@ export default definePracticeScript({
 					]),
 			"Words of its own exclude template headings, placeholders, checkboxes and issue references. The authored practice asks the description to say what changed and why, in words a reviewer cannot get from the title, the template or the commit list.",
 			commitComparison(commits, work.item.body !== undefined),
+			...(fileCount === undefined
+				? ["The number of changed files is not known. Read the size of the change from the diff."]
+				: []),
 			"A small change can need only a short description. Read the description against the size and risk of the change before asking for more.",
 		];
 		return ctx.review({
@@ -221,7 +225,7 @@ export default definePracticeScript({
 			facts: {
 				...Object.fromEntries([...cues].map((cue) => [cue, true])),
 				...body,
-				changedFiles: fileCount,
+				...(fileCount === undefined ? {} : { changedFiles: fileCount }),
 				...(commits === null ? {} : { capturedCommits: commits.length }),
 			},
 			directions,

@@ -11,7 +11,7 @@ import { Message, MessageContent } from "@/components/ui/message";
 export function HephaestusSays({ intro, narration }: { intro: ReactNode; narration: string }) {
 	return (
 		<Message className="items-start gap-3">
-			<HephaestusMark className="shrink-0" size={64} pad={2} />
+			<HephaestusMark size={64} />
 			<MessageContent>
 				<Bubble variant="outline" className="w-full max-w-full">
 					<BubbleContent className="w-full">

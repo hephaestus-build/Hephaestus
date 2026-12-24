@@ -14,6 +14,7 @@ const meta = preview.meta({
 		workspaceName: "Applied Software Engineering",
 		github: true,
 		closed: false,
+		deleting: false,
 		resuming: false,
 		onResume: fn(),
 	},
@@ -87,6 +88,23 @@ export const ErasureDateSet = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Keep workspace" }));
 		await expect(args.erasure?.onCancel).toHaveBeenCalledOnce();
 		await expect(args.erasure?.onSchedule).not.toHaveBeenCalled();
+	},
+});
+
+/** An owner deleted the closed workspace before its erasure date. Nobody can stop that, so no action is offered. */
+export const Deleting = meta.story({
+	args: {
+		closed: true,
+		deleting: true,
+		eraseAfter: new Date("2027-01-20T10:00:00Z"),
+		erasure: ownerErasure,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Hephaestus is deleting Applied Software Engineering"),
+		).toBeVisible();
+		await expect(canvas.queryByText(/20 January 2027/u)).toBeNull();
+		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
 

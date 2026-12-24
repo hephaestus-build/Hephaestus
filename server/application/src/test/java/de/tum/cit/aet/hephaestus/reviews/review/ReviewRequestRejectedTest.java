@@ -5,18 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
-import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -111,7 +105,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
     /** A retry cannot pass until the person chooses, so the refusal is 422 and no client retries it. */
     @Test
     void shouldAnswerARefusalForAnAiChoiceWith422AndNoRetry() {
-        var refusal = ReviewPlanner.aiChoiceRefusal(request(ReviewOrigin.REQUEST, 7L), List.of(7L));
+        var refusal = ReviewPlanner.ownAiChoiceRefusal();
 
         assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED);
         assertThat(refusal.reason().transientReason()).isFalse();
@@ -120,48 +114,10 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         assertThat(refusal.getBody().getProperties())
                 .containsEntry("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name())
                 .containsEntry("label", ReviewRefusal.OWN_AI_CHOICE.label());
+        assertThat(refusal.getBody().getDetail()).contains("your AI choice");
         assertThat(new ReviewRequestRejected(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, DETAIL).getStatusCode())
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE.transientReason())
                 .isTrue();
-    }
-
-    /**
-     * ADR 0125 decision 1: only the person reads that their AI choice is the cause. Anyone else reads the same body,
-     * label code included, as a request that no practice can review or a trial that cannot run.
-     */
-    @Test
-    void shouldTellOnlyThePersonThatTheirAiChoiceIsTheCause() {
-        var own = ReviewPlanner.aiChoiceRefusal(request(ReviewOrigin.REQUEST, 7L), List.of(7L));
-        assertThat(own.getBody().getDetail()).contains("your AI choice");
-
-        var noPractice =
-                new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE);
-        for (var developers : List.of(List.<@Nullable Long>of(8L), List.<@Nullable Long>of(7L, 8L))) {
-            var other = ReviewPlanner.aiChoiceRefusal(request(ReviewOrigin.REQUEST, 7L), developers);
-            assertThat(other.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-            assertThat(other.getBody().getDetail()).isEqualTo(NO_PRACTICE);
-            assertThat(other.getBody()).isEqualTo(noPractice.getBody());
-        }
-
-        var trial = ReviewPlanner.aiChoiceRefusal(request(ReviewOrigin.TRIAL, 7L), List.of(8L));
-        assertThat(trial.getBody().getDetail()).isEqualTo("Hephaestus cannot try this practice on this work now.");
-        assertThat(trial.getBody().getProperties())
-                .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        "withheldReason",
-                        ReviewWithholdings.ROLE_UNAVAILABLE,
-                        "label",
-                        ReviewRefusal.CANNOT_TRY.label()));
-    }
-
-    private static ReviewRequest request(ReviewOrigin origin, long requester) {
-        return ReviewRequest.builder()
-                .workspaceId(1)
-                .itemId(2)
-                .kind(ReviewKind.ITEM)
-                .origin(origin)
-                .requestedById(requester)
-                .practiceIds(List.of())
-                .build();
     }
 }

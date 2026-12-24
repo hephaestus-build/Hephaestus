@@ -5,7 +5,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReviewScanStore {
-    List<ScanExecutionSnapshot> active(int limit);
+    /** The oldest active scans of all workspaces, by identity: one that cannot be read must not hide the others. */
+    List<ActiveScan> active(int limit);
+
+    record ActiveScan(long workspaceId, UUID reviewId) {}
 
     /** Requires the caller's transaction; holds the tenant-scoped review lock. */
     ScanExecutionSnapshot lock(long workspaceId, UUID reviewId);

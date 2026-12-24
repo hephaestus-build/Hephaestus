@@ -407,6 +407,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     mock(),
                     mock(),
                     connection.registrar(),
+                    mock(),
                     connections,
                     workspaces,
                     installation,
@@ -421,7 +422,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             connection.credentialsGeneration++;
             fakeGroupHooks();
             upkeep.onCredentialsReplaced(
-                    new ConnectionCredentialsReplacedEvent(CONNECTION_ID, 1L, IntegrationKind.GITLAB));
+                    new ConnectionCredentialsReplacedEvent(CONNECTION_ID, 1L, IntegrationKind.GITLAB, null));
 
             assertThat(installation.storedAddress()).isEqualTo(API_ORIGIN);
             assertThat(installation.providerChangesAllowed()).isTrue();

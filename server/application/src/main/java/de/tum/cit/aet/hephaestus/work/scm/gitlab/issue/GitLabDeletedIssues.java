@@ -30,7 +30,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-/** Erases the issues that GitLab says do not exist. */
+/** Erases the issues and merge requests that GitLab says do not exist. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
@@ -45,16 +45,37 @@ public class GitLabDeletedIssues {
      * @param read of the complete list
      * @param listed every number in the list
      */
-    public ProvenDeletions erase(ProjectRead read, Repository repository, Set<Integer> listed, BooleanSupplier stops) {
-        long workspaceId = read.connection().workspaceId();
-        var access = gitlab.ofWorkspace(workspaceId);
-        var tool = new Answers(
+    public ProvenDeletions eraseIssues(
+            ProjectRead read, Repository repository, Set<Integer> listed, BooleanSupplier stops) {
+        return erase(
+                read,
+                repository,
+                deletedIssues.findIssues(repository.getId(), listed, answers(read, repository, Kind.ISSUE), stops));
+    }
+
+    /** As {@link #eraseIssues}, for the merge requests with their reviews and comments. */
+    public ProvenDeletions eraseMergeRequests(
+            ProjectRead read, Repository repository, Set<Integer> listed, BooleanSupplier stops) {
+        return erase(
+                read,
+                repository,
+                deletedIssues.findPullRequests(
+                        repository.getId(), listed, answers(read, repository, Kind.MERGE_REQUEST), stops));
+    }
+
+    private Answers answers(ProjectRead read, Repository repository, Kind kind) {
+        var access = gitlab.ofWorkspace(read.connection().workspaceId());
+        return new Answers(
                 access,
                 access.graphQl(properties.graphqlTimeout()),
                 properties.graphqlTimeout(),
                 read.nativeId(),
-                repository.getNameWithOwner());
-        var found = deletedIssues.find(repository.getId(), listed, tool, stops);
+                repository.getNameWithOwner(),
+                kind);
+    }
+
+    private ProvenDeletions erase(ProjectRead read, Repository repository, ProvenDeletions found) {
+        long workspaceId = read.connection().workspaceId();
         if (found.issues().isEmpty()) return found;
         boolean erased = admission
                 .write(read, () -> {
@@ -66,11 +87,26 @@ public class GitLabDeletedIssues {
         return erased ? found : new ProvenDeletions(List.of(), false);
     }
 
+    @RequiredArgsConstructor
+    private enum Kind {
+        /** Planner is the lowest role that may read every confidential issue of a project. */
+        ISSUE("GetIssueExistence", "gid://gitlab/Issue/", 15),
+        /** A project can show its merge requests only to its members. That starts at Reporter. */
+        MERGE_REQUEST("GetMergeRequestExistence", "gid://gitlab/MergeRequest/", 20);
+
+        private final String document;
+        private final String idPrefix;
+        private final int roleThatSeesAll;
+    }
+
     private record Answers(
-            GitLabCalls.Access access, HttpGraphQlClient graphQl, Duration longest, long nativeId, String path)
+            GitLabCalls.Access access,
+            HttpGraphQlClient graphQl,
+            Duration longest,
+            long nativeId,
+            String path,
+            Kind kind)
             implements IssueProof {
-        /** Planner, the lowest role that may read every confidential issue of a project. */
-        private static final int SEES_EVERY_ISSUE = 15;
 
         /**
          * GitLab hides an issue of these types only if its author is banned or if it is confidential. It also hides an epic
@@ -92,16 +128,17 @@ public class GitLabDeletedIssues {
                 @JsonProperty("issues_access_level") @Nullable
                 String issues,
 
+                @JsonProperty("merge_requests_access_level") @Nullable
+                String mergeRequests,
+
                 @Nullable Permissions permissions) {}
 
         @JsonIgnoreProperties(ignoreUnknown = true)
         private record Permissions(
                 @JsonProperty("project_access") @Nullable Role project,
                 @JsonProperty("group_access") @Nullable Role group) {
-            boolean showEveryIssue() {
-                return Stream.of(project, group)
-                        .filter(Objects::nonNull)
-                        .anyMatch(role -> role.level() >= SEES_EVERY_ISSUE);
+            boolean reach(int needed) {
+                return Stream.of(project, group).filter(Objects::nonNull).anyMatch(role -> role.level() >= needed);
             }
         }
 
@@ -116,12 +153,13 @@ public class GitLabDeletedIssues {
             try {
                 var shown = access.read(longest, Shown.class, "/projects/{project}", nativeId)
                         .getBody();
-                return shown != null
-                        && Objects.equals(shown.id(), nativeId)
+                if (shown == null) return false;
+                var feature = kind == Kind.ISSUE ? shown.issues() : shown.mergeRequests();
+                return Objects.equals(shown.id(), nativeId)
                         && path.equalsIgnoreCase(shown.path())
-                        && ("enabled".equals(shown.issues()) || "private".equals(shown.issues()))
+                        && ("enabled".equals(feature) || "private".equals(feature))
                         && shown.permissions() != null
-                        && shown.permissions().showEveryIssue()
+                        && shown.permissions().reach(kind.roleThatSeesAll)
                         && hasTheScopeForAll();
             } catch (WebClientResponseException refusal) {
                 return hidden(refusal);
@@ -139,21 +177,22 @@ public class GitLabDeletedIssues {
         }
 
         /**
-         * GitLab hides the issues of a banned person as if they did not exist, and a ban can end. So the same answer must
+         * GitLab hides the work of a banned person as if it did not exist, and a ban can end. So the same answer must
          * show the author without one. The project must also count nothing with the number: GitLab
          * counts most of what it hides, and the stored type can be older than the one in GitLab. It asks by ID, because the
          * REST API also answers 404 for an issue of some types.
          */
         @Override
-        public boolean isGone(StoredIssue issue) {
-            if (issue.authorNativeId() == null || !hasAShownType(issue)) return false;
-            var answer = ScmGraphQlRead.execute(graphQl.documentName("GetIssueExistence")
-                    .variable("item", "gid://gitlab/Issue/" + issue.nativeId())
+        public boolean isGone(StoredIssue item) {
+            if (item.authorNativeId() == null) return false;
+            if (kind == Kind.ISSUE && !hasAShownType(item)) return false;
+            var answer = ScmGraphQlRead.execute(graphQl.documentName(kind.document)
+                    .variable("item", kind.idPrefix + item.nativeId())
                     .variable("project", path)
-                    .variable("number", String.valueOf(issue.number()))
-                    .variable("author", "gid://gitlab/User/" + issue.authorNativeId()));
+                    .variable("number", String.valueOf(item.number()))
+                    .variable("author", "gid://gitlab/User/" + item.authorNativeId()));
             if (answer == null || !answer.isValid() || !answer.getErrors().isEmpty())
-                throw new IllegalStateException("GitLab did not say whether an issue exists");
+                throw new IllegalStateException("GitLab did not say whether an item exists");
             return answer.field("item").getValue() == null
                     && ("gid://gitlab/Project/" + nativeId)
                             .equals(answer.field("project.id").getValue())
@@ -163,8 +202,8 @@ public class GitLabDeletedIssues {
                     && SHOWN_AUTHORS.contains(state);
         }
 
-        private static boolean hasAShownType(StoredIssue issue) {
-            return issue.type() != null && SHOWN_TYPES.contains(issue.type().toLowerCase(Locale.ROOT));
+        private static boolean hasAShownType(StoredIssue item) {
+            return item.type() != null && SHOWN_TYPES.contains(item.type().toLowerCase(Locale.ROOT));
         }
 
         /** A read that the tool refuses for the item says nothing. Every other failure is no answer. */

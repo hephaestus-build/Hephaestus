@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
@@ -791,6 +792,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var tombstone = accounts.findById(accountId).orElseThrow();
         assertThat(tombstone.getStatus()).isEqualTo(Account.Status.DELETED);
         assertThat(tombstone.getAiChoice()).isNull();
+        assertThat(tombstone.getAiChoiceWording()).isNull();
         assertThat(tombstone.getAiChoiceAt()).isNull();
         assertThat(tombstone.isFeedbackDeliveryEnabled()).isFalse();
         assertThat(practiceResultRepository.findById(result.getId())).isEmpty();
@@ -1286,6 +1288,71 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("4747");
     }
 
+    /** GitHub renamed the account, and the workspace did not follow, so only the stored ID still names the person. */
+    @Test
+    void shouldFindTheWorkspaceOfARenamedAccountByTheIdThatItsTokenConnectionStores() {
+        long connection = erasableInstallation(4545L, "present-login", "renamed-token-install");
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4545L));
+        token.setDisplayName("former-login");
+        connections.saveAndFlush(token);
+        jdbc.update(
+                "UPDATE workspace SET account_login='former-login' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
+                connection);
+        UUID requestId = previewErasure();
+        var export = PersonDataBundles.of(
+                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+        assertThat(export.path("stores").path("installation_account"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("id").asLong()).isEqualTo(connection));
+
+        eraseAndComplete(requestId);
+        workspaceLifecycle.purgeWorkspace("renamed-token-install");
+
+        assertThat(namespace(connection))
+                .containsEntry("connection_name", "Erased connection")
+                .containsEntry("erased", true);
+    }
+
+    /** The former owner of the login renamed their account, and the person of this request took the login. */
+    @Test
+    void shouldLeaveTheWorkspaceOfAnotherAccountThatHadThePersonsLogin() {
+        long connection = erasableInstallation(4343L, "taken-login", "taken-login-install");
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4242L));
+        connections.saveAndFlush(token);
+        UUID requestId = previewErasure();
+        var export = PersonDataBundles.of(
+                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+        assertThat(export.path("stores").path("installation_account")).isEmpty();
+
+        eraseAndComplete(requestId);
+
+        assertThat(namespace(connection))
+                .containsEntry("account_login", "taken-login")
+                .containsEntry("pending", false)
+                .containsEntry("awaiting", 0L);
+    }
+
+    /** The app is installed again on the live workspace after the erasure completed, which gives it a new connection. */
+    @Test
+    void shouldEraseAConnectionThatCameAfterTheRequestAtThePurge() {
+        long before = erasableInstallation(4444L, "installed-again", "installed-again-install");
+        eraseAndComplete(previewErasure());
+        jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", before);
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, before));
+        var again = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(4444L, null));
+        again.setDisplayName("installed-again");
+        long after = Objects.requireNonNull(connections.saveAndFlush(again).getId());
+
+        workspaceLifecycle.purgeWorkspace("installed-again-install");
+
+        assertThat(jdbc.queryForList(
+                        "SELECT display_name FROM connection WHERE id IN (?, ?)", String.class, before, after))
+                .containsExactly("Erased connection", "Erased connection");
+    }
+
     @Test
     void shouldExportTheAccountIdBesideAConnectionThatThisVersionCannotRead() {
         long connection = erasableInstallation(4646L, "token-beside", "token-beside-install");
@@ -1309,8 +1376,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         assertThat(row.path("account_id").asString()).isEqualTo("4646");
                     });
         } finally {
-            // No query that loads the settings of this row works, also in the cleanup of other tests.
-            jdbc.update("DELETE FROM connection WHERE kind = 'FIGMA'");
+            ConnectionFixtures.deleteUnreadable(jdbc, token.getWorkspaceId());
         }
     }
 
@@ -1615,7 +1681,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
             INSERT INTO feedback_decision(id, workspace_id, feedback_id, action, actor_account_id, reason, note,
                 content_digest)
-            VALUES (?, ?, ?, 'REJECT', ?, 'Decider reason words', 'Decider note words', ?)
+            VALUES (?, ?, ?, 'WITHDRAW', ?, 'Decider reason words', 'Decider note words', ?)
             """, decision, result.getWorkspaceId(), feedback.getId(), deciderId, "a".repeat(64));
 
         var preview = personData.preview(operatorId, deciderId, List.of());
@@ -1639,9 +1705,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("actor_account_id", null)
                 .containsEntry("reason", "Erased administrator text")
                 .containsEntry("note", null)
-                .containsEntry("action", "REJECT")
+                .containsEntry("action", "WITHDRAW")
                 .containsEntry("content_digest", "a".repeat(64));
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='WITHDRAW' WHERE id=?", decision))
+        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='RESTORE' WHERE id=?", decision))
                 .as("a history row still refuses an edit that is not the privacy redaction")
                 .hasMessageContaining("feedback history is append-only");
         assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET reason='Other words' WHERE id=?", decision))
@@ -2304,6 +2370,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         targetAccount.setTimeZone("Europe/Berlin");
         targetAccount.setAiChoice(AiChoice.CLOUD);
         targetAccount.setAiChoiceAt(Instant.now());
+        targetAccount.setAiChoiceWording("2026-12-23");
         targetAccount.setPublicActivityVisible(true);
         targetAccount.setPasskeyUserHandle(PersonErasureAllStoresFixture.CANARY);
         targetAccount.setPasskeyProtectionEnabled(true);
@@ -2561,6 +2628,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     firstWorkspace,
                     "erasure-test:" + holder.getId(),
                     holder.getId());
+        // What Hephaestus said to each person after one review: the erasure deletes only the target's record.
+        for (Account reader : List.of(targetAccount, otherAccount))
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "INSERT INTO review_feedback(id,workspace_id,review_id,audience,account_id,state)"
+                                    + " VALUES (gen_random_uuid(),?,?,'PERSON',?,'FEEDBACK')",
+                            firstWorkspace,
+                            firstResult.getReviewId(),
+                            reader.getId());
         PersonScope otherScope = resolver.resolve(Objects.requireNonNull(otherAccount.getId()), List.of());
         // Shared source aggregates change; compare the other person's own rows.
         PersonScope otherPrimaryScope =
@@ -2642,6 +2718,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 targetId,
                 administratorId,
                 ADMIN_BROWSER);
+        // An approval that the upgrade marked, without a check.
+        String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
+        jdbc.update("UPDATE feedback SET checks = CAST(? AS jsonb) WHERE id = ?", approved, onWork.getId());
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2728,6 +2807,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("feedback"))
                 .allSatisfy(row -> assertThat(row.path("body").toString())
                         .contains("Practice guidance for developer " + target.getId()));
+        assertThat(export.path("stores").path("feedback"))
+                .filteredOn(
+                        row -> row.path("id").asString().equals(onWork.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved)));
         assertThat(counts.get("result_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
@@ -2962,7 +3046,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(jdbc.queryForObject("""
             SELECT display_name='deleted-account' AND primary_email IS NULL AND primary_email_verified_at IS NULL
-              AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL
+              AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL AND ai_choice_wording IS NULL
               AND NOT feedback_delivery_enabled AND NOT public_activity_visible
               AND passkey_user_handle IS NULL AND NOT passkey_protection_enabled AND NOT passkey_recovery_required
               AND first_agreement_answered_at IS NULL

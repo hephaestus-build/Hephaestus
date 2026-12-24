@@ -163,6 +163,13 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant eraseAfter;
 
+    /**
+     * When an owner deleted the workspace. It is set until the workspace is erased, so a deletion that failed or whose
+     * server stopped is found and finished.
+     */
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant deletionRequestedAt;
+
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16, updatable = false)
@@ -327,8 +334,13 @@ public class Workspace {
         return changed;
     }
 
-    /** Clears only the admin pause. Returns whether status changed. */
+    /**
+     * Clears only the admin pause. Returns whether status changed.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs
+     */
     public boolean resume() {
+        refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
                     "The GitHub App was uninstalled. Install it again on the same GitHub organization to reopen this workspace.");
@@ -376,8 +388,11 @@ public class Workspace {
     /**
      * An owner confirms that the closed workspace may be erased {@link #ERASURE_GRACE} later. A repeated confirmation
      * keeps the first date. Returns whether this call set the date.
+     *
+     * @throws WorkspaceLifecycleViolationException if the workspace is not closed, or an owner's deletion runs
      */
     public boolean scheduleErasure(Instant now) {
+        refuseWhileDeletionRuns();
         if (closingAt == null)
             throw new WorkspaceLifecycleViolationException(
                     "Only a closed workspace can be erased this way. Delete it in its settings instead.");
@@ -386,8 +401,13 @@ public class Workspace {
         return true;
     }
 
-    /** An owner keeps the closed workspace after all. Returns whether an erasure date was set. */
+    /**
+     * An owner keeps the closed workspace after all. Returns whether an erasure date was set.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs: it may have removed connections already
+     */
     public boolean cancelErasure() {
+        refuseWhileDeletionRuns();
         if (eraseAfter == null) return false;
         eraseAfter = null;
         return true;
@@ -399,6 +419,29 @@ public class Workspace {
                 && closingAt != null
                 && eraseAfter != null
                 && !eraseAfter.isAfter(now);
+    }
+
+    private void refuseWhileDeletionRuns() {
+        if (deletionRequestedAt != null)
+            throw new WorkspaceLifecycleViolationException(
+                    "An owner deleted this workspace, and Hephaestus is finishing the deletion. You cannot stop it.");
+    }
+
+    /**
+     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor the provider
+     * ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
+     * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
+     */
+    boolean requestDeletion(Instant now) {
+        if (deletionRequestedAt != null) return false;
+        suspend();
+        deletionRequestedAt = now;
+        return true;
+    }
+
+    /** Whether an owner's deletion that started before {@code time} never ended. */
+    boolean deletionStartedBefore(Instant time) {
+        return status != WorkspaceStatus.PURGED && deletionRequestedAt != null && deletionRequestedAt.isBefore(time);
     }
 
     private boolean activateIfUnpaused() {
@@ -414,6 +457,7 @@ public class Workspace {
         suspendedByProviderAt = null;
         closingAt = null;
         eraseAfter = null;
+        deletionRequestedAt = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 

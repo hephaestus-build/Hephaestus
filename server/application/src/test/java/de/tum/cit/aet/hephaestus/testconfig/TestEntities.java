@@ -22,8 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Object-mother for the owned JPA {@code @Entity} POJOs used across unit tests. Constructing the
  * real object (these all carry Lombok {@code @NoArgsConstructor + @Setter}) is cheaper and more
- * faithful than mocking it; see {@code NoMockingOwnedEntitiesTest} for the full rationale and the
- * guard that enforces it.
+ * faithful than mocking it: a stubbed getter tests the stub. {@code scripts/check-test-faults.ts} refuses a mock of one.
  *
  * <p>Each factory sets only the minimal identifying fields. Tests that need more should set
  * additional fields on the returned instance directly — the entity is fully mutable.

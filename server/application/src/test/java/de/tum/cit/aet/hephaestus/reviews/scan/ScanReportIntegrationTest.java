@@ -6,11 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -33,6 +36,8 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
@@ -79,17 +84,21 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
+import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -99,6 +108,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -696,17 +707,17 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldExposeDurablePendingScanFactsAndRequireTheTenantLockTransaction() {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        assertThat(store.active(100))
-                .filteredOn(s -> s.review().id().equals(scan.getId()))
-                .singleElement()
-                .satisfies(s -> {
-                    assertThat(s.inventoryRecorded()).isTrue();
-                    assertThat(s.inventoryComplete()).isTrue();
-                    assertThat(s.listedPracticeIds())
-                            .containsExactly(scenario.owner().practice().getId());
-                    assertThat(s.listed()).isOne();
-                    assertThat(s.judged()).isZero();
-                });
+        assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(scan.getWorkspaceId(), scan.getId()));
+        ScanExecutionSnapshot facts =
+                new TransactionTemplate(transactions).execute(tx -> store.lock(scan.getWorkspaceId(), scan.getId()));
+        assertThat(facts).isNotNull().satisfies(s -> {
+            assertThat(s.inventoryRecorded()).isTrue();
+            assertThat(s.inventoryComplete()).isTrue();
+            assertThat(s.listedPracticeIds())
+                    .containsExactly(scenario.owner().practice().getId());
+            assertThat(s.listed()).isOne();
+            assertThat(s.judged()).isZero();
+        });
         assertThat(store.pending(scan.getWorkspaceId(), scan.getId(), 1))
                 .extracting(s -> s.id().itemId())
                 .containsExactly(scenario.file().getId());
@@ -791,6 +802,92 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
         return id;
+    }
+
+    /** One list holds the scans of every workspace, so a scan whose repository is gone must not keep it from being read. */
+    @Test
+    void shouldEndTheScansOfRemovedRepositoriesAndAdvanceAnotherWorkspacesScanInTheSameTick(
+            @Autowired ReviewJobLifecycleService lifecycle, @Autowired ReviewJobCompletionService settlement) {
+        var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
+        var job = invocation(running.getWorkspaceId(), running.getId(), ReviewJobStatus.RUNNING);
+        var file = new ReviewAssignmentId(
+                running.getId(),
+                scenario.owner().practice().getId(),
+                scenario.file().getId());
+        assignments.bind(running.getWorkspaceId(), running.getId(), job, List.of(file));
+        var recorded = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
+        when(runtime.activeJobIds(anyLong(), any()))
+                .thenAnswer(call -> recorded.activeJobIds(call.getArgument(0), call.getArgument(1)));
+        when(runtime.unsettledJobIds(anyLong(), any()))
+                .thenAnswer(call -> recorded.unsettledJobIds(call.getArgument(0), call.getArgument(1)));
+        var waiting = data.scenario();
+        var queued = data.scan(waiting, ReviewStatus.QUEUED, Instant.now().minusSeconds(50));
+        var kept = data.scenario();
+        var other = data.scan(kept, ReviewStatus.RUNNING, Instant.now().minusSeconds(40));
+        for (var repository : List.of(scenario.repository(), waiting.repository()))
+            jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
+                    .param("ws", repository.getWorkspaceId())
+                    .param("id", repository.getId())
+                    .update();
+        var files = mock(ReviewQueue.class);
+        var affordable = mock(ScanBudget.class);
+        when(affordable.permits(any(), anyList())).thenReturn(true);
+        var driver = new ScanDriver(
+                store,
+                mock(ReviewScanReuse.class),
+                reviews,
+                mock(ReviewStart.class),
+                mock(ScanService.class),
+                affordable,
+                files,
+                jobs,
+                lifecycle,
+                new TransactionTemplate(transactions),
+                new ScanProperties(100, 10000, Duration.ofMinutes(1), Duration.ofHours(24)),
+                Clock.systemUTC());
+
+        driver.tick();
+
+        assertThat(end(queued)).isEqualTo("CANCELLED CANCELLED");
+        verify(files)
+                .enqueue(
+                        argThat(review -> review.id().equals(other.getId())),
+                        eq(kept.file().getId()),
+                        eq(List.of(new ReviewAssignmentId(
+                                other.getId(),
+                                kept.owner().practice().getId(),
+                                kept.file().getId()))));
+        verifyNoMoreInteractions(files);
+        assertThat(jdbc.sql("SELECT status || ' ' || cancellation_reason FROM review_job WHERE workspace_id=:ws"
+                                + " AND id=:id")
+                        .param("ws", running.getWorkspaceId())
+                        .param("id", job)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("CANCELLED REVIEW_ENDED");
+
+        driver.tick();
+        assertThat(end(running)).as("before the cancelled job settles").isEqualTo("RUNNING none");
+
+        ScheduledLocks.free(jdbcTemplate, ReviewJobCompletionService.class, "tick");
+        settlement.tick();
+        driver.tick();
+        assertThat(end(running)).isEqualTo("CANCELLED CANCELLED");
+        assertThat(membership.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                        running.getWorkspaceId(), running.getId(), file.practiceId(), file.itemId()))
+                .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD));
+        assertThat(end(other)).isEqualTo("RUNNING none");
+        // Only the driver reads a review of removed work.
+        assertThat(reviews.find(running.getWorkspaceId(), running.getId())).isEmpty();
+    }
+
+    private String end(Review review) {
+        return jdbc.sql("SELECT status || ' ' || COALESCE(stop_reason,'none') FROM review WHERE workspace_id=:ws"
+                        + " AND id=:id")
+                .param("ws", review.getWorkspaceId())
+                .param("id", review.getId())
+                .query(String.class)
+                .single();
     }
 
     @Test

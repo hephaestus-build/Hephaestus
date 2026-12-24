@@ -14,6 +14,7 @@ public enum CandidateRefusal {
     MET_COVERAGE_INCOMPLETE("met_coverage_incomplete"),
     COVERAGE_INCONSISTENT("coverage_inconsistent"),
     EXAMPLE_OUTCOME_MISMATCH("example_outcome_mismatch"),
+    /** Admission leaves out such an example and refuses nothing for it; reviews of older servers stored this reason. */
     EXAMPLE_OVERLAPS_PROBLEM("example_overlaps_problem"),
     BASIS_CITATION_OUT_OF_RANGE("basis_citation_out_of_range"),
     DUPLICATE_PROBLEM_KEY("duplicate_problem_key"),

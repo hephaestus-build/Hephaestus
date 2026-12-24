@@ -25,6 +25,11 @@ export type AccountAiChoice = {
 
 export type AccountAiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AccountAppRole = "USER" | "APP_ADMIN";
@@ -210,6 +215,32 @@ export type ActivityWork = {
 	work?: WorkItem;
 };
 
+/**
+ * All activity in a time range, or none of it when the range holds too much to list at once
+ */
+export type ActivityWorkList = {
+	/**
+	 * Each pull request or issue once, by its latest activity in the range, newest first
+	 */
+	content: Array<ActivityWork>;
+	/**
+	 * How complete the history of the listed repositories is
+	 */
+	coverage: ActivityCoverage;
+	/**
+	 * First instant of the range
+	 */
+	from: Date;
+	/**
+	 * End of the range, not included
+	 */
+	to: Date;
+	/**
+	 * True when the range holds more than 1000 pull requests and issues; the content is then empty
+	 */
+	tooLong: boolean;
+};
+
 export type AdminAccountView = {
 	appRole: AccountAppRole;
 	displayName?: string;
@@ -339,6 +370,11 @@ export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
 export type AiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AiModelBrand =
@@ -2598,6 +2634,17 @@ export type EvidenceCitation = {
 };
 
 /**
+ * Where a piece of evidence is, without its words.
+ */
+export type EvidencePlace = {
+	endLine: null | number;
+	path: string | null;
+	side: CitationSide | null;
+	sourceKind: string;
+	startLine: null | number;
+};
+
+/**
  * Acknowledgement returned when a data export is requested.
  */
 export type ExportCreated = {
@@ -2722,10 +2769,8 @@ export type FeedbackCheck = {
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export type FeedbackCheckFacts = {
-	admittedRolloutRevision: string;
 	approvalCurrent: boolean;
 	currentVersion: boolean;
-	evaluatedRolloutRevision: string;
 	evidenceAllowed: boolean;
 	inScope: boolean;
 	incorrectBasis: boolean;
@@ -2734,7 +2779,7 @@ export type FeedbackCheckFacts = {
 
 export type FeedbackCheckStage = "COMPOSITION" | "AUTOMATIC" | "APPROVED" | "EGRESS";
 
-export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED";
+export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED" | "DISAGREED";
 
 export type FeedbackCopy = {
 	body: string | null;
@@ -2798,7 +2843,7 @@ export type FeedbackDecision = {
 	reasonCode: FeedbackDecisionReason | null;
 };
 
-export type FeedbackDecisionAction = "APPROVE" | "REJECT" | "WITHDRAW" | "RESTORE";
+export type FeedbackDecisionAction = "WITHDRAW" | "RESTORE";
 
 export type FeedbackDecisionReason =
 	| "INCORRECT"
@@ -2892,6 +2937,25 @@ export type FeedbackModeRollup = {
 };
 
 export type FeedbackModeSource = "PRACTICE" | "GROUP" | "WORKSPACE" | "INSTANCE";
+
+export type FeedbackOfResultsCopyState =
+	| "WAITING"
+	| "UNKNOWN"
+	| "POSTED"
+	| "NOT_POSTED"
+	| "REMOVED";
+
+export type FeedbackOfResultsKind = "SUMMARY" | "LINE_NOTE" | "FILE_NOTE";
+
+export type FeedbackOfResultsState =
+	| "AWAITING_APPROVAL"
+	| "READY"
+	| "DELIVERED"
+	| "UNCONFIRMED"
+	| "WITHHELD"
+	| "REJECTED"
+	| "REPLACED"
+	| "FAILED";
 
 export type FeedbackReceipt = {
 	/**
@@ -4242,6 +4306,10 @@ export type LlmConnection = {
 	 */
 	id: number;
 	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: Date;
+	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
 	purposes: Array<ModelPurpose>;
@@ -4641,6 +4709,16 @@ export type McpClientGrant = {
 };
 
 /**
+ * What the account allows on the consent page.
+ */
+export type McpConsentApproval = {
+	/**
+	 * The scopes that the account chose. Each one is a scope of the consent request
+	 */
+	scopes: Array<string>;
+};
+
+/**
  * Where the browser goes next: the client's redirect, with the code or the refusal.
  */
 export type McpConsentRedirect = {
@@ -4729,7 +4807,7 @@ export type ModelAssignment = {
 	 */
 	ready: boolean;
 	/**
-	 * The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment for all three. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.
+	 * The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment. It serves IN_HOUSE only when it is an IN_HOUSE assignment. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.
 	 */
 	servedTiers: Array<DataHandlingTier>;
 	timeoutSeconds?: number;
@@ -6218,10 +6296,6 @@ export type PracticeReviewSettings = {
 	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
 	 */
 	reviewScope: WorkspaceReviewScope;
-	/**
-	 * Monotonic rollout revision carried by automatically admitted review jobs
-	 */
-	revision: string;
 	scopeSummary: PracticeReviewScopeSummary;
 	/**
 	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
@@ -8398,6 +8472,7 @@ export type ReviewReadinessBlocker =
 	| "NO_AI"
 	| "OUTSIDE_REVIEW_SCOPE"
 	| "NOT_ELIGIBLE"
+	| "NO_IN_HOUSE_MODEL"
 	| "NO_MODEL"
 	| "NO_PRACTICE"
 	| "ON_REQUEST_ONLY";
@@ -8702,6 +8777,135 @@ export type ReviewTimingStage = {
 	count: null | number;
 	medianSeconds: number | null;
 	p90Seconds: number | null;
+};
+
+/**
+ * One review from the event that started it to the comments on the work, as staff may read it.
+ */
+export type ReviewTrace = {
+	audience: ReviewAudienceKind;
+	/**
+	 * Null unless contentState is SHOWN
+	 */
+	content: ReviewTraceContent | null;
+	/**
+	 * HIDDEN: a personal review, or a team review whose team the reader may not read. UNAVAILABLE: the submitted version that the review read is no longer available.
+	 */
+	contentState: ReviewContentState;
+	/**
+	 * The start of the UTC day of the review
+	 */
+	day: Date;
+	reviewId: string;
+	status: ReviewStatus;
+};
+
+export type ReviewTraceComment = {
+	kind: FeedbackOfResultsKind;
+	postedAt: Date | null;
+	state: FeedbackOfResultsCopyState;
+	/**
+	 * The address of a comment that is on the work now
+	 */
+	url: string | null;
+};
+
+export type ReviewTraceContent = {
+	completedAt: Date | null;
+	createdAt: Date;
+	/**
+	 * The feedback that rests on the results shown. It never says how a person reacted.
+	 */
+	feedback: ReviewTraceFeedback;
+	item: ItemRef;
+	itemVersion: string | null;
+	model: string | null;
+	origin: ReviewOrigin;
+	/**
+	 * Each planned practice once, also one that never started
+	 */
+	practices: Array<ReviewPractice>;
+	results: ReviewTraceResults;
+	/**
+	 * The attempts to run the review
+	 */
+	runtime: ReviewRuntime | null;
+	/**
+	 * The event that started the review. Null when no event did.
+	 */
+	startedBy: ItemEvent | null;
+	stopReason: ReviewStopReason | null;
+	usage: ReviewUsage;
+};
+
+export type ReviewTraceFeedback = {
+	/**
+	 * False when the feedback could not be loaded. Then the lists are empty and say nothing.
+	 */
+	loaded: boolean;
+	/**
+	 * Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.
+	 */
+	onPracticePage: Array<ReviewTraceFeedbackOnPracticePage>;
+	onWork: Array<ReviewTraceFeedbackOnWork>;
+};
+
+export type ReviewTraceFeedbackOnPracticePage = {
+	id: string;
+	resultIds: Array<string>;
+};
+
+/**
+ * Feedback on the reviewed work. <code>resultIds</code> can name a result of another review.
+ */
+export type ReviewTraceFeedbackOnWork = {
+	comments: Array<ReviewTraceComment>;
+	deliveredAt: Date | null;
+	id: string;
+	resultIds: Array<string>;
+	state: FeedbackOfResultsState;
+	text: string | null;
+	/**
+	 * Whether there is a text that the reader may not read
+	 */
+	textHidden: boolean;
+};
+
+export type ReviewTraceResult = {
+	/**
+	 * The elements of a submitted version that the evidence names
+	 */
+	anchors: Array<ReviewAnchor>;
+	/**
+	 * Whether the evidence may not be read any more. Then the result has no summary, no problems and no places.
+	 */
+	evidenceHidden: boolean;
+	id: string;
+	/**
+	 * What the result is about: the reviewed work, or one file of a reviewed repository
+	 */
+	item: ItemRef;
+	outcome: ResultOutcome;
+	/**
+	 * Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the earlier result model with a citation that names no source.
+	 */
+	places: Array<EvidencePlace>;
+	practiceSlug: string;
+	problems: Array<ProblemSummary>;
+	recordedAt: Date;
+	severity: Severity | null;
+	summary: string | null;
+};
+
+export type ReviewTraceResults = {
+	/**
+	 * The results that the review recorded, those that ask for a change first. At most 200.
+	 */
+	shown: Array<ReviewTraceResult>;
+	/**
+	 * How many results the review recorded. A trial records none.
+	 */
+	total: number;
 };
 
 export type ReviewUsage = {
@@ -11168,6 +11372,10 @@ export type Workspace = {
 	 */
 	createdAt: Date;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: Date;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11301,6 +11509,10 @@ export type WorkspaceListItem = {
 	 */
 	createdAt: Date;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: Date;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11390,6 +11602,10 @@ export type WorkspaceLlmConnection = {
 	 * Connection ID
 	 */
 	id: number;
+	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: Date;
 	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
@@ -16450,13 +16666,6 @@ export type AuthorizeMcpClientErrors = {
 
 export type AuthorizeMcpClientError = AuthorizeMcpClientErrors[keyof AuthorizeMcpClientErrors];
 
-export type AuthorizeMcpClientResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
 export type RefuseMcpConsentRequestData = {
 	body?: never;
 	path: {
@@ -16524,7 +16733,7 @@ export type GetMcpConsentRequestResponse =
 	GetMcpConsentRequestResponses[keyof GetMcpConsentRequestResponses];
 
 export type ApproveMcpConsentRequestData = {
-	body?: never;
+	body: McpConsentApproval;
 	path: {
 		requestId: string;
 	};
@@ -17663,9 +17872,9 @@ export type DownloadDataExportError = DownloadDataExportErrors[keyof DownloadDat
 
 export type DownloadDataExportResponses = {
 	/**
-	 * OK
+	 * The data export as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadDataExportResponse =
@@ -18374,9 +18583,9 @@ export type DownloadPersonDataDeliveryError =
 
 export type DownloadPersonDataDeliveryResponses = {
 	/**
-	 * OK
+	 * The delivered records as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadPersonDataDeliveryResponse =
@@ -19339,6 +19548,10 @@ export type PurgeWorkspaceError = PurgeWorkspaceErrors[keyof PurgeWorkspaceError
 
 export type PurgeWorkspaceResponses = {
 	/**
+	 * The deletion started and could not finish yet. The server finishes it by itself
+	 */
+	202: unknown;
+	/**
 	 * Workspace purged
 	 */
 	204: void;
@@ -19597,6 +19810,67 @@ export type GetOwnActivityWorkResponses = {
 
 export type GetOwnActivityWorkResponse =
 	GetOwnActivityWorkResponses[keyof GetOwnActivityWorkResponses];
+
+export type GetOwnActivityWorkListData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: Date;
+		to?: Date;
+		team?: string;
+		repo?: Array<string>;
+		/**
+		 * Kinds of activity to list (repeatable); omit for every kind
+		 */
+		kinds?: Array<ActivityKind>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/me/work/list";
+};
+
+export type GetOwnActivityWorkListErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnActivityWorkListError =
+	GetOwnActivityWorkListErrors[keyof GetOwnActivityWorkListErrors];
+
+export type GetOwnActivityWorkListResponses = {
+	/**
+	 * The complete list, or none of it when it is too long
+	 */
+	200: ActivityWorkList;
+};
+
+export type GetOwnActivityWorkListResponse =
+	GetOwnActivityWorkListResponses[keyof GetOwnActivityWorkListResponses];
 
 export type GetOpenWorkData = {
 	body?: never;
@@ -19933,6 +20207,68 @@ export type GetActivityPersonWorkResponses = {
 export type GetActivityPersonWorkResponse =
 	GetActivityPersonWorkResponses[keyof GetActivityPersonWorkResponses];
 
+export type GetActivityPersonWorkListData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		userId: number;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: Date;
+		to?: Date;
+		team?: string;
+		repo?: Array<string>;
+		/**
+		 * Kinds of activity to list (repeatable); omit for every kind
+		 */
+		kinds?: Array<ActivityKind>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work/list";
+};
+
+export type GetActivityPersonWorkListErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivityPersonWorkListError =
+	GetActivityPersonWorkListErrors[keyof GetActivityPersonWorkListErrors];
+
+export type GetActivityPersonWorkListResponses = {
+	/**
+	 * The complete list, or none of it when it is too long
+	 */
+	200: ActivityWorkList;
+};
+
+export type GetActivityPersonWorkListResponse =
+	GetActivityPersonWorkListResponses[keyof GetActivityPersonWorkListResponses];
+
 export type GetActivityWorkData = {
 	body?: never;
 	path: {
@@ -20000,6 +20336,66 @@ export type GetActivityWorkResponses = {
 };
 
 export type GetActivityWorkResponse = GetActivityWorkResponses[keyof GetActivityWorkResponses];
+
+export type GetActivityWorkListData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: Date;
+		to?: Date;
+		team?: string;
+		repo?: Array<string>;
+		/**
+		 * Kinds of activity to list (repeatable); omit for every kind
+		 */
+		kinds?: Array<ActivityKind>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/work/list";
+};
+
+export type GetActivityWorkListErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivityWorkListError = GetActivityWorkListErrors[keyof GetActivityWorkListErrors];
+
+export type GetActivityWorkListResponses = {
+	/**
+	 * The complete list, or none of it when it is too long
+	 */
+	200: ActivityWorkList;
+};
+
+export type GetActivityWorkListResponse =
+	GetActivityWorkListResponses[keyof GetActivityWorkListResponses];
 
 export type ListTeamProjectsData = {
 	body?: never;
@@ -23006,10 +23402,13 @@ export type RevokeMcpClientGrantError =
 
 export type RevokeMcpClientGrantResponses = {
 	/**
-	 * OK
+	 * The client is disconnected
 	 */
-	200: unknown;
+	204: void;
 };
+
+export type RevokeMcpClientGrantResponse =
+	RevokeMcpClientGrantResponses[keyof RevokeMcpClientGrantResponses];
 
 export type ListMembershipsData = {
 	body?: never;
@@ -28016,6 +28415,41 @@ export type ExportReviewSarifResponses = {
 export type ExportReviewSarifResponse =
 	ExportReviewSarifResponses[keyof ExportReviewSarifResponses];
 
+export type GetReviewTraceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace";
+};
+
+export type GetReviewTraceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewTraceError = GetReviewTraceErrors[keyof GetReviewTraceErrors];
+
+export type GetReviewTraceResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewTrace;
+};
+
+export type GetReviewTraceResponse = GetReviewTraceResponses[keyof GetReviewTraceResponses];
+
 export type GetOwnPracticeStandingsData = {
 	body?: never;
 	path: {
@@ -29638,6 +30072,10 @@ export type CancelErasureData = {
 
 export type CancelErasureErrors = {
 	/**
+	 * The deletion of the workspace is running
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29676,7 +30114,7 @@ export type ScheduleErasureErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace is not closed
+	 * The workspace is not closed, or its deletion is running
 	 */
 	409: ProblemDetail;
 	/**

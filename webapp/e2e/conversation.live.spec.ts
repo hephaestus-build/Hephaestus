@@ -8,6 +8,8 @@ import {
 } from "../../scripts/lib/e2e-llm.ts";
 import { completeTransparencyNotice } from "../../scripts/lib/research-consent.ts";
 
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
+
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_BASE_URL } from "./urls.ts";
 
@@ -106,14 +108,22 @@ test.beforeAll(async () => {
 	);
 	await bindConversation(api, await liveModel(api, route));
 	bound = true;
-	await body(await api.put(AI_CHOICE, { data: { choice: "CLOUD" } }));
+	await body(
+		await api.put(AI_CHOICE, {
+			data: { choice: "CLOUD", wordingVersion: AI_CHOICE_WORDING_VERSION },
+		}),
+	);
 });
 
 test.afterAll(async () => {
 	try {
 		if (bound) {
 			try {
-				await body(await api.put(AI_CHOICE, { data: { choice: "IN_HOUSE_ONLY" } }));
+				await body(
+					await api.put(AI_CHOICE, {
+						data: { choice: "IN_HOUSE_ONLY", wordingVersion: AI_CHOICE_WORDING_VERSION },
+					}),
+				);
 			} finally {
 				await body(await api.delete(LIVE_SLOT));
 			}

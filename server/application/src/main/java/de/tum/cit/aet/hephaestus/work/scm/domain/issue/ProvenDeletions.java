@@ -5,7 +5,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * The issues of one repository that no longer exist in their tool.
+ * The issues, or the pull requests, of one repository that no longer exist in their tool.
  *
  * @param complete whether the tool gave each answer that was asked for
  */

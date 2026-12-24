@@ -12,8 +12,7 @@ const TILE = {
 	md: "size-8 rounded-md",
 };
 
-/** Pixels, because Hephaestus's mark takes its size from a number, not from a class. */
-const GLYPH = { sm: 14, md: 16 };
+const GLYPH = { sm: "size-3.5", md: "size-4" };
 
 export interface ModelKindMarkProps {
 	purpose: ModelPurpose;
@@ -55,7 +54,7 @@ export function ModelKindMark({
 					tone,
 				)}
 			>
-				<Icon size={GLYPH[size]} />
+				<Icon className={GLYPH[size]} />
 			</span>
 			{label !== "none" && (
 				<span className={label === "sr-only" ? "sr-only" : "min-w-0 truncate"}>

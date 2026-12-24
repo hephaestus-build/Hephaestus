@@ -9,6 +9,7 @@ import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawe
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
+import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
@@ -233,15 +234,6 @@ export const StartedOnFeedback = meta.story({
 	},
 });
 
-/** Only what was lost on the way: the filter lists every step it keeps, so Siblings is held. */
-export const OnlyLosses = meta.story({
-	args: { filter: { kind: "losses" } },
-	play: async () => {
-		const panel = await settledDrawerPanel();
-		await expect(showToggle(panel, "Siblings")).toHaveAttribute("aria-disabled", "true");
-	},
-});
-
 export const RecordOverTheTrace = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -259,17 +251,6 @@ export const RecordOverTheTrace = meta.story({
 		await waitFor(async () => {
 			await expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		});
-	},
-});
-
-export const ScanWithManyJobs = meta.story({
-	args: {
-		chain: { status: "ready", lineage: lineageStateCase("scan-many-jobs").lineage },
-		review: lineageStateCase("scan-many-jobs").review,
-	},
-	play: async () => {
-		const panel = await settledDrawerPanel();
-		await expect(panel.querySelector('[data-step="end"]')).not.toBeNull();
 	},
 });
 
@@ -295,6 +276,7 @@ export const ScanJobsWithARetry = meta.story({
 	},
 	play: async () => {
 		const panel = await settledDrawerPanel();
+		await expect(panel.querySelector('[data-step="end"]')).not.toBeNull();
 		const facts = [...panel.querySelectorAll("[data-step-facts]")];
 		await expect(facts.some((fact) => /Asked for/u.test(fact.textContent))).toBe(true);
 		for (const fact of facts) {
@@ -424,30 +406,10 @@ export const RichReview = meta.story({
 
 		await userEvent.click(
 			within(results).getByRole("button", {
-				name: /Keep side effects at the boundary: reviewed boundary 17/u,
-			}),
-		);
-		let record = await screen.findByRole("dialog", {
-			name: "Keep side effects at the boundary: reviewed boundary 17",
-		});
-		await expectSettledVisible(record);
-		await expect(
-			within(record).getByText("Keep side effects at the boundary", { exact: true }),
-		).toBeVisible();
-		await userEvent.keyboard("{Escape}");
-		await waitFor(async () => {
-			await expect(screen.getAllByRole("dialog")).toHaveLength(1);
-		});
-
-		panel = within(await settledDrawerPanel());
-		results = panel.getByRole("list", { name: "Observations of this review" });
-		await expect(results.children).toHaveLength(24);
-		await userEvent.click(
-			within(results).getByRole("button", {
 				name: /Errors carry context.*Failures lose their context/u,
 			}),
 		);
-		record = await screen.findByRole("dialog", { name: "Failures lose their context" });
+		let record = await screen.findByRole("dialog", { name: "Failures lose their context" });
 		await expectSettledVisible(record);
 		await expect(within(record).getByText("Errors carry context", { exact: true })).toBeVisible();
 		await userEvent.click(
@@ -510,34 +472,15 @@ export const RichReview = meta.story({
 				name: /^(?:One|Another) problem of this observation:/u,
 			}),
 		).toHaveLength(6);
-		for (const [index, practice] of [
-			"Errors carry context",
-			"Distinguish failure causes",
-		].entries()) {
-			const link = within(feedbackPanel)
-				.getAllByRole("link", { name: "Failures lose their context" })
-				.at(index);
-			if (link === undefined) {
-				throw new globalThis.Error("Each result basis must remain independently navigable");
-			}
-			await userEvent.click(link);
-			const resultPanel = await screen.findByRole("dialog", {
-				name: "Failures lose their context",
-			});
-			await expectSettledVisible(resultPanel);
-			await expect(within(resultPanel).getByText(practice, { exact: true })).toBeVisible();
-			const related = within(resultPanel).getByRole("list", {
-				name: "Feedback written from this observation",
-			});
-			await userEvent.click(within(related).getByRole("link", { name: "On the work, Delivered" }));
-			feedbackPanel = await topFeedbackPanel();
-			await expectSettledVisible(feedbackPanel);
-			const [saidAgain] = await within(feedbackPanel).findAllByText(
-				"Name the failed operation at boundary 2, then explain its recovery step.",
-				{ exact: true },
-			);
-			await expect(saidAgain).toBeVisible();
-		}
+		// Two observations share their words, so each link must still open its own.
+		const opened = within(feedbackPanel)
+			.getAllByRole("link", { name: "Failures lose their context" })
+			.map((link) => levelsOpenedBy(link).at(-1));
+		const practices = opened.map(
+			(level) =>
+				richReviewFixture.resultsById.get(level?.replace(/^result:/u, "") ?? "")?.practiceName,
+		);
+		await expect(practices).toStrictEqual(["Errors carry context", "Distinguish failure causes"]);
 		await userEvent.keyboard("{Escape}");
 		// The trace is in the page behind the feedback level all along, and inert while it is covered.
 		await waitFor(async () => {

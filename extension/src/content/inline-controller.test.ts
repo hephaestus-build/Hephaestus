@@ -255,9 +255,9 @@ describe("the report in the page", () => {
 			"data-provider",
 			"data-theme",
 		]);
-		// The mark's own title, the report's name and the generic line: the same on every page.
+		// The report's name and the generic line: the same on every page.
 		expect(host.shadowRoot?.textContent.replaceAll(/\s+/gu, " ").trim()).toBe(
-			`Hephaestus Practice review${LOADING_TEXT}`,
+			`Practice review${LOADING_TEXT}`,
 		);
 	});
 
