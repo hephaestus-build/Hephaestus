@@ -4915,6 +4915,38 @@ export const EvidenceCitationSchema = {
 	],
 } as const;
 
+export const EvidencePlaceSchema = {
+	type: "object",
+	description: "Where a piece of evidence is, without its words.",
+	properties: {
+		endLine: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		path: {
+			type: ["string", "null"],
+		},
+		side: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CitationSide",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceKind: {
+			type: "string",
+		},
+		startLine: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: ["endLine", "path", "side", "sourceKind", "startLine"],
+} as const;
+
 export const ExportCreatedSchema = {
 	type: "object",
 	description: "Acknowledgement returned when a data export is requested.",
@@ -5670,6 +5702,30 @@ export const FeedbackModeRollupSchema = {
 export const FeedbackModeSourceSchema = {
 	type: "string",
 	enum: ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"],
+} as const;
+
+export const FeedbackOfResultsCopyStateSchema = {
+	type: "string",
+	enum: ["WAITING", "UNKNOWN", "POSTED", "NOT_POSTED", "REMOVED"],
+} as const;
+
+export const FeedbackOfResultsKindSchema = {
+	type: "string",
+	enum: ["SUMMARY", "LINE_NOTE", "FILE_NOTE"],
+} as const;
+
+export const FeedbackOfResultsStateSchema = {
+	type: "string",
+	enum: [
+		"AWAITING_APPROVAL",
+		"READY",
+		"DELIVERED",
+		"UNCONFIRMED",
+		"WITHHELD",
+		"REJECTED",
+		"REPLACED",
+		"FAILED",
+	],
 } as const;
 
 export const FeedbackReceiptSchema = {
@@ -19151,6 +19207,342 @@ export const ReviewTimingStageSchema = {
 		},
 	},
 	required: ["count", "medianSeconds", "p90Seconds"],
+} as const;
+
+export const ReviewTraceSchema = {
+	type: "object",
+	description:
+		"One review from the event that started it to the comments on the work, as staff may read it.",
+	properties: {
+		audience: {
+			$ref: "#/components/schemas/ReviewAudienceKind",
+		},
+		content: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewTraceContent",
+					description: "Null unless contentState is SHOWN",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null unless contentState is SHOWN",
+		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+			description:
+				"HIDDEN: a personal review, or a team review whose team the reader may not read. UNAVAILABLE: the submitted version that the review read is no longer available.",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+			description: "The start of the UTC day of the review",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+	},
+	required: ["audience", "content", "contentState", "day", "reviewId", "status"],
+} as const;
+
+export const ReviewTraceCommentSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/FeedbackOfResultsKind",
+		},
+		postedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackOfResultsCopyState",
+		},
+		url: {
+			type: ["string", "null"],
+			description: "The address of a comment that is on the work now",
+		},
+	},
+	required: ["kind", "postedAt", "state", "url"],
+} as const;
+
+export const ReviewTraceContentSchema = {
+	type: "object",
+	properties: {
+		completedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		feedback: {
+			$ref: "#/components/schemas/ReviewTraceFeedback",
+			description:
+				"The feedback that rests on the results shown. It never says how a person reacted.",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: ["string", "null"],
+		},
+		model: {
+			type: ["string", "null"],
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		practices: {
+			type: "array",
+			description: "Each planned practice once, also one that never started",
+			items: {
+				$ref: "#/components/schemas/ReviewPractice",
+			},
+		},
+		results: {
+			$ref: "#/components/schemas/ReviewTraceResults",
+		},
+		runtime: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewRuntime",
+					description: "The attempts to run the review",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The attempts to run the review",
+		},
+		startedBy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ItemEvent",
+					description: "The event that started the review. Null when no event did.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The event that started the review. Null when no event did.",
+		},
+		stopReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewStopReason",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		usage: {
+			$ref: "#/components/schemas/ReviewUsage",
+		},
+	},
+	required: [
+		"completedAt",
+		"createdAt",
+		"feedback",
+		"item",
+		"itemVersion",
+		"model",
+		"origin",
+		"practices",
+		"results",
+		"runtime",
+		"startedBy",
+		"stopReason",
+		"usage",
+	],
+} as const;
+
+export const ReviewTraceFeedbackSchema = {
+	type: "object",
+	properties: {
+		loaded: {
+			type: "boolean",
+			description:
+				"False when the feedback could not be loaded. Then the lists are empty and say nothing.",
+		},
+		onPracticePage: {
+			type: "array",
+			description:
+				"Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceFeedbackOnPracticePage",
+			},
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceFeedbackOnWork",
+			},
+		},
+	},
+	required: ["loaded", "onPracticePage", "onWork"],
+} as const;
+
+export const ReviewTraceFeedbackOnPracticePageSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		resultIds: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+	},
+	required: ["id", "resultIds"],
+} as const;
+
+export const ReviewTraceFeedbackOnWorkSchema = {
+	type: "object",
+	description:
+		"Feedback on the reviewed work. <code>resultIds</code> can name a result of another review.",
+	properties: {
+		comments: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceComment",
+			},
+		},
+		deliveredAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		resultIds: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackOfResultsState",
+		},
+		text: {
+			type: ["string", "null"],
+		},
+		textHidden: {
+			type: "boolean",
+			description: "Whether there is a text that the reader may not read",
+		},
+	},
+	required: ["comments", "deliveredAt", "id", "resultIds", "state", "text", "textHidden"],
+} as const;
+
+export const ReviewTraceResultSchema = {
+	type: "object",
+	properties: {
+		anchors: {
+			type: "array",
+			description: "The elements of a submitted version that the evidence names",
+			items: {
+				$ref: "#/components/schemas/ReviewAnchor",
+			},
+		},
+		evidenceHidden: {
+			type: "boolean",
+			description:
+				"Whether the evidence may not be read any more. Then the result has no summary, no problems and no places.",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+			description:
+				"What the result is about: the reviewed work, or one file of a reviewed repository",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		places: {
+			type: "array",
+			description:
+				"Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the earlier result model with a citation that names no source.",
+			items: {
+				$ref: "#/components/schemas/EvidencePlace",
+			},
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProblemSummary",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
+	required: [
+		"anchors",
+		"evidenceHidden",
+		"id",
+		"item",
+		"outcome",
+		"places",
+		"practiceSlug",
+		"problems",
+		"recordedAt",
+		"severity",
+		"summary",
+	],
+} as const;
+
+export const ReviewTraceResultsSchema = {
+	type: "object",
+	properties: {
+		shown: {
+			type: "array",
+			description:
+				"The results that the review recorded, those that ask for a change first. At most 200.",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceResult",
+			},
+		},
+		total: {
+			type: "integer",
+			format: "int64",
+			description: "How many results the review recorded. A trial records none.",
+		},
+	},
+	required: ["shown", "total"],
 } as const;
 
 export const ReviewUsageSchema = {

@@ -603,7 +603,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "At least three reads of a pull request or issue across workspaces failed in one hour ({{ $labels.part }})"
+          summary: "At least three reads of one part of a piece of work or a review failed in one hour ({{ $labels.part }})"
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusClientSessionRotationGraceHigh
         expr: sum by (client_kind) (increase(auth_client_session_rotation_grace_total{job="hephaestus"}[1h])) >= 30
