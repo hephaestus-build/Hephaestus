@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
 import jakarta.persistence.Entity;
 import java.io.IOException;
@@ -23,7 +24,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.modulith.core.ApplicationModules;
 
-/** Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. */
+/**
+ * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. A use
+ * is a class and a table, so a further statement in the same class adds none. It does not see a table whose name is in a
+ * constant or an argument, a table after a subquery or a function in a comma list, and SQL without a keyword in capitals.
+ */
 final class TableUses {
     static final String READS = "reads";
     static final String WRITES = "writes";
@@ -34,7 +39,7 @@ final class TableUses {
     static final String KEY = "key";
 
     private static final Pattern KEYWORD = Pattern.compile(
-            "\\b(delete from|insert into|merge into|truncate(?: table)?|lock table|update|from|join|using) ",
+            "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
             Pattern.CASE_INSENSITIVE);
     private static final Set<String> READING = Set.of("from", "join", "using", "lock table");
     /** One table of a list, schema-qualified and quoted or not, with its alias and the comma before the next. */
@@ -100,7 +105,7 @@ final class TableUses {
         while (keywords.find()) {
             String keyword = keywords.group(1).toLowerCase(Locale.ROOT);
             String before = sql.substring(Math.max(0, keywords.start() - 12), keywords.start());
-            if (keyword.equals("update") && NO_UPDATE.matcher(before).find()) continue;
+            if (keyword.startsWith("update") && NO_UPDATE.matcher(before).find()) continue;
             if (keyword.equals("from") && DISTINCT.matcher(before).find()) continue;
             int from = keywords.end();
             boolean more = true;
@@ -116,7 +121,8 @@ final class TableUses {
 
     /**
      * The SQL and JPQL of each top-level production class: its string literals, and the compiled value of each query
-     * annotation, because a constant in an annotation is whole only there.
+     * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataStores} is a
+     * deletion, because its contributor builds the SQL from the name of the table.
      */
     static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
         var statements = new TreeMap<String, List<String>>();
@@ -138,7 +144,11 @@ final class TableUses {
         }
         for (JavaClass type : classes) {
             var sql = statements.get(type.getName().replaceAll("\\$.*", ""));
-            if (sql != null) type.getMethods().forEach(method -> sql.addAll(SourceSql.annotationSql(method, false)));
+            if (sql == null) continue;
+            type.getMethods().forEach(method -> sql.addAll(SourceSql.annotationSql(method, false)));
+            if (type.isAnnotatedWith(PersonDataStores.class))
+                for (String store :
+                        type.getAnnotationOfType(PersonDataStores.class).value()) sql.add("DELETE FROM " + store);
         }
         return statements;
     }

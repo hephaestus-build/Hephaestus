@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Named;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Schema;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,14 @@ class TableUsesTest {
                         .flatMap(sql -> tables(sql).stream()))
                 .hasSize(3)
                 .containsOnly(written("account"));
+        assertThat(Stream.of(
+                                "DELETE Feedback f WHERE f.id = 1",
+                                "INSERT Feedback (id) VALUES (1)",
+                                "UPDATE VERSIONED Feedback f")
+                        .flatMap(jpql -> TableUses.entities(jpql, SCHEMA.entities()).stream()))
+                .as("HQL needs no FROM and no INTO")
+                .hasSize(3)
+                .containsOnly(written("feedback"));
         assertThat(tables("LOCK TABLE account IN SHARE MODE")).containsExactly(read("account"));
         assertThat(tables("SELECT 1 WHERE a IS DISTINCT FROM account FOR UPDATE feedback"))
                 .isEmpty();
@@ -59,6 +69,15 @@ class TableUsesTest {
                 .as("a closed module")
                 .isEqualTo(Map.of("Mentor", Map.of("Practices practice reads", 1)));
         assertThat(source("mentor.A", "SELECT * FROM feedback, shedlock")).isEmpty();
+    }
+
+    @Test
+    void shouldReadEachStoreOfAPersonAsAWrite() throws IOException {
+        var statements =
+                TableUses.statements(List.of(HephaestusArchitectureTest.classes.get(AgentPersonDataCatalog.class)));
+        assertThat(TableUses.inSource(statements, new Schema(Map.of("review_job", name("reviews")), Map.of()))
+                        .get(TableUses.WRITES))
+                .contains(new Borders.Use(AgentPersonDataCatalog.class.getName(), "review_job"));
     }
 
     @Test

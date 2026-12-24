@@ -2,6 +2,7 @@
 Accounts account database-writes x1
 Connections connection database-writes x1
 Mentor TeamDecisionRepository x1
+Mentor team_decision writes x1
 Reviews OfferTeamReviewSetupRequestDTO x1
 Reviews PracticeReviewPolicy x3
 Reviews PracticeReviewSettings x3
@@ -25,6 +26,7 @@ Work WorkspaceStoppedRepositories x1
 Work organization key x1
 Work resource_reader database-reads x1
 Work resource_reader database-writes x1
+Work resource_reader writes x1
 Work team_context database-writes x1
 Work team_item database-reads x3
 Work team_item database-writes x1

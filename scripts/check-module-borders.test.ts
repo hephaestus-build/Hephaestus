@@ -31,6 +31,19 @@ void test("only the change that closes a module lists the uses of it", () => {
 	const closed = map.replace("Practices\topen", "Practices\tclosed");
 	const uses = `${list}Practices Practice x7`;
 	assert.deepEqual(problems(uses, closed), []);
+	const writes = "Practices practice writes x1";
+	assert.match(
+		borderProblems(
+			{
+				map: closed,
+				lists: new Map([
+					["reviews.txt", `${writes}\nPractices practice reads x1\nPractices review writes x1`],
+				]),
+			},
+			{ map, lists: new Map([["reviews.txt", writes]]) },
+		).join(","),
+		/^reviews\.txt: the uses of Practices \(writes\) grew from 1 to 2[^,]*,[^,]*$/u,
+	);
 	assert.match(problems(uses, closed, closed).join(","), /Practices grew from 0 to 7/u);
 	assert.match(problems(`${uses}\nMentor New x1`, closed).join(","), /Mentor grew from 3 to 4/u);
 	assert.match(problems(list, map, closed).join(","), /Practices is closed and cannot open again/u);

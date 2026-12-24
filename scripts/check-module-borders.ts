@@ -85,7 +85,11 @@ export function borderProblems(now: Side, base: Side): string[] {
 				continue;
 			}
 			const permitted = previous.get(uses) ?? 0;
-			const closes = modules.get(other) === "closed" && before.get(other) !== "closed";
+			// A closed module refuses its classes and reads of its tables. A write and a key are refused before it closes.
+			const closes =
+				(kind === undefined || kind.endsWith("reads)")) &&
+				modules.get(other) === "closed" &&
+				before.get(other) !== "closed";
 			if (count > permitted && !closes) {
 				problems.push(
 					`${file}: the uses of ${uses} grew from ${String(permitted)} to ${String(count)}. Do not add a line. Use a contract of a lower module, or declare an interface that the higher module implements.`,

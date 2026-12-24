@@ -1,6 +1,7 @@
 # debt: shrink-only
 Instance product_feedback reads x1
 Mentor composer_transcript_part database-writes x1
+Mentor composer_transcript_part writes x1
 Mentor conversation reads x1
 Mentor conversation_entry database-reads x1
 Mentor conversation_entry reads x1
@@ -8,12 +9,15 @@ Mentor conversation_turn database-reads x1
 Mentor conversation_turn reads x2
 Mentor feedback reads x1
 Mentor mentor_attempt database-reads x1
+Mentor review_composition_basis writes x1
+Mentor work_place_handoff writes x1
 Reviews result reads x1
 Reviews review key x1
 Reviews review reads x1
 Reviews review_item reads x1
 Reviews review_job database-reads x1
 Reviews review_job reads x4
+Reviews review_job writes x1
 Work CapturedSource x1
 Work EvidenceDirectory x2
 Work JobFolderIndex x1
