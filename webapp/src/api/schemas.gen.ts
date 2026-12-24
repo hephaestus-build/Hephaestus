@@ -5434,7 +5434,7 @@ export const FeedbackDecisionSchema = {
 
 export const FeedbackDecisionActionSchema = {
 	type: "string",
-	enum: ["APPROVE", "REJECT", "WITHDRAW", "RESTORE"],
+	enum: ["WITHDRAW", "RESTORE"],
 } as const;
 
 export const FeedbackDecisionReasonSchema = {

@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 /**
  * The one owner of a public piece's publication context: what other reviews have communicated on the same work to the
  * same people, and whether one of their writes started without a known outcome. The history read issues it; the
- * preparation, approval and write fences compare it with the current rows.
+ * preparation and write fences compare it with the current rows.
  */
 @Component
 @ConditionalOnServerRole

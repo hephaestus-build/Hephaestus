@@ -25,8 +25,8 @@ import { precedes } from "@/test/dom";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import {
-	approvedFeedbackDetail,
 	awaitingApprovalFeedbackDetail,
+	deliveredFeedbackDetail,
 	failedFeedbackDetail,
 	feedbackDetail,
 	longFeedbackDetail,
@@ -327,7 +327,7 @@ export const WithoutTheDeveloper = meta.story({
 });
 
 export const Delivered = meta.story({
-	args: { feedback: ready(approvedFeedbackDetail) },
+	args: { feedback: ready(deliveredFeedbackDetail) },
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -342,8 +342,6 @@ export const Delivered = meta.story({
 		await expect(checks.queryByRole("heading", { name: "Feedback checks" })).toBeNull();
 		await expect(checks.getAllByRole("heading", { level: 4 }).length).toBeGreaterThan(0);
 		const events = history(panelElement);
-		events.getByText("Approved");
-		events.getByText("by Grace Hopper");
 		events.getByText("Summary posted");
 		await expect(events.getByRole("link", { name: /Open the comment/u })).toHaveAttribute(
 			"href",
@@ -368,10 +366,10 @@ export const Delivered = meta.story({
 export const DeliveredSummaryComment = meta.story({
 	args: {
 		feedback: ready({
-			...approvedFeedbackDetail,
+			...deliveredFeedbackDetail,
 			destination: "ON_WORK",
 			body: POSTED_SUMMARY_COMMENT,
-			copies: approvedFeedbackDetail.copies.map((copy) => ({
+			copies: deliveredFeedbackDetail.copies.map((copy) => ({
 				...copy,
 				body: POSTED_SUMMARY_COMMENT,
 			})),
@@ -394,10 +392,10 @@ export const DeliveredSummaryComment = meta.story({
 export const DeliveredSummaryCommentWithFooterMarker = meta.story({
 	args: {
 		feedback: ready({
-			...approvedFeedbackDetail,
+			...deliveredFeedbackDetail,
 			destination: "ON_WORK",
 			body: POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
-			copies: approvedFeedbackDetail.copies.map((copy) => ({
+			copies: deliveredFeedbackDetail.copies.map((copy) => ({
 				...copy,
 				body: POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
 			})),
@@ -491,11 +489,11 @@ export const WithheldResultMarkedIncorrect = meta.story({
 export const WithheldAfterTheWorkChanged = meta.story({
 	args: {
 		feedback: ready({
-			...approvedFeedbackDetail,
+			...deliveredFeedbackDetail,
 			state: "WITHHELD",
 			stopReason: "REVIEWED_VERSION_CHANGED",
 			deliveredAt: null,
-			copies: approvedFeedbackDetail.copies.map((copy) => ({
+			copies: deliveredFeedbackDetail.copies.map((copy) => ({
 				...copy,
 				state: "WITHHELD" as const,
 				stopReason: "REVIEWED_VERSION_CHANGED" as const,
@@ -527,11 +525,6 @@ export const Rejected = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		await expectHeaderChip(panelElement, "Rejected");
-		const events = history(panelElement);
-		events.getByText("Rejected");
-		events.getByText("by Grace Hopper");
-		await expect(events.getByText(/Not useful to the developer/u)).toBeVisible();
-		events.getByText(/The long comment already covers the test names/u);
 		// Approve first has ended, so nothing offers to approve it again.
 		await expect(
 			within(panelElement).queryByRole("button", { name: "Approve after all" }),
@@ -542,8 +535,8 @@ export const Rejected = meta.story({
 export const DecidedByAnErasedAccount = meta.story({
 	args: {
 		feedback: ready({
-			...rejectedFeedbackDetail,
-			decisions: rejectedFeedbackDetail.decisions.map((decision) => ({
+			...withdrawnFeedbackDetail,
+			decisions: withdrawnFeedbackDetail.decisions.map((decision) => ({
 				...decision,
 				actor: null,
 			})),
@@ -567,6 +560,7 @@ export const Withdrawn = meta.story({
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
+		events.getByText("by Grace Hopper");
 		events.getByText(/Already covered elsewhere/u);
 	},
 });
@@ -963,7 +957,7 @@ export const WithdrawPartlyPostedUnconfirmed = meta.story({
 
 /** Withdrawing feedback whose copies are all accounted for keeps the plain promise. */
 export const WithdrawDeliveredFromWork = meta.story({
-	args: { feedback: ready({ ...approvedFeedbackDetail, destination: "ON_WORK" }) },
+	args: { feedback: ready({ ...deliveredFeedbackDetail, destination: "ON_WORK" }) },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());

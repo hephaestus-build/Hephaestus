@@ -28,8 +28,7 @@ export function UsageGuide() {
 					<h3 className="text-sm font-medium">You confirm every change</h3>
 					<p className="text-xs text-muted-foreground">
 						Requesting a review opens a small Hephaestus window that names the work and the
-						workspace. Nothing changes until you confirm there. You approve feedback in Hephaestus,
-						not in the extension.
+						workspace. Nothing changes until you confirm there.
 					</p>
 				</div>
 			</li>

@@ -50,8 +50,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
                (SELECT MIN(c.posted_at) FROM feedback f JOIN feedback_copy c
                   ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
                 WHERE f.workspace_id=r.workspace_id AND f.review_id=r.id AND f.destination='ON_WORK'
-                  AND NOT EXISTS(SELECT 1 FROM feedback_decision d WHERE d.workspace_id=f.workspace_id
-                    AND d.feedback_id=f.id AND d.action='APPROVE') AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+                  AND f.checks->'APPROVED' IS NULL AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstPostedAt,
                (SELECT MIN(f.delivered_at) FROM feedback f WHERE f.workspace_id=r.workspace_id
                   AND f.review_id=r.id AND f.destination='PRACTICE_PAGE'
