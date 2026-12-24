@@ -232,6 +232,42 @@ export const SetupToDo = meta.story({
 	},
 });
 
+/**
+ * A member's second workspace: the AI choice and the linked account belong to their account, so those
+ * steps are done. Only the first review in this workspace is open.
+ */
+export const SecondWorkspace = meta.story({
+	args: {
+		state: derived({
+			onboarding: {
+				...workspaceOnboarding(),
+				aiChoice: "CLOUD",
+				aiOptions: [
+					{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: true, models: [] },
+				],
+				links: [
+					{
+						connectionId: 8,
+						displayName: "Slack",
+						providerType: "SLACK",
+						required: true,
+						available: true,
+						linked: true,
+					},
+				],
+			},
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Get started 2 of 3 done" }));
+		const opened = await card();
+		const setup = within(opened.getByRole("list", { name: "Set up" }));
+		await expect(setup.getAllByText("Done")).toHaveLength(2);
+		await expect(setup.getByText("Your first practice review")).toBeVisible();
+		await expect(setup.getAllByText("To do")).toHaveLength(1);
+	},
+});
+
 /** Hide takes the offer off the reader's pages; the Get started page shows it again. */
 export const Hide = meta.story({
 	play: async ({ args, canvas, userEvent }) => {

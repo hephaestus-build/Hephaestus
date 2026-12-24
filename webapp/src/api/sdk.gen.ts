@@ -454,6 +454,7 @@ export { updateCheckIn } from "./sdk/updateCheckIn.gen.js";
 export { updateConnectionSyncJob } from "./sdk/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatus } from "./sdk/updateConversationTurnStatus.gen.js";
 export { updateFeatures } from "./sdk/updateFeatures.gen.js";
+export { updateGetStarted } from "./sdk/updateGetStarted.gen.js";
 export { updateGitLabRepositorySelection } from "./sdk/updateGitLabRepositorySelection.gen.js";
 export { updateMemberOnboardingSettings } from "./sdk/updateMemberOnboardingSettings.gen.js";
 export { updateNotificationPreferences } from "./sdk/updateNotificationPreferences.gen.js";

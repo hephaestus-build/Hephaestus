@@ -292,7 +292,8 @@ public class FeedbackCompositionContextService {
         var check = gate.evaluateComposition(review, developer, List.of(result), FeedbackDestination.CONVERSATION);
         if (!check.allowed())
             return new ConversationAdmission(ConversationDecision.GATE_REFUSED, Objects.requireNonNull(check.reason()));
-        if (!conversation.isReady(review.workspaceId()))
+        // A note reaches a person only in an answer to them, so a person whom Hephaestus cannot answer gets none.
+        if (!conversation.answers(review.workspaceId(), developer))
             return new ConversationAdmission(
                     ConversationDecision.CONVERSATION_UNAVAILABLE, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         // A place or a delivery on the work does not close the conversation: each destination is judged on its own.

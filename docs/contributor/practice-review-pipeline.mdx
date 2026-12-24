@@ -1697,6 +1697,11 @@ The mentor's review runner makes two model calls for a person's review attempt, 
    It runs after the work outcome is stored, and nothing that it reads goes into the work call.
    It runs only when the author has a result that did not meet its practice.
 
+A person's request ends 24 hours after the seal, when the review's inputs are no longer kept.
+The work-place handoff expires after two hours, so after that time the runner makes only the practice-page call.
+A work place's request and a team's request end two hours after the seal.
+[ADR 0160, amendment of 2026-12-23](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-23-the-private-feedback-has-a-day) decides this.
+
 The practice-page call reads the author's own results of the sealed review (`SealedReviewReads.forOwner`).
 It also reads the page's support and the author's earlier feedback on the page, and nothing else.
 For example, it does not read notes from the author's private conversation.
@@ -1705,6 +1710,15 @@ The page can have nothing new to say about a practice. Then that practice is sto
 
 The practice-page answer gives one decision for each of those practices: a card or a withholding.
 A card follows the rules of `PracticePageCards`, and the page's support must admit its practice.
+
+When only one piece of work shows a practice, the page can say nothing about it (`UNCORROBORATED`).
+The server then adds one `CONVERSATION` draft for the first such practice: a fixed sentence and the result's summary.
+No model writes it, and the rules of conversation feedback decide whether it is admitted.
+A person whom Hephaestus cannot answer within their AI choice gets no note.
+
+A card, or a note that Hephaestus raised, keeps the next note about its practice away for 14 days.
+The time counts from when the person saw it. For an unread card, it counts from the card's preparation.
+After a card, the support of its practice starts again, so one new piece of work does not mean that no pattern exists.
 
 Each decision is stored, a withholding too.
 One package holds at most 30 pieces of feedback, so the commit submits a larger set in several packages.
@@ -1761,8 +1775,12 @@ The same groups apply to a practice-page call that ran without a work call:
   An answer that is empty or is no JSON object is passing too.
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
+  A person's or a work place's claim that cost nothing is given back, so most outages spend none.
+  Examples are HTTP 408, 429 and 5xx, no connection to the provider, and no capacity.
+  A call that reached the provider and got no answer (`NO_ANSWER`) spends its claim, because the provider can bill it.
+  Their request then waits until its deadline, or until its third claim is spent.
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
-  After the last claim lapses, the control pass ends the request `FAILED`.
+  After the last claim lapses, or at the deadline, the control pass ends the request.
   It reads the last call of that claim from the ledger (`RunModelUsage.latestMentorAttemptOutage`).
   The request ends with `PROVIDER_UNAVAILABLE` for HTTP 408, 429 or 5xx, a failed connection or a stalled response.
   A local deadline can end a call after a long wait for capacity.
@@ -1799,6 +1817,7 @@ A refused edit of an earlier comment gets no correction either, because a second
 A session that starts once more decides afresh, also about an edit, because its history shows each comment that stands.
 
 When the gateway refuses a correction or the second session for a passing reason, a later claim starts again.
+The refused claim is spent, because it paid for an answer.
 On the last claim, the outcome of the answer before that call stands, and the practice-page call still runs.
 The same applies on each claim when the calls used its time (`WORK_TIME`).
 
@@ -1815,18 +1834,20 @@ When a practice-page call follows a stored work outcome, the runner divides its 
 - After any other final refusal, the runner ends the attempt at once. The reason becomes the advice outcome.
 - After a passing refusal, the runner commits nothing. The lease lapses, and a later claim makes only the practice-page call.
   A spent time (`WORK_TIME`) is passing too, because the work's calls used a part of the lease.
-  On the last claim, the reason becomes the advice outcome.
+  On the last claim, a spent time or an answer that cannot be read becomes the advice outcome.
+  A claim that cost nothing is given back, so it never decides the page.
+  A claim that got an answer before the refused call is spent. On the last claim, that answer decides the page.
+  On the last claim, a page call that reached the provider and got no answer gives `TIMED_OUT`.
 
 | Advice outcome | The gateway refused the practice-page call because |
 |---|---|
-| `LIMIT_REACHED` | The budget is spent or held by open calls, or the attempt reached its call bound. |
-| `TIMED_OUT` | The call's time ended, or the provider timed out. |
-| `NO_CAPACITY` | The gateway had no free place for the call, or the provider set a rate limit. |
+| `LIMIT_REACHED` | The budget is spent, or the attempt reached its call bound. |
+| `TIMED_OUT` | The call's time ended, or the provider took the last claim's call and did not answer. |
 | `TOO_LONG` | The provider answered 413: the prompt is too long. |
-| `PROVIDER_UNAVAILABLE` | The provider failed, for example with a server error, or sent no data for five minutes. |
 | `PROVIDER_REFUSED` | The provider answered with a client error. Some providers answer a prompt that is too long this way. |
 | `ANSWER_INVALID` | The provider's answer was empty, too large or could not be read. |
 
+Earlier requests can also have `NO_CAPACITY` or `PROVIDER_UNAVAILABLE`.
 These outcomes keep missing practice-page feedback apart from `NOTHING_TO_SAY` and from `NOT_RUN`.
 Do not show one of them as missing evidence or as a review with nothing to improve.
 
@@ -1839,7 +1860,19 @@ Its `page_` values are the advice outcomes in the table above.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
 
-`mentor_request_provider_unavailable_total` counts each request that ends with `PROVIDER_UNAVAILABLE`, and `HephaestusMentorProviderUnavailable` reads it.
+A person's or a work place's request waits out an outage that costs nothing.
+When a session of calls ends with a passing refusal and cost nothing, the runner gives the claim back.
+Examples are a rate limit, a server error of the provider and no capacity.
+The lease stays, so the next claim waits until it lapses, at most ten minutes after the claim.
+With each claim given back, the request ends only at its deadline.
+
+These spend the claim: a call that reached the provider and got no answer, an answer that cannot be read, and an error of Hephaestus.
+The work and the practice page are two sessions. When the work is stored and only the page's session fails at no cost, the claim is given back too.
+
+`mentor_request_provider_unavailable_total` counts each call that the provider failed, at once and for all three owners.
+One call is not counted: a failed correction of an accepted answer in a person's or a work place's review.
+A team's failed second call always counts, also when the team mentor posts the first reply.
+`HephaestusMentorProviderUnavailable` reads it, so an operator hears of an outage while the requests still wait.
 
 When the work place refuses the mentor's answer, the request ends with the work outcome `CHECK_REFUSED`.
 It also stores the step that refused the answer in `work_refusal`, a closed code and never text.

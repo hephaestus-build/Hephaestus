@@ -2118,6 +2118,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/get-started",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/settings",
 		"access": "internal"
 	},

@@ -3154,6 +3154,10 @@ export type GeneratedPathReview = {
 	withheld: boolean;
 };
 
+export type GetStartedRequest = {
+	hidden: boolean;
+};
+
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 /**
@@ -11760,6 +11764,10 @@ export type WorkspaceOnboarding = {
 	 */
 	conversationRefusal?: AiRefusalReason;
 	enabled: boolean;
+	/**
+	 * Whether this member hid Get started in this workspace
+	 */
+	getStartedHidden: boolean;
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
@@ -23677,6 +23685,40 @@ export type DismissMemberOnboardingResponses = {
 
 export type DismissMemberOnboardingResponse =
 	DismissMemberOnboardingResponses[keyof DismissMemberOnboardingResponses];
+
+export type UpdateGetStartedData = {
+	body: GetStartedRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/onboarding/me/get-started";
+};
+
+export type UpdateGetStartedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGetStartedError = UpdateGetStartedErrors[keyof UpdateGetStartedErrors];
+
+export type UpdateGetStartedResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOnboarding;
+};
+
+export type UpdateGetStartedResponse = UpdateGetStartedResponses[keyof UpdateGetStartedResponses];
 
 export type GetMemberOnboardingSettingsData = {
 	body?: never;

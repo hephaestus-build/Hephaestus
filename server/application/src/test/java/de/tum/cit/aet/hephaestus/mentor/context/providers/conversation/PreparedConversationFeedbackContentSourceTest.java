@@ -107,7 +107,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                 true,
                 null);
         var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
-        when(query.forDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(eligible, bound, sameThread));
+        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(eligible, bound, sameThread));
         when(copies.of(eligible.custody())).thenReturn(custody);
         when(copies.of(sameThread.custody())).thenReturn(custody);
         when(copies.record(custody)).thenReturn(true);
@@ -164,7 +164,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
             waiting.add(entry);
             when(copies.of(entry.custody())).thenReturn(custody);
         }
-        when(query.forDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(waiting);
+        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(waiting);
         when(copies.record(custody)).thenReturn(true);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
@@ -183,7 +183,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         var query = mock(FeedbackHistoryQuery.class);
         var copies = mock(HistoryCopies.class);
         var entry = mock(FeedbackHistoryEntry.class);
-        when(query.forDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(entry));
+        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(entry));
         when(entry.destination()).thenReturn(FeedbackDestination.CONVERSATION);
         when(entry.state()).thenReturn(FeedbackState.READY);
         when(entry.body()).thenReturn("Private brief");

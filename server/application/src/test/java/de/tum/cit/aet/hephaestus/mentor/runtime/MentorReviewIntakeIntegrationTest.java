@@ -88,7 +88,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         workspace = seeds.workspace();
     }
 
-    /** V1: the event opens request v1 of its review with one queued background attempt, due by the seal plus 2 h. */
+    /** V1: the event opens request v1 of its review with one queued background attempt, due by the seal plus 24 h. */
     @Test
     void shouldOpenOneReviewRequestWithOneQueuedBackgroundAttemptForAPendingEvent() {
         UUID event = seeds.event(seeds.sealed("MENTOR"), "now()");
@@ -107,7 +107,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("account_id", account)
                 .containsEntry("work_outcome", null);
         assertThat(owner.queryForObject(
-                        "SELECT r.deadline = e.occurred_at + interval '2 hours' FROM mentor_request r"
+                        "SELECT r.deadline = e.occurred_at + interval '24 hours' FROM mentor_request r"
                                 + " JOIN mentor_event e ON e.id = r.event_id WHERE r.id = ?",
                         Boolean.class,
                         request))
@@ -187,7 +187,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"expired", "refused"})
     void shouldRecordAnEventThatCanOpenNoRequestWithoutTakingItsReview(String why) throws Exception {
         Sealed review = seeds.sealed("MENTOR");
-        UUID event = seeds.event(review, why.equals("expired") ? "now() - interval '3 hours'" : "now()");
+        UUID event = seeds.event(review, why.equals("expired") ? "now() - interval '25 hours'" : "now()");
         if (why.equals("refused")) owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -412,7 +412,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDoNothingWhileTheFlagIsOffAndRecordAnExpiredEventOnceItIsOn() {
         Sealed review = seeds.sealed("MENTOR");
-        UUID event = seeds.event(review, "now() - interval '3 hours'");
+        UUID event = seeds.event(review, "now() - interval '25 hours'");
 
         new MentorReviewPass(
                         new MentorReviewProperties(false),

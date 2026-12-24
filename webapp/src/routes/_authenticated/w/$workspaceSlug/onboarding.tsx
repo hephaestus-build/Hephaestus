@@ -11,14 +11,11 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentor/hooks/practice-profile-overview-scope";
+import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
 import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
-import {
-	useGetStartedRecord,
-	writeGetStartedRecord,
-} from "@/areas/workspaces/onboarding/get-started-record";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
 import { GetStartedPageSection } from "@/areas/workspaces/onboarding/GetStartedPageSection";
 import {
@@ -172,7 +169,7 @@ function OnboardingRoute() {
 			<WorkspaceOnboardingPage focus={step === "accounts" ? "accounts" : undefined} state={state} />
 			{/* Setup comes first, in its own flow; the rest of Get started follows once nothing is owed. */}
 			{data !== undefined && !data.needsSetup && (
-				<GetStartedSection workspaceSlug={workspaceSlug} />
+				<GetStartedSection workspaceSlug={workspaceSlug} hidden={data.getStartedHidden} />
 			)}
 		</>
 	);
@@ -183,26 +180,13 @@ function OnboardingRoute() {
  * as the corner. The AI choice and the accounts are this page's own form above, so their rows are not
  * repeated here. A reader who hid the corner shows it again here.
  */
-function GetStartedSection({ workspaceSlug }: { workspaceSlug: string }) {
-	const { getUserId } = useAuth();
-	const accountId = getUserId();
-	const record = useGetStartedRecord(accountId, workspaceSlug);
+function GetStartedSection({ workspaceSlug, hidden }: { workspaceSlug: string; hidden: boolean }) {
+	const { show } = useGetStartedHidden(workspaceSlug);
 	const state = useGetStartedState(workspaceSlug, `/w/${workspaceSlug}/onboarding`);
 	const asked = useLocation({ select: (location) => location.hash === "get-started" });
 	const rest: GetStartedState =
 		state.status === "ready"
 			? { ...state, setup: state.setup.filter((row) => row.id === "first-review"), next: undefined }
 			: state;
-	return (
-		<GetStartedPageSection
-			asked={asked}
-			state={rest}
-			hidden={record === "hidden"}
-			onShow={
-				accountId === undefined
-					? undefined
-					: () => writeGetStartedRecord(accountId, workspaceSlug, undefined)
-			}
-		/>
-	);
+	return <GetStartedPageSection asked={asked} state={rest} hidden={hidden} onShow={show} />;
 }

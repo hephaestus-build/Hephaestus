@@ -63,6 +63,7 @@ public class ActivityService {
             ActivityWorkFilterParams page) {
         var repositories = people.repositories(workspaceId);
         var selected = people.select(workspaceId, team, repositoryKeys, peopleQueries.teams(workspaceId), repositories);
+        var range = page.range(params, clock, () -> peopleQueries.findEarliest(selected));
         Set<Long> actors;
         if (login != null) {
             long userId = scopes.member(workspaceId, login).getId();
@@ -73,12 +74,9 @@ public class ActivityService {
                     repositories.stream().map(ActivityRepositoryDTO::id).toList());
             actors = Set.of(userId);
         } else {
-            actors = Set.copyOf(peopleQueries.findActorIds(selected));
+            actors = Set.copyOf(peopleQueries.findActorIds(selected, range));
         }
-        return work(
-                new ActivityScope(workspaceId, actors, selected.teamIds(), selected.repositoryIds()),
-                page.range(params, clock, () -> peopleQueries.findEarliest(selected)),
-                page);
+        return work(new ActivityScope(workspaceId, actors, selected.teamIds(), selected.repositoryIds()), range, page);
     }
 
     private CursorPageDTO<ActivityWorkDTO> work(ActivityScope scope, TimeRange range, ActivityWorkFilterParams page) {
