@@ -24870,15 +24870,12 @@ components:
       properties:
         itemSha256:
           type: string
-        quoteSha256:
-          type: string
         status:
           type: string
           enum:
           - VERIFIED
       required:
       - itemSha256
-      - quoteSha256
       - status
     CitationRequirement:
       type: string

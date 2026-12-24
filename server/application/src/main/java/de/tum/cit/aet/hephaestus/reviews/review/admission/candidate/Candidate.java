@@ -61,36 +61,70 @@ public sealed interface Candidate
     }
 
     default Candidate withCitations(UnaryOperator<EvidenceCitation> verified) {
+        return with(verified, UnaryOperator.identity());
+    }
+
+    /**
+     * The candidate with {@code words} applied to each text that the session wrote about the work. A quote of the work
+     * and a quote of the practice's criteria stay exact, because they are compared with their source. So do paths and
+     * the coverage.
+     */
+    default Candidate withWords(UnaryOperator<String> words) {
+        return with(UnaryOperator.identity(), words);
+    }
+
+    private Candidate with(UnaryOperator<EvidenceCitation> verified, UnaryOperator<String> words) {
+        var summary = words.apply(summary());
+        var explanation = words.apply(explanation());
+        var search = search();
+        var warrant = search == null
+                ? null
+                : new SearchWarrant(
+                        search.consulted(),
+                        words.apply(search.lookedFor()),
+                        words.apply(search.boundary()),
+                        search.hits() == null ? null : words.apply(search.hits()));
         var citations = citations().stream().map(verified).toList();
         var example = example();
-        var verifiedExample =
-                example == null ? null : new ResultExample(verified.apply(example.citation()), example.note());
+        var verifiedExample = example == null
+                ? null
+                : new ResultExample(verified.apply(example.citation()), words.apply(example.note()));
         var questions = openQuestions().stream()
                 .map(question -> new OpenQuestion(
-                        question.openQuestion(),
-                        question.wouldSettleIt(),
+                        words.apply(question.openQuestion()),
+                        words.apply(question.wouldSettleIt()),
                         question.citation() == null ? null : verified.apply(question.citation())))
                 .toList();
         return switch (this) {
             case MetCandidate met ->
-                new MetCandidate(summary(), explanation(), citations, coverage(), verifiedExample, search());
+                new MetCandidate(summary, explanation, citations, coverage(), verifiedExample, warrant);
             case NotMetCandidate notMet ->
                 new NotMetCandidate(
-                        summary(),
-                        explanation(),
+                        summary,
+                        explanation,
                         citations,
                         coverage(),
                         problems().stream()
-                                .map(problem -> problem.withCitations(verified))
+                                .map(problem -> problem.with(verified, words))
                                 .toList(),
                         verifiedExample,
-                        search(),
+                        warrant,
                         questions);
-            case DoesNotApplyCandidate doesNotApply ->
-                new DoesNotApplyCandidate(
-                        summary(), explanation(), citations, coverage(), doesNotApply.inapplicability());
+            case DoesNotApplyCandidate doesNotApply -> {
+                var ruledOut = doesNotApply.inapplicability();
+                yield new DoesNotApplyCandidate(
+                        summary,
+                        explanation,
+                        citations,
+                        coverage(),
+                        new InapplicabilityWarrant(
+                                ruledOut.consulted(),
+                                ruledOut.prerequisite(),
+                                words.apply(ruledOut.ruledOutBy()),
+                                ruledOut.hits() == null ? null : words.apply(ruledOut.hits())));
+            }
             case CouldNotDetermineCandidate undetermined ->
-                new CouldNotDetermineCandidate(summary(), explanation(), citations, coverage(), search(), questions);
+                new CouldNotDetermineCandidate(summary, explanation, citations, coverage(), warrant, questions);
         };
     }
 }

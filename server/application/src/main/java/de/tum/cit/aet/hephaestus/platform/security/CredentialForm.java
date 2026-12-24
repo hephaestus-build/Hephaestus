@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.platform.security;
 
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The known written forms of a key, token or password: the one list for everything that masks, removes or refuses them.
@@ -16,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public enum CredentialForm {
     // The order matters for the masks: "Bearer ghp_…" must lose the whole credential to the first one.
-    // Every mask must take time linear in the text. A mask that may start a match inside a run of its own
+    // Every pattern must take time linear in the text. A pattern that may start a match inside a run of its own
     // characters scans to the run's end from each start position, which takes quadratic time.
     // The masks of a signed token and of a web address therefore start only where such a run starts, skip to its first
     // possible match possessively, and keep the skipped prefix. They mask exactly what the unanchored forms mask: a
@@ -26,10 +29,10 @@ public enum CredentialForm {
             "(?iU)(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+",
             "$1 ***",
             // Encoded ASCII text has a slash only for a question mark, so a path after "Basic" is no value. In a
-            // sentence
-            // "basic" is an ordinary word, so only the capital letter of the header counts.
-            "(?U)\\b(?:(?i:Bearer)\\s+(?=[A-Za-z0-9._~+/=-]{0,200}[0-9])[A-Za-z0-9._~+/=-]{16,}"
-                    + "|Basic\\s+(?=[A-Za-z0-9+]{0,200}[0-9])[A-Za-z0-9+]{16,}+={0,2}(?![/.]?[A-Za-z0-9/=]))"),
+            // sentence "basic" is an ordinary word, so only the capital letter of the header counts.
+            // A name in code, such as OAuth2ResourceServerConfigurer, often has one digit, so a value has two.
+            "(?U)" + Text.START + "(?:(?i:Bearer)\\s+(?=(?:[A-Za-z._~+/=-]{0,200}[0-9]){2})[A-Za-z0-9._~+/=-]{16,}"
+                    + "|Basic\\s+(?=(?:[A-Za-z+]{0,200}[0-9]){2})[A-Za-z0-9+]{16,}+={0,2}(?![/.]?[A-Za-z0-9/=]))"),
     GITLAB_TOKEN(
             "GitLab token",
             "glpat-[A-Za-z0-9_-]+",
@@ -54,7 +57,9 @@ public enum CredentialForm {
             "(?<![A-Za-z0-9_-])((?:(?!eyJ)[A-Za-z0-9_-])*+)"
                     + "eyJ[A-Za-z0-9_-]++\\\\*+\\.[A-Za-z0-9_-]++\\\\*+\\.[A-Za-z0-9_-]*+",
             "$1***",
-            Text.START + "eyJ[A-Za-z0-9_-]{8,}+\\\\*\\.[A-Za-z0-9_-]{8,}+\\\\*\\.[A-Za-z0-9_-]{8,}"),
+            // It starts as the mask does, and for the same reason. The match can so begin with the skipped prefix.
+            "(?<![A-Za-z0-9_-])(?:(?!eyJ)[A-Za-z0-9_-])*+"
+                    + "eyJ[A-Za-z0-9_-]{8,}+\\\\*+\\.[A-Za-z0-9_-]{8,}+\\\\*+\\.[A-Za-z0-9_-]{8,}+"),
     /** Credentials in a URL's userinfo, as in https://user:secret@host/. "1https://" keeps its "1". */
     PASSWORD_IN_ADDRESS(
             "password in a web address",
@@ -80,21 +85,21 @@ public enum CredentialForm {
                     + "[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\\z)"),
     MODEL_PROVIDER_KEY(
             "AI provider key",
-            "\\bsk-[A-Za-z0-9_-]{16,}",
+            Text.START + "sk-[A-Za-z0-9_-]{16,}",
             "sk-***",
-            "(?<![A-Za-z0-9_-])sk-(?=[A-Za-z_-]*+[0-9])[A-Za-z0-9_-]{16,}"),
-    AWS_KEY("AWS access key", "\\bA[KS]IA[0-9A-Z]{16}\\b", "***", "\\bA[KS]IA[0-9A-Z]{16}\\b"),
-    GOOGLE_KEY("Google API key", "\\bAIza[A-Za-z0-9_-]{30,}", "***", "\\bAIza[A-Za-z0-9_-]{30,}"),
+            "(?:(?<![A-Za-z0-9_-])|(?<=\\\\[nrtb]))sk-(?=[A-Za-z_-]*+[0-9])[A-Za-z0-9_-]{16,}"),
+    AWS_KEY("AWS access key", Text.START + "A[KS]IA[0-9A-Z]{16}\\b", "***", Text.START + "A[KS]IA[0-9A-Z]{16}\\b"),
+    GOOGLE_KEY("Google API key", Text.START + "AIza[A-Za-z0-9_-]{30,}", "***", Text.START + "AIza[A-Za-z0-9_-]{30,}"),
     STRIPE_KEY(
             "Stripe secret key",
-            "\\b([rs]k_(?:live|test)_)[A-Za-z0-9]{16,}",
+            Text.START + "([rs]k_(?:live|test)_)[A-Za-z0-9]{16,}",
             "$1***",
-            "\\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}");
+            Text.START + "[rs]k_(?:live|test)_[A-Za-z0-9]{16,}");
 
     /** The parts that the values of several forms share. An enum constant cannot read a constant of its own enum. */
     private static final class Text {
-        /** Not inside a longer word. An escape such as {@code \\n} in a string ends the word before it. */
-        static final String START = "(?:(?<![A-Za-z0-9])|(?<=\\\\[nrt]))";
+        /** Not inside a longer word. An escape such as {@code \\n} in a string or {@code \\b} in a search ends it. */
+        static final String START = "(?:(?<![A-Za-z0-9])|(?<=\\\\[nrtb]))";
 
         /** A digit, or both cases: a name in code and a row of one letter have neither. Bounded, so it stays linear. */
         static final String MIXED =
@@ -133,6 +138,36 @@ public enum CredentialForm {
         return Arrays.stream(values())
                 .filter(form -> form.value.matcher(text).find())
                 .findFirst();
+    }
+
+    /**
+     * The text with each value that looks real replaced by a mask, for a text that people read. Unlike {@link #mask}, it
+     * leaves the words that only speak about a credential. The text never grows.
+     */
+    public static String withoutValues(String text) {
+        String kept = text;
+        for (CredentialForm form : values())
+            kept = form.value
+                    .matcher(kept)
+                    .replaceAll(found -> Matcher.quoteReplacement(
+                            form.mask.matcher(found.group()).replaceAll(form.replacement)));
+        return kept;
+    }
+
+    /** A copy of the JSON value with {@link #withoutValues(String)} of each string in it. The names of fields stay. */
+    public static JsonNode withoutValues(JsonNode json) {
+        if (json.isString()) return JsonNodeFactory.instance.stringNode(withoutValues(json.asString()));
+        if (json.isArray()) {
+            var kept = JsonNodeFactory.instance.arrayNode();
+            json.forEach(item -> kept.add(withoutValues(item)));
+            return kept;
+        }
+        if (json.isObject()) {
+            var kept = JsonNodeFactory.instance.objectNode();
+            json.properties().forEach(field -> kept.set(field.getKey(), withoutValues(field.getValue())));
+            return kept;
+        }
+        return json;
     }
 
     /** The text with everything that could be a credential of a known form replaced by a mask, for a log line. */

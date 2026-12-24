@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -106,8 +107,9 @@ public interface AssessmentPort {
             activeMarks = List.copyOf(activeMarks);
             problems = List.copyOf(problems);
             openQuestions = List.copyOf(openQuestions);
-            evidence = evidence == null ? null : evidence.deepCopy();
-            example = example == null ? null : example.deepCopy();
+            // The stored quotes stay exact, because they are compared with the work. A conversation shows no key.
+            evidence = evidence == null ? null : CredentialForm.withoutValues(evidence);
+            example = example == null ? null : CredentialForm.withoutValues(example);
             coverage = coverage == null ? null : coverage.deepCopy();
             criteria = criteria == null ? null : criteria.deepCopy();
         }

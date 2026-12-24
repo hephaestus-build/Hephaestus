@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -12,8 +13,9 @@ public sealed interface ResultCoverage permits HostCoverage {
     /** The selection and its explanation belong to the stored proof alone. */
     ResultCoverage withoutScope();
 
+    /** The coverage for a reader outside the server: a search for a key does not show the key. */
     static @Nullable ResultCoverage projected(ObjectMapper json, @Nullable JsonNode coverage) {
-        var proof = stored(json, coverage);
+        var proof = stored(json, coverage == null ? null : CredentialForm.withoutValues(coverage));
         return proof == null ? null : proof.withoutScope();
     }
 

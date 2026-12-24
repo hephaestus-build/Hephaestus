@@ -942,7 +942,6 @@ export type CitationCapabilities = {
 
 export type CitationProof = {
 	itemSha256: string;
-	quoteSha256: string;
 	status: "VERIFIED";
 };
 

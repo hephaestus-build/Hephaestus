@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -40,6 +41,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -112,7 +114,9 @@ public class PracticeResultStaging {
                     if (questions != null
                             && !questions.isEmpty()
                             && assignments.review(owned).origin() == ReviewOrigin.TRIAL)
-                        evidence.set("questions", mapper.valueToTree(questions.getFirst()));
+                        evidence.set(
+                                "questions",
+                                CredentialForm.withoutValues(mapper.<JsonNode>valueToTree(questions.getFirst())));
                     recheckAuthority.run();
                     staging.stage(
                             owned.getWorkspaceId(),

@@ -1978,15 +1978,12 @@ export const CitationProofSchema = {
 		itemSha256: {
 			type: "string",
 		},
-		quoteSha256: {
-			type: "string",
-		},
 		status: {
 			type: "string",
 			enum: ["VERIFIED"],
 		},
 	},
-	required: ["itemSha256", "quoteSha256", "status"],
+	required: ["itemSha256", "status"],
 } as const;
 
 export const CitationRequirementSchema = {

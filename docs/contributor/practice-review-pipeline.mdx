@@ -1315,6 +1315,24 @@ For an Outline document, it refuses AI processing when a person who worked on it
 For a Slack thread, it refuses AI processing when every author chose **No AI**.
 It also refuses when one author opted out of message use or is erased.
 
+### A key in a result
+
+A result can be about a committed key, so its words and its quotes can hold the value of that key.
+`CredentialForm` has the known forms of a key, token or password, and masks a value of one of them.
+A secret without a known form stays visible, for example a plain password in a quote.
+
+`ReviewOutputService` checks the exact words of a candidate, because it compares a claimed absence with the searches.
+Then it masks the words that it keeps, and the message of a refusal that it stores.
+Staging masks the answers that a trial keeps, and `CompositionToolTrace` masks the arguments and the outcome of a tool call.
+Words that an earlier release stored stay as they are.
+
+The stored quote stays exact, because it is compared with the work, and the composer reads it.
+The result pages, a trial and a conversation show the quote with the mask.
+A scan report and its SARIF file do too.
+The same applies to the pattern of a search on the result pages and in a conversation.
+`CitationProofDTO` leaves out the digest of the quote, because a short value could be guessed from it.
+`ExactQuoteReadersArchitectureTest` names the classes that read the exact quote.
+
 ## Compose feedback
 
 [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0061-review-seals-then-feedback-composes.md) records why composition follows the seal, and its update of 2026-11-10 records where it runs.
@@ -2385,6 +2403,7 @@ Code spans and code blocks can quote code, but not Slack syntax.
 
 A text does not repeat the value of a key, token or password that has a known form (`CredentialForm`), also not in code.
 A secret without a known form is not found, for example a plain password in a sentence.
+The words and quotes of a result have a mask for the same forms ([A key in a result](#a-key-in-a-result)).
 
 A practice-page card can also state the number of pieces of work that it is about, which the server counts.
 A number that the composer worked out has no source, so it stays refused.

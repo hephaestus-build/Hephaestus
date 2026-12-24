@@ -44,6 +44,20 @@ class ResultEvidenceDTOTest {
         assertThat(evidence.openQuestions()).isEmpty();
     }
 
+    /** The digest of a short quote lets a reader try values until one fits, so the answer has none. */
+    @Test
+    void shouldShowAQuoteWithoutTheKeyInItAndWithoutADigestOfTheQuote() {
+        var key = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
+        var evidence = json.readValue("""
+            {"citations":[{"sourceKind":"scm.pull-request.diff","sourcePath":"diff.patch","path":"config.env","startLine":3,"endLine":3,"quote":"TOKEN=@","verification":{"status":"VERIFIED","itemSha256":"11","quoteSha256":"22"}}]}
+            """.replace("@", key), ResultEvidenceDTO.class);
+
+        var shown = json.valueToTree(evidence).path("citations").get(0);
+        assertThat(shown.path("quote").asString()).isEqualTo("TOKEN=glpat-***");
+        assertThat(shown.path("verification"))
+                .isEqualTo(json.readTree("{\"status\":\"VERIFIED\",\"itemSha256\":\"11\"}"));
+    }
+
     @Test
     void preservesAnUnknownArchivedSourceWithoutInventingItsQuote() {
         var evidence = json.readValue("""
