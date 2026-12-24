@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.issue;
 
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A complete list of the issues, or of the pull requests, of one repository at its provider. It decides what the mirror
@@ -30,5 +34,18 @@ public record ListedItems(Set<Integer> numbers, Set<Long> publicIds) {
                                 item.deletedAt() != null && !item.confidential() && publicIds.contains(item.nativeId()))
                         .map(StoredItem::nativeId)
                         .toList());
+    }
+
+    /**
+     * Whether an item that a list hid stays hidden after an event about it. A late event can report what happened before
+     * the item was deleted, so only a change after the start of the list shows the item. Both times come from the clock
+     * of the provider. The list has its time in whole seconds, so a change in the same second proves nothing.
+     *
+     * @param listedAt   when the list that hid the item started
+     * @param reportedAt when that happened what the event reports, null if the event does not say it
+     */
+    public static boolean keepsHidden(Instant listedAt, @Nullable Instant reportedAt) {
+        return ProviderStateVersion.cannotReplace(
+                reportedAt == null ? null : reportedAt.truncatedTo(ChronoUnit.SECONDS), listedAt);
     }
 }

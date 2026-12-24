@@ -50,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -1533,6 +1534,23 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
                     .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldNotStoreADeletedIssueAgain(boolean storedBefore) {
+            GitHubIssueDTO dto = createBasicIssueDto(FIXTURE_ISSUE_ID, 20);
+            if (storedBefore)
+                assertThat(processor.process(dto, createContext())).isNotNull();
+            processor.processDeleted(dto, createContext());
+
+            assertThat(processor.process(dto, createContext())).isNull();
+            assertThat(processor.processStub(dto, createContext())).isNull();
+
+            assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
+                    .isEmpty();
+            assertThat(processor.process(createBasicIssueDto(FIXTURE_ISSUE_ID + 1, 21), createContext()))
+                    .isNotNull();
         }
 
         @Test

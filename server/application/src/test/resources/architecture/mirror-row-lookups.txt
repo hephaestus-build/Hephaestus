@@ -51,6 +51,10 @@ work.scm.domain.commit.identity.CommitIdentityResolutionService#apply -> CommitI
 work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.deleteditem.DeletedItems#add -> DeletedItemRepository#insert | NO_REQUEST a sync or webhook records the deletion that the provider reported
+work.scm.domain.deleteditem.DeletedItems#add -> DeletedItemRepository#lockToDelete | NO_REQUEST a sync or webhook records the deletion that the provider reported
+work.scm.domain.deleteditem.DeletedItems#contains -> DeletedItemRepository#count | NO_REQUEST a sync or webhook asks for the item that the provider named
+work.scm.domain.deleteditem.DeletedItems#contains -> DeletedItemRepository#lockToStore | NO_REQUEST a sync or webhook asks for the item that the provider named
 work.scm.domain.issue.DeletedIssues#erase -> IssueRepository#findAllById | NO_REQUEST the deletion sweep of a sync names the issues or merge requests
 work.scm.domain.issue.DeletedIssues#eraseOne -> IssueRepository#deleteClosingLinks | NO_REQUEST a deletion event of the provider, or the deletion sweep of a sync, names the issue
 work.scm.domain.issue.DeletedIssues#findIssues -> IssueRepository#findIssuesToProve | NO_REQUEST the deletion sweep of a sync names the repository

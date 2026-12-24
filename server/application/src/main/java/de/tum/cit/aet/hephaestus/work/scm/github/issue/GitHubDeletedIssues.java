@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
@@ -49,7 +50,8 @@ public class GitHubDeletedIssues {
         var found = deletedIssues.findIssues(repository.getId(), listed, tool, stops);
         if (!found.issues().isEmpty())
             writes.write(grant, () -> {
-                deletedIssues.erase(grant.workspaceId(), repository, IdentityProviderType.GITHUB, found);
+                deletedIssues.erase(
+                        grant.workspaceId(), repository, IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found);
                 return true;
             });
         return found;
