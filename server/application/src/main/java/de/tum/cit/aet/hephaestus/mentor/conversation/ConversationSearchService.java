@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,8 +36,14 @@ class ConversationSearchService implements ConversationSearch {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Conversation", turn.getConversationId().toString()));
         conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        List<SearchHit> hits = search(
-                workspaceId, turn.getConversationId(), search, turn.getSurface().readable());
+        // The question often holds the words that the model searches for, so it would be the best match.
+        UUID question = entries.findStimulus(workspaceId, turnId).getId();
+        List<SearchHit> hits = searchWithout(
+                question,
+                workspaceId,
+                turn.getConversationId(),
+                search,
+                turn.getSurface().readable());
         if (attemptBasis != null) {
             basis.bind(
                     workspaceId,
@@ -49,6 +56,15 @@ class ConversationSearchService implements ConversationSearch {
     @Override
     public List<SearchHit> search(
             long workspaceId, UUID conversationId, SearchQuery search, Set<ConversationEntry.Surface> surfaces) {
+        return searchWithout(null, workspaceId, conversationId, search, surfaces);
+    }
+
+    private List<SearchHit> searchWithout(
+            @Nullable UUID question,
+            long workspaceId,
+            UUID conversationId,
+            SearchQuery search,
+            Set<ConversationEntry.Surface> surfaces) {
         Conversation conversation = conversations
                 .findByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
@@ -68,6 +84,7 @@ class ConversationSearchService implements ConversationSearch {
         SearchQuery asked = search.anyWord();
         int limit = Math.clamp(search.limit(), 1, MAX_SEARCH_HITS);
         List<SearchHit> found = entries.searchByWorkspaceId(workspaceId, scoped, readable, asked, removedAt).stream()
+                .filter(hit -> !hit.getId().equals(question))
                 .limit(limit)
                 .map(ConversationSearchService::hit)
                 .toList();
@@ -82,7 +99,9 @@ class ConversationSearchService implements ConversationSearch {
                 asked,
                 MESSAGES_AROUND_HIT,
                 removedAt)) {
-            near.computeIfAbsent(message.getHitId(), _ -> new ArrayList<>()).add(hit(message));
+            if (!message.getId().equals(question)) {
+                near.computeIfAbsent(message.getHitId(), _ -> new ArrayList<>()).add(hit(message));
+            }
         }
         return withTheirTalk(found, near, limit);
     }

@@ -161,6 +161,33 @@ export function turnStage(toolName: string, args: unknown): PartialSnapshot["sta
 	return documentStage(text) ?? (namesRepository(text) ? REPOSITORY_STAGE : THINKING_STAGE);
 }
 
+/** The day of a hit: `createdAt` is, for example, `Thu 2026-10-08 09:12 +02:00`. */
+const DAY_OF_HIT = /^\w{3} \d{4}-\d{2}-\d{2}/u;
+
+/**
+ * The developer's last words in the talk that matches best, with what to do with them. It stands behind the hits,
+ * where the model writes the answer. Without it, the model often gave its own old advice as the point of the talk.
+ */
+export function theirLastWords(result: unknown): string | undefined {
+	const hits: unknown[] = isRecord(result) && Array.isArray(result.hits) ? result.hits : [];
+	const talk = (hit: unknown) =>
+		isRecord(hit) && typeof hit.createdAt === "string"
+			? `${String(hit.branch)} ${DAY_OF_HIT.exec(hit.createdAt)?.[0] ?? ""}`
+			: undefined;
+	const next = hits.findIndex((hit) => talk(hit) !== talk(hits[0]));
+	const last = (next === -1 ? hits : hits.slice(0, next)).findLast(
+		(hit) => isRecord(hit) && hit.from === "developer",
+	);
+	if (!isRecord(last) || typeof last.excerpt !== "string" || typeof last.createdAt !== "string") {
+		return undefined;
+	}
+	return (
+		`In the talk that matches best, the developer said last (${DAY_OF_HIT.exec(last.createdAt)?.[0] ?? ""}): ` +
+		`${JSON.stringify(last.excerpt)}\n` +
+		"If they mean this talk, begin your answer with these words of theirs, not with your own old advice."
+	);
+}
+
 /** Writes one line to stderr; a failure among the parts is written as its `failureSummary`. */
 export function log(...parts: unknown[]) {
 	const line = parts
@@ -1131,7 +1158,12 @@ function turnTools(
 				query.limit = params.limit;
 			}
 			const result = await api.search(query, signalOf(signal));
-			return { content: [{ type: "text", text: JSON.stringify(result) }], details: {} };
+			const content = [{ type: "text" as const, text: JSON.stringify(result) }];
+			const theirs = query.query === undefined ? undefined : theirLastWords(result);
+			if (theirs !== undefined) {
+				content.push({ type: "text", text: theirs });
+			}
+			return { content, details: {} };
 		},
 	});
 	return [

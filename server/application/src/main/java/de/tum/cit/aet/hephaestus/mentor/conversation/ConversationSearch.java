@@ -63,7 +63,7 @@ public interface ConversationSearch {
 
     /**
      * {@code search_conversation} of a turn's started attempt: {@link #search} in the turn's conversation, over the
-     * surfaces the turn can read ({@link ConversationTurn.Surface#readable}), with each hit
+     * surfaces the turn can read ({@link ConversationTurn.Surface#readable}), without the turn's own question, with each hit
      * bound to the attempt's basis before the hits leave ({@link ConversationBasis}). It reads under a shared lock of
      * the tree's main conversation row, as the turn's context does, so no redaction commits between the read and the
      * binding. An attempt that started before attempts recorded their basis has none: it searches unbound, and what it

@@ -32,6 +32,7 @@ import {
 	partialStream,
 	proxyModels,
 	THINKING_STAGE,
+	theirLastWords,
 	tooLarge,
 	turnStage,
 	type TurnApi,
@@ -734,6 +735,34 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.searched, [query]);
+});
+
+const hit = (branch: string, createdAt: string, from: string, excerpt: string) => ({
+	branch,
+	createdAt,
+	from,
+	excerpt,
+});
+
+void test("a search ends with the developer's last words in the talk that matches best", () => {
+	const talk = [
+		hit("this", "Thu 2026-10-01 10:14 +02:00", "developer", "My updates get long."),
+		hit("this", "Thu 2026-10-01 10:17 +02:00", "developer", 'Nobody cared about "the rest".'),
+		hit("this", "Thu 2026-10-01 10:17 +02:00", "you", "Then stop there."),
+	];
+	const first = String.raw`the developer said last (Thu 2026-10-01): "Nobody cared about \"the rest\"."`;
+
+	// Another day and another branch are other talks.
+	for (const other of [
+		hit("this", "Fri 2026-10-02 09:00 +02:00", "developer", "Another day."),
+		hit("main", "Thu 2026-10-01 10:20 +02:00", "developer", "Another branch."),
+	]) {
+		assert.ok((theirLastWords({ hits: [...talk, other] }) ?? "").includes(first));
+	}
+	assert.ok((theirLastWords({ hits: talk }) ?? "").includes(first));
+	for (const none of [undefined, {}, { hits: [] }, { hits: talk.slice(2) }, { hits: [null] }]) {
+		assert.equal(theirLastWords(none), undefined);
+	}
 });
 
 void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {

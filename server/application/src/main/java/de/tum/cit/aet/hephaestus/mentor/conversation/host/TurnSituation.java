@@ -44,7 +44,7 @@ public class TurnSituation {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE yyyy-MM-dd", Locale.ENGLISH);
     private static final DateTimeFormatter OFFSET = DateTimeFormatter.ofPattern("xxx", Locale.ENGLISH);
-    private static final String CLOSE = "</situation>";
+    static final String CLOSE = "</situation>";
 
     private final ConversationSituation situations;
     private final AccountDirectory accounts;
