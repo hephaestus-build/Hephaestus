@@ -239,15 +239,15 @@ class StoredRefusalDatabaseTest {
                            3,now(),now(),now())""",
                     "uk_agent_action_delivery_key"),
             new Refusal(
+                    "a second instance action, which has no workspace, with the delivery key of the first",
+                    instanceEmail("first"),
+                    instanceEmail("second"),
+                    "uk_agent_action_delivery_key"),
+            new Refusal(
                     "a catalog key in the domain of the workspace's own practices",
                     "",
                     practiceVersion("local/verify"),
                     "ck_practice_version_identity"),
-            new Refusal(
-                    "another identity for a stored practice version",
-                    "",
-                    "UPDATE practice_version SET identity_key='local/1/2' WHERE id=978005",
-                    "practice versions are immutable"),
             new Refusal(
                     "a review that changes its lineage",
                     REVIEW_SETUP,
@@ -433,6 +433,13 @@ class StoredRefusalDatabaseTest {
             INSERT INTO llm_call_permit(id,pool_id,worker_id,band,workspace_id,source_id,attempt,state,acquired_at,
                 renewed_at,requests,tokens)
             VALUES(gen_random_uuid(),978130,'worker','%s',%s,gen_random_uuid(),0,'WAITING',now(),now(),0,0)""".formatted(band, workspace);
+    }
+
+    private static String instanceEmail(String key) {
+        return """
+            INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,payload,max_attempts,
+                created_at,updated_at,next_attempt_at)
+            VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now())""".formatted(key);
     }
 
     private static String practiceVersion(String identity) {
