@@ -131,10 +131,6 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
                         "summary",
                         "The workspace “" + workspace.get().workspaceName() + "” closed on " + closedAt
                                 + ", because the Hephaestus app was uninstalled in GitHub.",
-                        "reopen",
-                        current.get().reopens()
-                                ? "To reopen the workspace, install the app again on the same GitHub organization. If an admin also suspended it, resume it afterwards."
-                                : "This workspace cannot reopen: a new installation on a personal GitHub account makes a new workspace.",
                         "workspaceSlug",
                         workspace.get().workspaceSlug()));
         return Prepared.send(EmailMessage.of(EmailKind.WORKSPACE_CLOSED, recipient.get(), rendered));

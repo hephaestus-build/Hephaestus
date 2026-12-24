@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -9,8 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,6 +50,9 @@ public class GitHubInstallations {
     private final WorkspaceClosing closing;
     private final StoredConnectionQuery connections;
     private final OpenConnectAttempts attempts;
+    private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceMemberships memberships;
+    private final AccountIdentityQuery identities;
 
     public GitHubInstallations(
             GitHubInstallationRepository requests,
@@ -55,7 +62,10 @@ public class GitHubInstallations {
             PersonDataCopyFence copies,
             WorkspaceClosing closing,
             StoredConnectionQuery connections,
-            OpenConnectAttempts attempts) {
+            OpenConnectAttempts attempts,
+            WorkspaceSummaryQuery workspaces,
+            WorkspaceMemberships memberships,
+            AccountIdentityQuery identities) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
@@ -64,6 +74,9 @@ public class GitHubInstallations {
         this.closing = closing;
         this.connections = connections;
         this.attempts = attempts;
+        this.workspaces = workspaces;
+        this.memberships = memberships;
+        this.identities = identities;
     }
 
     /** Whether a new installation waits for an instance admin instead of creating its workspace. */
@@ -136,6 +149,66 @@ public class GitHubInstallations {
                 });
     }
 
+    /**
+     * The workspace that a new installation of the personal account joins, locked. GitHub permits one installation of
+     * the App on an account, so the new one replaces the one before it. A workspace that the uninstall closed reopens.
+     *
+     * <p>Empty while someone connects a workspace to GitHub, because they can mean this installation. Also empty when
+     * an admin disconnected the earlier installation, which only a person connects again.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> lockWorkspaceOfPerson(long accountId) {
+        if (attempts.exist(IntegrationKind.GITHUB)) return Optional.empty();
+        GitHubInstallation earlier = latestOfPerson(accountId).orElse(null);
+        if (earlier == null) return Optional.empty();
+        long workspaceId = Objects.requireNonNull(earlier.getWorkspaceId());
+        boolean joins = workspaces
+                        .findStateForUpdate(workspaceId)
+                        .filter(workspace -> !WorkspaceStatus.PURGED.name().equals(workspace.status()))
+                        .isPresent()
+                && onlyAccount(workspaceId).isPresent()
+                && !hasLeft(workspaceId, accountId)
+                && (closing.isClosed(workspaceId) || !waits(workspaceId, earlier.getInstallationId()));
+        if (!joins) return Optional.empty();
+        closing.reopen(workspaceId);
+        return Optional.of(workspaceId);
+    }
+
+    /** The personal account whose new installation {@link #lockWorkspaceOfPerson} gives to this closed workspace. */
+    @Transactional(readOnly = true)
+    public Optional<Long> findReopeningPerson(long workspaceId) {
+        return onlyAccount(workspaceId)
+                .filter(accountId -> latestOfPerson(accountId)
+                                .map(GitHubInstallation::getWorkspaceId)
+                                .filter(latest -> latest == workspaceId)
+                                .isPresent()
+                        && !hasLeft(workspaceId, accountId));
+    }
+
+    private Optional<GitHubInstallation> latestOfPerson(long accountId) {
+        return requests.findBoundByAccount(accountId, AccountType.USER, Limit.of(1)).stream()
+                .findFirst();
+    }
+
+    /**
+     * The account of the workspace's installations. A workspace keeps its account, but an earlier version let an admin
+     * connect it to another one. Such a workspace can hold the work of both, so it opens to neither by itself.
+     */
+    private Optional<Long> onlyAccount(long workspaceId) {
+        List<@Nullable Long> accounts = requests.findAccountIds(workspaceId);
+        return accounts.size() == 1 ? Optional.ofNullable(accounts.getFirst()) : Optional.empty();
+    }
+
+    /** Whether the person of the GitHub account was a member of the workspace and is none now. */
+    private boolean hasLeft(long workspaceId, long gitHubAccountId) {
+        return identities
+                .resolveHolderAccountId(
+                        gitHubProviderId(), Long.toString(gitHubAccountId), PersonIdentity.providerTeamId(null))
+                .filter(account -> memberships.hasMembership(workspaceId, account)
+                        && memberships.activeRole(workspaceId, account).isEmpty())
+                .isPresent();
+    }
+
     /** An installation that got a workspace never gets another from an event, and a declined one gets none. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean isDecided(long installationId) {
@@ -179,10 +252,13 @@ public class GitHubInstallations {
         if (accountId == null) {
             return false;
         }
-        long providerId = providers
+        return fence.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
+    }
+
+    private long gitHubProviderId() {
+        return providers
                 .findProviderId("GITHUB", GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("GitHub is not set up on this instance."));
-        return fence.holdForWrite(List.of(new PersonIdentity(providerId, accountId.toString(), null)));
     }
 
     /**

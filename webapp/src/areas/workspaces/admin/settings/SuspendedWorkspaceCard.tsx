@@ -11,7 +11,7 @@ export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
 	/** GitHub can suspend the app independently of an admin. */
 	github: boolean;
-	/** The GitHub App was uninstalled. Only a new installation on the same GitHub organization reopens the workspace. */
+	/** The GitHub App was uninstalled. Only a new installation on the same GitHub account reopens the workspace. */
 	closed: boolean;
 	/** An owner deleted the workspace, and Hephaestus is still finishing it. Nobody can stop that, so the card has no action. */
 	deleting: boolean;
@@ -81,9 +81,9 @@ export function SuspendedWorkspaceCard({
 					</p>
 					{closed && (
 						<p>
-							Someone uninstalled the Hephaestus app in GitHub. If the workspace belongs to a GitHub
-							organization, install the app again on that organization to reopen it. To remove its
-							data, delete the workspace, or let an owner have it erased in 30 days.
+							Someone uninstalled the Hephaestus app in GitHub. To reopen the workspace, install the
+							app again on the same GitHub organization or personal account. To remove its data,
+							delete the workspace, or let an owner have it erased in 30 days.
 						</p>
 					)}
 					{closed && eraseAfter !== undefined && (
@@ -140,7 +140,7 @@ export function SuspendedWorkspaceCard({
 				<ConfirmDialog
 					subject={confirming}
 					title={(name) => `Erase ${name} in 30 days?`}
-					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. If it belongs to a GitHub organization, installing the app there again also reopens it."
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. Installing the app again on the same GitHub organization or personal account also reopens it."
 					confirmLabel="Erase in 30 days"
 					onConfirm={erasure.onSchedule}
 					onClose={() => setConfirming(null)}

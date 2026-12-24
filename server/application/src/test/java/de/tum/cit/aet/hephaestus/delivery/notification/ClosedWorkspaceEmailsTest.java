@@ -52,7 +52,7 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
         when(memberships.ownerAccountIds(WORKSPACE)).thenReturn(List.of(OWNER));
         when(contacts.activeVerifiedPrimaryEmail(OWNER)).thenReturn(Optional.of("owner@example.org"));
         when(accounts.timeZone(OWNER)).thenReturn(Optional.of(ZoneId.of("Europe/Berlin")));
-        when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED, true)));
+        when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED)));
     }
 
     @Test
@@ -65,17 +65,10 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
                 .contains("The workspace “Delivery team” closed on 10 November 2026 at 15:05 CET,"
                         + " because the Hephaestus app was uninstalled in GitHub.")
                 .contains("keeps the workspace’s data until an owner decides.")
-                .contains("install the app again on the same GitHub organization.")
+                .contains("install the app again on the same GitHub organization or personal account.")
                 .contains("Open the workspace settings: " + SETTINGS + "\n");
         assertThat(message.html()).contains(SETTINGS).contains("install the app again");
         assertThat(message.unsubscribeUrl()).isNull();
-    }
-
-    @Test
-    void shouldNotPromiseThatAPersonalAccountsWorkspaceReopens() {
-        when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED, false)));
-
-        assertThat(sent().text()).contains("This workspace cannot reopen").doesNotContain("GitHub organization");
     }
 
     @Test
@@ -83,7 +76,7 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
         when(closed.undecided()).thenReturn(List.of());
         assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
 
-        when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED.plusSeconds(60), true)));
+        when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED.plusSeconds(60))));
         assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
     }
 

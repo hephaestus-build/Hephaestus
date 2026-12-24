@@ -1,9 +1,10 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
@@ -22,10 +23,13 @@ public class GitHubAppInstallations implements AppInstallations {
 
     private final GitHubAppTokenService installations;
     private final GitHubAppCalls app;
+    private final GitHubInstallations records;
 
-    public GitHubAppInstallations(GitHubAppTokenService installations, GitHubAppCalls app) {
+    public GitHubAppInstallations(
+            GitHubAppTokenService installations, GitHubAppCalls app, GitHubInstallations records) {
         this.installations = installations;
         this.app = app;
+        this.records = records;
     }
 
     @Override
@@ -71,6 +75,13 @@ public class GitHubAppInstallations implements AppInstallations {
     @Override
     public boolean existsOnAccount(long accountId) {
         return installations.installedOnAccount(accountId);
+    }
+
+    @Override
+    public boolean existsOnReopeningPerson(long workspaceId) {
+        return records.findReopeningPerson(workspaceId)
+                .filter(this::existsOnAccount)
+                .isPresent();
     }
 
     private <T> T get(Class<T> type, String uri, Object... variables) {

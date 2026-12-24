@@ -225,8 +225,8 @@ To remove the data, a workspace owner deletes the workspace, or sets it to be er
 Each day at 04:15 server time, Hephaestus erases each closed workspace whose date has passed.
 It first asks GitHub with the App's credentials.
 Each installation that the workspace used must be deleted.
-The organization must also have no installation of the App.
-Hephaestus finds the organization by its GitHub id, so a new login does not change the result.
+The organization or personal account that would reopen the workspace must also have no installation of the App.
+Hephaestus finds it by its GitHub id, so a new login does not change the result.
 Otherwise the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after two days ([alert response](./production-operations-runbook#alert-response)).
 
 :::caution[CAUTION: Keep the same GitHub App]
@@ -235,8 +235,14 @@ The new App cannot see the installations of the old App.
 Thus, Hephaestus reads them as deleted and erases the workspace at its date.
 :::
 
-An installation of the App on the same organization reopens a closed workspace.
-A closed workspace of a personal account does not reopen: a new installation on that account makes a new workspace.
+An installation of the App on the same organization or personal account reopens a closed workspace.
+Under both values of `config.workspaceCreationPolicy`, this needs no approval.
+
+For a personal account, these cases are different:
+
+- While someone connects a workspace to GitHub, the installation first waits, as [Who creates the workspace of an installation](#who-creates-the-workspace-of-an-installation) describes.
+- If the person left the workspace, or their person data was erased, the installation does not reopen it.
+
 A workspace whose GitHub connection ended before does not change.
 A workspace that reads its work through another connection now does not change.
 

@@ -82,6 +82,10 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     @Query("SELECT r.accountId FROM GitHubInstallation r WHERE r.installationId = :installationId")
     Optional<Long> findAccountId(@Param("installationId") long installationId);
 
+    /** The accounts of the installations that the workspace uses or used. An erased person's account is null. */
+    @Query("SELECT DISTINCT r.accountId FROM GitHubInstallation r WHERE r.workspaceId = :workspaceId")
+    List<@Nullable Long> findAccountIds(@Param("workspaceId") long workspaceId);
+
     record Pending(long installationId, @Nullable Long accountId, AccountType accountType) {}
 
     @Query("""

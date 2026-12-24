@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -13,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -72,7 +73,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         github = new MockWebServer();
         github.start();
         var standIn = GitHubCallsFixture.answeredBy(github.url("/").toString());
-        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn));
+        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn), mock());
         calls = GitHubCallsFixture.over(standIn, "no workspace asks here", app);
         adapter = new GitHubProductFeedbackIssues(calls, installations, EgressGuards.open());
     }

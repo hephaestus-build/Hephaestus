@@ -20,9 +20,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Erases each closed workspace whose erasure date has passed, once GitHub confirms that the app is gone. Every
- * installation that the workspace used must be deleted, and its organization must have no installation of the app: a
- * new one reopens the workspace. The job asks for the organization by its GitHub id, which stays when the login
- * changes. Any other answer keeps the workspace for the next run, and the overdue gauge reports it to the operator.
+ * installation that the workspace used must be deleted, and its organization or personal account must have no
+ * installation of the app: a new one reopens the workspace. The job asks for the account by its GitHub id, which stays
+ * when the login changes. Any other answer keeps the workspace for the next run, and the overdue gauge reports it to the operator.
  */
 @Component
 @ConditionalOnServerRole
@@ -101,6 +101,7 @@ public class GitHubClosedWorkspaceErasure {
                         .isPresent()) {
             return Optional.of("organizationInstalled");
         }
+        if (installations.existsOnReopeningPerson(workspaceId)) return Optional.of("personalAccountInstalled");
         return Optional.empty();
     }
 }
