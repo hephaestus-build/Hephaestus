@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import type { PracticeGroup } from "@/api/types.gen";
 import {
 	AlertDialog,
@@ -16,6 +18,8 @@ export interface WorkspaceDeletePracticeGroupDialogProps {
 	pending: boolean;
 	onOpenChange: (open: boolean) => void;
 	onConfirm: (group: PracticeGroup) => void;
+	/** Where focus goes once the dialog closes. A deleted group takes the control that opened it. */
+	finalFocus: ComponentProps<typeof AlertDialogContent>["finalFocus"];
 }
 
 /** Asks a workspace admin to confirm deleting a practice group. Its practices stay, unassigned. */
@@ -24,10 +28,11 @@ export function WorkspaceDeletePracticeGroupDialog({
 	pending,
 	onOpenChange,
 	onConfirm,
+	finalFocus,
 }: WorkspaceDeletePracticeGroupDialogProps) {
 	return (
 		<AlertDialog open={group !== null} onOpenChange={onOpenChange}>
-			<AlertDialogContent>
+			<AlertDialogContent finalFocus={finalFocus}>
 				<AlertDialogHeader>
 					<AlertDialogTitle>Delete group “{group?.name}”?</AlertDialogTitle>
 					<AlertDialogDescription>

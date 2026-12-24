@@ -33,6 +33,7 @@ import { MetaRow } from "@/components/common/MetaRow";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { Section } from "@/components/layout/Section";
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
@@ -103,6 +104,11 @@ export interface WorkspacePracticeCatalogProps {
 	onUpdateGroup: (slug: string, details: GroupDetails) => Promise<boolean>;
 	onSetGroupShownToDevelopers: (slug: string, shownToPeople: boolean) => void;
 	onDeleteGroup: (slug: string) => void;
+	/**
+	 * The id of the heading that takes focus when a group leaves while its actions button has focus, as
+	 * after a confirmation dismissed while the delete ran.
+	 */
+	removedFocusId: string;
 	onResetGroup: (slug: string) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onSetGroupVisual: (slug: string, patch: { icon?: string; color?: string }) => void;
@@ -124,6 +130,7 @@ export function WorkspacePracticeCatalog({
 	onUpdateGroup,
 	onSetGroupShownToDevelopers,
 	onDeleteGroup,
+	removedFocusId,
 	onResetGroup,
 	onReorderGroups,
 	onSetGroupVisual,
@@ -251,6 +258,7 @@ export function WorkspacePracticeCatalog({
 						onRename={() => setNamingGroup(group)}
 						onSetShownToDevelopers={onSetGroupShownToDevelopers}
 						onDelete={onDeleteGroup}
+						removedFocusId={removedFocusId}
 						onReset={onResetGroup}
 					/>
 				)}
@@ -409,6 +417,7 @@ function GroupActions({
 	onRename,
 	onSetShownToDevelopers,
 	onDelete,
+	removedFocusId,
 	onReset,
 }: {
 	group: PracticeGroup;
@@ -419,10 +428,12 @@ function GroupActions({
 	onRename: () => void;
 	onSetShownToDevelopers: (slug: string, shownToPeople: boolean) => void;
 	onDelete: (slug: string) => void;
+	removedFocusId: string;
 	onReset: (slug: string) => void;
 }) {
+	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 	return (
-		<>
+		<span ref={keepFocusOnPage} className="contents">
 			<Switch
 				className="hidden sm:inline-flex"
 				checked={group.shownToPeople}
@@ -437,13 +448,15 @@ function GroupActions({
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger
+					disabled={pending}
+					focusableWhenDisabled
 					render={
 						<Button
 							ref={actionTriggerRef}
 							variant="ghost"
 							size="icon-sm"
+							className="aria-disabled:opacity-50"
 							aria-label={`More actions for ${group.name}`}
-							disabled={pending}
 						>
 							<MoreHorizontal className="size-4" />
 						</Button>
@@ -485,7 +498,7 @@ function GroupActions({
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
-		</>
+		</span>
 	);
 }
 
