@@ -94,18 +94,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       <em>empty</em> upstream listing is refused whenever the mirror still holds live rows of that
  *       class. The two readings of that combination are "every issue in the project was deleted since
  *       the last sync" and "something about this listing is wrong (permission scope-out, a feature flag
- *       GitLab has not told us about, a vendor bug)". The first is rare and self-heals on the next
- *       sync; the second is not, and being wrong costs the whole project. So the sweep declines and
+ *       GitLab has not told us about, a vendor bug)". The first is rare. To be wrong
+ *       about the second costs the whole project. So the sweep declines and
  *       reports degraded rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *
  * <p>The cost of both guards is bounded and known: a project whose issues really were all deleted keeps
  * its phantom rows until a human notices. That is the cheaper failure.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}. Because
+ * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
  * {@code IssueRepository.upsertCore} / {@code PullRequestRepository.upsertCore} clear the tombstone
- * ({@code deleted_at = NULL}), a project wrongly swept heals itself on the next ordinary sync — the
- * property that makes acting on inference tolerable at all.
+ * ({@code deleted_at = NULL}) when a sync writes the item again. An incremental sync reads only changed items, so an
+ * item of a wrongly swept project that nobody touches can stay hidden.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
