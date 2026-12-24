@@ -102,9 +102,17 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PublicApiUrls publicApiUrls;
 
+    private boolean silentModeBefore;
+
+    @BeforeEach
+    void rememberSilentMode() {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        silentModeBefore = Boolean.TRUE.equals(
+                jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class));
+    }
+
     @BeforeEach
     void fakeGitLab() {
-        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), anyLong()))
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
@@ -122,6 +130,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @AfterEach
     void forgetGitLab() {
         reset(provider, tokens);
+        // It is a setting of the whole instance, and this class leaves its rows to the next one.
+        setSilentMode(silentModeBefore);
     }
 
     @Test
@@ -148,7 +158,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
         // Silent mode holds the revocation, and a row that a test adds has it on.
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
+        setSilentMode(false);
         long group = id();
         // Its own server: a token of another test that nobody can read would count as a second holder.
         var config = new GitLabConfig(
@@ -246,6 +256,10 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                         .as("the removal is closed once GitLab confirmed it")
                         .isEmpty());
         assertThat(gitlab.get(otherGroup)).containsKey(32L);
+    }
+
+    private void setSilentMode(boolean engaged) {
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = ? WHERE id = 1", engaged);
     }
 
     private void disconnect(Connection connection) {
