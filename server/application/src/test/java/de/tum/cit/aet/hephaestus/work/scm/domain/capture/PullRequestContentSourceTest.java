@@ -135,7 +135,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
                 .thenAnswer(invocation -> deliveredComments);
         lenient()
-                .when(pullRequestRepository.findByIdForReviewContext(456L))
+                .when(pullRequestRepository.findById(456L))
                 .thenAnswer(invocation -> Optional.ofNullable(mirroredPullRequest));
         lenient()
                 .when(reviewCommentRepository.findRecentWithContextByPullRequestId(eq(456L), any()))

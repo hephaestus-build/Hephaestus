@@ -321,7 +321,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(lookup.find(item.kind(), 456L)).thenReturn(Optional.of(work));
         when(lookup.current(item)).thenCallRealMethod();
         var pullRequests = mock(PullRequestRepository.class);
-        when(pullRequests.findByIdForReviewContext(456L)).thenReturn(Optional.of(work));
+        when(pullRequests.findById(456L)).thenReturn(Optional.of(work));
         var git = mock(GitRepositoryManager.class);
         var preparer = mock(ReviewRepositoryPreparer.class);
         var content = new PullRequestContentSource(
