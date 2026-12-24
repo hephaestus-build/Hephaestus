@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter;
@@ -71,7 +70,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private final PullRequestRepository pullRequestRepository;
     private final PullRequestWriter writer;
     private final GitLabMergeRequestReadiness readiness;
-    private final MilestoneRepository milestoneRepository;
     private final GitLabMilestoneProcessor milestones;
     private final IssueRepository issueRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -82,7 +80,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             PullRequestRepository pullRequestRepository,
             PullRequestWriter writer,
             GitLabMergeRequestReadiness readiness,
-            MilestoneRepository milestoneRepository,
             GitLabMilestoneProcessor milestones,
             IssueRepository issueRepository,
             UserRepository userRepository,
@@ -93,7 +90,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         this.pullRequestRepository = pullRequestRepository;
         this.writer = writer;
         this.readiness = readiness;
-        this.milestoneRepository = milestoneRepository;
         this.milestones = milestones;
         this.issueRepository = issueRepository;
         this.eventPublisher = eventPublisher;
@@ -939,8 +935,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (gitlabMilestoneId == null) {
             return null;
         }
-        return milestoneRepository
-                .findByNativeIdOrNegativeNumber(repository.getId(), repository.getProviderId(), gitlabMilestoneId)
+        return milestones
+                .findByGitLabId(gitlabMilestoneId, repository)
                 .map(Milestone::getId)
                 .orElse(null);
     }

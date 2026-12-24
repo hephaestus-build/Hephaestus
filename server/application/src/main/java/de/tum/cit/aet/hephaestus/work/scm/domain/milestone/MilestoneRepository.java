@@ -45,22 +45,6 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
             @Param("number") Integer number, @Param("repositoryId") Long repositoryId);
 
     /**
-     * The repository's row of a milestone, by the id that the provider gives it. A milestone that several repositories
-     * share has one row in each of them, which carries minus that id as its number.
-     */
-    @Query("""
-        SELECT m
-        FROM Milestone m
-        WHERE m.repository.id = :repositoryId
-        AND m.providerId = :providerId
-        AND (m.nativeId = :nativeId OR m.number = -:nativeId)
-        """)
-    Optional<Milestone> findByNativeIdOrNegativeNumber(
-            @Param("repositoryId") Long repositoryId,
-            @Param("providerId") Long providerId,
-            @Param("nativeId") long nativeId);
-
-    /**
      * Locks the milestone without loading it, so a compare with its stored state and the write after it are atomic.
      * It must be the transaction's first read of the milestone: the caller then reads it through
      * {@link #findByNumberAndRepositoryId}, which sees what the last writer committed.

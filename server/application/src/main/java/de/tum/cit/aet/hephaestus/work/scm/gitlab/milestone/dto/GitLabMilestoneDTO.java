@@ -44,7 +44,12 @@ public record GitLabMilestoneDTO(
      * repeats inside a repository, so its milestone has minus its GitLab id instead.
      */
     public int storedNumber() {
-        return groupMilestone ? Math.negateExact(Math.toIntExact(nativeId)) : iid;
+        return groupMilestone ? groupNumber(nativeId) : iid;
+    }
+
+    /** The number that the row of a group's milestone carries, from its GitLab id. */
+    public static int groupNumber(long gitLabId) {
+        return Math.negateExact(Math.toIntExact(gitLabId));
     }
 
     /**

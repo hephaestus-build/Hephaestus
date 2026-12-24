@@ -606,8 +606,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(titleOf(501L)).isEqualTo("Project M1");
             assertThat(titleOf(502L)).isEqualTo("Group M1");
-            assertThat(milestoneRepository.findByNativeIdOrNegativeNumber(
-                            testRepository.getId(), testRepository.getProviderId(), 501L))
+            assertThat(milestoneProcessor.findByGitLabId(501L, testRepository))
                     .get()
                     .extracting(Milestone::getDescription)
                     .isNull();
@@ -639,8 +638,8 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         private String titleOf(long gitLabId) {
-            return milestoneRepository
-                    .findByNativeIdOrNegativeNumber(testRepository.getId(), testRepository.getProviderId(), gitLabId)
+            return milestoneProcessor
+                    .findByGitLabId(gitLabId, testRepository)
                     .orElseThrow()
                     .getTitle();
         }

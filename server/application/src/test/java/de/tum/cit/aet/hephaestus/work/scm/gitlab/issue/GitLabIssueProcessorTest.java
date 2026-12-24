@@ -103,7 +103,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 issueRepository,
                 new IssueWriter(issueRepository),
-                milestoneRepository,
                 new GitLabMilestoneProcessor(
                         gitLabUserService,
                         userRepository,

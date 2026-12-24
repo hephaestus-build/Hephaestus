@@ -255,6 +255,19 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
     }
 
     /**
+     * The repository's row of the milestone with this GitLab id. A webhook for an issue or a merge request names only the
+     * id, not whether a project or a group owns the milestone.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Milestone> findByGitLabId(long gitLabId, Repository repository) {
+        return milestoneRepository
+                .findByNativeIdAndProviderId(gitLabId, repository.getProviderId())
+                .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
+                .or(() -> milestoneRepository.findByNumberAndRepositoryId(
+                        GitLabMilestoneDTO.groupNumber(gitLabId), repository.getId()));
+    }
+
+    /**
      * Deletes a milestone by its number and repository, cleaning up issue references first.
      *
      * @param milestoneId the milestone database PK
