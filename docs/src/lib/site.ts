@@ -4,7 +4,7 @@ export const PRODUCT_URL = "https://hephaestus.build";
 export const SITE_TITLE = "Hephaestus documentation";
 
 export const DESCRIPTION =
-	"An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues.";
+	"Hephaestus is an open-source AI mentor for software teams. It uses examples from your work to show what you do well and suggest what to try next.";
 
 export const GUIDES = [
 	{

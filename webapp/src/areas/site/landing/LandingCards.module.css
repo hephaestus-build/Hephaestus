@@ -1,0 +1,106 @@
+/*
+ * The landing page's cards: something of the person's on paper, and under it what Hephaestus says
+ * about it, in the brand's edge. Cards lie on the page like paper, so each one leans a little.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.card {
+	position: relative;
+	border: 1px solid var(--border);
+	border-radius: 1rem;
+	background: var(--card);
+	color: var(--card-foreground);
+	text-align: left;
+	transform: rotate(var(--tilt, 0deg));
+	box-shadow:
+		0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent),
+		0 0.55rem 0.9rem -0.6rem color-mix(in oklab, var(--foreground) 16%, transparent),
+		0 1.75rem 3rem -1.6rem color-mix(in oklab, var(--foreground) 28%, transparent);
+}
+
+:global(.dark) .card {
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--foreground) 9%, transparent),
+		0 1.5rem 3rem -1rem black;
+}
+
+/* The note hangs under the card it speaks about, inset. The gap is what the two tilts take up. */
+.note {
+	width: 94%;
+	margin: 0.35rem 0 0 6%;
+	border-color: color-mix(in oklab, var(--highlight) 45%, var(--border));
+	background: linear-gradient(
+		152deg,
+		color-mix(in oklab, var(--highlight) 9%, var(--card)) 0%,
+		var(--card) 76%
+	);
+}
+
+:global(.dark) .note {
+	background: linear-gradient(
+		152deg,
+		color-mix(in oklab, var(--highlight) 17%, var(--card)) 0%,
+		var(--card) 78%
+	);
+}
+
+.note[data-side="right"] {
+	margin-inline: 0 6%;
+}
+
+/* A bubble in the brand's hand: the heavy edge and the hard blue shadow. */
+.bubble {
+	position: relative;
+	/* The right margin holds the offset shadow inside the page's gutter. */
+	margin-right: 0.4rem;
+	padding: 0.8rem 1rem;
+	border: 3px solid var(--foreground);
+	border-radius: 1.4rem;
+	background: var(--card);
+	color: var(--card-foreground);
+	text-align: left;
+	box-shadow: 0.4rem 0.45rem 0 var(--brand);
+}
+
+.bubble::before {
+	content: "";
+	position: absolute;
+	width: 1.05rem;
+	height: 1.05rem;
+	transform: rotate(45deg);
+	border-bottom: 3px solid var(--foreground);
+	border-left: 3px solid var(--foreground);
+	background: var(--card);
+}
+
+.bubble[data-tail="left"]::before {
+	bottom: 1.35rem;
+	left: -0.66rem;
+}
+
+.bubble[data-tail="down"]::before {
+	bottom: -0.66rem;
+	left: var(--tail-at, 50%);
+	transform: translateX(-50%) rotate(-45deg);
+}
+
+@media (width >= 40rem) {
+	.bubble {
+		padding: 1.1rem 1.4rem;
+	}
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.card:hover {
+		z-index: 3;
+		transform: none;
+		border-color: color-mix(in oklab, var(--highlight) 60%, var(--border));
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.card {
+		transition: transform 200ms var(--ease-enter);
+	}
+}

@@ -245,6 +245,8 @@ void describe("ci-contract: release", () => {
 		assert.deepEqual(asString(retained.get("path"), "report paths").trim().split("\n"), [
 			"webapp/test-results",
 			"docs/images/readme",
+			"docs/public/img/brand",
+			"docs/public/img/hephaestus-social-card.png",
 		]);
 	});
 

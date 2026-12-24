@@ -1,0 +1,79 @@
+/*
+ * What stays behind the curtain, and what stands in front of it.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.stage {
+	--figure: clamp(8rem, 13vw, 11.5rem);
+
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	overflow: hidden;
+	border: 3px solid var(--foreground);
+	border-radius: 1.75rem;
+	background: var(--card);
+}
+
+.curtain {
+	position: relative;
+	padding: 2rem 1.25rem 2.5rem;
+	background:
+		linear-gradient(180deg, transparent 60%, oklch(0 0 0 / 0.22)),
+		repeating-linear-gradient(
+			90deg,
+			oklch(0 0 0 / 0.24) 0,
+			oklch(1 0 0 / 0.07) 1.6rem,
+			oklch(0 0 0 / 0.02) 2.8rem,
+			oklch(0 0 0 / 0.24) 4rem
+		),
+		var(--brand);
+}
+
+.front {
+	padding: 2rem 1.25rem 2.5rem;
+}
+
+/* Hephaestus looks out from behind the curtain, with one hand on its edge. */
+.peeks {
+	display: none;
+}
+
+@media (width >= 64rem) {
+	.stage {
+		grid-template-columns: 1.1fr 1fr;
+	}
+
+	.curtain {
+		padding: 2.75rem 3.25rem 3rem 2.75rem;
+		box-shadow: 0.75rem 0 1.5rem -0.5rem oklch(0 0 0 / 0.35);
+	}
+
+	.front {
+		padding: 2.75rem 2.25rem 3rem calc(var(--figure) * 0.78);
+	}
+
+	.peeks {
+		position: absolute;
+		bottom: 1.75rem;
+		left: calc(100% * 1.1 / 2.1);
+		display: block;
+	}
+
+	/* The figure is behind the curtain, the hand in front of it. */
+	.peeks > [data-mood] {
+		position: relative;
+		z-index: -1;
+		margin-left: calc(var(--figure) * -0.36);
+		transform: rotate(8deg);
+	}
+
+	.peeks > [data-hand] {
+		position: absolute;
+		z-index: 1;
+		bottom: 2%;
+		left: calc(var(--figure) * -0.12);
+		transform: rotate(82deg);
+	}
+}

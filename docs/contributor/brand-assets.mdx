@@ -3,7 +3,7 @@ title: Brand assets
 ---
 
 Hephaestus uses the solid signal-blue Hephaestus mark for product identity. The bare, animated Hephaestus drawing
-is reserved for Ask Hephaestus.
+belongs to Ask Hephaestus. The places where Hephaestus [introduces itself](./practice-feedback-language.mdx#tagline-and-lead) use the larger drawing of the start page.
 
 ## Source and generation
 
@@ -36,8 +36,9 @@ The exporter renders every output into a temporary directory.
 Only after all outputs render does it write to the repository.
 Thus, a failed or interrupted run leaves the committed assets unchanged.
 
-For the README and docs home images, the exporter builds a static Storybook preview.
+For the README images, the docs home images and the share cards, the exporter builds a static Storybook preview.
 Chromium reads the preview from the staging directory.
+The exporter sets the pinned Inter font in the captured stories.
 
 Images with text include lockups, social cards, and README captures.
 These images rasterize slightly differently on macOS and CI's Linux runners.
@@ -47,8 +48,10 @@ If a local run changes only those images without an intended change, restore the
 Do not commit that difference.
 
 The README images capture the landing-page export stories, not just the static mark.
-The docs home page uses the `feedback-scene` WebP. It shows the added test and the follow-up feedback.
-The GitHub README uses the `landing-hero` PNG. It shows the pull request and the first note from Hephaestus.
+The docs home page uses the `feedback-scene` WebP. It shows a suggestion, the added test and the second look.
+The GitHub README uses the `landing-hero` PNG. It shows the first screen of the start page.
+The share cards capture the `ShareCard` story, which uses the drawing, the bubble and the headline of the start page.
+
 Changes to those stories, their component tree, or the shared theme also require regenerating the assets.
 
 Application icons use a tighter optical crop so Hephaestus remains legible at small sizes. Product UI,

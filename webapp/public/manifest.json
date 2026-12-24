@@ -1,7 +1,7 @@
 {
 	"short_name": "Hephaestus",
 	"name": "Hephaestus",
-	"description": "An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues.",
+	"description": "Hephaestus is an open-source AI mentor for software teams. It uses examples from your work to show what you do well and suggest what to try next.",
 	"icons": [
 		{
 			"src": "icon-192.png",

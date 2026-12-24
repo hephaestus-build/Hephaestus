@@ -1,0 +1,50 @@
+/*
+ * The goodbye: Hephaestus waves.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.closing {
+	--card: var(--brand);
+	--highlight: oklch(0.86 0.08 264);
+	--figure: clamp(9rem, 20vw, 17rem);
+
+	position: relative;
+	overflow: hidden;
+}
+
+.waves {
+	position: relative;
+}
+
+.waves > [data-hand] {
+	position: absolute;
+	top: 38%;
+	right: -9%;
+	transform: rotate(194deg);
+	transform-origin: 50% -20%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: view()) {
+		.waves > [data-hand] {
+			animation: wave linear both;
+			animation-timeline: view();
+			animation-range: entry 20% cover 60%;
+		}
+	}
+}
+
+@keyframes wave {
+	0%,
+	40%,
+	80% {
+		transform: rotate(166deg);
+	}
+
+	20%,
+	60%,
+	100% {
+		transform: rotate(198deg);
+	}
+}

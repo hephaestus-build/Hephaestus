@@ -38,33 +38,60 @@ const SIGNAL_BLUE = "#315FDC";
 // On this synthetic HTTP origin, MSW uses its in-page fallback for service workers.
 const STORYBOOK_ORIGIN = "http://storybook.invalid";
 
-interface ReadmeCapture {
+interface StoryCapture {
 	name: string;
 	storyId: string;
 	selector: string;
-	viewportWidth: number;
+	viewport: { width: number; height: number };
 	expectedWidth: number;
-	/** WebP for an image only the docs site shows; the GitHub README keeps PNG. */
-	format: "png" | "webp";
+	/** Each theme writes one file, or the same file to several places. */
+	targets: { theme: "light" | "dark"; files: string[] }[];
+	scale: 1 | 2;
 }
 
-const readmeCaptures: ReadmeCapture[] = [
+const themed = (name: string, format: "png" | "webp"): StoryCapture["targets"] =>
+	(["light", "dark"] as const).map((theme) => ({
+		theme,
+		files: [path.resolve(readmeImageDirectory, `${name}-${theme}.${format}`)],
+	}));
+
+const shareCard = (width: number, height: number, files: string[]): StoryCapture => ({
+	name: "share-card",
+	storyId: "site-landing-sharecard--default",
+	selector: '[data-export="share-card"]',
+	viewport: { width, height },
+	expectedWidth: width,
+	targets: [{ theme: "light", files }],
+	scale: 1,
+});
+
+const storyCaptures: StoryCapture[] = [
 	{
 		name: "landing-hero",
 		storyId: "site-landing-landingherosection--readme-export",
 		selector: '[data-readme-export="landing-hero"]',
-		viewportWidth: 1440,
+		viewport: { width: 1440, height: 800 },
 		expectedWidth: 1280,
-		format: "png",
+		targets: themed("landing-hero", "png"),
+		scale: 2,
 	},
 	{
 		name: "feedback-scene",
-		storyId: "site-landing-landingexamplesection--scene-export",
+		storyId: "site-landing-landinglastseatsection--scene-export",
 		selector: '[data-readme-export="feedback-scene"]',
-		viewportWidth: 1024,
+		viewport: { width: 1024, height: 800 },
 		expectedWidth: 896,
-		format: "webp",
+		// WebP for an image only the docs site shows; the GitHub README keeps PNG.
+		targets: themed("feedback-scene", "webp"),
+		scale: 2,
 	},
+	shareCard(1200, 630, [
+		path.resolve(docsImageDirectory, "hephaestus-social-card.png"),
+		path.resolve(publicDirectory, "hephaestus-social-card.png"),
+	]),
+	shareCard(1280, 640, [
+		path.resolve(docsBrandDirectory, "github-repository-social-preview-1280x640.png"),
+	]),
 ];
 
 /**
@@ -164,32 +191,7 @@ async function render(): Promise<void> {
 			await captureLockup(path.resolve(docsBrandDirectory, "hephaestus-lockup-light.png"), false);
 			await captureLockup(path.resolve(docsBrandDirectory, "hephaestus-lockup-dark.png"), true);
 
-			const captureSocialCard = async (
-				width: number,
-				height: number,
-				target: string,
-			): Promise<void> => {
-				await page.setViewportSize({ width, height });
-				await page.setContent(
-					`<style>${FONT_FACE}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Inter,sans-serif;background:#fbfcff;color:#17191f}.card{position:relative;isolation:isolate;height:100%;padding:58px 68px;overflow:hidden;background-image:radial-gradient(#315fdc18 1.2px,transparent 1.2px);background-size:22px 22px}.card::before{content:"";position:absolute;z-index:-1;width:520px;height:520px;right:-170px;bottom:-290px;border-radius:50%;background:#315fdc;opacity:.13;filter:blur(72px)}.brand{display:flex;align-items:center;gap:16px}.mark{width:64px;height:64px;flex:none;filter:drop-shadow(0 10px 18px rgb(49 95 220/.18))}.name{font-size:38px;font-weight:720;letter-spacing:-1.5px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;align-items:center;gap:64px;height:430px}.eyebrow{display:inline-flex;border:1px solid #b9cbff;border-radius:999px;padding:8px 14px;font-size:16px;font-weight:600;color:#315fdc;background:#f3f6ff}.headline{margin:20px 0 18px;font-size:58px;font-weight:760;letter-spacing:-3px;line-height:1.02}.cards{display:grid;gap:24px}.feedback{border:1px solid #cad7ff;border-radius:18px;padding:20px 22px;background:#fff;box-shadow:0 18px 44px rgb(32 46 80/.12)}.feedback:first-child{transform:rotate(-2deg)}.feedback:last-child{transform:rotate(2deg)}.practice{font-size:14px;font-weight:650;color:#315fdc}.finding{margin-top:12px;font-size:20px;font-weight:700;line-height:1.25}.detail{margin-top:7px;font-size:15px;line-height:1.35;color:#697386}</style><main class="card"><div class="brand"><div class="mark">${markSvg}</div><div class="name">Hephaestus</div></div><div class="layout"><section><div class="eyebrow">An open-source AI mentor for learning through real project work</div><h1 class="headline">Get better at the work<br>you already do.</h1><div class="detail">Get evidence-backed feedback on pull requests and issues.</div></section><aside class="cards"><div class="feedback"><div class="practice">Define a checkable outcome</div><div class="finding">No acceptance criteria.</div><div class="detail">Which outcome tells everyone the work is done?</div></div><div class="feedback"><div class="practice">Leave specific, actionable review comments</div><div class="finding">Name the doubt.</div><div class="detail">Say what evidence would settle it.</div></div></aside></div></main>`,
-				);
-				await page.evaluate(async () => document.fonts.ready);
-				await page.screenshot({ path: await output(target) });
-			};
-
-			const socialCard = path.resolve(docsImageDirectory, "hephaestus-social-card.png");
-			await captureSocialCard(1200, 630, socialCard);
-			await copyFile(
-				await output(socialCard),
-				await output(path.resolve(publicDirectory, "hephaestus-social-card.png")),
-			);
-			await captureSocialCard(
-				1280,
-				640,
-				path.resolve(docsBrandDirectory, "github-repository-social-preview-1280x640.png"),
-			);
-
-			await exportReadmeImages(browser);
+			await exportStoryImages(browser);
 		}
 	} finally {
 		await browser.close();
@@ -238,7 +240,7 @@ async function buildStorybook(): Promise<string> {
 	const index: unknown = JSON.parse(await readFile(path.join(directory, "index.json"), "utf8"));
 	const entries =
 		index !== null && typeof index === "object" && "entries" in index ? index.entries : undefined;
-	for (const { storyId } of readmeCaptures) {
+	for (const { storyId } of storyCaptures) {
 		if (entries === null || typeof entries !== "object" || !Object.hasOwn(entries, storyId)) {
 			throw new Error(`Story ${storyId} is not in the Storybook index. Was it renamed?`);
 		}
@@ -246,11 +248,11 @@ async function buildStorybook(): Promise<string> {
 	return directory;
 }
 
-async function captureReadmeImage(
+async function captureStory(
 	page: Page,
 	storybookDirectory: string,
-	capture: ReadmeCapture,
-	theme: "light" | "dark",
+	capture: StoryCapture,
+	{ theme, files }: StoryCapture["targets"][number],
 ): Promise<void> {
 	const globals = encodeURIComponent(`theme:${theme}`);
 	await page.route("**/*", async (route) => {
@@ -276,6 +278,9 @@ async function captureReadmeImage(
 	// returns.
 	const surface = page.locator(capture.selector);
 	await surface.waitFor({ state: "visible" });
+	// The app uses the fonts of the system, so without this the pictures depend on the machine.
+	await page.addStyleTag({ content: `${FONT_FACE}body{font-family:Inter,sans-serif!important}` });
+	await page.evaluate(async () => document.fonts.load("1em Inter"));
 	await page.waitForFunction(
 		() =>
 			document.fonts.status === "loaded" &&
@@ -293,12 +298,13 @@ async function captureReadmeImage(
 			`${capture.name} export width was ${bounds?.width ?? "missing"}px; expected ${capture.expectedWidth}px.`,
 		);
 	}
-	const target = path.resolve(readmeImageDirectory, `${capture.name}-${theme}.${capture.format}`);
 	const png = await surface.screenshot();
-	await writeFile(
-		await output(target),
-		capture.format === "png" ? png : await encodeWebp(page, png),
-	);
+	for (const file of files) {
+		await writeFile(
+			await output(file),
+			path.extname(file) === ".webp" ? await encodeWebp(page, png) : png,
+		);
+	}
 }
 
 /**
@@ -325,18 +331,18 @@ async function encodeWebp(page: Page, png: Buffer): Promise<Buffer> {
 	return Buffer.from(encoded, "base64");
 }
 
-async function exportReadmeImages(activeBrowser: Browser): Promise<void> {
+async function exportStoryImages(activeBrowser: Browser): Promise<void> {
 	const directory = await buildStorybook();
-	for (const capture of readmeCaptures) {
-		for (const theme of ["light", "dark"] as const) {
+	for (const capture of storyCaptures) {
+		for (const target of capture.targets) {
 			const page = await activeBrowser.newPage({
-				viewport: { width: capture.viewportWidth, height: 800 },
-				deviceScaleFactor: 2,
-				colorScheme: theme,
+				viewport: capture.viewport,
+				deviceScaleFactor: capture.scale,
+				colorScheme: target.theme,
 				reducedMotion: "reduce",
 			});
 			try {
-				await captureReadmeImage(page, directory, capture, theme);
+				await captureStory(page, directory, capture, target);
 			} finally {
 				await page.close();
 			}

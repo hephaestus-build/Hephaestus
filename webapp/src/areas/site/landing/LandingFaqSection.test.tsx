@@ -8,10 +8,10 @@ describe("LandingFaqSection", () => {
 	it("explains private feedback before a copy on the work", async () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
-		await user.click(screen.getByRole("button", { name: "Where does feedback appear?" }));
+		await user.click(screen.getByRole("button", { name: "Where will I find your feedback?" }));
 		const answer = await screen.findByText(/on your Practice profile/u);
 		expect(answer.textContent).toContain(
-			"A copy on the work appears only while a workspace admin keeps Post on the work on",
+			"If your workspace allows it, I can also comment on your pull or merge requests.",
 		);
 	});
 
@@ -25,10 +25,10 @@ describe("LandingFaqSection", () => {
 			"Each result links to the work, and that link can identify you.",
 		);
 		expect(answer.textContent).not.toContain("names are hidden");
+		expect(answer.textContent).toContain("Our conversation stays out of workspace admin pages");
 		expect(answer.textContent).toContain(
-			"Your conversation with Hephaestus stays out of workspace admin pages",
+			"A comment on the work is visible to everyone who can see that work",
 		);
-		expect(answer.textContent).toContain("Feedback on the work is visible to everyone");
 		expect(answer.textContent).not.toContain("see who these records are about");
 	});
 
@@ -38,10 +38,10 @@ describe("LandingFaqSection", () => {
 		await user.click(screen.getByRole("button", { name: "Who sees my feedback?" }));
 		const answer = await screen.findByText(/without scores, grades or ranks/u);
 		expect(answer.textContent).toContain(
-			"Instance admins cannot open your pages, your Practice profile or your conversation.",
+			"Instance admins cannot open your pages, your Practice profile or our conversation.",
 		);
 		expect(answer.textContent).toContain(
-			"They see a question of your conversation only when you share it with support.",
+			"They see a question from our conversation only when you share it with support.",
 		);
 		expect(answer.textContent).toContain(
 			"They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name.",
@@ -50,28 +50,27 @@ describe("LandingFaqSection", () => {
 		expect(answer.textContent).not.toContain("audited export");
 	});
 
-	it("names the member AI choice and Slack opt-out", async () => {
+	it("says how to share a question with support, and how it ends", async () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
-		await user.click(screen.getByRole("button", { name: "What project data can Hephaestus use?" }));
-		const answer = await screen.findByText(
-			/Each member chooses which AI may answer their questions to Hephaestus/u,
-		);
-		expect(answer.textContent).toContain(
-			"Hephaestus does not review the work of a member who chose No AI.",
-		);
-		expect(answer.textContent).toContain("You can turn off use of your Slack channel messages.");
-		expect(answer.textContent).not.toContain("set per deployment");
+		await user.click(screen.getByRole("button", { name: "What can I share with support?" }));
+		const answer = await screen.findByText(/with an instance admin for seven days/u);
+		expect(answer.textContent).toContain("You can stop sharing sooner.");
 	});
 
-	it("separates shared-model caps from workspace-provider caps", async () => {
+	it("names the AI choice and the Slack opt-out", async () => {
+		const user = userEvent.setup();
+		render(<LandingFaqSection />);
+		await user.click(screen.getByRole("button", { name: "What project information can you use?" }));
+		await screen.findByText(/You can turn off my use of your Slack channel messages\./u);
+		await user.click(screen.getByRole("button", { name: "Can I turn AI off?" }));
+		await screen.findByText(/Choose No AI to stop new answers, reviews of your work/u);
+	});
+
+	it("says what a self-hoster pays", async () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "What does it cost?" }));
-		const answer = await screen.findByText(/The instance admin can set a monthly budget/u);
-		expect(answer.textContent).toContain("for shared models");
-		expect(answer.textContent).toContain(
-			"The workspace admin can set a cap for the workspace’s own provider",
-		);
+		await screen.findByText(/you pay for hosting and the AI you use/u);
 	});
 });

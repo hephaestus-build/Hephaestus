@@ -12,7 +12,7 @@ import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
 import { NoWorkspaceContainer } from "./-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/")({
-	head: pageHead("An open-source AI mentor for learning through real project work"),
+	head: pageHead("Your personal AI mentor"),
 	staticData: { surface: "bleed" },
 	beforeLoad: async ({ context }) => {
 		const user = await resolveCurrentUser(context.queryClient);
