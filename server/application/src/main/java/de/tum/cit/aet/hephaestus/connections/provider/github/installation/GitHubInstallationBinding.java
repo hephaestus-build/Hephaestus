@@ -64,19 +64,28 @@ public class GitHubInstallationBinding {
      */
     @Transactional
     public Reported report(InstallationData installation, @Nullable RepositorySelection selection) {
-        long installationId = installation.installationId();
-        String login = installation.accountLogin();
-        if (login == null) {
-            log.debug("Skipped installation: reason=missingAccountLogin, installationId={}", installationId);
+        if (installation.accountLogin() == null) {
+            log.debug(
+                    "Skipped installation: reason=missingAccountLogin, installationId={}",
+                    installation.installationId());
             return Reported.UNBOUND;
         }
-        if (!scopeFilter.isOrganizationAllowed(login)) {
-            log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
-            gitHubInstallations.recordFiltered(
-                    installationId, installation.accountId(), login, installation.accountType());
-            return new Reported(true, null);
-        }
-        return bind(installation, selection, null);
+        return recordIfFiltered(installation) ? new Reported(true, null) : bind(installation, selection, null);
+    }
+
+    /** GitHub reported an installation that it suspends. It binds no workspace, because a bound one starts to sync. */
+    @Transactional
+    public void reportSuspended(InstallationData installation) {
+        recordIfFiltered(installation);
+    }
+
+    private boolean recordIfFiltered(InstallationData installation) {
+        String login = installation.accountLogin();
+        if (login == null || scopeFilter.isOrganizationAllowed(login)) return false;
+        long installationId = installation.installationId();
+        log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
+        gitHubInstallations.recordFiltered(installationId, installation.accountId(), login, installation.accountType());
+        return true;
     }
 
     /** GitHub listed the installation for the configured App, so a connection without an App ID gets the one of this App. */
@@ -142,6 +151,7 @@ public class GitHubInstallationBinding {
      */
     @Transactional
     public void reportSuspension(long installationId, boolean suspended) {
+        appTokens.forget(installationId);
         lockKnownWorkspace(installationId)
                 .ifPresent(workspace -> connections
                         .findActive(workspace.id(), IntegrationKind.GITHUB)
@@ -157,12 +167,6 @@ public class GitHubInstallationBinding {
     private Reported bind(
             InstallationData installation, @Nullable RepositorySelection selection, @Nullable Long adminAccountId) {
         long installationId = installation.installationId();
-        // A replayed event must not start a suspended installation again.
-        if (appTokens.isInstallationMarkedSuspended(installationId)) {
-            log.info("Skipped installation: reason=installationSuspended, installationId={}", installationId);
-            return Reported.UNBOUND;
-        }
-
         // An erasure takes the copy fence and then the person's identity. The connection below takes the copy fence,
         // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
         copies.holdForCapture();

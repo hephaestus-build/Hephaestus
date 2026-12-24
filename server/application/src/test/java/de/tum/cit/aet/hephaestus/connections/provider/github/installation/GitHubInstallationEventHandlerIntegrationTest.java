@@ -180,6 +180,17 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldCreateNoWorkspaceWhileGitHubSuspendsTheNewInstallation() throws IOException {
+        GitHubInstallationEventDTO event = loadPayload("installation.created");
+        when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
+
+        handle(handler, event);
+
+        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+                .isEmpty();
+    }
+
+    @Test
     void shouldReactivateSuspendedWorkspaceWhenProviderConfirmsActivation() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.unsuspend");
         Workspace workspace = createWorkspaceFor(event);
