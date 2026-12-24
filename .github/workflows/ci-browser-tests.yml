@@ -248,15 +248,12 @@ jobs:
           java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/server"
           SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
           # Fixture keys for this throwaway database; the e2e profile carries none.
-          # The last test starts this server again, so its configuration is in the environment only.
-          SERVER_ENV=(
-            SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432
-            HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001
-            SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200
-            GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN"
-            SPRING_PROFILES_ACTIVE=e2e,playwright HEPHAESTUS_INTEGRATION_GITLAB_ENABLED=true
-          )
-          env "${SERVER_ENV[@]}" setsid java -jar "$SERVER_JAR" > e2e-server.log 2>&1 &
+          SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432 \
+            HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
+            SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200 \
+            GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" \
+            setsid java -jar "$SERVER_JAR" --spring.profiles.active=e2e,playwright \
+            --hephaestus.integration.gitlab.enabled=true > e2e-server.log 2>&1 &
           SERVER_PID=$!
           # Liveness precedes ApplicationRunner completion; readiness includes signing-key initialization.
           timeout 5m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 '"${SERVER_PID}"' || exit 1; sleep 2; done'
@@ -274,11 +271,8 @@ jobs:
             psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
           timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e
           # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
-          export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
-          timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
-          # This one stops the server and restores its database, so it comes last.
-          env "${SERVER_ENV[@]}" E2E_SERVER_PID="$SERVER_PID" E2E_SERVER_JAR="$SERVER_JAR" E2E_SERVER_LOG=e2e-server.log \
-            timeout --kill-after=10s 6m node --test --test-global-setup=scripts/promises/setup.ts scripts/promises/restarts/removed-person.test.ts
+          PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD" \
+            timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
       # A green browser suite can still hide server startup failures. Preserve the raw log too.
       - name: Upload diagnostics
         if: always()
@@ -290,5 +284,94 @@ jobs:
             extension/test-results
             e2e-server.log
             e2e-server-threads.*
+          if-no-files-found: warn
+          retention-days: 7
+
+  # One promise test stops the server and restores its database, so it has a server of its own:
+  # docs/contributor/e2e-testing.mdx § Promises.
+  restarts-e2e:
+    name: Restarts
+    if: inputs.should_skip != 'true' && inputs.extension_e2e_changed == 'true' && inputs.queue_tier == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `server/compose.yaml` resolves the database by the `dev` tag, so that is the name it needs.
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: ${{ inputs.postgres_base_sha }}
+          image-changed: ${{ inputs.postgres_image_changed }}
+          tag: ghcr.io/hephaestus-build/postgres:dev
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      # This job runs the packaged JAR, never Gradle; it needs no wrapper validation or build cache.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version-file: .java-version
+          cache-jdk: false
+      - name: Download the packaged server
+        uses: ./.github/actions/download-artifact-retry
+        with:
+          name: ${{ env.SERVER_BUILD_ARTIFACT }}
+          path: server
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Run the test that restarts the built server
+        env:
+          E2E_SERVER_URL: http://127.0.0.1:8080
+          E2E_SERVER_LOG: e2e-server.log
+          # The test starts its stand-in for GitLab and the model provider at this address.
+          HEPHAESTUS_E2E_SCM_ORIGIN: http://127.0.0.1:8099
+          # The configuration of the server. The test starts the server again with the same environment.
+          SERVER_PORT: "8080"
+          MANAGEMENT_PORT: "9090"
+          POSTGRES_PORT: "5432"
+          APPLICATION_HOST_URL: http://localhost:4200
+          GITLAB_DEFAULT_SERVER_URL: http://127.0.0.1:8099
+          HEPHAESTUS_INTEGRATION_GITLAB_ENABLED: "true"
+          SPRING_DOCKER_COMPOSE_ENABLED: "false"
+          SPRING_PROFILES_ACTIVE: e2e,playwright
+          # Fixture keys for this throwaway database; the e2e profile carries none.
+          HEPHAESTUS_SECURITY_ENCRYPTION_KEY: e2eFixtureSystemKeyNotForUse0001
+          HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: e2eFixtureCredentialKeyNotUse001
+        run: |
+          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
+          SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
+          # The server signs the webhook that it registers at the stand-in with it.
+          HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY="$(openssl rand -hex 24)"
+          echo "::add-mask::${POSTGRES_PASSWORD}"
+          echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"
+          echo "::add-mask::${SPRING_DATASOURCE_PASSWORD}"
+          echo "::add-mask::${HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY}"
+          export POSTGRES_PASSWORD SPRING_LIQUIBASE_PASSWORD SPRING_DATASOURCE_PASSWORD HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
+          docker compose -f server/compose.yaml up -d --wait --no-build postgres
+          docker compose -f server/compose.yaml run --rm -T postgres-roles
+          mapfile -t SERVER_JARS < <(find server/application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar')
+          (( ${#SERVER_JARS[@]} == 1 ))
+          # The extracted layout, as in the webapp job.
+          java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/server"
+          export E2E_SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
+          java -jar "$E2E_SERVER_JAR" > "$E2E_SERVER_LOG" 2>&1 &
+          export E2E_SERVER_PID=$!
+          timeout 2m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 "$E2E_SERVER_PID" || exit 1; sleep 2; done'
+          export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
+          timeout --kill-after=10s 5m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/restarts/*.test.ts'
+      - name: Upload diagnostics
+        if: always()
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: restarts-e2e-results
+          path: e2e-server.log
           if-no-files-found: warn
           retention-days: 7

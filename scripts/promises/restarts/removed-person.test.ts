@@ -5,7 +5,7 @@
  * documented recovery:
  * docs/admin/erasure-recovery.mdx.
  *
- * It stops the server of the job, so it runs alone and after every other test.
+ * It stops the server, so no other test may run on it.
  */
 import { strict as assert } from "node:assert";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -65,18 +65,20 @@ async function everyTableIsLookedAt(start: string, found: Map<string, number>): 
 	);
 }
 
-/** Waits until nothing of the person is left except what `KEPT` lists, and no row points at their account. */
-async function isGone(person: Traces, account: string): Promise<void> {
+/** What is left of the person, except what `KEPT` lists: the places of their texts, and the columns with their IDs. */
+async function left(person: Traces, account: string): Promise<string[]> {
 	const kept = new Set(listed(KEPT));
-	const left = async () => {
-		const found = await places(person);
-		const pointers = await pointersTo(account);
-		return [...found.keys(), ...pointers.keys()].filter((place) => !kept.has(place));
-	};
+	const found = await places(person);
+	const pointers = await pointersTo(account, person.number ?? "");
+	return [...found.keys(), ...pointers.keys()].filter((place) => !kept.has(place));
+}
+
+/** Waits until nothing of the person is left. */
+async function isGone(person: Traces, account: string): Promise<void> {
 	await eventually("the end of the removal", async () => {
-		const { length } = await left();
+		const { length } = await left(person, account);
 		return length === 0 ? true : undefined;
-	}).catch(async () => assert.deepEqual(await left(), []));
+	}).catch(async () => assert.deepEqual(await left(person, account), []));
 }
 
 /** The texts that have a place. */
@@ -119,17 +121,22 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const before = await places(removed);
 	const others = await places(other);
 	const removedAccount = await accountOf(developer);
-	const removedPointers = await pointersTo(removedAccount);
-	assert.ok(removedPointers.size > 0, "no row points at the account of the removed person");
+	const removedPointers = await pointersTo(removedAccount, removed.number ?? "");
+	for (const column of ["account: identity.account_id", "user: team_membership.user_id"]) {
+		assert.ok(removedPointers.has(column), `the removed person has no row in ${column}`);
+	}
 	const account = await accountOf(colleague);
-	const pointers = await pointersTo(account);
+	const pointers = await pointersTo(account, other.number ?? "");
 	assert.deepEqual(names(before), new Set(Object.keys(removed)), "a search would not find all");
 	assert.ok(pointers.size > 0, "no row points at the account of the other person");
 	assert.deepEqual(names(others), new Set(Object.keys(other)), "a search would not find all");
 	await everyTableIsLookedAt(first, before);
 	const othersKeepAll = async () => {
 		assert.deepEqual(
-			[...lost(others, await places(other)), ...lost(pointers, await pointersTo(account))],
+			[
+				...lost(others, await places(other)),
+				...lost(pointers, await pointersTo(account, other.number ?? "")),
+			],
 			[],
 			"somebody else lost something",
 		);
@@ -180,8 +187,9 @@ void test("who is removed is gone, also after a stop and after a restore", async
 			AGENT_ENABLED: "false",
 		});
 		await stop();
+		// The recovery itself removes the person. A normal server would end a removal that is only recorded.
+		assert.deepEqual(await left(removed, removedAccount), [], "the recovery left something");
 		await start();
-		await isGone(removed, removedAccount);
 		await othersKeepAll();
 
 		const again = marker("again");

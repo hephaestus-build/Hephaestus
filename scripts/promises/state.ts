@@ -449,25 +449,33 @@ function sha256(text: string): string {
 	return createHash("sha256").update(text).digest("hex");
 }
 
-/** The columns that point at the account, as `account: table.column`, each with its number of rows. */
-export async function pointersTo(account: string): Promise<Map<string, number>> {
+/**
+ * The columns with the ID of the person's account or of what the server knows of them from the provider, as
+ * `account: table.column` or `user: table.column`, each with its number of rows. `number` is their ID at the provider.
+ */
+export async function pointersTo(account: string, number: string): Promise<Map<string, number>> {
 	const columns = await query(
-		`SELECT DISTINCT c.relname AS place, a.attname AS key FROM pg_class c
+		`SELECT DISTINCT target.name AS target, c.relname AS place, a.attname AS key FROM pg_class c
 		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'bigint'::regtype
+		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('user', 'public."user"'::regclass)) AS target(name, id)
 		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
-			AND (a.attname LIKE '%account\\_id' OR EXISTS (
-				SELECT 1 FROM pg_constraint f
-				WHERE f.contype = 'f' AND f.conrelid = c.oid AND f.confrelid = 'account'::regclass AND a.attnum = ANY (f.conkey)))`,
+			AND ((target.name = 'account' AND a.attname LIKE '%account\\_id') OR EXISTS (
+				SELECT 1 FROM pg_constraint f CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(here, there)
+				JOIN pg_attribute id ON id.attrelid = f.confrelid AND id.attnum = pair.there AND id.attname = 'id'
+				WHERE f.contype = 'f' AND f.conrelid = c.oid AND f.confrelid = target.id AND pair.here = a.attnum))`,
 	);
-	const search = columns.map(
-		({ place, key }) =>
-			`SELECT '${String(place)}.${String(key)}' AS place, count(*) AS rows
-			FROM "${String(place)}" WHERE "${String(key)}" = $1::bigint`,
-	);
-	const found = await query(search.join(" UNION ALL "), [account]);
+	const search = columns.map(({ target, place, key }) => {
+		const ids =
+			target === "account"
+				? "= $1::bigint"
+				: `IN (SELECT id FROM "user" WHERE native_id = $2::bigint)`;
+		return `SELECT '${String(target)}: ${String(place)}.${String(key)}' AS place, count(*) AS rows
+			FROM "${String(place)}" WHERE "${String(key)}" ${ids}`;
+	});
+	const found = await query(search.join(" UNION ALL "), [account, number]);
 	return new Map(
 		found
-			.map(({ place, rows }) => [`account: ${String(place)}`, Number(rows)] as const)
+			.map(({ place, rows }) => [String(place), Number(rows)] as const)
 			.filter(([, rows]) => rows > 0),
 	);
 }

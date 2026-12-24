@@ -172,11 +172,12 @@ Thus, a test stays valid when a module of the server is written again.
 | `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
 | `gitlab-events.ts` | Sends events as GitLab does, to the webhook that the server registered. |
 | `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file. |
-| `restarts/`  | The one test that stops the server and restores its database. It runs alone, after all others. |
+| `restarts/`  | The one test that stops the server and restores its database. It has a server of its own. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
-Except for the test in `restarts/`, a test starts no server, no Spring context and no database.
-Keep the run without `restarts/` below 45 seconds.
+The job **Browser tests / Restarts** runs the test in `restarts/` on a server and a database of its own.
+All other tests start no server, no Spring context and no database.
+Keep their run below 60 seconds.
 
 `Private stays private` is the first promise.
 A developer asks a question, writes a goal and gets private feedback.
@@ -224,11 +225,14 @@ The test kills the server in the middle of the removal and starts it again.
 Then it restores a backup from before the removal, with the facts of the privacy journal, as [Reapply erasures after a restore](/admin/erasure-recovery) describes.
 
 Each time, it searches every column of every table for the words, the name, the address and the provider number of both people.
-Of the removed person, it finds only what `KEPT` lists, and no row points at their account. The other person has all of theirs in the same places, and as many rows that point at their account.
-`personal-tables.ts` holds three lists, each with its reasons:
+Of the removed person, it finds only what `KEPT` lists, and no account ID column and no foreign key to a provider user holds their ID. The other person has all of theirs in the same places, and as many rows with their IDs.
+After the restore, it looks first when the recovery has ended and no server runs.
+A normal server also ends a removal that is only recorded, so a later look would not prove the recovery.
+`personal-tables.ts` holds four lists:
 
 - `KEPT`: what stays of a removed person.
 - `WITHOUT_A_ROW`: the tables of the [personal-data map](/admin/dsms/personal-data-map) that this run can leave empty.
+- `SHORT_LIVED`: the tables whose rows the server deletes again soon.
 - `UNREADABLE`: the columns of bytes in which the search finds nothing.
 
 For a new personal table, the test fails until the run makes a row of it or the list names it.
@@ -239,7 +243,7 @@ The test does not cover the files of a server, or what a model writes, because n
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Set the `PG*` variables for the database, then run the command of the job.
-The test in `restarts/` also needs Docker, the `java` command, and the variables that the job gives it.
+For the test in `restarts/`, use the command and the variables of its job. It also needs Docker and the `java` command.
 Use a throwaway server: the setup releases Silent Mode for the instance.
 
 ## Caveats
