@@ -651,8 +651,7 @@ vp run generate:api   # regenerates server/openapi.yaml and server/agent-gateway
 spec: this one, the Chrome extension's `extension/src/api/**`, and the Figma plugin's `figma-plugin/src/api/**`.
 It empties the three `src/api/` directories first, so nothing hand-written survives there.
 Commit the spec and the three clients with the change.
-CI fails a change that breaks a client of the previous release.
-See [API compatibility](./ci-cd.mdx#api-compatibility).
+[API compatibility](./ci-cd.mdx#api-compatibility) says which changes to the API fail in CI.
 
 The three clients use the generator in `scripts/api-generator/`.
 That workspace supplies the TypeScript 6 compiler API required by the stable generator.
