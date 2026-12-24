@@ -108,15 +108,9 @@
 }
 
 .mark {
-	display: inline-flex;
 	flex: none;
 	inline-size: 16px;
 	block-size: 16px;
-}
-
-.mark svg {
-	inline-size: 100%;
-	block-size: 100%;
 }
 
 /* The frame takes the height its document reports: the collapsed row, or what the reader opened.

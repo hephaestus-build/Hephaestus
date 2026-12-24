@@ -32,8 +32,8 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog {
     public List<PersonDataContributor> contributors() {
         return List.of(
                 // A stored provider delivery copies the words and ids of the people it names. An erasure deletes each
-                // one whose payload names one of the person's identities of that provider, as its PersonInDelivery
-                // says.
+                // one that names one of the person's identities of that provider, in its payload or as its
+                // PersonInDelivery says.
                 // Names and email addresses do not prove an identity (PersonScope). Erasure includes leased events;
                 // their write steps lock the event and check its lease in the business transaction. The export
                 // lists the deliveries, not their payloads.

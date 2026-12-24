@@ -369,15 +369,17 @@ function WorkspaceProviders({
 	onWrite,
 }: WorkspaceProvidersProps) {
 	const queryClient = useQueryClient();
+	const path = { workspaceSlug };
 	const capabilityProbe = useMutation({
 		...workspaceProbeLlmModelCapabilitiesMutation(),
+		// The test calls the provider, which can refuse the connection's key or accept it again.
 		onSuccess: async () =>
-			queryClient.invalidateQueries({
-				queryKey: workspaceListLlmModelsQueryKey({ path: { workspaceSlug } }),
-			}),
+			Promise.all([
+				queryClient.invalidateQueries({ queryKey: workspaceListLlmModelsQueryKey({ path }) }),
+				queryClient.invalidateQueries({ queryKey: workspaceListLlmConnectionsQueryKey({ path }) }),
+			]),
 	});
 
-	const path = { workspaceSlug };
 	const modelWriteKey = [...MODEL_WRITE_MUTATION_KEY, workspaceSlug];
 	const connectionWriteKey = [...CONNECTION_WRITE_MUTATION_KEY, workspaceSlug];
 	const probeKey = [...PROBE_MUTATION_KEY, workspaceSlug];

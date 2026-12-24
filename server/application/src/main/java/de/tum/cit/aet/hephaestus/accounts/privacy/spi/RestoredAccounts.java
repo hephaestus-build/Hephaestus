@@ -5,9 +5,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation and
- * a research consent withdrawal. Each call is idempotent and writes no new journal fact: the replay record already
- * holds the original one.
+ * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation, a
+ * deleted login provider, a research consent withdrawal and a narrower AI choice. Each call is idempotent and writes no
+ * new journal fact: the replay record already holds the original one.
  */
 public interface RestoredAccounts {
 
@@ -34,8 +34,38 @@ public interface RestoredAccounts {
             @Nullable UUID keepSessionId);
 
     /**
+     * Turns off the login provider that an admin deleted, also when it is the last one that is on, and clears the
+     * identifiers that its people signed in with. It keeps the provider, so an admin can turn it on again. It also ends
+     * the sessions of each account that no other enabled login provider signs in. It changes nothing when the restore has
+     * no provider with this ID: a provider that an admin added again has another one.
+     *
+     * @param through the restore holds no session from after the deletion, so this is at or after the recovery point
+     */
+    void turnOffLoginProviderAgain(long loginProviderId, Instant through);
+
+    /** Whether a login provider that is on can still sign somebody in. */
+    boolean hasSignInProvider();
+
+    /**
      * Withdraws research participation again, when the current decision is still a grant made at or before the
      * withdrawal. A grant after it is the person's later answer, and it stays.
      */
     void withdrawConsentAgain(long accountId, Instant withdrawnAt);
+
+    /**
+     * Makes the narrower AI choice again, at its original time. A choice that the restored database holds from a later
+     * time is the person's later answer, and it stays. A replay never permits more than the restored database does
+     * (ADR 0140): {@code IN_HOUSE_ONLY} replaces only {@code CLOUD}. An account without an answer then stays without
+     * one, and Hephaestus asks the person.
+     *
+     * @param choice {@code NO_AI} or {@code IN_HOUSE_ONLY}
+     * @param wording the version of the wording that the person saw, or {@code null} when it was not recorded
+     */
+    void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt, @Nullable String wording);
+
+    /**
+     * Withdraws every confirmation that an AI choice also covers personal conversations. Each person confirms it again
+     * before their next one.
+     */
+    void withdrawPersonalAiScopes();
 }

@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/mcp.authorize.tsx?tsr-split=component",
+			"growthBytes": 12187,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7721",
+			"reason": "The page lists each permission that an MCP client asks for with its own checkbox, so an admin approves only what they choose. Only a person who connects an MCP client loads it."
+		}
+	]
+}

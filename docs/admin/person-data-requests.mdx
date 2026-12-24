@@ -583,9 +583,11 @@ The purge can miss a workspace that Hephaestus did not mark. Examples:
    If a check fails, it answers `409` and changes nothing.
    Otherwise, it replaces the namespace as an erasure does, and it changes only the connections that you named.
    It also keeps the old slug reserved only as a keyed hash.
+   If it answers `503` with `journal-pending`, the replacement took effect. The server retries the journal copy. Do not repeat the call.
 
 The replacement is final. Hephaestus cannot restore the login.
 The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
+The privacy journal records it as `NAMESPACE_ERASED`, with the workspace and the connections that you named.
 
 **Check:** The query no longer lists the workspace.
 

@@ -120,6 +120,15 @@ export interface MemberAiChoiceDef extends StatusDef {
 	ceiling: DataHandlingTier | null;
 }
 
+/**
+ * The version of the words that a person reads when they make their AI choice: the definitions below,
+ * the cards (`AiChoiceCards`), and the text around them in User settings (`AiChoiceSection`) and on a
+ * workspace's setup page (`WorkspaceOnboardingPage`). Each saved choice carries it, so the release that published this
+ * version shows what the person saw. Change any of those words, and this becomes the date of the
+ * change.
+ */
+export const AI_CHOICE_WORDING_VERSION = "2026-12-23";
+
 export const MEMBER_AI_CHOICE_DEFS: Record<MemberAiChoice, MemberAiChoiceDef> = {
 	IN_HOUSE_ONLY: {
 		label: "In-house",

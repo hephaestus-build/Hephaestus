@@ -34,4 +34,8 @@ public record NotMetCandidate(
     public ResultOutcome outcome() {
         return ResultOutcome.NOT_MET;
     }
+
+    public NotMetCandidate withoutExample() {
+        return new NotMetCandidate(summary, explanation, citations, coverage, problems, null, search, openQuestions);
+    }
 }

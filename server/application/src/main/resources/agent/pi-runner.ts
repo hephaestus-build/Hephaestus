@@ -418,6 +418,13 @@ const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the 
 const ANSWER_ONLY_A_SHOWN_DEFECT =
 	"Answer no only for a defect that the brief shows; otherwise answer open and name the part in nextStep.";
 
+/**
+ * How a correction leaves out a claim about the whole checkout that no search backs. Naming another source would keep the
+ * claim where no marker finds it, and nothing compares the corrected outcome with the first one.
+ */
+const WITHOUT_THE_SEARCH =
+	"Without that search, also remove what only it could show, whatever source you name. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE.";
+
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
@@ -429,8 +436,8 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	duty_quote_unverified:
 		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
-	absence_not_searched:
-		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
+	consulted_source_unread: `This session has no search of the whole checkout to the end that counts. Call the grep tool, not grep in bash, on the root of the checkout, with ignoreCase, without a glob, and with single words of what the result says is absent, joined by |. If the search is cut, raise limit or use a longer word. Then submit the result again. Or submit it without the claim about the rest of the repository, and name as consulted only the sources that you searched. ${WITHOUT_THE_SEARCH}`,
+	absence_not_searched: `Search again with single words: call the grep tool on the root of the checkout, with ignoreCase, without a glob, and with words that the claim holds, joined by |. A pattern with a space, a slash, a dot or a bracket does not count, and a claim that lists several things needs a searched word for each. For a claim that names a whole category, do not search again: reword it to say that no file in the repository contains the words that you searched for and did not find, as in "no file in the repository contains the words persisted, contract or auth". Then submit the result again; or submit it without the absence claim. ${WITHOUT_THE_SEARCH}`,
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
 	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
@@ -442,6 +449,8 @@ const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	...CORRECTION_ASKS,
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
+	consulted_source_unread:
+		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_not_searched:
 		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_hits_unexplained:

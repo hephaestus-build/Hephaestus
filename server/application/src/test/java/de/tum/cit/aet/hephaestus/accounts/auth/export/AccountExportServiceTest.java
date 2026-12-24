@@ -132,7 +132,7 @@ class AccountExportServiceTest extends BaseUnitTest {
                 preferencesQuery,
                 gitProviderRegistry,
                 clock,
-                accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant()),
+                accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant(), "2026-12-23"),
                 accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, true),
                 research,
                 passkeys,
@@ -140,7 +140,7 @@ class AccountExportServiceTest extends BaseUnitTest {
 
         ExportBundle bundle = assembler.assemble(ACCOUNT_ID);
 
-        assertThat(bundle.schemaVersion()).isEqualTo("2.6");
+        assertThat(bundle.schemaVersion()).isEqualTo("2.7");
         // The worker reads them under the owner's export fence (ExportGenerationWorker).
         assertThat(bundle.conversationMessages()).isEmpty();
         assertThat(bundle.feedbackReceived()).isEmpty();
@@ -168,6 +168,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         var aiChoice = bundle.aiChoice();
         assertNotNull(aiChoice);
         assertThat(aiChoice.aiChoice()).isEqualTo("NO_AI");
+        assertThat(aiChoice.wordingVersion()).isEqualTo("2026-12-23");
         assertThat(bundle.notificationPreferences()).isNotNull();
 
         String json = new ObjectMapper().writeValueAsString(bundle);

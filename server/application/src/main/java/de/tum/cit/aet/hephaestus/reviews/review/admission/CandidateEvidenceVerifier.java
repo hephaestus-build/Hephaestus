@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService.Re
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateLimits;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateProblem;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.NotMetCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
@@ -171,6 +172,9 @@ public class CandidateEvidenceVerifier {
      * The candidate with each citation as it stands in the captured text. A candidate that does not hold is refused for
      * everything that this check finds wrong, so that one correction can fix it all. The first refusal is the one that
      * staging records: a citation's before a warrant's, a basis's and then the domain's.
+     *
+     * <p>An example on the lines of a problem would praise what the problem reports, so it is left out: the problem has
+     * its own proof and stays.
      */
     Candidate verifyCandidate(
             ReviewEvidence files,
@@ -195,7 +199,10 @@ public class CandidateEvidenceVerifier {
                 refused.add(wrong);
             }
         }
-        if (refused.isEmpty()) collect(refused, () -> requireSeparateExample(candidate, locations));
+        if (refused.isEmpty()
+                && candidate instanceof NotMetCandidate notMet
+                && exampleOverlapsProblem(notMet, locations))
+            return verifyCandidate(files, assignment, scope, notMet.withoutExample(), captured);
         collect(refused, () -> requireWarrants(assignment, candidate, captured));
         List<BasisToCheck> bases = new ArrayList<>();
         int citationOffset = candidate.citations().size();
@@ -336,19 +343,14 @@ public class CandidateEvidenceVerifier {
                 new CitationToCheck(index, source.value(), path, side, commit, firstLine, lastLine, quote));
     }
 
-    private static void requireSeparateExample(Candidate candidate, Map<EvidenceCitation, QuoteLocation> locations) {
+    private static boolean exampleOverlapsProblem(
+            NotMetCandidate candidate, Map<EvidenceCitation, QuoteLocation> locations) {
         var example = candidate.example();
-        if (example == null) return;
-        var exampleLocation = Objects.requireNonNull(locations.get(example.citation()));
-        for (var problem : candidate.problems()) {
-            for (var citation : problem.citations()) {
-                if (exampleLocation.overlaps(Objects.requireNonNull(locations.get(citation))))
-                    throw new Unverified(
-                            CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM,
-                            "The example cites the place of a problem",
-                            example.citation());
-            }
-        }
+        if (example == null) return false;
+        var location = Objects.requireNonNull(locations.get(example.citation()));
+        return candidate.problems().stream()
+                .flatMap(problem -> problem.citations().stream())
+                .anyMatch(citation -> location.overlaps(Objects.requireNonNull(locations.get(citation))));
     }
 
     private static void requireWarrants(

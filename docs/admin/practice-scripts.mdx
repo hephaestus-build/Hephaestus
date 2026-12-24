@@ -62,7 +62,7 @@ export default definePracticeScript({
   meta: {},
   async run(ctx) {
     const work = scm(ctx, "scm.pull_request");
-    return ctx.review({ facts: { changedFiles: work.item.changed_files } });
+    return ctx.review({ facts: { draft: work.item.is_draft } });
   },
 });
 ```

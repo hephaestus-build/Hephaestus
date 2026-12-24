@@ -17,6 +17,7 @@ public final class ScmDomainEvent {
     public sealed interface Event
             permits IssueEvent,
                     PullRequestEvent,
+                    PullRequestDeleted,
                     LabelEvent,
                     MilestoneEvent,
                     CommentEvent,
@@ -92,6 +93,9 @@ public final class ScmDomainEvent {
                     PullRequestChecksCompleted {
         ScmEventPayload.PullRequestData pullRequest();
     }
+
+    /** The row still exists, and goes in the same transaction. */
+    public record PullRequestDeleted(long pullRequestId, EventContext context) implements Event, ContextualEvent {}
 
     public record PullRequestCreated(ScmEventPayload.PullRequestData pullRequest, EventContext context)
             implements PullRequestEvent {}

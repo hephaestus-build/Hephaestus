@@ -58,7 +58,7 @@ export function WorkspaceConversationNotice({
 		<Empty>
 			<EmptyHeader>
 				<EmptyMedia>
-					<HephaestusMark size={64} pad={2} />
+					<HephaestusMark size={64} />
 				</EmptyMedia>
 				<h1 className="text-sm font-medium tracking-tight">{copy.title}</h1>
 				<EmptyDescription>{copy.description}</EmptyDescription>

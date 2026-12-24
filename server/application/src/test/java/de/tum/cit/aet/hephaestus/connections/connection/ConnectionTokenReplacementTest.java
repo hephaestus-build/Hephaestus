@@ -28,13 +28,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -72,7 +71,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     private TokenCheck providerCheck;
 
     @Mock
-    private RepositoryMonitorQuery monitors;
+    private ConnectedRepositories repositories;
 
     @Mock
     private WorkspaceLocks workspaces;
@@ -103,7 +102,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
                 connections,
                 replaceToken,
                 new TokenChecks(List.of(providerCheck)),
-                monitors,
+                repositories,
                 workspaces,
                 admins,
                 configAudit,
@@ -213,9 +212,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     /** The monitors of a workspace belong to its source control, so another tool is not asked about them. */
     @Test
     void shouldHandOverTheAvailableRepositoriesOnlyToSourceControl() {
-        lenient()
-                .when(monitors.available(7L))
-                .thenReturn(List.of(new MonitoredRepository("org/a", 1L), new MonitoredRepository("org/b", 2L)));
+        lenient().when(repositories.reachableIds(7L)).thenReturn(new LinkedHashSet<>(List.of(1L, 2L)));
         connected();
         when(providerCheck.check(any())).thenReturn(new Answer.Refused("refused"));
 

@@ -40,6 +40,13 @@ public record WorkspaceListItemDTO(
         @Nullable
         Instant eraseAfter,
 
+        @Schema(
+                description =
+                        "When an owner deleted the workspace, while Hephaestus is still finishing the deletion."
+                                + " The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it")
+        @Nullable
+        Instant deletionRequestedAt,
+
         @NonNull @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
@@ -86,6 +93,7 @@ public record WorkspaceListItemDTO(
                 workspace.status(),
                 workspace.closingAt(),
                 workspace.eraseAfter(),
+                workspace.deletionRequestedAt(),
                 workspace.accountLogin(),
                 providerType,
                 workspace.createdAt(),

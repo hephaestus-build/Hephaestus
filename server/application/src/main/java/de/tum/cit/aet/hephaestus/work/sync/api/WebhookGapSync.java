@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooksRestoredEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -12,8 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 
 /**
- * Reads what a connection missed while its webhook did not deliver. If the sync cannot start yet, as while another one
- * runs, the event stays in the publication registry, which delivers it again after a growing wait.
+ * Reads what a connection missed while its webhook did not deliver, or while its credential did not work. If the sync
+ * cannot start yet, as while another one runs, the event stays in the publication registry, which delivers it again after
+ * a growing wait.
  */
 @Component
 @ConditionalOnServerRole
@@ -24,16 +26,25 @@ public class WebhookGapSync {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionWebhooksRestoredEvent restored) {
+        syncMissedChanges(restored.workspaceId(), restored.connectionId());
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void on(ConnectionAccessRestoredEvent restored) {
+        syncMissedChanges(restored.workspaceId(), restored.connectionId());
+    }
+
+    private void syncMissedChanges(long workspaceId, long connectionId) {
         try {
-            syncs.syncMissedChanges(restored.workspaceId(), restored.connectionId());
+            syncs.syncMissedChanges(workspaceId, connectionId);
         } catch (SyncJobConflictException | TaskRejectedException | DataAccessException later) {
             throw later;
         } catch (RuntimeException failure) {
             // The next scheduled sync reads the same changes.
             log.warn(
-                    "Sync after a webhook gap did not start: workspaceId={}, connectionId={}, failure={}",
-                    restored.workspaceId(),
-                    restored.connectionId(),
+                    "Sync after a gap did not start: workspaceId={}, connectionId={}, failure={}",
+                    workspaceId,
+                    connectionId,
                     failure.getClass().getSimpleName());
         }
     }

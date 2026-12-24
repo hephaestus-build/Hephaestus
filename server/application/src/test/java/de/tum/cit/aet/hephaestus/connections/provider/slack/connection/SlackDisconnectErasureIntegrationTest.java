@@ -537,6 +537,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheReconnectedInstallationWhenTheSameUninstallIsHandledAgain() {
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(1));
+        var payload = jdbcTemplate.queryForObject(
+                "SELECT payload FROM provider_event WHERE delivery_key = 'EvRepeated'", byte[].class);
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(stored().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         reconnect();
@@ -544,11 +546,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message after the reconnect");
 
         // Even if Slack refuses the new token too, an event that already ended the connection cannot end it again.
-        // The event is queued as after a server that stopped before it could record the end of its work.
+        // The event is queued with its payload, as after a server that stopped before it could record the end of its
+        // work.
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(0));
         jdbcTemplate.update(
-                "UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, available_at = clock_timestamp()"
-                        + " WHERE delivery_key = 'EvRepeated'");
+                "UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, available_at = clock_timestamp(), payload = ?"
+                        + " WHERE delivery_key = 'EvRepeated'",
+                payload);
         assertThat(consumer.claimAndHandle()).isTrue();
 
         assertThat(connectionRepository.findById(connection.getId()))

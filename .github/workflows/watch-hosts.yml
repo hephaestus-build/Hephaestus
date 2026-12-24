@@ -58,8 +58,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/watch-hosts.ts freeze
 
-  # CI / Scheduled failures leaves a run alone when this job succeeds, so a long outage notifies once.
-  # A check that ended without a verdict makes this job fail, and then that workflow reports the run.
+  # A host that is down keeps its own issue, and the run still passes. A check that ended without a verdict
+  # makes this job fail, and then CI / Main status says that the watch needs attention.
   report:
     name: "Report a failure"
     needs: [api, freeze]

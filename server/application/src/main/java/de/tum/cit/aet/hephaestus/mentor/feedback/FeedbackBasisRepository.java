@@ -148,7 +148,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     @Query(value = """
         SELECT w.status AS workspaceStatus,w.practices_enabled AS enabled,
           w.practice_delivery_status AS deliveryStatus,w.practice_rollout_revision AS rolloutRevision,
-          w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
+          w.review_scope_repositories AS repositoryScope,w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
           a.status AS accountStatus,a.ai_choice AS aiChoice,a.feedback_delivery_enabled AS deliveryEnabled,
           w.practice_deliver_to_merged AS deliverToMerged
         FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account a ON a.id=m.account_id
@@ -164,6 +164,8 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         PracticeDeliveryStatus getDeliveryStatus();
 
         long getRolloutRevision();
+
+        ReviewScopeMode getRepositoryScope();
 
         ReviewScopeMode getPeopleScope();
 

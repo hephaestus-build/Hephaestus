@@ -83,6 +83,10 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             repository.deleteInvalidIssueEvents(workspaceId, repositoryId, source.name(), after, last);
             return 0;
         }
+        if (source == Source.MERGED_WORK) {
+            repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
+            return 0;
+        }
         var candidates = repository.findChunkActors(repositoryId, source.name(), after, last);
         var admitted = admission.holdActors(candidates);
         if (admitted.isEmpty()) return 0;
@@ -96,6 +100,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
 
     private enum Source {
         INVALID_ISSUE,
+        MERGED_WORK,
         ISSUE,
         REVIEW,
         REPLY_REVIEW,

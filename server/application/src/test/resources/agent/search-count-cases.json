@@ -1,0 +1,62 @@
+[
+	{
+		"pattern": "retry|backoff",
+		"reason": null
+	},
+	{
+		"pattern": "(?i)\\bretry\\b|back_off",
+		"reason": null
+	},
+	{
+		"pattern": "test|circuit",
+		"reason": null
+	},
+	{
+		"pattern": "charts/base|ADR|design record",
+		"reason": "it holds a slash and a space"
+	},
+	{
+		"pattern": "(?i)podman compose|buildpack",
+		"reason": "it holds a space"
+	},
+	{
+		"pattern": "settings.yaml",
+		"reason": "it holds a dot"
+	},
+	{
+		"pattern": "retry.*limit",
+		"reason": "it holds a dot and the character \"*\""
+	},
+	{
+		"pattern": "(cache|store)_key",
+		"reason": "it holds a bracket"
+	},
+	{
+		"pattern": "expires\\s+at",
+		"reason": "it holds a backslash and the character \"+\""
+	},
+	{
+		"pattern": "a:b=c;d",
+		"reason": "it holds the character \":\" and the character \"=\" and the character \";\""
+	},
+	{
+		"pattern": "retry||backoff",
+		"reason": "it is not a list of single words"
+	},
+	{
+		"pattern": "back\\boff",
+		"reason": "it is not a list of single words"
+	},
+	{
+		"pattern": "test|code",
+		"reason": "each of its words is too short, too general, or starts or ends with _ or -"
+	},
+	{
+		"pattern": "_id",
+		"reason": "each of its words is too short, too general, or starts or ends with _ or -"
+	},
+	{
+		"pattern": "(?i)_retry_limit|backoff-",
+		"reason": "each of its words is too short, too general, or starts or ends with _ or -"
+	}
+]
