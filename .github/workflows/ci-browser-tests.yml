@@ -248,12 +248,15 @@ jobs:
           java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/server"
           SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
           # Fixture keys for this throwaway database; the e2e profile carries none.
-          SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432 \
-            HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
-            SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200 \
-            GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" \
-            setsid java -jar "$SERVER_JAR" --spring.profiles.active=e2e,playwright \
-            --hephaestus.integration.gitlab.enabled=true > e2e-server.log 2>&1 &
+          # The last test starts this server again, so its configuration is in the environment only.
+          SERVER_ENV=(
+            SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432
+            HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001
+            SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200
+            GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN"
+            SPRING_PROFILES_ACTIVE=e2e,playwright HEPHAESTUS_INTEGRATION_GITLAB_ENABLED=true
+          )
+          env "${SERVER_ENV[@]}" setsid java -jar "$SERVER_JAR" > e2e-server.log 2>&1 &
           SERVER_PID=$!
           # Liveness precedes ApplicationRunner completion; readiness includes signing-key initialization.
           timeout 5m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 '"${SERVER_PID}"' || exit 1; sleep 2; done'
@@ -271,8 +274,11 @@ jobs:
             psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
           timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e
           # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
-          PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD" \
-            timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
+          export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
+          timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
+          # This one stops the server and restores its database, so it comes last.
+          env "${SERVER_ENV[@]}" E2E_SERVER_PID="$SERVER_PID" E2E_SERVER_JAR="$SERVER_JAR" E2E_SERVER_LOG=e2e-server.log \
+            timeout --kill-after=10s 6m node --test --test-global-setup=scripts/promises/setup.ts scripts/promises/restarts/removed-person.test.ts
       # A green browser suite can still hide server startup failures. Preserve the raw log too.
       - name: Upload diagnostics
         if: always()

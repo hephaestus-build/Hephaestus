@@ -5,7 +5,13 @@ import { provisionLlmModel } from "../lib/e2e-llm.ts";
 import { asRecord, asString } from "../lib/json.ts";
 import { marker, Person } from "./server.ts";
 import { addProject, STAND_IN } from "./stand-in.ts";
-import { accountOf, finishReview, openMergeRequest, teamWorkspace } from "./state.ts";
+import {
+	accountOf,
+	finishReview,
+	openMergeRequest,
+	type ReviewTexts,
+	teamWorkspace,
+} from "./state.ts";
 
 /** The only source of the practice. The server has it in its database, so no Git repository has to exist. */
 const SOURCE = "scm.general-review-comments";
@@ -42,6 +48,16 @@ export const ownPractice = (
 		},
 	},
 });
+
+/** `person` asks for a review of their work, and gets one with `texts`. */
+export async function reviewed(place: string, person: Person, itemId: string, texts: ReviewTexts) {
+	const queued = asRecord(
+		await person.json("POST", `${place}/practices/review-requests`, { itemId }),
+		"the answer to the review request",
+	);
+	const reviewId = asString(queued.reviewId, "review id");
+	return { reviewId, ...(await finishReview(reviewId, person, SOURCE, texts)) };
+}
 
 /**
  * A developer, a colleague, an owner and an admin work in a new workspace. The developer has asked a question, written a
@@ -126,14 +142,10 @@ export async function reviewedWorkspace() {
 		}),
 		"the answer to the question",
 	);
-	const queued = asRecord(
-		await developer.json("POST", `${place}/practices/review-requests`, {
-			itemId: mergeRequest.itemId,
-		}),
-		"the answer to the review request",
-	);
-	const reviewId = asString(queued.reviewId, "review id");
-	const review = await finishReview(reviewId, developer, SOURCE, { ...secrets, onWork });
+	const { reviewId, ...review } = await reviewed(place, developer, mergeRequest.itemId, {
+		...secrets,
+		onWork,
+	});
 
 	const accountId = await accountOf(developer);
 	// No `url`: its routes take an HTTPS address only, and the stand-in has none.

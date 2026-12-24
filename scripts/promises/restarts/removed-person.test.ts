@@ -1,0 +1,177 @@
+/**
+ * Who is removed is gone everywhere, and the person next to them keeps all that names them or their account. Two people
+ * leave the same traces in one workspace, and one of them deletes their account. The server is killed in the middle of
+ * the removal and starts again. Then the database is lost, and a backup from before the removal comes back with the
+ * documented recovery:
+ * docs/admin/erasure-recovery.mdx.
+ *
+ * It stops the server of the job, so it runs alone and after every other test.
+ */
+import { strict as assert } from "node:assert";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import { everyRecord } from "../every-record.ts";
+import { deleteAccount } from "../own-data.ts";
+import { eventually } from "../server.ts";
+import {
+	accountOf,
+	columnsOfBytes,
+	databaseTime,
+	endReservations,
+	holdReports,
+	journalAfter,
+	nextTransaction,
+	places,
+	pointersTo,
+	writtenSince,
+} from "../state.ts";
+import { KEPT, personalTables, UNREADABLE, WITHOUT_A_ROW } from "./personal-tables.ts";
+import { backUp, restore, startServer, stopServer } from "./server-process.ts";
+import { type Traces, twoPeople } from "./traces.ts";
+
+const listed = (lists: Readonly<Record<string, readonly string[]>>) =>
+	Object.values(lists).flat().toSorted();
+
+/** Every personal table has a row of this run, or a reason why it has none, and the search reads what it holds. */
+async function everyTableIsLookedAt(start: string, found: Map<string, number>): Promise<void> {
+	const written = await writtenSince(start);
+	const tables = await personalTables([...written.keys()]);
+	const missing = tables.filter((table) => written.get(table) === false);
+	const reasons = listed(WITHOUT_A_ROW);
+	assert.deepEqual(
+		missing.filter((table) => !reasons.includes(table)),
+		[],
+		"make a row of the table, or list the reason why this run has none",
+	);
+	assert.deepEqual(
+		reasons.filter((table) => !tables.includes(table)),
+		[],
+		"the list names a table that the personal data map does not have",
+	);
+	const read = new Set([...found.keys()].map((place) => place.split("public.")[1]));
+	const bytes = await columnsOfBytes();
+	assert.deepEqual(
+		bytes.filter((column) => tables.includes(column.split(".")[0] ?? "") && !read.has(column)),
+		listed(UNREADABLE),
+		"put a text of the person into the column, or list the reason why the search cannot find one there",
+	);
+}
+
+/** Waits until nothing of the person is left except what `KEPT` lists. */
+async function isGone(person: Traces): Promise<void> {
+	const left = async () => {
+		const found = await places(person);
+		return [...found.keys()].filter((place) => !listed(KEPT).includes(place));
+	};
+	await eventually("the end of the removal", async () => {
+		const { length } = await left();
+		return length === 0 ? true : undefined;
+	}).catch(async () => assert.deepEqual(await left(), []));
+}
+
+/** The texts that have a place. */
+const names = (found: Map<string, number>) =>
+	new Set([...found.keys()].map((place) => place.split(":")[0]));
+
+/** These rows end by themselves: the tokens of a session. */
+const TEMPORARY = "account: issued_jwt.account_id";
+
+/** The places that lost something. */
+const lost = (before: Map<string, number>, after: Map<string, number>) =>
+	[...before]
+		.filter(([place, rows]) => (after.get(place) ?? 0) < rows)
+		.map(([place]) => place)
+		.filter((place) => place !== TEMPORARY);
+
+void test("who is removed is gone, also after a stop and after a restore", async (context) => {
+	let server = Number(process.env.E2E_SERVER_PID);
+	let running = true;
+	const stop = async (signal: "SIGTERM" | "SIGKILL" = "SIGTERM") => {
+		await stopServer(server, signal);
+		running = false;
+	};
+	const start = async (changes?: Record<string, string>) => {
+		server = await startServer(changes);
+		running = true;
+	};
+	const folder = await mkdtemp(path.join(tmpdir(), "removed-person-"));
+	context.after(async () => {
+		await rm(folder, { recursive: true });
+		if (running) {
+			await stop();
+		}
+	});
+
+	const first = await nextTransaction();
+	const base = await everyRecord();
+	const { removed, other } = await twoPeople(base);
+	const { developer, colleague } = base.people;
+	const before = await places(removed);
+	const others = await places(other);
+	const account = await accountOf(colleague);
+	const pointers = await pointersTo(account);
+	assert.deepEqual(names(before), new Set(Object.keys(removed)), "a search would not find all");
+	assert.ok(pointers.size > 0, "no row points at the account of the other person");
+	assert.deepEqual(names(others), new Set(Object.keys(other)), "a search would not find all");
+	await everyTableIsLookedAt(first, before);
+	const othersKeepAll = async () => {
+		assert.deepEqual(
+			[...lost(others, await places(other)), ...lost(pointers, await pointersTo(account))],
+			[],
+			"somebody else lost something",
+		);
+		await colleague.json("GET", base.place);
+	};
+
+	const restorePoint = await databaseTime();
+	const backup = backUp();
+
+	await context.test("a stop in the middle does not end the removal", async () => {
+		const release = await holdReports();
+		try {
+			await deleteAccount(developer);
+			await eventually("the first part of the removal", async () => {
+				const now = await places({ question: removed.question ?? "" });
+				return now.size === 0 ? true : undefined;
+			});
+			await stop("SIGKILL");
+			const half = await places(removed);
+			assert.ok(
+				[...half.keys()].some((place) => place.startsWith("report: ")),
+				"the removal had ended before the stop",
+			);
+		} finally {
+			await release();
+		}
+		await endReservations();
+		await start();
+		await isGone(removed);
+		await othersKeepAll();
+	});
+
+	await context.test("a restore of an older backup does not bring them back", async () => {
+		await stop();
+		const facts = await journalAfter(restorePoint);
+		restore(backup);
+		assert.deepEqual(
+			lost(before, await places(removed)),
+			[],
+			"the backup does not have the person",
+		);
+
+		const manifest = path.join(folder, "manifest.json");
+		await writeFile(manifest, JSON.stringify({ version: 6, restorePoint, facts }), { mode: 0o600 });
+		await start({
+			SPRING_PROFILES_ACTIVE: `${process.env.SPRING_PROFILES_ACTIVE ?? ""},erasure-recovery`,
+			HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST: manifest,
+			AGENT_ENABLED: "false",
+		});
+		await stop();
+		await start();
+		await isGone(removed);
+		await othersKeepAll();
+	});
+});
