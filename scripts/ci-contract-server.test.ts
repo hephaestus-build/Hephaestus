@@ -597,6 +597,35 @@ void describe("ci-contract: server", () => {
 		}
 	});
 
+	// The server build downloads in the background, so after a failed setup the download can still run.
+	void test("the schema check waits for the whole server build, and runs after a failed check before it", async () => {
+		const workflow = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+		const steps = workflow.getIn(["jobs", "server-api", "steps"]);
+		assert.ok(isSeq(steps));
+		const entries = steps.items.map((item) => (isMap(item) ? item : undefined));
+		const waits = (action: string) =>
+			entries.findIndex(
+				(item) =>
+					item?.get("uses") === `./.github/actions/${action}` &&
+					item.getIn(["with", "phase"]) === "wait",
+			);
+		const last = waits("postgres-image");
+		assert.ok(waits("restore-server-build") >= 0 && waits("restore-server-build") < last);
+		assert.equal(entries[last]?.get("id"), "postgres");
+		const condition = String(
+			namedStep(workflow, ["jobs", "server-api"], "Migration chain, schema drift and ERD").get(
+				"if",
+			),
+		);
+		const runs = (outcome: string) =>
+			expandExpressions(condition.replace("!cancelled()", "true"), {
+				steps: { postgres: { outcome }, openapi: { outcome: "failure" } },
+			});
+		assert.equal(runs("success"), "true");
+		assert.equal(runs("skipped"), "false");
+		assert.equal(runs("failure"), "false");
+	});
+
 	void test("one main-branch workflow is the only Gradle cache producer", async () => {
 		const action = parseDocument(await readFile(".github/actions/setup-caches/action.yml", "utf8"));
 		assert.equal(action.getIn(["inputs", "cache-write", "default"]), "false");
@@ -958,7 +987,9 @@ void describe("ci-contract: server", () => {
 		assert.ok(isSeq(drillSteps));
 		const restored = drillSteps.items.find(
 			(candidate) =>
-				isMap(candidate) && candidate.get("uses") === "./.github/actions/restore-server-build",
+				isMap(candidate) &&
+				candidate.get("uses") === "./.github/actions/restore-server-build" &&
+				candidate.getIn(["with", "phase"]) === "wait",
 		);
 		assert.ok(isMap(restored));
 		assert.equal(restored.get("id"), "server");

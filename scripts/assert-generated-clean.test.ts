@@ -179,7 +179,8 @@ void test("both workflow checks are path-scoped and keep independent outcomes an
 			);
 			assert.match(run, /vp run generate:api/u);
 		} else {
-			assert.equal(step.get("if"), "always()");
+			// Independent of the generator above, but not of the setup: ci-contract-server.test.ts has the reason.
+			assert.equal(step.get("if"), `\${{ !cancelled() && steps.postgres.outcome == 'success' }}`);
 			assert.match(run, /vp run db:check-drift/u);
 			assert.match(run, /vp run db:generate-erd-docs/u);
 			assert.match(run, /trap 'docker stop postgres-db.*docker rm postgres-db/u);
