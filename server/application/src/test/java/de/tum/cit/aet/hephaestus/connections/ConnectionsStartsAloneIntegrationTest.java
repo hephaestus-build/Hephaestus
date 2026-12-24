@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
@@ -149,6 +150,7 @@ class ConnectionsStartsAloneIntegrationTest {
             AccountConversationExport.class,
             AccountFeedbackExport.class,
             AccountPersonalContextExport.class,
+            AccountPersonalGoalExport.class,
             AccountTeamMessageExport.class,
             ErasureReplyQueue.class,
             NotificationPreferencesExportQuery.class,

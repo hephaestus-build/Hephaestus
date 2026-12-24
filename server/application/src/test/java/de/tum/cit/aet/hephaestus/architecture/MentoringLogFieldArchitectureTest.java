@@ -177,6 +177,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.delivery.action.LaneAction",
             "de.tum.cit.aet.hephaestus.delivery.action.RestoreScope$SourceTime",
             "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn",
+            "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn$When",
             "de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger",
             "de.tum.cit.aet.hephaestus.accounts.audited.Audited",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",

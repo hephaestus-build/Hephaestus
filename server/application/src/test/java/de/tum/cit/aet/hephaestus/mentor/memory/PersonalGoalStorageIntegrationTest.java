@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -22,6 +26,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -79,8 +89,15 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheGoalWhenAWorkspaceOfItsOwnerIsPurged() {
-        long owner =
-                Objects.requireNonNull(accounts.save(new Account("Goal owner")).getId());
+        Account account = accounts.save(new Account("Goal owner"));
+        long owner = Objects.requireNonNull(account.getId());
+        // The person-data write fence admits a conversation only for an account with an identity.
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId()));
+        identity.setProviderUserKey(UUID.randomUUID().toString());
+        identities.save(identity);
         String words = "Give specific review feedback.";
         var tx = new TransactionTemplate(transactions);
         tx.executeWithoutResult(status -> {
