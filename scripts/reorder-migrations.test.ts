@@ -302,6 +302,83 @@ void test("a working tree that looks like main's does not hide a committed colli
 	assert.match(check.stderr, /^ {2}20261103000000-merged\.xml$/mu);
 });
 
+void test("a branch that main removed migrations under moves only its own", async (t) => {
+	const { cwd, git } = await fixture();
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	// Main folds its released migration into the starting schema after the branch left it.
+	const released = next("20261101000000-released.xml");
+	git("checkout", "--quiet", "main");
+	git("rm", "--quiet", released);
+	git("commit", "--quiet", "--message", "one starting schema");
+	git("push", "--quiet", "origin", "main");
+	git("checkout", "--quiet", "feature");
+
+	const problem = committedOrderProblem("origin/main", cwd, { fetchMain: false }) ?? "";
+	assert.match(problem, /^git mv -- \S+20261102000000-mine\.xml /mu);
+	assert.doesNotMatch(problem, /released\.xml/u);
+	const check = orderProblem("origin/main", cwd) ?? "";
+	assert.match(check, /20261102000000-mine\.xml/u);
+	assert.doesNotMatch(check, /released\.xml/u);
+	const run = reorderIn(cwd);
+	assert.equal(run.status, 0, run.stderr);
+	assert.match(run.stdout, /^20261102000000-mine\.xml -> /mu);
+	assert.doesNotMatch(run.stdout, /released\.xml/u);
+
+	// Brought back on top of a main without it, the file is the branch's own again.
+	git("reset", "--quiet", "--hard", "origin/main");
+	git("checkout", "--quiet", "v1.0.0", "--", released);
+	git("commit", "--quiet", "--message", "bring it back");
+	assert.match(
+		committedOrderProblem("origin/main", cwd, { fetchMain: false }) ?? "",
+		/^git mv -- \S+20261101000000-released\.xml /mu,
+	);
+});
+
+void test("a stacked branch leaves out what main and its base removed, but not what it changed", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	git("merge", "--quiet", "--no-edit", "main");
+	for (const [branch, file] of [
+		["main", "20261103000000-merged.xml"],
+		["stack-base", "20261101120000-parent.xml"],
+	] as const) {
+		git("checkout", "--quiet", branch);
+		git("rm", "--quiet", next(file));
+		git("commit", "--quiet", "--message", "remove a migration");
+	}
+	git("push", "--quiet", "origin", "main");
+	git("checkout", "--quiet", "main");
+	// A later migration on main, so that each file of the branch sorts before it.
+	await mkdir(path.join(cwd, NEXT_CHANGELOG_DIRECTORY), { recursive: true });
+	await writeFile(path.join(cwd, next("20261104000000-later.xml")), "<databaseChangeLog/>\n");
+	git("add", "--all");
+	git("commit", "--quiet", "--message", "later");
+	git("push", "--quiet", "origin", "main");
+	git("checkout", "--quiet", "feature");
+	const problems = () => [
+		committedOrderProblem("stack-base", cwd, { fetchMain: false }) ?? "",
+		orderProblem("stack-base", cwd) ?? "",
+	];
+	for (const problem of problems()) {
+		assert.match(problem, /20261102000000-mine\.xml/u);
+		assert.doesNotMatch(problem, /(?:merged|parent)\.xml/u);
+	}
+
+	const changed = next("20261103000000-merged.xml");
+	await writeFile(
+		path.join(cwd, changed),
+		"<databaseChangeLog><!-- mine --></databaseChangeLog>\n",
+	);
+	git("commit", "--quiet", "--all", "--message", "change main's migration");
+	for (const problem of problems()) {
+		assert.match(problem, /20261103000000-merged\.xml/u);
+	}
+});
+
 void test("the command refuses to rename a file that main or a release has, whatever base it is given", async (t) => {
 	const { cwd, git } = await fixture();
 	t.after(async () => {

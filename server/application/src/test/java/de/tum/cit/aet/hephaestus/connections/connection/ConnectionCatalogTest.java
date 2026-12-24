@@ -57,6 +57,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Mock
     private ConnectedRepositories repositories;
 
+    @Mock
+    private EndingTokens endingTokens;
+
     @InjectMocks
     private ConnectionCatalog catalog;
 
@@ -359,6 +362,22 @@ class ConnectionCatalogTest extends BaseUnitTest {
         });
     }
 
+    @Test
+    void catalogLeavesNoStepAtTheProviderWhenTheDisconnectAlsoRevokesTheToken() {
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
+        var row = active(IntegrationKind.GITLAB, false);
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(row));
+        when(endingTokens.endsWith(row.id(), row.kind(), row.config())).thenReturn(true);
+        offer(IntegrationKind.GITLAB);
+
+        assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
+            assertThat(entry.disconnectEffects())
+                    .isEqualTo(new DisconnectEffectsDTO(
+                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+            assertThat(entry.connectionEtag()).isEqualTo("\"3-token-ends\"");
+        });
+    }
+
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
     @Test
     void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
@@ -500,11 +519,11 @@ class ConnectionCatalogTest extends BaseUnitTest {
     /** This instance has the strategy of the integration, also when no admin can connect it now. */
     private void run(IntegrationKind kind) {
         lenient()
-                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean()))
+                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenAnswer(call -> Optional.of(new DisconnectEffects(
                         List.of(Erased.PRACTICE_RESULTS),
                         List.of(Kept.WORKSPACE),
-                        call.<Boolean>getArgument(1)
+                        call.<Boolean>getArgument(1) || call.<Boolean>getArgument(3)
                                 ? List.of()
                                 : List.copyOf(
                                         new FakeStrategy(kind).stepsAfterDisconnect(call.<Boolean>getArgument(2))))));

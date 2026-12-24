@@ -23,6 +23,7 @@ describe("the overview's ranges", () => {
 			label: "Last 12 months",
 			shortLabel: "12 months",
 		});
+		expect(REVIEW_RANGE_DEFS["1y"].during).toBe("in the last 12 months");
 		expect(REVIEW_RANGE_DEFS["1y"].previous).toBe("the previous 12 months");
 	});
 

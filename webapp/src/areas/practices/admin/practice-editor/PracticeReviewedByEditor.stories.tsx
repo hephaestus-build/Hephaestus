@@ -89,10 +89,8 @@ export const SwitchingSaysWhatIsKept = meta.story({
 export const TheReasonSurvivesADetour = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^People/u }));
-		await userEvent.type(
-			canvas.getByRole("textbox", { name: /Why do people review it/u }),
-			"Decided in a meeting.",
-		);
+		await userEvent.click(canvas.getByRole("textbox", { name: /Why do people review it/u }));
+		await userEvent.paste("Decided in a meeting.");
 		await userEvent.click(canvas.getByRole("radio", { name: /^Nobody/u }));
 		await userEvent.click(canvas.getByRole("radio", { name: /^People/u }));
 		await expect(canvas.getByRole("textbox", { name: /Why do people review it/u })).toHaveValue(
@@ -106,7 +104,8 @@ export const EditingLimitsKeepsFocus = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Add limit" }));
 		const added = canvas.getByRole("textbox", { name: "Description for limit 2" });
 		await waitFor(async () => expect(added).toHaveFocus());
-		await userEvent.type(added, "A stable limit");
+		await userEvent.click(added);
+		await userEvent.paste("A stable limit");
 		await userEvent.click(canvas.getByRole("button", { name: "Remove limit 2" }));
 		await waitFor(async () =>
 			expect(canvas.getByRole("textbox", { name: "Description for limit 1" })).toHaveFocus(),

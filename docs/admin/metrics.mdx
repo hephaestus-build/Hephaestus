@@ -529,7 +529,7 @@ It deletes the Slack replies of Hephaestus that it lists, through the outbox, an
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies |
+| `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies for erasures |
 | `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for open database writes to end, or for Slack to answer a send or a delete |
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
@@ -735,8 +735,9 @@ Removal records and credential expiry are independent.
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
-`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `limited`, `address_refused`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
+`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `limited`, `address_refused`, `needs_authorization`, `terminal_success`, `ended`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
 `needs_authorization` also counts a search for the webhooks of a registration that had no usable credential.
+`ended` means that GitLab no longer accepts the access token of a disconnected workspace.
 
 `address_refused` means that Hephaestus refused the address of the provider, so it did not send the removal.
 If the host is on your private network, list it in `config.scmPrivateHosts`.

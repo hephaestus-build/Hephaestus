@@ -113,8 +113,8 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode, the public address and the two public switches are one settings row, and its version is
-	// the revision of each write. A change to one makes the revision that the others hold stale.
+	// The statement, silent mode, the public address and the two public switches are one settings row. Its version is the
+	// revision of each write except public usage. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
@@ -213,7 +213,11 @@ function WorkspaceSettingsPage() {
 				return;
 			}
 			void refreshRevisions();
-			toast.error(problemDetailOf(error, "We could not change public activity pages. Try again."));
+			toast.error(
+				problemStatusOf(error) === 412
+					? "The instance settings changed. Check the current state, then try again."
+					: problemDetailOf(error, "We could not change public activity pages. Try again."),
+			);
 		},
 	});
 	const retryPolicy = () => {

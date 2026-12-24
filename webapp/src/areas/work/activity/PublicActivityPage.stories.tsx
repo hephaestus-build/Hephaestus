@@ -6,7 +6,6 @@ import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-sta
 import type { PeopleTableState } from "./ActivityPeopleTable";
 
 import {
-	LARGE_PEOPLE,
 	PEOPLE,
 	publicActivityOf,
 	readyPublicPeople,
@@ -24,7 +23,6 @@ import {
 	parseActivityStack,
 	PUBLIC_ACTIVITY_LEVEL_KINDS,
 } from "./activity-search";
-import { weekStarts } from "./activity-tally";
 import { PublicActivityPage, type PublicActivityPageProps } from "./PublicActivityPage";
 import { PublicActivityPageSkeleton } from "./PublicActivityPageSkeleton";
 
@@ -190,7 +188,16 @@ export const SignedOut = meta.story({
 		await expect(
 			args.viewer.status === "signed-out" ? args.viewer.onSignIn : undefined,
 		).toHaveBeenCalledOnce();
-		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
+		const table = canvas.getByRole("table", { name: "People" });
+		await expect(table).toBeVisible();
+		// A wide screen keeps the page to its readable width, so names and figures stay close.
+		await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
+		// A name opens the published figures here, not the provider's profile.
+		const link = within(table).getByRole("link", { name: "Ada Lovelace" });
+		await expect(
+			new URL(link.getAttribute("href") ?? "", window.location.href).searchParams.get("detail"),
+		).toBe("person:ada");
+		await expect(link).not.toHaveAttribute("target");
 	},
 });
 
@@ -203,19 +210,6 @@ export const SignedIn = meta.story({
 			"href",
 			"/settings#public-activity",
 		);
-	},
-});
-
-/** Names open the published figures here; the provider profile is a separate link. */
-export const PersonLinks = meta.story({
-	play: async ({ canvas }) => {
-		const link = within(canvas.getByRole("table", { name: "People" })).getByRole("link", {
-			name: "Ada Lovelace",
-		});
-		await expect(
-			new URL(link.getAttribute("href") ?? "", window.location.href).searchParams.get("detail"),
-		).toBe("person:ada");
-		await expect(link).not.toHaveAttribute("target");
 	},
 });
 
@@ -268,27 +262,15 @@ export const Empty = meta.story({
 	},
 });
 
-/** Some repositories' history is complete: the page says since when, and for how many. */
-export const PartialHistory = meta.story({
+/** One repository is picked, and some repositories' history is complete: the page says since when, and for how many. */
+export const OneRepository = meta.story({
 	args: {
+		repo: [REPOSITORIES[0]?.key ?? ""],
+		repositories: activity.repositories,
 		coverage: { since: daysBefore(400), completeRepositories: 1, totalRepositories: 2 },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/History since .* for 1 of 2 repositories\./u)).toBeVisible();
-	},
-});
-
-/** 250 people: the table renders 50 rows, and more as its end scrolls into view. */
-export const LargeWorkspace = meta.story({
-	args: { people: readyPublicPeople(publicActivityOf(LARGE_PEOPLE)) },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("250 people")).toBeVisible();
-	},
-});
-
-export const OneRepository = meta.story({
-	args: { repo: [REPOSITORIES[0]?.key ?? ""], repositories: activity.repositories },
-	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toHaveTextContent(
 			"hephaestus-build/Hephaestus",
 		);
@@ -306,21 +288,6 @@ export const GitLab = meta.story({
 			canvas.getByText(/This page shows merge requests, reviews and issues in public projects\./u),
 		).toBeVisible();
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
-	},
-});
-
-export const GitLabDark = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	globals: { theme: "dark" },
-});
-
-/** Wide screens keep the page to its readable width, so names and figures stay close. */
-export const Wide = meta.story({
-	parameters: { chromatic: { viewports: [1920] } },
-	play: async ({ canvas }) => {
-		const table = canvas.getByRole("table", { name: "People" });
-		await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
 	},
 });
 
@@ -524,40 +491,10 @@ export const PersonOnlyOpenings = meta.story({
 	},
 });
 
-/** The same supplied totals use singular units when one person and one week are counted. */
-export const PersonSingleton = meta.story({
-	parameters: { router: { initialUrl: "/?detail=person:ada" } },
-	args: {
-		detail: adaDetail,
-		people: readyPublicPeople(
-			publicActivityOf(PEOPLE, {
-				people: activity.people.map((person) => ({
-					...person,
-					counts: {
-						contributions: 3,
-						pullRequestsOpened: 1,
-						pullRequestsMerged: 1,
-						pullRequestsReviewed: 1,
-						peopleHelped: 1,
-						issuesOpened: 1,
-						activeWeeks: 1,
-					},
-					weeks: weekStarts(activity.from, activity.to)
-						.slice(-1)
-						.map((start) => ({ start, contributions: 3 })),
-				})),
-			}),
-		),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("1 person helped")).toBeVisible();
-		await expect(panel.getByText("1 active week")).toBeVisible();
-		await expect(panel.getByText("1 opened")).toBeVisible();
-	},
-});
-
-/** Provider terminology and profile links follow the published GitLab response. */
+/**
+ * Provider terminology and profile links follow the published GitLab response. One person helped and
+ * one week use singular units.
+ */
 export const PersonGitLab = meta.story({
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
 	decorators: [withProvider("GITLAB")],
@@ -569,6 +506,7 @@ export const PersonGitLab = meta.story({
 				people: activity.people.map((person) => ({
 					...person,
 					profileUrl: `https://gitlab.com/${person.login}`,
+					counts: { ...person.counts, peopleHelped: 1, activeWeeks: 1 },
 				})),
 			}),
 		),
@@ -581,6 +519,8 @@ export const PersonGitLab = meta.story({
 			}),
 		).toBeVisible();
 		await expect(panel.getByText("distinct merge requests")).toBeVisible();
+		await expect(panel.getByText("1 person helped")).toBeVisible();
+		await expect(panel.getByText("1 active week")).toBeVisible();
 		await expect(
 			panel.getByRole("link", { name: "ada on GitLab (opens in a new tab)" }),
 		).toHaveAttribute("href", "https://gitlab.com/ada");

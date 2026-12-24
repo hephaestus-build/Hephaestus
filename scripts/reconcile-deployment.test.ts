@@ -1141,6 +1141,7 @@ exec "${realGit}" "$@"`,
 		systemctl: `if [ "$1" = show ]; then echo yes; fi
 if [ "$1" = daemon-reload ] && [ "$FAIL_RELOAD" = 1 ]; then exit 1; fi`,
 		kubectl: `if [ "$1" = api-resources ]; then echo sandboxclaims.extensions.agents.x-k8s.io
+elif [ "$1" = wait ] && [ "$FAIL_DRAIN" = 1 ]; then exit 1
 elif [ -n "\${CHART_WORKLOADS+set}" ]; then printf '%s\\n' "$CHART_WORKLOADS"
 else echo '{"items":[]}'; fi`,
 	})) {
@@ -1463,7 +1464,7 @@ if [ "$1" = upgrade ]; then
 cache="\${KUBECACHEDIR-.kube/cache}"
 mkdir -p "$cache"
 printf 'API discovery' > "$cache/discovery.json"
-[ "$FAIL_HELM" = 1 ] && exit 1
+[ "$FAIL_HELM" = 1 ] && [ "$2" = --install ] && exit 1
 fi
 if [ "$1" = status ]; then
 [ -n "\${HELM_STATUS+set}" ] || exit 1
@@ -1801,10 +1802,28 @@ async function promoteTarget(
 	gitIn(checkout, "checkout", "--quiet", "main");
 }
 
-const upgradesWithoutRollback = ({ changes }: { changes: string[] }, scenario: string) => {
-	assert.equal(changes.length, 1, scenario);
-	assert.match(changes[0] ?? "", /^upgrade --install hephaestus /u, scenario);
-	assert.doesNotMatch(changes[0] ?? "", /--rollback-on-failure|server\.stopped/u, scenario);
+const STOP =
+	/^helm upgrade hephaestus \S*\/deploy\/chart\/hephaestus --namespace hephaestus --reuse-values --set server\.stopped=true,migration\.enabled=false$/u;
+const DRAINED =
+	/^kubectl wait --for=delete pods --namespace hephaestus --selector app\.kubernetes\.io\/instance=hephaestus,app\.kubernetes\.io\/component=server /u;
+
+/** The upgrade has no rollback and starts the servers. `first` is what the tick does before it. */
+const upgradesWithoutRollback = (
+	{ changes }: { changes: string[] },
+	scenario: string,
+	first: "stops" | "waits" | "nothing" = "stops",
+) => {
+	const before = { stops: [STOP, DRAINED], waits: [DRAINED], nothing: [] }[first];
+	assert.equal(changes.length, before.length + 1, `${scenario}: ${changes.join("\n")}`);
+	for (const [index, command] of before.entries()) {
+		assert.match(changes[index] ?? "", command, scenario);
+	}
+	assert.match(changes.at(-1) ?? "", /^helm upgrade --install hephaestus /u, scenario);
+	assert.doesNotMatch(
+		changes.at(-1) ?? "",
+		/--rollback-on-failure|--reuse-values|server\.stopped/u,
+		scenario,
+	);
 };
 
 const waitsForOperator = (
@@ -1819,27 +1838,28 @@ const waitsForOperator = (
 };
 
 await test(
-	"a commit host never rolls back across a stop-every-role entry",
+	"a commit host stops its servers for a stop-every-role entry, and never rolls back across it",
 	reconcilerSubprocess,
 	async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-stop-commit-"));
 		try {
 			const fixture = await reconcilerFixture(directory);
 			const appliedFile = path.join(directory, "applied.json");
-			const { helm, log } = await fakeHelm(directory);
-			/** One tick, and the Helm commands of it that change the cluster. */
+			const { helm } = await fakeHelm(directory, path.join(directory, "calls"));
+			/** One tick, and its commands that change the cluster or wait for it. */
 			const tick = async (environment: Record<string, string>) => {
-				const before = await log();
+				const before = await fixture.calls();
 				const result = fixture.run({
 					channel: "chart",
 					environment: { HEPHAESTUS_HELM: helm, ...environment },
 				});
-				const after = await log();
+				const after = await fixture.calls();
 				return {
 					...result,
 					changes: after
 						.slice(before.length)
-						.filter((call) => /^(?:upgrade|rollback) /u.test(call)),
+						.split("\n")
+						.filter((call) => /^(?:helm (?:upgrade|rollback)|kubectl wait) /u.test(call)),
 				};
 			};
 			const install = await tick({});
@@ -1857,6 +1877,33 @@ await test(
 			assert.notEqual(failed.status, 0, "a failed upgrade fails the tick");
 			assert.match(failed.stdout, /while the indexes are rebuilt/u);
 			upgradesWithoutRollback(failed, "the first try");
+			assert.ok(
+				(failed.changes[0] ?? "").includes(`/${source}/`),
+				"the installed chart stops its servers",
+			);
+			upgradesWithoutRollback(
+				await tick({
+					...helmRevision("deployed", { commit: source, stopped: true }),
+					FAIL_HELM: "1",
+				}),
+				"stopped servers",
+				"waits",
+			);
+			const draining = await tick({
+				...helmRevision("failed", { commit: source, stopped: true }),
+				FAIL_DRAIN: "1",
+			});
+			assert.notEqual(draining.status, 0, "a server that still drains");
+			assert.equal(draining.changes.length, 2, draining.changes.join("\n"));
+			assert.match(draining.changes[0] ?? "", STOP, "a failed stop is tried again");
+			assert.match(draining.changes[1] ?? "", DRAINED);
+			const missing = await tick(helmRevision("deployed", { commit: "f".repeat(40) }));
+			assert.notEqual(missing.status, 0, "an installed commit that the checkout does not have");
+			assert.deepEqual(missing.changes, []);
+			assert.match(
+				missing.stderr,
+				/does not have the installed f{40}\. Apply the installed chart/u,
+			);
 			const pending = helmRevision("pending-upgrade", { commit: target });
 			waitsForOperator(await tick(pending), /cannot restore a migration/u, "a cut-off upgrade");
 
@@ -1869,6 +1916,7 @@ await test(
 			upgradesWithoutRollback(
 				await tick({ ...helmRevision("failed", { commit: target }), FAIL_HELM: "1" }),
 				"a failed upgrade, no record",
+				"nothing",
 			);
 			upgradesWithoutRollback(
 				await tick({ ...helmRevision("deployed", { commit: source }), FAIL_HELM: "1" }),
@@ -1884,6 +1932,11 @@ await test(
 
 			const reworded = await commitEntries(fixture, { fragment: ["for the index rebuild"] });
 			await promoteTarget(fixture, reworded);
+			upgradesWithoutRollback(
+				await tick({ ...helmRevision("failed", { commit: target }), FAIL_HELM: "1" }),
+				"a repair of a failed upgrade",
+				"nothing",
+			);
 			upgradesWithoutRollback(
 				await tick({ ...helmRevision("deployed", { commit: target }), FAIL_HELM: "1" }),
 				"an entry with new words",
@@ -1924,7 +1977,10 @@ await test(
 			const returned = await tick(restored);
 			assert.equal(returned.status, 0, returned.stderr);
 			assert.equal(returned.changes.length, 1, "a return while the record names the later commit");
-			assert.match(returned.changes[0] ?? "", new RegExp(`^upgrade --install .*${source}`, "u"));
+			assert.match(
+				returned.changes[0] ?? "",
+				new RegExp(`^helm upgrade --install .*${source}`, "u"),
+			);
 			const restoredRecord = await readApplied(appliedFile);
 			assert.equal(restoredRecord?.release, source);
 		} finally {

@@ -44,6 +44,7 @@ const meta = preview.meta({
 		header: { control: false },
 		failedHeader: { control: false },
 		firstRun: { control: false },
+		aiChoiceNotice: { control: false },
 	},
 });
 
@@ -280,6 +281,42 @@ export const DayOne = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No review recorded for your work yet")).toBeVisible();
 		await expect(canvas.queryByText("No open feedback yet")).toBeNull();
+	},
+});
+
+/** The reader has feedback from before, and their choice now keeps new reviews from their work. */
+export const AiChoiceStopsNewReviews = meta.story({
+	args: practiceProfilePageParts({
+		latestReview: LATEST_REVIEW,
+		practices: practiceStandings,
+		groups,
+		firstRun: {
+			workspaceName: "Project team",
+			readiness: { blocker: "NO_IN_HOUSE_MODEL", events: [] },
+			aiChoiceLink: (label) => <a href="#ai-choice">{label}</a>,
+		},
+	}),
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("article").length).toBeGreaterThan(0);
+		await expect(canvas.getByText("No in-house model reviews your work here yet")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toBeVisible();
+	},
+});
+
+/** A reason that is not the reader's choice does not stand over their feedback. */
+export const OtherReasonStopsNewReviews = meta.story({
+	args: practiceProfilePageParts({
+		latestReview: LATEST_REVIEW,
+		practices: practiceStandings,
+		groups,
+		firstRun: {
+			workspaceName: "Project team",
+			readiness: { blocker: "NO_MODEL", events: [] },
+		},
+	}),
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("article").length).toBeGreaterThan(0);
+		await expect(canvas.queryByText("Practice reviews are not set up here yet")).toBeNull();
 	},
 });
 

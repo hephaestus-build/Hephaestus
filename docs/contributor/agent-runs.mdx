@@ -56,6 +56,12 @@ Only a queued sandbox run may move to another subject (`AgentRuns.moveQueued`), 
 A claim takes the next epoch. No other write changes the epoch.
 `attempt` counts only the claims that spent the kind's retry budget: a lost lease, or a requeue that the holder charges.
 
+`AgentRunLife` holds the condition of a change and its effect on the attempts, the deadline and the wait.
+Its Javadoc lists what it leaves out.
+The statements of `AgentRunRepository` make the same changes in the database.
+When you change one of them, change the other, and add a line to the table in `AgentRunCases`.
+`AgentRunLifeTest` reads the table without a database. `AgentRunsIntegrationTest` gives the same table to the rule and to the statements.
+
 At most one run of a subject is `LEASED`. The partial unique index `uq_agent_run_leased_subject` enforces this.
 The runs of a subject are claimed in the order they were queued.
 
@@ -89,6 +95,10 @@ A run that waited `hephaestus.agent.capacity.band-aging` (10 minutes) since it w
 It never rises into `INTERACTIVE`, so no review overtakes a person.
 A scheduled or backfilled review that aged into the `BATCH` band still waits behind event reviews. While fresh work keeps arriving, its wait has no bound: fresh work goes first.
 A run of a workspace that is not active is not offered.
+
+`AgentRunRepository` holds this order as SQL (`ORDER` and `SANDBOX_OFFER`). `AgentRunOrder.offered` holds the same order without a database.
+Neither `offered` nor `AgentRunLife` describes the kind `DIGEST`, because it is retired and no code queues it.
+`AgentRunOrderTest` reads the table of queues in `AgentRunCases` without a database. `AgentRunsIntegrationTest` gives the same queues and random ones to both.
 
 A queued run sends a PostgreSQL notification on the channel `agent_run`, which wakes an idle claimer.
 
