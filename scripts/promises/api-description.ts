@@ -101,6 +101,9 @@ const submission = { document: BOARD, kind: "team.board", normalizer: "figma-sel
 const files = { "none.md": "None" };
 const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
+	"PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status": {
+		status: "PUBLISHED",
+	},
 	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
 	"POST /admin/restore-barrier/hold": { heldSince: now },
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
@@ -128,6 +131,9 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/practices/reviews": { budgetUsd: "1" },
 	"POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check": { files },
+	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds": {
+		audience: "NAMED_PEOPLE",
+	},
 	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": { files },
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",

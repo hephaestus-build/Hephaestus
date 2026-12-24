@@ -23,6 +23,10 @@ public enum ConfigAuditEntityType {
     ACTIVITY_AUTOMATION,
     WORKSPACE_FEATURES,
     /**
+     * A Mentoring Plan. A row says how many people the plan names and whether it has a contact, never who.
+     */
+    MENTORING_PLAN,
+    /**
      * A project team that a workspace admin created or removed, whose members they changed, or whose review setup they
      * offered or withdrew.
      */

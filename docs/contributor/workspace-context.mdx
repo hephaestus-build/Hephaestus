@@ -95,6 +95,15 @@ The job deletes expired locations in each workspace separately.
 `person_row_sweep` deletes the locations of a purged workspace.
 It also moves the locations of an unclaimed account to the account that claims it.
 
+For `mentoring_plan`, `mentoring_plan_version` and `mentoring_plan_person`, each route binds the workspace of its path.
+`person_mentoring_plans` and `erase_person_mentoring_plans` take no parameter.
+They reach only the rows that name the bound account, in every workspace.
+When a membership ends, the trigger function `end_mentoring_plan_names` deletes the person from the audience and the contact of each plan of that workspace.
+The code that ends a membership binds no workspace, so the function runs with the rights of its owner.
+
+`person_row_sweep` deletes the plans of a purged workspace.
+It also moves the names of an unclaimed account to the account that claims it.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

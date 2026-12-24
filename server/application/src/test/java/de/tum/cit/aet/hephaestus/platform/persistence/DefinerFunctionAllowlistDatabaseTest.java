@@ -45,6 +45,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
+            "public.end_mentoring_plan_names()",
+            "public.erase_person_mentoring_plans()",
             "public.guard_mentor_run_link()",
             "public.maintain_auth_event_partitions()",
             "public.mentoring_due_work(work_kind text, max_age_seconds bigint, scope_workspace_id bigint,"
@@ -67,6 +69,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",
             "public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamp with time zone)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
+            "public.person_mentoring_plans()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 
     /** A fresh install: the roles first, then the owner migrates the empty database. */

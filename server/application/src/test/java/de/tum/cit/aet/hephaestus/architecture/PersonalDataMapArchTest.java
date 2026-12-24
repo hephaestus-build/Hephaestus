@@ -102,6 +102,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
             // with the job. Only the time of acceptance stays with the review.
             "composition_record",
+            // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
+            // account.
+            // The people beside a plan are in the mentoring_plan_person store.
+            "mentoring_plan",
+            "mentoring_plan_version",
             "team_advice_source",
             "team_advice_decision_source",
             // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes

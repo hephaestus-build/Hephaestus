@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import de.tum.cit.aet.hephaestus.mentor.plan.PersonPlan.OwnMilestone;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,6 +23,7 @@ final class PlanPreview {
     private PlanPreview() {}
 
     /** Each of them opens every message. All but the last said yes. */
+    @Schema(name = "PlanInventedPerson")
     enum InventedPerson {
         /** Reaches each milestone on its day. */
         ON_TIME,
@@ -32,9 +35,21 @@ final class PlanPreview {
     }
 
     /** @param silence why Hephaestus stays silent, or null when it writes */
-    record Step(Instant at, String moment, @Nullable String milestone, SpeakFirst.@Nullable Silence silence) {}
+    @Schema(name = "PlanPreviewStep")
+    record Step(
+            @NonNull Instant at,
 
-    record Timeline(InventedPerson person, List<Step> steps) {}
+            @NonNull @Schema(description = "The key of the moment")
+            String moment,
+
+            @Schema(description = "The key of the milestone that the moment belongs to") @Nullable
+            String milestone,
+
+            @Schema(description = "Why Hephaestus stays silent. Absent when it writes")
+            SpeakFirst.@Nullable Silence silence) {}
+
+    @Schema(name = "PlanPreviewTimeline")
+    record Timeline(@NonNull InventedPerson person, @NonNull List<Step> steps) {}
 
     /** @param plan a plan without problems ({@link PlanCheck}) */
     static List<Timeline> of(PlanDocument plan) {
