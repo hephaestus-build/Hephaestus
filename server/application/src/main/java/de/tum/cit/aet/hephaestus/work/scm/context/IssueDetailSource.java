@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -203,7 +204,7 @@ public class IssueDetailSource implements ContentSource {
         }
         Integer expectedComments = issue.getCommentsCount();
         var provider = providers.findById(scope.providerId()).orElse(null);
-        var kind = provider == null ? null : provider.kind();
+        var kind = provider == null ? null : IntegrationKind.of(provider.type());
         var limitation = ScmDiscussionSource.limitation(
                 kind,
                 expectedComments != null && expectedComments <= latest.size(),

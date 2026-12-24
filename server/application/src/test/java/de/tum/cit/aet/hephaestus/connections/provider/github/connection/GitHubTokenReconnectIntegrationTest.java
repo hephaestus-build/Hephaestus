@@ -1,0 +1,256 @@
+package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
+import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
+import java.util.Objects;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/** A workspace that reads GitHub with a token. This instance has no GitHub App that could be installed instead. */
+class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    private static final long ACCOUNT_ID = 9_801L;
+
+    @Autowired
+    private ScriptedGitHub gitHub;
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private SyncTargetProvider syncTargets;
+
+    @Autowired
+    private GitHubDataSyncService sync;
+
+    @Autowired
+    private ProductItemDirectoryQuery directory;
+
+    private Workspace workspace;
+    private long connectionId;
+
+    @BeforeEach
+    void createAWorkspaceThatUsesAToken() {
+        gitHub.account(ACCOUNT_ID, "acme");
+        workspace = createPatWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        "token-team",
+                        "Token team",
+                        "acme",
+                        null,
+                        IntegrationKind.GITHUB,
+                        "ghp_first",
+                        null,
+                        null,
+                        null),
+                persistUser("token-owner"));
+        ensureAdminMembership(workspace);
+        connectionId = Objects.requireNonNull(connection().getId());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldConnectTheSameConnectionAgainWithANewToken() {
+        disconnect();
+        assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        byte[] firstToken = connection().getCredentialsEncrypted();
+        assertThat(gitHubInTheCatalog().nextAction()).isEqualTo(IntegrationNextAction.RECONNECT);
+
+        var connected = reconnect("ghp_second")
+                .expectStatus()
+                .isOk()
+                .expectBody(CreateConnectionResultDTO.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(Objects.requireNonNull(Objects.requireNonNull(connected).connection())
+                        .id())
+                .isEqualTo(connectionId);
+        assertThat(connection().getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(connection().getCredentialsEncrypted()).isNotNull().isNotEqualTo(firstToken);
+        assertThat(gitHubInTheCatalog().nextAction()).isEqualTo(IntegrationNextAction.SYNC);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldStayDisconnectedWhenGitHubRefusesTheNewToken() {
+        disconnect();
+        // A disconnect keeps the last token for the cleanup at the provider.
+        byte[] firstToken = connection().getCredentialsEncrypted();
+        gitHub.refuseToken("ghp_refused");
+
+        reconnect("ghp_refused").expectStatus().isEqualTo(422).expectBody(Void.class);
+
+        assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(connection().getCredentialsEncrypted()).isEqualTo(firstToken);
+    }
+
+    /** The login that the workspace stored is free after a rename, so another account can have it now. */
+    @Test
+    @WithAdminUser
+    void shouldFollowTheAccountToItsNewLogin() {
+        assertThat(connection().getConfig()).isEqualTo(new GitHubPatConfig(null, ACCOUNT_ID));
+        disconnect();
+        gitHub.account(ACCOUNT_ID, "acme-labs");
+        gitHub.account(ACCOUNT_ID + 1, "acme");
+
+        reconnect("ghp_second").expectStatus().isOk().expectBody(Void.class);
+
+        assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo("acme-labs");
+        assertThat(connection().getConfig()).isEqualTo(new GitHubPatConfig(null, ACCOUNT_ID));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldStayDisconnectedWhenGitHubNoLongerHasTheAccount() {
+        disconnect();
+        gitHub.deleteAccount(ACCOUNT_ID);
+        gitHub.account(ACCOUNT_ID + 1, "acme");
+
+        reconnect("ghp_second").expectStatus().isEqualTo(422).expectBody(Void.class);
+
+        assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+    }
+
+    /** This server has no copy of either repository before the workspace adds it. */
+    @Test
+    @WithAdminUser
+    void shouldReadARepositoryThatAnAdminAddsBeforeAndAfterTheReconnect() {
+        gitHub.repository("acme/first", 9_811L, "Synthetic issue before the disconnect");
+        gitHub.repository("acme/second", 9_821L, "Synthetic issue after the reconnect");
+        add("acme/first");
+        syncAdded("acme/first", 9_811L, "Synthetic issue before the disconnect");
+
+        disconnect();
+        reconnect("ghp_second").expectStatus().isOk().expectBody(Void.class);
+        add("acme/second");
+
+        syncAdded("acme/second", 9_821L, "Synthetic issue after the reconnect");
+    }
+
+    private void add(String repository) {
+        assertThat(repositories.findByNameWithOwner(repository)).isEmpty();
+        webTestClient
+                .post()
+                .uri(
+                        "/workspaces/{slug}/repositories?nameWithOwner={repository}",
+                        workspace.getWorkspaceSlug(),
+                        repository)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+    }
+
+    /** The add starts no sync in a test, so this runs the one that it starts on a server. */
+    private void syncAdded(String repository, long nativeId, String title) {
+        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(workspace.getId(), repository)
+                .orElseThrow();
+        assertThat(monitor.getNativeId()).isEqualTo(nativeId);
+
+        assertThat(sync.syncAddedTarget(
+                        syncTargets.findSyncTargetById(monitor.getId()).orElseThrow()))
+                .isTrue();
+
+        assertThat(repositories.findByNameWithOwner(repository))
+                .hasValueSatisfying(mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
+        assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
+                .extracting(ItemRefDTO::title)
+                .contains(title);
+    }
+
+    private Connection connection() {
+        var stored = connections.findByWorkspaceId(workspace.getId());
+        assertThat(stored).hasSize(1);
+        return stored.getFirst();
+    }
+
+    private void disconnect() {
+        var read = webTestClient
+                .get()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connectionId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ConnectionDetailDTO.class)
+                .returnResult()
+                .getResponseBody();
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connectionId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header(HttpHeaders.IF_MATCH, Objects.requireNonNull(read).etag())
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    private IntegrationCatalogEntryDTO gitHubInTheCatalog() {
+        var catalog = webTestClient
+                .get()
+                .uri("/workspaces/{slug}/connections/catalog", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(IntegrationCatalogEntryDTO.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(catalog).stream()
+                .filter(entry -> entry.kind() == IntegrationKind.GITHUB)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private WebTestClient.ResponseSpec reconnect(String token) {
+        return webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, token))
+                .exchange();
+    }
+}

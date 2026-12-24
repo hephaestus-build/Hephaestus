@@ -43,8 +43,9 @@ class SlackNoticeAdapter implements ActionAdapter {
     }
 
     @Override
-    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body) {
-        posts.requireWriteAllowed();
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
+        // A started notice only reads back behind the fence.
+        if (!writeStarted) posts.requireWriteAllowed();
         return true;
     }
 

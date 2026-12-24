@@ -113,6 +113,17 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         assertThat(restrictions.suppressedResults(List.of())).isEmpty();
     }
 
+    @ParameterizedTest
+    @EnumSource(PersonDataRequest.State.class)
+    void shouldSuppressAFrozenTrialOnlyWhileItsErasureIsActive(PersonDataRequest.State state) {
+        UUID trial = UUID.randomUUID();
+        request(state, "{\"trial\":{\"rows\":[{\"columns\":{\"id\":\"" + trial + "\",\"workspace_id\":\"1\"}}]}}");
+        boolean active = state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED;
+
+        assertThat(restrictions.isTrialSuppressed(trial)).isEqualTo(active);
+        assertThat(restrictions.isTrialSuppressed(UUID.randomUUID())).isFalse();
+    }
+
     @Test
     void shouldReadActiveErasuresThroughAnIndexWhenTheTableHoldsReceipts() {
         request(PersonDataRequest.State.COMPLETE, UUID.randomUUID());

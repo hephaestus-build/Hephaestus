@@ -10,4 +10,9 @@ public record TeamProjectJoinRequestDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 pattern = "[A-Za-z0-9_-]{43}")
         @NonNull
-        String token) {}
+        String token) {
+    @Override
+    public String toString() {
+        return "TeamProjectJoinRequestDTO[token=***]";
+    }
+}

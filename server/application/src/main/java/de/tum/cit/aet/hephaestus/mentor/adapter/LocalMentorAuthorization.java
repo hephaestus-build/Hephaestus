@@ -125,8 +125,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 || actor.nativeActorId().isBlank()
                 || binding.teamId().isBlank()
                 || !isSlack(audience, binding.connectionId())) return new Capture.Refused();
-        Optional<Long> provider = PersonSourceNamespace.from(SLACK, null)
-                .flatMap(namespace -> providers.findProviderId(SLACK, namespace.serverUrl()));
+        Optional<Long> provider = providers.findProviderId(SLACK, PersonSourceNamespace.SLACK_URL);
         if (provider.isEmpty()) return new Capture.Refused();
         long asker = linked;
         long providerId = provider.get();

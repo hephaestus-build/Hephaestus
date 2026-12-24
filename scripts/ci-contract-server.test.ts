@@ -94,6 +94,24 @@ void describe("ci-contract: server", () => {
 		);
 	});
 
+	// Without the names, the shards would keep the committed contexts and no job would fail.
+	void test("the integration tier, and no other, names its test contexts for the shards", async () => {
+		const reporter = await readFile(
+			"server/application/src/test/java/de/tum/cit/aet/hephaestus/testconfig/TestContextKeyReporter.java",
+			"utf8",
+		);
+		const property = /String ENABLED = "(?<name>[^"]+)";/u.exec(reporter)?.groups?.name;
+		assert.ok(property !== undefined);
+		const build = await readFile("server/application/build.gradle.kts", "utf8");
+		const setting = `systemProperty("${property}", "true")`;
+		assert.equal(build.split(setting).length, 2, `one task sets ${property}`);
+		const before = build.slice(0, build.indexOf(setting));
+		assert.equal(
+			before.slice(before.lastIndexOf("if (tag == ")).split("\n")[0],
+			'if (tag == "integration") {',
+		);
+	});
+
 	void test("a ready pull request runs its affected integration classes, and the database tests for a changed repository", async () => {
 		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
@@ -650,6 +668,20 @@ void describe("ci-contract: server", () => {
 			await pluginRepositories("server/settings.gradle.kts"),
 			"the Kotlin client resolves plugins from the server's repositories",
 		);
+		// Every server job downloads the whole build cache, so the producer saves the outputs of one build.
+		const producerSteps = producer.getIn(["jobs", "gradle", "steps"]);
+		assert.ok(isSeq(producerSteps));
+		const names = producerSteps.items.map((item) => (isMap(item) ? String(item.get("name")) : ""));
+		assert.equal(
+			runScript(producer, ["jobs", "gradle"], "Drop the outputs of earlier builds"),
+			"rm -rf ~/.gradle/caches/build-cache-1",
+		);
+		const drop = names.indexOf("Drop the outputs of earlier builds");
+		const restore = producerSteps.items.findIndex(
+			(item) => isMap(item) && item.get("uses") === "./.github/actions/setup-caches",
+		);
+		assert.ok(restore !== -1 && restore < drop, "The restore puts the earlier outputs back");
+		assert.ok(drop < names.indexOf("Build what the server jobs restore"));
 		// The producer runs what consumers resolve: packaging, test runtime and the server gates.
 		const build = runScript(producer, ["jobs", "gradle"], "Build what the server jobs restore");
 		for (const task of [
@@ -773,7 +805,7 @@ void describe("ci-contract: server", () => {
 		}
 		// The compile step and PIT share one value, so PIT does not recompile the tests.
 		assert.equal(
-			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_testAnalysis"]),
+			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_compileAnalysis"]),
 			"false",
 		);
 	});
@@ -868,7 +900,15 @@ void describe("ci-contract: server", () => {
 		assert.match(packaging, /:application:testClasses/u);
 		// The suites wait for these classes, and the analysis does not change them, so it runs in
 		// the server quality leg, after that leg's other Gradle gate: one build per checkout.
-		assert.match(packaging, / -PtestAnalysis=false(?:\s|$)/u);
+		assert.match(packaging, / -PcompileAnalysis=false(?:\s|$)/u);
+		// The production classes compile beside the web app. Both Gradle calls share the property, or the
+		// second one compiles them again, and the step fails if either half failed.
+		assert.match(
+			packageJob,
+			/^ +\(cd server && exec \.\/gradlew :application:compileJava -PcompileAnalysis=false\) &$/mu,
+		);
+		assert.match(packageJob, /^ +vp run build:webapp \|\| web=\$\?$/mu);
+		assert.match(packageJob, /^ +wait "\$compile"\n +\[ "\$web" = 0 \]$/mu);
 		const config = await readFile("vite.config.ts", "utf8");
 		assert.match(config, /"ci:server": group\(\[[^\]]*"gate:server-test-analysis"/u);
 		assert.match(
@@ -891,7 +931,26 @@ void describe("ci-contract: server", () => {
 				/gradlew[^\n]* :(?:application|generated-clients):(?:compileJava|compileTestJava|bootJar|classes|testClasses)(?:\s|$)/u,
 			);
 		}
-		assert.match(job(build, "server-database"), /:application:databaseTest -PpackagedServer=true/u);
+		assert.match(
+			job(build, "server-database"),
+			/:application:databaseTest -PpackagedServer=true --max-workers=4$/mu,
+		);
+		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
+		const database = parseDocument(build);
+		const databaseSteps = database.getIn(["jobs", "server-database", "steps"]);
+		assert.ok(isSeq(databaseSteps));
+		const resolved = databaseSteps.items.find(
+			(candidate) =>
+				isMap(candidate) && candidate.get("uses") === "./.github/actions/postgres-image",
+		);
+		assert.ok(isMap(resolved));
+		assert.equal(
+			namedStep(database, ["jobs", "server-database"], "Run database contract tests").getIn([
+				"env",
+				"HEPHAESTUS_TEST_POSTGRES_IMAGE",
+			]),
+			resolved.getIn(["with", "tag"]),
+		);
 		assert.match(job(build, "server-api"), /HEPHAESTUS_APPLICATION_JAR/u);
 		// The drills migrate from the JAR this job restored, never from the checkout's resources.
 		const drill = parseDocument(build);
@@ -1043,7 +1102,7 @@ void describe("ci-contract: server", () => {
 			assert.doesNotMatch(suite, /^ {4}needs:/mu);
 		}
 		assert.match(job(orchestrator, "Build"), /needs: \[detect-changes, server-package\]/u);
-		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package, Security\]/u);
+		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package\]/u);
 		// A package skipped while the suites are selected must fail them, never skip them.
 		assert.match(job(orchestrator, "Test"), /needs\.server-package\.result != 'failure'/u);
 		assert.doesNotMatch(job(orchestrator, "Test"), /needs\.server-package\.result == 'success'/u);

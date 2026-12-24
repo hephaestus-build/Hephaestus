@@ -83,7 +83,7 @@ class IdleInTransactionTimeoutIntegrationTest extends BaseIntegrationTest {
 
         assertThat(sqlStates(failure)).contains("25P03");
         // A transaction left idle for a minute is a defect, not an outage: the inbox counts its retries and then keeps
-        // the event as a dead letter, and a scheduled job logs it as an error.
+        // the event as a failed event, and a scheduled job logs it as an error.
         assertThat(TransientFailures.isTransient(failure)).isFalse();
         assertThat(running(Objects.requireNonNull(backend.get())))
                 .as("the ended backend is gone")

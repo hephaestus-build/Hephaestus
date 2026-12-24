@@ -28,7 +28,6 @@
             "platform::tenancy",
             "platform::web",
             "work::evidence",
-            "work::github-common",
             "work::gitlab-common",
             "work::items",
             "work::scm-events",

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +34,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     /** To read the copy and change it, and then to find its pull request and read the copy again. */
     private static final int CALLS_OF_AN_EDIT = 4;
 
-    private final GitHubGraphQlClientProvider provider;
+    private final GitHubCalls gitHub;
     private final GitHubPrNodeIdResolver subjects;
     private final ScmFeedbackTargetResolver targets;
 
@@ -46,9 +46,12 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     @Override
     public void checkEditLimit(FeedbackTarget target) {
         long workspace = target.item().workspaceId();
-        if (provider.getRateLimitRemaining(workspace) < CALLS_OF_AN_EDIT)
-            throw new ProviderReply.ThrottleException(
-                    Objects.requireNonNullElseGet(provider.getRateLimitResetAt(workspace), Instant::now));
+        gitHub.limitOf(workspace)
+                .filter(known -> known.remaining() != null && known.remaining() < CALLS_OF_AN_EDIT)
+                .ifPresent(spent -> {
+                    throw new ProviderReply.ThrottleException(
+                            Objects.requireNonNullElseGet(spent.resetAt(), Instant::now));
+                });
     }
 
     @Override
@@ -62,7 +65,8 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
                     .map(GitHubFeedbackCopyReader::nodeId)
                     .distinct()
                     .toList();
-            var response = provider.forScope(workspace, GRAPHQL_TIMEOUT)
+            var response = gitHub.ofWorkspace(workspace)
+                    .graphQl(GRAPHQL_TIMEOUT)
                     .documentName("GetOwnedFeedbackCopies")
                     .variable("ids", ids)
                     .execute()

@@ -9,15 +9,16 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -35,8 +36,9 @@ class ExternalFeedbackPersonDataStoreTest {
     void shouldExportAbsenceWithoutCallingAnUncertainWriteAbsent(FeedbackCopyReadback readback) {
         var jdbc = mock(NamedParameterJdbcTemplate.class);
         var mapper = new JsonMapper();
+        UUID copy = UUID.randomUUID();
         JsonNode row = mapper.createObjectNode()
-                .put("id", "test-copy")
+                .put("id", copy.toString())
                 .put("workspaceId", 1)
                 .put("readback", readback.name())
                 .put("state", "FAILED")
@@ -47,25 +49,28 @@ class ExternalFeedbackPersonDataStoreTest {
                 .putNull("externalUrl");
         when(jdbc.query(anyString(), anyMap(), ArgumentMatchers.<RowMapper<JsonNode>>any()))
                 .thenReturn(List.of(row));
+        var bindings = new PersonBindings(
+                mock(PersonIdentityResolver.class),
+                mock(AccountMembershipWorkspaces.class),
+                mock(ItemIndexService.class),
+                List.of());
         var store = new ExternalFeedbackPersonDataStore(
                 mock(FeedbackCopyCleanupCustody.class),
                 mock(PersonFeedbackAnswerRedaction.class),
-                mock(PersonConversationReplies.class),
+                mock(FeedbackCopyLocations.class),
                 mock(ConversationContextLocks.class),
+                new FeedbackCopyLocationPersonDataStore(jdbc, mapper, bindings),
                 jdbc,
                 mapper,
-                new PersonBindings(
-                        mock(PersonIdentityResolver.class),
-                        mock(AccountMembershipWorkspaces.class),
-                        mock(ItemIndexService.class),
-                        List.of()),
+                bindings,
                 "copies",
                 "feedback_copy",
                 "t.feedback_id",
                 "SELECT id FROM feedback",
                 "id",
                 1);
-        var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", "1"))));
+        var selection = new PersonDataSelection(
+                List.of(new PersonDataSelection.RowKey(Map.of("id", copy.toString(), "workspace_id", "1"))));
         if (readback == FeedbackCopyReadback.ABSENT)
             assertThat(store.externalDeliveries(selection)).isEmpty();
         else assertThatThrownBy(() -> store.externalDeliveries(selection)).isInstanceOf(ResponseStatusException.class);

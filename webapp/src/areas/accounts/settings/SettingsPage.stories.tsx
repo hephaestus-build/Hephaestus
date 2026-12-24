@@ -103,6 +103,7 @@ const dangerZoneProps = {
 	deletion: {
 		available: true,
 		deleting: false,
+		solelyOwned: { status: "ready", items: [] },
 		onDelete: fn(),
 		confirmation: {
 			open: false,
@@ -146,7 +147,6 @@ const defaultSlackPreferencesProps = {
 	canConnectSlack: true,
 	onConnectSlack: fn(),
 	onToggleChannelMessages: fn(),
-	onGrantPersonalContext: fn(),
 	onRevokePersonalContext: fn(),
 };
 

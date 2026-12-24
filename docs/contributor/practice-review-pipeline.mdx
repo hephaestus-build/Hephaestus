@@ -450,7 +450,8 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
   A person without a choice gets no review.
   A person who chose In-house or Cloud is served only by a model within that tier.
 
-`MemberAiRoutingAdapter` owns this rule, and every later check of the frozen model uses it.
+`AiModelScope` owns which kinds of model a person's choice allows in a workspace.
+`MemberAiRoutingAdapter` selects the model with it, and every later check of the frozen model uses the same rule.
 The mentor's work on a review follows it too: it asks the same method, with the same people.
 Without a choice, a person gets the private result of a review of team work, and nothing else from the mentor.
 Every conversation keeps the person's ceiling.
@@ -502,8 +503,13 @@ A staff read replaces it with a reason that also has other causes:
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
+| A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage and item traces |
+| The script error of a personal review | No error | Reviews and review detail |
 | `MEMBER_AI_DECLINED` of an event or a batch skip | `NO_ACTIVE_PRACTICE` | Item traces, review events and review batch skip counts |
+| `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
+
+A trial is no personal review. The admin who started it reads each refusal and each script error.
 
 A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
@@ -718,10 +724,18 @@ The first three reasons are carried, so the next readiness edge selects the prac
 With nothing staged, settlement gives the open practices the same reasons.
 
 A consent refusal is not a preparation failure.
-Capture reads one source at a time, and it reads a source only when each person whose work it holds allows it.
-When one does not, preparation withholds each practice that reads that source with `CONSENT_WITHHELD`.
+Capture reads one source at a time, and it reads a source only when its subjects allow it.
+[ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-22-a-refusal-leaves-out-only-the-persons-words) defines the subjects and what a refusal is.
+When a subject refuses, preparation withholds each practice that reads that source with `CONSENT_WITHHELD`.
 A practice that reads several sources is withheld whole when any one is refused.
 Preparation captures the other practices again without the refused source, and they run.
+
+On GitHub and GitLab, the **No AI** of a person who is no subject does not refuse a shared item.
+In a Slack thread, the **No AI** of one author does not refuse the thread while another author allows AI.
+Capture puts `LeftOutWords.MARKER` in place of their words, and the rest of the source is reviewed.
+The source is then `PARTIAL` with the limitation `WORDS_LEFT_OUT`.
+Readiness and applicability treat a source with no other limitation as complete (`SourceCaptureState.Available.readsAsComplete`).
+Admission does not: [Admit results](#admit-results) has its rules.
 
 When the refusal covers the item itself, such as a Slack channel that has not allowed it, preparation withholds every open practice.
 The reason names no person and says nothing about the work or its evidence.
@@ -729,13 +743,15 @@ Nothing carries it, so a later event reviews the practice again.
 A review whose practices all end withheld for consent is not ready (`READINESS_REFUSED`), and its job completes with no error.
 Each adapter refuses where it checks consent:
 
-- GitHub and GitLab refuse at capture, for each source that holds a person's own work or messages.
-  Each source also checks the people of the work: its author, assignees, review author and merger.
-  The people that an event review retained count too.
-  A refusal by one of them withholds every practice.
+- GitHub and GitLab refuse at capture.
+  A refusal by the author of the item, or by the reviewer of a submitted review, withholds every practice.
   The people of the pull request's commits gate its diff, its tree and its commit records.
-- Slack refuses when it pins the thread.
-- Outline refuses at the capture of the document.
+  An assignee, a merger or a thread resolver is only named, so their AI choice decides nothing.
+  Their erasure or a conflicting identity link refuses.
+- Slack refuses when it pins or captures the thread.
+  An author who opted out of message use or is erased refuses the thread.
+  **No AI** of all its authors refuses it too.
+- Outline refuses at the capture of the document, for each person who worked on it.
 
 An optional read must name a supported source.
 Its data can still be unavailable.
@@ -818,7 +834,7 @@ These diagnostics exclude exception messages, credentials and provider bodies.
 
 Consent checks apply to each person whose own work the review reads ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 The result's developer is not the only source-person dependency.
-When a person chooses **No AI**, preparation records the policy refusal as `CONSENT_WITHHELD`.
+When a subject of the work chooses **No AI**, preparation records the policy refusal as `CONSENT_WITHHELD`.
 It does not report missing evidence or a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
@@ -1064,7 +1080,7 @@ A Met that names the unread content of its source as its limit is the exception 
 Examples of such limitations are `HIDDEN`, `DRAWING` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
 
 A partial capture or one of unknown completeness counts even when it names no code.
-A truncated Slack thread and a cut list of checks are partial without a code, and linked work items are always partial.
+A cut list of checks is partial without a code, and linked work items are always partial.
 The refusal message names the marker word, quotes its segment, and names the codes, or says that the capture is partial.
 It gives no count, because the capture keeps each code once.
 
@@ -1077,7 +1093,12 @@ The refusal quotes the segment that holds the marker.
 A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while".
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
-The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
+The rule leaves a Met about only the cited elements and any result on a whole capture unchanged.
+It refuses a Not met only when a source that it cites or consults has the limitation `WORDS_LEFT_OUT`.
+"No reply answers the question" can be false in the words that the review did not read.
+
+A left-out message reads `A message that Hephaestus may not read.`
+Admission refuses a citation that quotes any part of it as `quote_unverified`.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 This order also applies to the problem rule that follows.
 
@@ -1200,11 +1221,8 @@ The [data model](./practice-feedback-schema.mdx) owns current-result identity an
 An AI choice covers a person's own work and the feedback about them.
 [ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) records this in its amendment of 2026-12-10.
 
-For a current result, this check applies the developer's **No AI** or blocked account only to some words.
-These are the developer's own words that the capture copied.
-A history read checks the developer directly.
-Delivery (`FeedbackGate`) and review admission apply the developer's choice to every result.
-Thus, a new AI reader of stored results must apply the developer's choice itself, or call a gate that does.
+The check refuses a read by or for AI when the developer whom the result is about chose **No AI**.
+It refuses each read while the developer's account is blocked, is being deleted or was deleted.
 
 **No AI** of another person whose words the capture copied does not refuse the result.
 A blocked account of that person does not refuse it.
@@ -1214,8 +1232,16 @@ Erasure uses the copied identities to find what it removes ([personal data map](
 
 The source check of the work is separate.
 It applies its own rules to the people on the work item.
-For SCM items and Outline documents, it refuses AI processing when one of these people chose **No AI** or has a blocked account.
-For a Slack thread, it refuses AI processing when the author of a message in the thread chose **No AI**.
+
+For an SCM item, only the subjects decide: the item's author, or the reviewer of a submitted review.
+It refuses AI processing when one of them chose **No AI** or has a blocked account.
+The people of a pull request's commits refuse only a result that could read the change.
+Such a result cites a commit record, or its practice declares the diff or the tree.
+A result whose sources or practice version are not recorded counts as one that could.
+
+For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
+For a Slack thread, it refuses AI processing when every author chose **No AI**.
+It also refuses when one author opted out of message use or is erased.
 
 ## Compose feedback
 
@@ -1410,7 +1436,7 @@ Such a review still reads its own results and feedback.
 
 `ResultHistoryQuery.reviewsReadAsContext` decides this for each read:
 
-- The results and the feedback that a review gets as history.
+- The results and the feedback that the composition of a review gets as history.
 - The results that support a practice-page card.
 - The private feedback that a private composition gets.
 - The comparison of a posted comment with the comments of other reviews, after its readback.
@@ -1846,6 +1872,13 @@ The server renders each session from the retained inputs and runs every tool.
 The composer loop keeps only its calls, its retries and the cause that stopped each destination.
 What a tool call decided is kept in the composition's tool trace, never only in the loop's memory.
 
+The review on the work depends on no private result and on no earlier private feedback.
+A practice whose only result is private is "not reached" in its turn.
+If the read of the developer's earlier private feedback fails, the review on the work continues.
+No private session starts without that read.
+The run is then handed on, and the next attempt composes the private feedback.
+The last attempt withholds it.
+
 Each destination has `check_package` and `publish_package`.
 `check_package` checks the complete proposed package and returns its draft ID.
 It creates no feedback, copies or send request.
@@ -2142,6 +2175,7 @@ A refusal for one package does not clear another package's accepted feedback.
 
 Preparation applies `FeedbackTextPolicy` in `mentor.practices.feedback.text` to each text that the composer writes, for every destination.
 A text contains no link that a cited quote of the work did not supply.
+In feedback on the work, only the quotes of results that may speak there supply links.
 It contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.
 
@@ -2584,7 +2618,7 @@ Comparison requires equal standard, selectors and frozen method, plus complete n
 Marks, reuse, withholding and missing reads do not prove absence.
 Completed files in a partial scan can support comparison. The unreached remainder cannot.
 
-The [scan guide](/user/scans) owns user procedures, report counts and export availability.
+The [repository review guide](/user/repository-reviews) owns user procedures, report counts and export availability.
 
 ## Temporary copy custody
 

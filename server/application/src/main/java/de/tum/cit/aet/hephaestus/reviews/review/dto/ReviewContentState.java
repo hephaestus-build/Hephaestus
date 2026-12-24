@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
+import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
                 + " of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted"
                 + " version that the review read is no longer available, so no evidence, outcome or count is shown."
                 + " In both, practices is empty and results is null.")
+@OpenWireCode
 public enum ReviewContentState {
     SHOWN,
     HIDDEN,

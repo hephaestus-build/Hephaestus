@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -35,7 +35,10 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
     private static final String ADDRESS = GitHubCommentReplySink.address("acme/widgets", 7);
 
     @Mock
-    private GitHubGraphQlClientProvider provider;
+    private GitHubCalls gitHub;
+
+    @Mock
+    private GitHubCalls.Access access;
 
     @Mock
     private GitHubPrNodeIdResolver pullRequestNodes;
@@ -44,7 +47,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
     private OutboundEgressGuard egressGuard;
 
     private GitHubCommentReplySink sink() {
-        return new GitHubCommentReplySink(provider, pullRequestNodes, egressGuard, ScmFeedbackFixtures.formatter());
+        return new GitHubCommentReplySink(gitHub, pullRequestNodes, egressGuard, ScmFeedbackFixtures.formatter());
     }
 
     @Test
@@ -54,7 +57,8 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
         when(pullRequestNodes.resolve(1L, "acme", "widgets", 7)).thenReturn("PR_node");
-        when(provider.forScope(eq(1L), any())).thenReturn(client);
+        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -103,7 +107,8 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
         when(pullRequestNodes.resolve(1L, "acme", "widgets", 7)).thenReturn("PR_node");
-        when(provider.forScope(eq(1L), any())).thenReturn(client);
+        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -132,7 +137,8 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(access.graphQl(any(), any())).thenReturn(client);
         when(client.documentName("AddPullRequestComment")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));
@@ -166,7 +172,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                         sink().read(1L, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc", "44", "marker"))
                 .isInstanceOf(FeedbackDeliveryException.class);
 
-        verifyNoInteractions(provider, pullRequestNodes, egressGuard);
+        verifyNoInteractions(gitHub, pullRequestNodes, egressGuard);
     }
 
     @Test
@@ -178,6 +184,6 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         assertThatThrownBy(() -> sink().reply(1L, 42L, new Target("PR_node", null, true, null), "text", "marker"))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
 
-        verifyNoInteractions(provider, pullRequestNodes);
+        verifyNoInteractions(gitHub, pullRequestNodes);
     }
 }

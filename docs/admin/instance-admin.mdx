@@ -152,10 +152,13 @@ See the [elevated-access audit policy](/contributor/instance-admin#elevated-work
 
 A workspace can lose its last owner when that person deletes their account or when their person data is erased.
 Hephaestus never stops a deletion or an erasure because of ownership.
+It asks an only owner to hand the workspace over before they delete their account, but they can skip that.
+If every signed-in user can [create workspaces](./github-integration#who-creates-the-workspace-of-an-installation), a new installation on a GitHub organization also creates a workspace without an owner.
+An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
 
-The **Workspaces** page shows **No owner** in the row of such a workspace.
-A notice above the table counts the active workspaces without an owner.
+The **Workspaces** page shows **No active owner** in the row of such a workspace.
+A notice above the table counts the workspaces for which you can appoint an owner.
 
 1. In the row of the workspace, select **Appoint owner**.
 2. Find the member. Only a current member whose account is active is listed.
@@ -164,11 +167,14 @@ A notice above the table counts the active workspaces without an owner.
 4. If Hephaestus asks you to confirm access, sign in again and repeat the step.
 
 The member gets the owner role. The workspace's audit log records the change with your account, marked as instance-admin access.
-The appointment is refused when the workspace already has an owner. Its owners then decide who else becomes an owner.
-An owner whose account is blocked still counts as an owner, so the workspace does not show **No owner**.
+The appointment is refused when the workspace already has an owner whose account is active. Its owners then decide who else becomes an owner.
+If you unblock the account of an earlier owner later, that person is an owner again, next to the one that you appointed.
 
-You can appoint an owner only in an active workspace.
-To resume a suspended workspace, select **Open administration** in its row, then select **Resume workspace**.
+You can appoint an owner in an active workspace and in a closed one.
+A closed workspace stays closed. Its new owner can have it erased. [A closed workspace](../user/workspace#a-closed-workspace) says when a new installation of the app reopens it.
+
+In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
+If GitHub suspended the app installation, Hephaestus refuses that. Unsuspend the installation on GitHub first.
 
 ## Support shares
 
@@ -177,7 +183,7 @@ Three exports can hold personal data:
 
 - The [authentication events](#audit) hold names, email addresses, IP addresses and browsers.
 - A [research dataset](./research-program.mdx) holds pseudonymous data of people who allowed research use.
-- The [scan report](/user/scans#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
+- The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
 
 A person can share one turn of their conversation with you: [Share a question with support](/user/privacy#share-a-question-with-support).
 **Support shares** lists the shares that people addressed to you and that still run.
@@ -272,6 +278,8 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
+   To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
+   If your account must verify with a passkey, Hephaestus can ask for the passkey in both cases.
 
 ## Public address
 

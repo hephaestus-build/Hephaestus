@@ -104,7 +104,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         assertThat(record.getThrowableProxy()).isNull();
         var fields = record.getKeyValuePairs().stream().collect(Collectors.toMap(pair -> pair.key, pair -> pair.value));
         assertThat(fields)
-                .containsEntry("event.name", "integration.event.failed")
+                .containsEntry("event.name", "integration.event.attempt_failed")
                 .containsEntry("integration.operation", "handle")
                 .containsEntry("integration.event.id", claimed.id())
                 .containsEntry("workspace.id", claimed.workspaceId());
@@ -164,7 +164,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldIdentifyTheDeadLetterAndItsSqlStateWithoutDriverText() {
+    void shouldIdentifyTheFailedEventAndItsSqlStateWithoutDriverText() {
         var store = mock(ProviderEventStore.class);
         var claimed = new ProviderEventStore.Claimed(
                 2345L,
@@ -186,7 +186,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2345")
                     .containsEntry("integration.operation", "capture-for-replay")
-                    .containsEntry("integration.dead_reason", "unknown-budget")
+                    .containsEntry("integration.failed_reason", "unknown-budget")
                     .containsEntry("db.response.status_code", "23505");
             assertThat(records.toString())
                     .doesNotContain(CANARY, claimed.event().subject());
@@ -225,12 +225,12 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                     .containsEntry("integration.event.id", "2")
                     .containsEntry("workspace.id", "41")
                     .containsEntry("integration.route", "github.message")
-                    .containsEntry("integration.dead_reason", "lease-expired");
+                    .containsEntry("integration.failed_reason", "lease-expired");
             assertThat(records.toString()).doesNotContain(subject);
         } finally {
             consumer.close();
         }
-        assertThat(registry.get(InboxMetricNames.DEAD_LETTERS)
+        assertThat(registry.get(InboxMetricNames.FAILED_EVENTS)
                         .tag("kind", "github")
                         .counter()
                         .count())

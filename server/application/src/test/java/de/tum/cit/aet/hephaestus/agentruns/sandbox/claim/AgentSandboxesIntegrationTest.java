@@ -182,8 +182,9 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         assertThat(claim.kind()).isEqualTo(AgentSandboxKind.REVIEW);
         assertThat(claim.sandboxId()).isEqualTo(first.id());
         assertThat(claim.env())
-                .containsEntry(AgentSandboxes.GATEWAY_ENV, "http://10.43.0.12:8081")
-                .containsKey(AgentSandboxes.TOKEN_ENV);
+                .as("a sandbox gets the gateway and its own token, and no credential of a provider or a delivery")
+                .containsOnlyKeys(AgentSandboxes.GATEWAY_ENV, AgentSandboxes.TOKEN_ENV)
+                .containsEntry(AgentSandboxes.GATEWAY_ENV, "http://10.43.0.12:8081");
         var token = token(first);
         assertThat(token.sandboxId()).isEqualTo(first.id());
         assertThat(token.workspaceId()).isEqualTo(workspace);

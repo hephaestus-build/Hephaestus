@@ -67,7 +67,7 @@ void test("ignores additive metadata without relaxing required path validation",
 });
 
 void test("accepts the envelope produced by the Java task writer, at the version the runner supports", () => {
-	assert.equal(SUPPORTED_SCHEMA_VERSION, 7);
+	assert.equal(SUPPORTED_SCHEMA_VERSION, 8);
 	const envelope: unknown = JSON.parse(
 		readFileSync(new URL("../task-fixtures/practice-review.json", import.meta.url), "utf8"),
 	);
@@ -80,46 +80,64 @@ void test("accepts the envelope produced by the Java task writer, at the version
 	assert.equal(Reflect.has(envelope, "paths"), false);
 });
 
+const valid = {
+	schemaVersion: SUPPORTED_SCHEMA_VERSION,
+	reviewId: "11111111-1111-4111-8111-111111111111",
+	jobId: "22222222-2222-4222-8222-222222222222",
+	attempt: 1,
+	workspaceId: "1",
+	...paths,
+	prompt: "Review",
+};
+
+/** Boots the full runner on `envelope` and returns how it ended. */
+function runWith(envelope: unknown) {
+	const root = mkdtempSync(path.join(tmpdir(), "invalid-task-"));
+	try {
+		writeFileSync(path.join(root, "task.json"), JSON.stringify(envelope));
+		const child = spawnSync(
+			process.execPath,
+			[fileURLToPath(new URL("../../../main/resources/agent/pi-runner.ts", import.meta.url))],
+			{
+				env: { ...process.env, PI_RUNNER_CWD: root },
+				encoding: "utf8",
+				// Boot the full runner and its SDK; this asserts the exit contract, not startup speed.
+				timeout: 30_000,
+			},
+		);
+		assert.equal(child.error, undefined, "The runner must finish before its exit is checked");
+		return child;
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
 for (const [name, envelope] of Object.entries({
-	"the previous schema": { schemaVersion: 6, ...paths, prompt: "Review" },
-	"an older schema": { schemaVersion: 3, ...paths, prompt: "Review" },
 	"missing paths": {
-		schemaVersion: 7,
+		schemaVersion: SUPPORTED_SCHEMA_VERSION,
 		reviewId: "11111111-1111-4111-8111-111111111111",
 		jobId: "22222222-2222-4222-8222-222222222222",
 		attempt: 1,
 		workspaceId: "1",
 		prompt: "Review",
 	},
-	traversal: {
-		schemaVersion: 7,
-		reviewId: "11111111-1111-4111-8111-111111111111",
-		jobId: "22222222-2222-4222-8222-222222222222",
-		attempt: 1,
-		workspaceId: "1",
-		...paths,
-		manifest: "../secret",
-		prompt: "Review",
-	},
+	traversal: { ...valid, manifest: "../secret" },
 })) {
 	void test(`runner exits with contract drift before execution for ${name}`, () => {
-		const root = mkdtempSync(path.join(tmpdir(), "invalid-task-"));
-		try {
-			writeFileSync(path.join(root, "task.json"), JSON.stringify(envelope));
-			const child = spawnSync(
-				process.execPath,
-				[fileURLToPath(new URL("../../../main/resources/agent/pi-runner.ts", import.meta.url))],
-				{
-					env: { ...process.env, PI_RUNNER_CWD: root },
-					encoding: "utf8",
-					// Boot the full runner and its SDK; this asserts the exit contract, not startup speed.
-					timeout: 30_000,
-				},
-			);
-			assert.equal(child.error, undefined, "The runner must finish before its exit is checked");
-			assert.equal(child.status, 42, child.stderr);
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
+		const { status, stderr } = runWith(envelope);
+		assert.equal(status, 42, stderr);
+	});
+}
+
+// During an update a server can meet the image of the version before or after its own.
+for (const [name, schemaVersion] of Object.entries({
+	"the version before": SUPPORTED_SCHEMA_VERSION - 1,
+	"the version after": SUPPORTED_SCHEMA_VERSION + 1,
+})) {
+	void test(`a server of ${name} stops the runner, which names the reason`, () => {
+		const { status, stderr } = runWith({ ...valid, schemaVersion });
+		assert.equal(status, 42, stderr);
+		assert.match(stderr, /task\.invalid/u);
+		assert.match(stderr, /schema_version/u);
 	});
 }

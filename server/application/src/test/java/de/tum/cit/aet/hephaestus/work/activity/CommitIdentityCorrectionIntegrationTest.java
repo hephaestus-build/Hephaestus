@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -267,8 +268,8 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private CommitIdentityResolutionJob job() {
-        var scopes = mock(RepositoryScopeProvider.class);
-        when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(1L));
+        RepositoryScopeProvider scopes =
+                (_, nativeIds) -> nativeIds.stream().collect(Collectors.toMap(Function.identity(), _ -> List.of(1L)));
         var connections = mock(SourceConnections.class);
         when(connections.findForRequests(1L)).thenReturn(Optional.of(gitHubToken(1L, serverUrl)));
         when(connections.hasToken(1L, IntegrationKind.GITHUB)).thenReturn(true);

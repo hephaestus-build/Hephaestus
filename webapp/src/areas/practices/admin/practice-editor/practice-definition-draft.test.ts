@@ -70,7 +70,7 @@ describe("definitionOfDraft", () => {
 				scan: mockScan,
 				reviewedBy: {
 					by: "PEOPLE",
-					humanReason: { code: "MEETING_NOT_CAPTURED", description: " Decided in a meeting. " },
+					humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
 					limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed." }],
 				},
 			}),
@@ -81,7 +81,7 @@ describe("definitionOfDraft", () => {
 		expect(value.scan).toStrictEqual(mockScan);
 		expect(value.reviewedBy).toStrictEqual({
 			by: "PEOPLE",
-			humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting." },
+			humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
 			limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed." }],
 		});
 	});
@@ -161,7 +161,7 @@ describe("keptUnused", () => {
 		});
 		expect(
 			keptUnused({ ...value, reviewedBy: { ...value.reviewedBy, by: "NOBODY" } }),
-		).toStrictEqual(["the read sources", "the practice script", "the scan settings"]);
+		).toStrictEqual(["the read sources", "the practice script", "the repository review settings"]);
 	});
 });
 

@@ -92,5 +92,11 @@ public interface SandboxClaims {
         public Claim {
             env = Map.copyOf(env);
         }
+
+        @Override
+        public String toString() {
+            return "Claim[name=" + name + ", sandboxId=" + sandboxId + ", kind=" + kind + ", shutdownAt=" + shutdownAt
+                    + ", env=***]";
+        }
     }
 }

@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits.
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -162,7 +162,7 @@ However, standing still counts observations of practices in feedback mode Off.
 - Bad: anyone who can merge into the default branch of the practice repository changes what judges people. That person also ships practice scripts that run in the review sandbox and spend the AI budget.
   - An MCP client reads that criteria text as configuration.
   - The admin docs say so. Branch protection is the control.
-- Bad: an MCP client with `practices:write` reads trial output, which an admin's model then processes. ADR 0110's update limits it to work whose people all chose **Cloud**.
+- Bad: an MCP client with `practices:write` reads trial output, which an admin's model then processes. Until its [update of 2026-12-23](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md#update--2026-12-23-a-trial-shows-its-full-result-to-the-admin-who-runs-it), ADR 0110 limited it to work whose people all chose **Cloud**.
 - After 1.0, each with its own trigger:
   - snapshot cases in files;
   - try on a local diff;
@@ -284,9 +284,8 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   The staging writes the same files that a capture writes: a checkout with its witnesses, the record and the folder index.
   So the runner and admission cannot tell a case from captured work, and they do not change.
 - **A case trial returns its full trial output.**
-  The fields are those of ADR 0110, update of 2026-11-16.
-  That update keeps the output of work attributed to nobody out, because no one chose **Cloud** for it.
-  A synthetic case is about no one, so no AI choice applies to it, and the admin and the admin's MCP client see the full output.
+  The fields are those of ADR 0110, as every trial returns them since its update of 2026-12-23.
+  A synthetic case is about no one, so no AI choice applies to it.
 
 Rejected: a synthetic item row for each case.
 It would leak into item queries, profiles and erasure inventories.
@@ -300,7 +299,6 @@ The team AI rule decides whether a model reads the board, as in a team review.
 With the rule off, the trial ends with `TEAM_AI_NOT_PERMITTED` before a model call.
 The web app and the admin's MCP client show the outcome, problems and citations only while that rule permits it and the admin still belongs to the team.
 Each member's AI choice does not apply, because the board is the team's shared work.
-ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
 The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
 When the version ends, the trial shows nothing that it found, as with the results of a team review ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 The cleanup of ended versions then clears the trial report, because the report can quote the version.
@@ -333,6 +331,20 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
 
 `McpWriteToolsIntegrationTest` checks the version, isolation of trial details and the live definition.
 `PracticeDraftControllerIntegrationTest` checks workspace isolation and stale approval.
+
+## Amendment of 2026-12-22: no trial is mandatory
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-19).
+
+The web app let an admin put a draft in use without a trial, and an MCP client could not.
+A mandatory trial invites empty runs.
+
+- `put_practice_in_use` needs no trial. This replaces the condition of the amendment of 2026-12-15.
+- That condition now decides only the warning: the web app shows it before the step, and the tool returns it in `tried` and `warning`.
+- The tool takes an optional `expectedVersionId`, as the web app sends it. If the draft changed since, it stays a draft.
+- Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
+
+`McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
 
 ## Revisit trigger
 

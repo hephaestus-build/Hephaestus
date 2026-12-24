@@ -16,6 +16,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * to resolve the scope via the host application's scope repository.
  * These handlers don't use ProcessingContext.
  */
+@NamedInterface(name = "github-common", propagate = false)
 @Service
 public class ProcessingContextFactory {
 

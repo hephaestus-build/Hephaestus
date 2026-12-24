@@ -258,6 +258,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                         job.composerModel()),
                 new FeedbackPackage(List.copyOf(resultIds), pieces, false, null),
                 rows,
+                Set.of(),
                 read.support(),
                 projection.anchors(job.workspaceId(), job.jobId(), rows));
     }

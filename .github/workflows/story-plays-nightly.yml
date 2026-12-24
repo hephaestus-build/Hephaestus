@@ -23,7 +23,6 @@ jobs:
     # A called workflow may not ask for more than its caller grants, also for the jobs that skip here,
     # so this grants what cicd.yml's Quality call grants.
     permissions:
-      checks: write
       contents: read
       packages: read
     # Expressions, so that actionlint reads each value as the string that the input declares, not as a boolean.

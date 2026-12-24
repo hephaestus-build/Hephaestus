@@ -90,7 +90,7 @@
     {
       "name": "hephaestus.runtime.server.enabled",
       "type": "java.lang.Boolean",
-      "description": "Runs the server role, which serves the API, syncs provider work, runs the agent sandboxes and delivers feedback. Only build-time contexts turn it off.",
+      "description": "Runs the server role, which serves the API, syncs provider work, runs the agent sandboxes and delivers feedback. Only the migration run turns it off. A server without it does not start.",
       "sourceType": "de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole"
     },
     {

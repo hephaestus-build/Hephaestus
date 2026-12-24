@@ -81,8 +81,8 @@ const CODEX_SKILLS_ROOT = ".agents/skills";
  * `~/.codex/prompts/` is personal and uncommitted — so a shared workflow reaches it as a skill or
  * not at all (https://developers.openai.com/codex/custom-prompts).
  *
- * The knowledge packs are deliberately absent. `react-best-practices` alone is 50 files, and a Codex
- * session that needs them is working in `webapp/`, whose `AGENTS.md` names them by path.
+ * `ui-sdk`, `storybook-components` and `web-design-guidelines` are deliberately absent: a Codex session
+ * that needs one reads it in `.claude/skills/`.
  *
  * Keeping the two halves identical is `unmirrored`'s job; this list is what stops a pair quietly
  * becoming one, which is how `/gh-stack` was lost from Codex once already. Naming a skill
@@ -183,11 +183,6 @@ const INTENTIONALLY_MISSING_PATHS = [
 		document: "docs/contributor/agent/agent-workspace-abi.mdx",
 		value: "context/item.json",
 		reason: "the pinned scan item record, written into the agent workspace",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "inputs/history/results.json",
-		reason: "the staged history record, written into the agent workspace",
 	},
 	{
 		document: "docs/contributor/practice-catalog.mdx",
@@ -421,9 +416,8 @@ function survey(snapshot: Snapshot): Repo {
 	}
 	const present = new Map(snapshot.files.map((file) => [file.path, file]));
 	const paths = [...present.keys()];
-	// A vendored pack under an agent root — `react-best-practices/AGENTS.md` is Vercel's — is a
-	// skill's own payload, and Claude Code reads none of those directories anyway, so a `CLAUDE.md`
-	// beside one would reach nothing.
+	// An `AGENTS.md` under an agent root is a skill's own payload, and Claude Code reads none of those
+	// directories anyway, so a `CLAUDE.md` beside one would reach nothing.
 	const guides = (byName.get("AGENTS.md") ?? []).filter((path) => !underAgentRoot(path));
 	return {
 		present,

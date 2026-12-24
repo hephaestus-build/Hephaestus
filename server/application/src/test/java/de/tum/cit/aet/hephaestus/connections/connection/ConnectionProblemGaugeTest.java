@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -37,11 +38,15 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @Mock
     private ActiveWorkspaceIds workspaces;
 
+    @Mock
+    private IntegrationCatalog tools;
+
     @Test
     @DisplayName("each connection of an active workspace counts, and one of a suspended workspace does not")
     void shouldCountOnlyConnectionsOfActiveWorkspaces() {
         when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L, 2L));
-        when(connections.findActiveRows()).thenReturn(List.of(refused(1L), refused(2L), refused(SUSPENDED)));
+        when(connections.findActiveRows(anyCollection()))
+                .thenReturn(List.of(refused(1L), refused(2L), refused(SUSPENDED)));
 
         assertThat(gitlab(sampled(), "credential_refused")).isEqualTo(2);
     }
@@ -50,7 +55,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @DisplayName("a connection counts for each of its problems, also for a credential that cannot be read")
     void shouldCountAConnectionForEachOfItsProblems() {
         when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L));
-        when(connections.findActiveRows())
+        when(connections.findActiveRows(anyCollection()))
                 .thenReturn(List.of(gitlab(
                         1L,
                         Instant.EPOCH,
@@ -67,7 +72,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @Test
     @DisplayName("each alert on the gauge selects a problem that the gauge has, because another name never fires")
     void shouldRegisterTheProblemThatEachAlertSelects() throws IOException {
-        when(connections.findActiveRows()).thenReturn(List.of());
+        when(connections.findActiveRows(anyCollection())).thenReturn(List.of());
         MeterRegistry meters = sampled();
         var selected = Pattern.compile("integration_connection_problems\\{[^}]*problem=\"([^\"]*)\"")
                 .matcher(Files.readString(Path.of("../../deploy/chart/hephaestus/files/hephaestus-alerts.yml")))
@@ -103,7 +108,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     private MeterRegistry sampled() {
         MeterRegistry meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ConnectionProblemGauge(connections, workspaces, gauges);
+        new ConnectionProblemGauge(connections, workspaces, tools, gauges);
         gauges.sample();
         return meters;
     }

@@ -33,13 +33,10 @@ import de.tum.cit.aet.hephaestus.reviews.context.AppliesWhenEvaluator;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -47,6 +44,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanItemVersions;
@@ -71,6 +69,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedApplicability;
@@ -86,6 +85,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -94,13 +94,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
@@ -110,7 +108,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private final ItemEvidenceCapture context = mock(ItemEvidenceCapture.class);
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final PracticeCatalogInjector catalog = mock(PracticeCatalogInjector.class);
-    private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     // The registered descriptors: the execution check reads the same offered events and roles as authoring.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
@@ -135,7 +132,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
             sourceCatalog,
-            new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper), history, mapper));
+            new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper)));
 
     private ReviewJob prepare(boolean available) {
         return prepare(
@@ -179,6 +176,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var capturedState = state == null
                 ? new SourceCaptureState.NotCollected(SourceAbsenceReason.GOVERNANCE_NOT_EFFECTIVE)
                 : state;
+        // A source that holds content lists the file that holds it.
+        boolean holdsContent = capturedState instanceof SourceCaptureState.Available held
+                && held.content() == SourceContentState.NON_EMPTY;
         List<SourceCapture> sources = need == ReadNeed.OPTIONAL
                 ? List.of(
                         new SourceCapture(
@@ -198,7 +198,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         new SourceKind("docs.document.core"),
                         capturedState,
                         EvidenceSnapshotFixtures.citation(new SourceKind("docs.document.core")),
-                        List.of()));
+                        holdsContent
+                                ? List.of(new CapturedSource("context/body.txt", "text/plain", "a".repeat(64), 1))
+                                : List.of()));
         var manifest = new JobFolderIndex(
                 new SourceContractVersion("3.1.0"),
                 "a".repeat(64),
@@ -208,10 +210,13 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 List.of());
-        when(context.prepare(eq(pinned), any())).thenReturn(new PreparedEvidence(Map.of(), manifest));
+        Map<String, byte[]> captured = holdsContent
+                ? Map.of("context/body.txt", LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8))
+                : Map.of();
+        when(context.prepare(eq(pinned), any())).thenReturn(new PreparedEvidence(captured, manifest));
         if (need == ReadNeed.OPTIONAL
                 || (state instanceof SourceCaptureState.Available available
-                        && (need != ReadNeed.COMPLETE || available.completeness() == SourceCompleteness.COMPLETE)))
+                        && (need != ReadNeed.COMPLETE || available.readsAsComplete())))
             lenient()
                     .when(source.record(eq(pinned), any()))
                     .thenReturn(mapper.createObjectNode().put("title", "Captured document"));
@@ -503,8 +508,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(
-                        new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper), history, mapper));
+                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
 
         try (var prepared = itemHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -551,8 +555,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(
-                        new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper), history, mapper));
+                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
         try (var prepared = scanHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
@@ -1015,55 +1018,82 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStageThePreviousResultsActualCitationCoordinates() {
-        var job = prepare(true);
-        var prior = mock(ResultHistoryEntry.class);
-        when(prior.resultId()).thenReturn(UUID.fromString("10000000-0000-4000-8000-000000000099"));
-        when(prior.recordedAt()).thenReturn(NOW.minusSeconds(60));
-        when(prior.origin()).thenReturn(ReviewOrigin.REQUEST);
-        when(prior.itemVersion()).thenReturn("docs:previous");
-        when(prior.outcome()).thenReturn(ResultOutcome.MET);
-        when(prior.evidence()).thenReturn(mapper.readTree("""
-            {"openQuestions":[],"citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt",
-              "path":"document/body","startLine":2,"endLine":3,"quote":"Exact words",
-              "verification":{"status":"VERIFIED","itemSha256":"digest","quoteSha256":"digest"}}]}
-            """));
-        when(history.previousResults(any())).thenReturn(List.of(prior));
+    void shouldRunAPracticeThatNeedsASourceCompleteWhenItLacksOnlyRefusedWords() {
+        var job = prepare(ReadNeed.COMPLETE, wordsLeftOut(List.of(LeftOutWords.LIMITATION)));
         try (var prepared = handler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
-        var captured = ArgumentCaptor.forClass(PreparedEvidence.class);
-        verify(files).prepare(eq(job), captured.capture(), any());
-        var staged = captured.getValue().files().entrySet().stream()
-                .filter(file -> file.getKey().endsWith(".inputs.json"))
-                .findFirst()
-                .orElseThrow();
-        var citations = mapper.readTree(staged.getValue()).path("previous").path("citations");
-        assertThat(citations.size()).isEqualTo(1);
-        assertThat(citations.get(0).path("startLine").asInt()).isEqualTo(2);
-        assertThat(citations.get(0).path("endLine").asInt()).isEqualTo(3);
-        assertThat(citations.get(0).path("path").asString()).isEqualTo("document/body");
-        assertThat(citations.get(0).has("quote")).isFalse();
-        assertThat(citations.get(0).has("verification")).isFalse();
+        assertDecision(job, ReviewPracticeStatus.READY);
     }
 
     @Test
-    void shouldRejectMalformedStoredCitationHistory() {
+    void shouldWithholdThatPracticeWhenTheSourceLacksAnythingBesidesRefusedWords() {
+        var job =
+                prepare(ReadNeed.COMPLETE, wordsLeftOut(List.of("DISCUSSION_NOT_READ_WHOLE", LeftOutWords.LIMITATION)));
+        handler.prepareInputs(job).close();
+        assertDecision(job, ReviewPracticeStatus.WITHHELD);
+    }
+
+    private static SourceCaptureState wordsLeftOut(List<String> limitations) {
+        return new SourceCaptureState.Available(
+                SourceContentState.NON_EMPTY,
+                SourceCompleteness.PARTIAL,
+                new SourceCaptureFacts(NOW, null, null, "docs:one"),
+                limitations);
+    }
+
+    /** A trial can review another developer's work. What an earlier review said about that work is not among its files. */
+    @Test
+    void shouldStageOnlyTheWorkAndThePracticeForATrial() {
         var job = prepare(true);
-        var prior = mock(ResultHistoryEntry.class);
-        when(prior.resultId()).thenReturn(UUID.fromString("10000000-0000-4000-8000-000000000099"));
-        when(prior.recordedAt()).thenReturn(NOW.minusSeconds(60));
-        when(prior.origin()).thenReturn(ReviewOrigin.REQUEST);
-        when(prior.itemVersion()).thenReturn("docs:previous");
-        when(prior.outcome()).thenReturn(ResultOutcome.MET);
-        when(prior.evidence()).thenReturn(mapper.readTree("""
-            {"citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt",
-              "path":"document/body","startLine":"corrupt","endLine":3,"quote":"Exact words"}],
-              "openQuestions":[]}
-            """));
-        when(history.previousResults(any())).thenReturn(List.of(prior));
-        assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(JacksonException.class);
-        verify(files).abortPersonCapture(job);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        var assignment = practice(
+                original,
+                original.item(),
+                original.practice().practiceId(),
+                original.practiceSlug(),
+                new PracticeReads("3.1.0", List.of(read("docs.document.core", ReadNeed.REQUIRED))));
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        assignment.id().reviewId(),
+                        1,
+                        assignment.item(),
+                        ReviewKind.ITEM,
+                        assignment.version(),
+                        ReviewOrigin.TRIAL,
+                        1,
+                        List.of(assignment.practice())));
+        var trial = new DefaultReviewExecutionHandler(
+                assignments,
+                List.of(source),
+                context,
+                files,
+                members,
+                items,
+                List.of(),
+                mapper,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
+                sourceCatalog,
+                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
+
+        try (var prepared = trial.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNotNull();
+        }
+
+        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
+        verify(files).prepare(eq(job), captured.capture(), any());
+        var staged = captured.getValue().files();
+        var inputs = SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json";
+        assertThat(staged)
+                .containsOnlyKeys(
+                        SandboxLayout.TASK_ENVELOPE_FILENAME,
+                        SandboxLayout.PRACTICES_PREFIX + "index.json",
+                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md",
+                        inputs);
+        assertThat(mapper.readTree(staged.get(inputs)).propertyNames())
+                .containsExactlyInAnyOrder("contractVersion", "kind", "item", "about", "practice", "scope", "review");
     }
 
     private static ReviewAssignmentSnapshot practice(
@@ -1139,7 +1169,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 clock,
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper), history, mapper));
+                new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper)));
     }
 
     /** A practice on the pull request that reads its core record and, optionally, one more source. */

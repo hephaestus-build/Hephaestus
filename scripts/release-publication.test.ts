@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	copyFile,
+	cp,
 	mkdir,
 	mkdtemp,
 	readFile,
@@ -13,7 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { isMap, isSeq, parseDocument } from "yaml";
@@ -359,23 +360,13 @@ async function writeWebApp(
 	});
 }
 
-async function fixture(directory: string, source = commit, tag = release) {
-	const fixtureRelease = tag;
-	const fixtureChart = { ...defaultChart, version: tag.slice(1) };
-	const fixtureJointLock = `release-${fixtureRelease}.chart.json`;
+/** A release job's workspace in `directory`: its paths, its environment and what its steps do there. */
+function workspace(directory: string, source: string, tag: string) {
 	const archive = path.join(directory, "archive");
 	const bin = path.join(directory, "bin");
 	const smoke = path.join(directory, "host-smoke-k3s");
-	for (const folder of [archive, bin, smoke]) {
-		await mkdir(folder);
-	}
-	await symlink(path.join(root, "scripts"), path.join(directory, "scripts"), "dir");
-	await symlink(path.join(root, "deploy"), path.join(directory, "deploy"), "dir");
 	const json = async (name: string, value: unknown) =>
 		writeFile(path.join(archive, name), JSON.stringify(value));
-	for (const tool of ["gh", "cosign", "docker", "helm", "git"]) {
-		await writeFile(path.join(bin, tool), transport, { mode: 0o755 });
-	}
 	const environment = {
 		...process.env,
 		PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
@@ -385,12 +376,12 @@ async function fixture(directory: string, source = commit, tag = release) {
 		GITHUB_REPOSITORY: "hephaestus-build/Hephaestus",
 		GITHUB_ACTIONS: "true",
 		GH_TOKEN: "fixture-not-a-secret",
-		TAG_NAME: fixtureRelease,
+		TAG_NAME: tag,
 		RELEASE_SHA: source,
-		VERSION: fixtureRelease.slice(1),
+		VERSION: tag.slice(1),
 		SERIES: "0.93",
 		CANDIDATE: "",
-		PRERELEASE: String(fixtureRelease.includes("-rc.")),
+		PRERELEASE: String(tag.includes("-rc.")),
 	};
 	const subjects = [
 		...platforms.map((architecture, index) => ({
@@ -426,7 +417,7 @@ async function fixture(directory: string, source = commit, tag = release) {
 	}));
 	const manifest = {
 		schemaVersion: 1,
-		release: fixtureRelease,
+		release: tag,
 		commit: source,
 		generatedAt,
 		bundledNpmSbom: 2,
@@ -435,6 +426,79 @@ async function fixture(directory: string, source = commit, tag = release) {
 		subjects,
 		platformSubjects,
 	};
+	// Each step runs in its own shell, and the job stops at the first failing step.
+	const run = async (overrides: Record<string, string> = {}, job = publication) => {
+		if (job === publication) {
+			await rm(path.join(directory, "evidence"), { recursive: true, force: true });
+			await rm(path.join(directory, "chart"), { recursive: true, force: true });
+			await rm(path.join(directory, "installed-chart"), { recursive: true, force: true });
+		}
+		await writeFile(environment.CALL_LOG, "");
+		let status: number | null = 0;
+		let output = "";
+		for (const step of job) {
+			const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", step], {
+				cwd: directory,
+				encoding: "utf8",
+				env: { ...environment, ...overrides },
+			});
+			assert.equal(result.error, undefined);
+			output += result.stdout + result.stderr;
+			status = result.status;
+			if (status !== 0) {
+				break;
+			}
+		}
+		return { status, output, calls: await readFile(environment.CALL_LOG, "utf8") };
+	};
+	const assets = async () => {
+		const assetFiles = await readdir(archive);
+		return Object.fromEntries(
+			await Promise.all(
+				assetFiles
+					.filter((file) => !remoteState.has(file))
+					.map(async (file) => [file, hash(await readFile(path.join(archive, file)))] as const),
+			),
+		);
+	};
+	return {
+		archive,
+		bin,
+		smoke,
+		json,
+		run,
+		assets,
+		subjects,
+		platformImage,
+		platformSubjects,
+		manifest,
+		environment,
+	};
+}
+
+/** Writes the evidence, the draft and the remote state that every scenario starts from. */
+async function writeFixture(directory: string, source: string, fixtureRelease: string) {
+	const fixtureChart = { ...defaultChart, version: fixtureRelease.slice(1) };
+	const fixtureJointLock = `release-${fixtureRelease}.chart.json`;
+	const {
+		archive,
+		bin,
+		smoke,
+		json,
+		subjects,
+		platformImage,
+		platformSubjects,
+		manifest,
+		environment,
+	} = workspace(directory, source, fixtureRelease);
+	for (const folder of [archive, bin, smoke]) {
+		await mkdir(folder);
+	}
+	await symlink(path.join(root, "scripts"), path.join(directory, "scripts"), "dir");
+	await symlink(path.join(root, "deploy"), path.join(directory, "deploy"), "dir");
+	for (const tool of ["gh", "cosign", "docker", "helm", "git"]) {
+		await writeFile(path.join(bin, tool), transport, { mode: 0o755 });
+	}
 	await json("manifest.json", manifest);
 	await json("platform-images.json", { schemaVersion: 1, images: [platformImage] });
 	const identity = { type: "file", name: "hephaestus-build/Hephaestus", version: source };
@@ -656,42 +720,61 @@ async function fixture(directory: string, source = commit, tag = release) {
 		{ tag_name: "v99.0.0", draft: false, prerelease: true },
 		{ tag_name: "v100.0.0", draft: true, prerelease: false },
 	]);
-	// Each step runs in its own shell, and the job stops at the first failing step.
-	const run = async (overrides: Record<string, string> = {}, job = publication) => {
-		if (job === publication) {
-			await rm(path.join(directory, "evidence"), { recursive: true, force: true });
-			await rm(path.join(directory, "chart"), { recursive: true, force: true });
-			await rm(path.join(directory, "installed-chart"), { recursive: true, force: true });
-		}
-		await writeFile(environment.CALL_LOG, "");
-		let status: number | null = 0;
-		let output = "";
-		for (const step of job) {
-			const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", step], {
-				cwd: directory,
-				encoding: "utf8",
-				env: { ...environment, ...overrides },
-			});
-			assert.equal(result.error, undefined);
-			output += result.stdout + result.stderr;
-			status = result.status;
-			if (status !== 0) {
-				break;
-			}
-		}
-		return { status, output, calls: await readFile(environment.CALL_LOG, "utf8") };
+}
+
+/** The directories that `prepared` wrote, each by what it holds. */
+const templates = new Map<string, Promise<string>>();
+after(async () => {
+	for (const template of templates.values()) {
+		await rm(await template, { recursive: true, force: true });
+	}
+});
+
+/** A directory that `write` fills once in this file, for the scenarios that start from the same state. */
+async function prepared(
+	state: string,
+	write: (directory: string) => Promise<void>,
+): Promise<string> {
+	const make = async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "release-template-"));
+		await write(directory);
+		return directory;
 	};
-	const assets = async () => {
-		const assetFiles = await readdir(archive);
-		return Object.fromEntries(
-			await Promise.all(
-				assetFiles
-					.filter((file) => !remoteState.has(file))
-					.map(async (file) => [file, hash(await readFile(path.join(archive, file)))] as const),
-			),
+	const template = templates.get(state) ?? make();
+	templates.set(state, template);
+	return template;
+}
+
+/** Nothing that a scenario reads names the directory of its fixture, so a copy works as the original does. */
+async function copyOf(template: string, directory: string, source: string, tag: string) {
+	await cp(template, directory, { recursive: true, verbatimSymlinks: true });
+	return workspace(directory, source, tag);
+}
+
+async function fixture(directory: string, source = commit, tag = release) {
+	const template = await prepared(`${tag} from ${source}`, async (target) =>
+		writeFixture(target, source, tag),
+	);
+	return copyOf(template, directory, source, tag);
+}
+
+/**
+ * The release after a publication that stopped at its first alias: published and immutable, with one of
+ * its aliases. A retry starts here, so the first publication runs once for all of them.
+ */
+async function partlyPublished(directory: string) {
+	const template = await prepared("partly published", async (target) => {
+		const { archive, smoke, run } = await fixture(target);
+		const first = await run({ FAIL_PARTIAL: "true" });
+		assert.equal(first.status, 23, first.output);
+		assert.match(first.calls, /"upload"/u);
+		assert.match(first.calls, /"edit"/u);
+		assert.deepEqual(
+			await readFile(path.join(archive, "host-smoke-k3s-amd64.json")),
+			await readFile(path.join(smoke, "host-smoke-k3s-amd64.json")),
 		);
-	};
-	return { archive, smoke, json, run, assets, manifest, environment };
+	});
+	return copyOf(template, directory, commit, release);
 }
 
 const authorityRefusal = /Only the current stable release/u;
@@ -795,6 +878,9 @@ async function tamperChartAssets(
 	}
 }
 
+/** The scenarios that watch the first publication; every other one retries after a partial one. */
+const firstPublications = new Set(["draft", "mutable-publication"]);
+
 for (const scenario of [
 	"draft",
 	"retry",
@@ -830,7 +916,8 @@ for (const scenario of [
 		async (t) => {
 			const directory = await mkdtemp(path.join(tmpdir(), "release-publication-"));
 			t.after(async () => rm(directory, { recursive: true, force: true }));
-			const { archive, smoke, json, run, assets } = await fixture(directory);
+			const start = firstPublications.has(scenario) ? fixture : partlyPublished;
+			const { archive, smoke, json, run, assets } = await start(directory);
 			if (scenario === "draft") {
 				const result = await run();
 				assert.equal(result.status, 0, result.output);
@@ -879,15 +966,7 @@ for (const scenario of [
 				assert.doesNotMatch(result.calls, /"create"/u);
 				return;
 			}
-			const first = await run({ FAIL_PARTIAL: "true" });
-			assert.equal(first.status, 23, first.output);
-			assert.match(first.calls, /"upload"/u);
-			assert.match(first.calls, /"edit"/u);
 			const archivedSmoke = path.join(archive, "host-smoke-k3s-amd64.json");
-			assert.deepEqual(
-				await readFile(archivedSmoke),
-				await readFile(path.join(smoke, "host-smoke-k3s-amd64.json")),
-			);
 			if (scenario === "tampered-smoke") {
 				await writeFile(archivedSmoke, "{}");
 			}
@@ -1147,10 +1226,10 @@ for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
 		async (t) => {
 			const directory = await mkdtemp(path.join(tmpdir(), "release-source-"));
 			t.after(async () => rm(directory, { recursive: true, force: true }));
-			const { archive, json, run, assets } = await fixture(
-				directory,
-				scenario === "other-source-draft" ? later : commit,
-			);
+			const annotatedTagRetry = scenario.endsWith("annotated-tag-retry");
+			const { archive, json, run, assets } = await (annotatedTagRetry
+				? partlyPublished(directory)
+				: fixture(directory, scenario === "other-source-draft" ? later : commit));
 			if (scenario === "other-source-draft") {
 				await json("state", {
 					isDraft: true,
@@ -1162,9 +1241,7 @@ for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
 			if (scenario === "other-source-tag") {
 				await json("tags", { [release]: { type: "commit", sha: later } });
 			}
-			if (scenario.endsWith("annotated-tag-retry")) {
-				const first = await run({ FAIL_PARTIAL: "true" });
-				assert.equal(first.status, 23, first.output);
+			if (annotatedTagRetry) {
 				await json("tags", { [release]: { type: "tag", sha: tagObject } });
 				await json("tag-objects", {
 					[tagObject]: {

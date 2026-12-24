@@ -34,8 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/settings")
 @Tag(name = "Instance Settings", description = "Instance-wide operator settings")
-@RecentSignInExempt(
-        reason = "silent mode is the instance emergency brake; a sign-in prompt would delay stopping delivery")
 @RequireInstanceAdmin
 public class InstanceSettingsAdminController {
 
@@ -93,6 +91,9 @@ public class InstanceSettingsAdminController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
+    @RecentSignInExempt(
+            reason = "turning silent mode on is the emergency brake, and a sign-in prompt would delay it;"
+                    + " turning it off asks in InstanceSettingsService.releaseSilentMode")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "SILENT_MODE_CHANGED")
     public ResponseEntity<InstanceSettingsDTO> updateSilentMode(
             @Parameter(description = "Current settings ETag; required when releasing Silent Mode")
@@ -100,12 +101,12 @@ public class InstanceSettingsAdminController {
                     @Nullable
                     String ifMatch,
             @Valid @RequestBody UpdateSilentModeRequestDTO body) {
-        InstanceSettings updated = instanceSettingsService.updateSilentMode(
-                body.engaged(),
-                body.reason(),
-                CurrentAccount.requireId(),
-                ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
-        return response(updated);
+        long actor = CurrentAccount.requireId();
+        return response(
+                body.engaged()
+                        ? instanceSettingsService.updateSilentMode(true, body.reason(), actor, null)
+                        : instanceSettingsService.releaseSilentMode(
+                                actor, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
     }
 
     private static ResponseEntity<InstanceSettingsDTO> response(InstanceSettings settings) {

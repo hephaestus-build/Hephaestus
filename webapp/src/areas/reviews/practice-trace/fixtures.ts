@@ -193,7 +193,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	},
 	{
 		practiceSlug: "product-language",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 		reviewOn: { events: ["scm.pull_request.ready"], state: {} },
 		about: "AUTHOR",
 		review: readyReview,

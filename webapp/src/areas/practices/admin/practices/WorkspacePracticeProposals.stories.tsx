@@ -57,9 +57,10 @@ const meta = preview.meta({
 export const ProposedChange = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Your latest trial · Met")).toBeVisible();
+		await expect(canvas.queryByText(/No finished trial/u)).not.toBeInTheDocument();
 		await expect(canvas.getByText("Explain the risk.")).toBeVisible();
 		await expect(canvas.getByText(definitionOf().criteria)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Make current" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(proposal);
 		await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
 		await expect(args.onDismiss).toHaveBeenCalledWith(proposal);
@@ -83,13 +84,13 @@ export const EarlierVersion = meta.story({
 	args: { versions: { "501": { definition: definitionOf(), number: 7 } } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByText("Earlier versions"));
-		await expect(canvas.getByRole("button", { name: "Restore this definition" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeVisible();
 	},
 });
 export const CurrentVersionChanged = meta.story({
 	args: { versions: { "501": undefined } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Make current" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Dismiss" })).toBeEnabled();
 	},
 });
@@ -141,7 +142,7 @@ export const Dismissing = meta.story({
 	args: { dismissing: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Dismissing…" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Make current" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeDisabled();
 	},
 });
 export const NarrowViewport = meta.story({

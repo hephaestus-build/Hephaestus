@@ -111,8 +111,9 @@ sequenceDiagram
 
    The preflight also requires a passing nightly Kubernetes run on `main` ([Two verification tiers](./ci-cd.mdx#two-verification-tiers)).
    That run includes the chart upgrade drill.
-   It proves that the previous release claims a review queued on the new schema ([Claim of a queued review](./database-migration.mdx#claim-of-a-queued-review)).
-   From 1.0.0 on, the rolling upgrade depends on that claim, so a failed drill blocks the release.
+   A failed drill blocks the release.
+   For an upgrade from 1.0.0 or later, the drill also proves a claim that the rolling upgrade needs.
+   The previous release must claim a review queued on the new schema ([Claim of a queued review](./database-migration.mdx#claim-of-a-queued-review)).
 
    Every run on that branch publishes the whole release image set on both architectures.
    An ordinary pull request builds only changed `linux/amd64` candidates and aliases the rest from `main`.
@@ -129,7 +130,7 @@ sequenceDiagram
 4. **Merging the Version PR cuts the release.** The workflow resolves release image digests, then runs the evidence gate.
    Only then does it create the draft at the merge commit and attach evidence.
    After seeded-upgrade and k3s host gates also pass, it publishes the release and verifies its immutable state.
-   The seeded-upgrade gate also runs the previous release on the new and a partly migrated schema.
+   After 1.0.0, the seeded-upgrade gate also runs the previous release on the new and a partial schema.
    [Previous release on the new schema](./database-migration#previous-release-on-the-new-schema) has the checks.
    Then it promotes CI-built images to `X.Y.Z`, `X.Y`, and `latest`.
    A numbered release candidate publishes only its own version alias. See [Release candidates](#release-candidates).
@@ -683,7 +684,8 @@ No TTY (agents, CI)? `vp exec changeset` is interactive — write the file by ha
 
 A fragment whose heading starts with `#### 🔴 Stop every role` waives the rule that the previous release runs on the new schema.
 The waiver covers the whole release: the changelog guard and the seeded-upgrade gate then skip that proof and write a warning to the job summary.
-Add it only for a release that an ADR or the maintainer allows to stop every role.
+[Before 1.0.0](./database-migration#before-100), every upgrade has that waiver. Add the fragment there if the previous release can fail or write wrong data on the new schema.
+From 1.0.0 on, add it only for a release that an ADR or the maintainer allows to stop every role.
 [Expand and contract](./database-migration#expand-and-contract) owns the rule.
 
 ### Release candidate policy
@@ -841,7 +843,7 @@ They protect the public API, vocabulary, and portable download format.
 | `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)), try an agreed check-in ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)), and test Slack direct messages and channel threads ([#5010](https://github.com/hephaestus-build/Hephaestus/issues/5010)). Include the channel-reader and reverse-state checks ([#5017](https://github.com/hephaestus-build/Hephaestus/issues/5017)). Leave a workspace, download portable data, and import it ([#4997](https://github.com/hephaestus-build/Hephaestus/issues/4997), [#4973](https://github.com/hephaestus-build/Hephaestus/issues/4973), [#4987](https://github.com/hephaestus-build/Hephaestus/issues/4987)). |
 | `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. Verify that the same mentoring relationship continues in a verified Slack DM after opt-in. Record the candidate build and publishable evidence of the review, citations, opt-in, verified route, and continuation ([#4879](https://github.com/hephaestus-build/Hephaestus/issues/4879), [#4885](https://github.com/hephaestus-build/Hephaestus/issues/4885), [#4888](https://github.com/hephaestus-build/Hephaestus/issues/4888)). This is the M7 path. Run the full mentor acceptance gate after it passes. |
 | `reviews-workflow` | Record the [one-build acceptance and cutover evidence in #5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) on one pinned build. Link the compatibility and parity results and the rollback drill. Show that existing reviews keep their data and audiences. Show that cutover produces exactly one scheduled run and one delivery. |
-| `production-watch` | Record when the candidate ran in production and the results at the end of the watch. Every [service level objective](/admin/observability#service-level-objectives) is met. The event inbox has no dead letters. Wasted model spend is below 5 %. The watch has no fixed minimum duration ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). |
+| `production-watch` | Record when the candidate ran in production and the results at the end of the watch. Every [service level objective](/admin/observability#service-level-objectives) is met. The event inbox has no failed events. Wasted model spend is below 5 %. The watch has no fixed minimum duration ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). |
 | `timing-and-capacity` | The results, tested envelope, and cost estimate from running the comment-timing and capacity benchmarks by hand on the candidate ([#4949](https://github.com/hephaestus-build/Hephaestus/issues/4949)). |
 | `speech` | English and German dictation and read-aloud spot-checks on the candidate with a provider that supports speech endpoints ([#4970](https://github.com/hephaestus-build/Hephaestus/issues/4970)). Add a spot-check for speech-to-speech voice when it ships. |
 | `operator-confirmations` | For the candidate deployment, record privacy statement approval, the existing GitHub App grants and authenticated connection, and the GitLab default URL. Record a fresh candidate visual baseline and closure of the research participant mapping ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). |

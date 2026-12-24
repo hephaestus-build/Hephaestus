@@ -177,6 +177,12 @@ public record WorkspaceProperties(
                 repositoriesToMonitor = List.of();
             }
         }
+
+        @Override
+        public String toString() {
+            return "DefaultProperties[login=" + login + ", token=***, repositoriesToMonitor=" + repositoriesToMonitor
+                    + "]";
+        }
     }
 
     /**
@@ -189,5 +195,10 @@ public record WorkspaceProperties(
     public record GitLabDefaultProperties(
             @Nullable String login,
             @Nullable String token,
-            @Nullable String serverUrl) {}
+            @Nullable String serverUrl) {
+        @Override
+        public String toString() {
+            return "GitLabDefaultProperties[login=" + login + ", token=***, serverUrl=" + serverUrl + "]";
+        }
+    }
 }

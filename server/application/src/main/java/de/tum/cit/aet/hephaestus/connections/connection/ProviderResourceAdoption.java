@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -60,19 +61,19 @@ public class ProviderResourceAdoption {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireAdoptable(
             ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        requireNoRemoval(resources.withLessExact(resources.namedBy(target.kind(), config, credential)));
+        requireNoRemoval(target.kind(), resources.withLessExact(resources.namedBy(target.kind(), config, credential)));
     }
 
-    private void requireNoRemoval(List<ProviderResource> targets) {
+    /** @param kind the tool of {@code targets}. A connection of another tool holds none of them. */
+    private void requireNoRemoval(IntegrationKind kind, List<ProviderResource> targets) {
         operations.coordinate(targets);
         // A removal that its connection requested before its resources were captured has no removal row yet.
-        boolean uncapturedRemoval =
-                connections
-                        .findByStateAndProviderResourceCleanupRequestedAtNotNull(ConnectionState.DISCONNECTED)
-                        .stream()
-                        .filter(owner -> !owner.providerOperationWasCaptured())
-                        .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
-                        .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old)));
+        boolean uncapturedRemoval = connections
+                .findByKindAndStateAndProviderResourceCleanupRequestedAtNotNull(kind, ConnectionState.DISCONNECTED)
+                .stream()
+                .filter(owner -> !owner.providerOperationWasCaptured())
+                .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
+                .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old)));
         if (uncapturedRemoval || operations.isPending(targets)) throw pendingRemoval();
     }
 
@@ -86,7 +87,7 @@ public class ProviderResourceAdoption {
         targets.addAll(resources.namedBy(owner.toRef(), next, credential));
         targets.addAll(operations.resourcesOf(owner.getWorkspaceId(), owner.getId()));
         operations.coordinate(resources.withLessExact(targets));
-        requireNoRemoval(resources.withLessExact(resources.namedBy(owner.toRef(), next, credential)));
+        requireNoRemoval(owner.getKind(), resources.withLessExact(resources.namedBy(owner.toRef(), next, credential)));
     }
 
     /**

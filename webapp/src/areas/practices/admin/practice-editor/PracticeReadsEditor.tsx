@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 
 import { cn } from "cn";
 import type { PracticeReadSource, ReadSourceOption } from "@/api/types.gen";
@@ -51,6 +51,11 @@ export interface PracticeReadsEditorProps {
 	readSources: readonly ReadSourceOption[];
 	sources: readonly PracticeReadSource[];
 	onChange: (sources: PracticeReadSource[]) => void;
+	/**
+	 * The sources that were captured whole when they left Required, so that Required brings that back. The parent
+	 * holds it, because this editor unmounts while Hephaestus does not review the practice.
+	 */
+	wholeBefore: RefObject<Set<string>>;
 	/** Prefix for control ids, so a form-level error can send focus to the control that failed. */
 	idPrefix: string;
 	/** The legend, so a scan's reads and the practice's own read as two different lists. */
@@ -64,6 +69,7 @@ export function PracticeReadsEditor({
 	readSources,
 	sources,
 	onChange,
+	wholeBefore,
 	idPrefix,
 	legend = "Reads",
 	disabled = false,
@@ -80,6 +86,17 @@ export function PracticeReadsEditor({
 			setOpen(true);
 		}
 	}
+	const chooseSegment = (option: ReadSourceOption, segment: SegmentedChoice) => {
+		const choice = readNeedOf(sources, option.source);
+		if (choice === "COMPLETE") {
+			wholeBefore.current.add(option.source);
+		} else if (choice === "REQUIRED") {
+			wholeBefore.current.delete(option.source);
+		}
+		const whole =
+			segment === "REQUIRED" && wholeBefore.current.has(option.source) && canReadComplete(option);
+		onChange(withReadNeed(sources, option.source, whole ? "COMPLETE" : segment));
+	};
 	const required = readSources.filter((option) => {
 		const need = readNeedOf(sources, option.source);
 		return need === "REQUIRED" || need === "COMPLETE";
@@ -159,6 +176,7 @@ export function PracticeReadsEditor({
 										choice={readNeedOf(sources, option.source)}
 										idPrefix={idPrefix}
 										disabled={disabled}
+										onSegmentChange={(segment) => chooseSegment(option, segment)}
 										onChoiceChange={(choice) =>
 											onChange(withReadNeed(sources, option.source, choice))
 										}
@@ -178,10 +196,18 @@ interface SourceRowProps {
 	choice: ReadChoice;
 	idPrefix: string;
 	disabled: boolean;
+	onSegmentChange: (segment: SegmentedChoice) => void;
 	onChoiceChange: (choice: ReadChoice) => void;
 }
 
-function SourceRow({ option, choice, idPrefix, disabled, onChoiceChange }: SourceRowProps) {
+function SourceRow({
+	option,
+	choice,
+	idPrefix,
+	disabled,
+	onSegmentChange,
+	onChoiceChange,
+}: SourceRowProps) {
 	const controlId = `${idPrefix}-source-${option.source}`;
 	return (
 		<li
@@ -211,7 +237,7 @@ function SourceRow({ option, choice, idPrefix, disabled, onChoiceChange }: Sourc
 				disabled={disabled}
 				aria-label={`How ${option.label} is read`}
 				value={segmentOf(choice)}
-				onValueChange={(next) => onChoiceChange(next)}
+				onValueChange={onSegmentChange}
 			>
 				{READ_CHOICE_OPTIONS.map((segment) => (
 					<label

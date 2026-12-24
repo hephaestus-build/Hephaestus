@@ -35,7 +35,6 @@ export function problemDetailOf(
  */
 export const PROBLEM_TYPE_SLUGS = [
 	"account-changed",
-	"account-erasure-accepted",
 	"account-not-active",
 	"attempt-limit",
 	"changed-since-shown",

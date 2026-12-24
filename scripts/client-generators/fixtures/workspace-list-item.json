@@ -4,6 +4,7 @@
 	"displayName": "Octo Org",
 	"id": 42,
 	"linkHosts": ["github.com"],
+	"onlyOwner": false,
 	"practicesEnabled": true,
 	"publishesPublicActivity": false,
 	"status": "ACTIVE",

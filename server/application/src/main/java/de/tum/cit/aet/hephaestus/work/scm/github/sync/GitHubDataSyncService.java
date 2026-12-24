@@ -732,13 +732,12 @@ public class GitHubDataSyncService {
         }
 
         try {
-            var organization =
-                    again(scopeId, () -> organizationSyncService.syncOrganization(scopeId, organizationLogin));
-            if (organization != null) {
+            var synced = again(scopeId, () -> organizationSyncService.syncOrganization(scopeId, organizationLogin));
+            if (synced != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
 
-                organizationMembershipListener.onOrganizationMembershipsSynced(
-                        new OrganizationSyncedEvent(organization.getId(), organizationLogin, false));
+                organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
+                        synced.organization().getId(), organizationLogin, synced.rosterComplete()));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
             }
         } catch (InstallationNotFoundException | ConnectionEndedException e) {

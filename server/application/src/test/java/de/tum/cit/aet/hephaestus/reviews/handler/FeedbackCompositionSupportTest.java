@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
+import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -135,7 +136,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
 
     @Test
     void shouldExposeTheAuthorizedOlderWorkThroughThePageSupportWireContract() {
-        when(references.items(1, List.of(42L, 84L)))
+        when(references.modelItems(1, List.of(42L, 84L)))
                 .thenReturn(Map.of(42L, item(42, "Current menu work", 17), 84L, item(84, "Earlier menu work", 9)));
 
         var read = composition.read(job, admitted);
@@ -177,8 +178,8 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                 true,
                 null);
 
-        assertThatThrownBy(() ->
-                        composition.check(job, request.apply("The severity is MAJOR."), rows, read, anchors, false))
+        var admitted = new AdmittedResultProjectionService.Admitted(rows, Set.of(), anchors);
+        assertThatThrownBy(() -> composition.check(job, request.apply("The severity is MAJOR."), admitted, read, false))
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.rule()).isEqualTo("ONLY_REVIEW_TERMS");
                     assertThat(refused.field()).isEqualTo("notes[1]");
@@ -186,7 +187,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
         verify(feedback, never()).checkPackage(anyLong(), any(), any(), any());
 
         var kept = request.apply("The severity is MAJOR. Keep the failure cause.");
-        composition.check(job, kept, rows, read, anchors, false);
+        composition.check(job, kept, admitted, read, false);
         verify(feedback).checkPackage(anyLong(), any(), any(), any());
     }
 
@@ -202,7 +203,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
     void shouldKeepMissingDisplayMetadataUnknownWithoutChangingTheSupportDecision(boolean indexed) {
         var unknown = new ItemRefDTO(
                 "84", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null, null);
-        when(references.items(1, List.of(42L, 84L))).thenReturn(indexed ? Map.of(84L, unknown) : Map.of());
+        when(references.modelItems(1, List.of(42L, 84L))).thenReturn(indexed ? Map.of(84L, unknown) : Map.of());
 
         var read = composition.read(job, admitted);
         var json = new JsonMapper().valueToTree(FeedbackCompositionService.page(read));

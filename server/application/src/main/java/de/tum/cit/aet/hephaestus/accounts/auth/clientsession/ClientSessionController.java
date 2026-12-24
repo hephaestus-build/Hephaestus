@@ -74,16 +74,33 @@ public class ClientSessionController {
             @NotNull @Pattern(regexp = Pkce.SECRET_PATTERN) String code,
 
             @NotNull @Pattern(regexp = Pkce.VERIFIER_PATTERN)
-            String codeVerifier) {}
+            String codeVerifier) {
+        @Override
+        public String toString() {
+            return "ClientTokenRequestDTO[clientId=" + clientId + ", redirectUri=" + redirectUri
+                    + ", code=***, codeVerifier=***]";
+        }
+    }
 
     public record ClientRefreshRequestDTO(
-            @NotNull @Pattern(regexp = Pkce.SECRET_PATTERN) String refreshToken) {}
+            @NotNull @Pattern(regexp = Pkce.SECRET_PATTERN) String refreshToken) {
+        @Override
+        public String toString() {
+            return "ClientRefreshRequestDTO[refreshToken=***]";
+        }
+    }
 
     public record ClientSessionTokensDTO(
             @NonNull String accessToken,
             @NonNull Instant accessTokenExpiresAt,
             @NonNull String refreshToken,
-            @NonNull Instant sessionExpiresAt) {}
+            @NonNull Instant sessionExpiresAt) {
+        @Override
+        public String toString() {
+            return "ClientSessionTokensDTO[accessToken=***, accessTokenExpiresAt=" + accessTokenExpiresAt
+                    + ", refreshToken=***, sessionExpiresAt=" + sessionExpiresAt + "]";
+        }
+    }
 
     @GetMapping("/configuration")
     @Operation(

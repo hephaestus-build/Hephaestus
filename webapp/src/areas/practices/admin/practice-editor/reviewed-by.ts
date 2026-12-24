@@ -56,7 +56,7 @@ export function withReviewer(
 		reads: { ...definition.reads, contract: sourceContract },
 		reviewedBy: reviewedByOf({
 			by: reviewer.by,
-			humanReason: { description: reviewer.by === "PEOPLE" ? reviewer.reason : "" },
+			humanReason: { description: reviewer.by === "PEOPLE" ? reviewer.reason.trim() : "" },
 			limits: definition.reviewedBy.limits,
 		}),
 	};
@@ -80,10 +80,7 @@ export function reviewedByDraftOf(reviewedBy: ReviewedBy): ReviewedByDraft {
 export function reviewedByOf(draft: ReviewedByDraft): ReviewedByInput {
 	return {
 		by: draft.by,
-		humanReason:
-			draft.by === "PEOPLE"
-				? { ...draft.humanReason, description: draft.humanReason.description.trim() }
-				: null,
+		humanReason: draft.by === "PEOPLE" ? draft.humanReason : null,
 		limits: draft.limits,
 	};
 }
