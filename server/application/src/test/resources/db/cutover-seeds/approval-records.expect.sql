@@ -1,5 +1,5 @@
--- The unsent feedback that was rejected last is rejected by its own state, and all other feedback keeps its state. Each
--- approved feedback has one mark in its checks. Only the withdrawal and the restoration remain, unchanged.
+-- The unsent feedback that was rejected last is rejected by its own state, and all other feedback keeps its state. Exactly
+-- the approved feedback has a mark in its checks. Only the withdrawal and the restoration remain, unchanged.
 DO $$
 BEGIN
     IF EXISTS (

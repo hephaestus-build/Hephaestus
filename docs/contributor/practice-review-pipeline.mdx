@@ -2535,7 +2535,8 @@ The first write checks the delivery policy, as for any send, and a send that mis
 
 The command stays `PENDING` until the sends of the copy end.
 `CardCommandSettlement` then settles it in the transaction that ends the last send.
-A mark as incorrect that cancels the send before it starts settles the command in its own transaction.
+A person can remove a mark as incorrect while the work cannot be read.
+This cancels a send that has not started, and settles the command in the same transaction.
 
 `WITHDRAW` is `DONE` when every copy is confirmed off the work.
 A copy that is posted, or whose write or restore has an unknown result, makes it `REFUSED`.

@@ -62,11 +62,20 @@ class ApprovalRecordsMigrationTest {
         feedback(database, 5, "ON_WORK", "FAILED|");
         copy(database, 5, "'FAILED', now(), 'ABSENT', NULL, NULL");
         decision(database, 7, 5, "REJECT", 1);
+        PracticeMigrationFixture.execute(database, """
+                UPDATE feedback_copy SET stop_reason = CASE state WHEN 'FAILED' THEN 'DELIVERY_UNCONFIRMED'
+                                                                  ELSE 'RESULT_MARKED_INCORRECT' END""");
 
         upgrade(database);
 
         assertThat(PracticeMigrationFixture.column(database, states(1, 5)))
                 .containsExactly("1 REJECTED|", "2 REJECTED|", "3 REJECTED|", "4 REJECTED|", "5 REJECTED|");
+        // Only a planned copy changes. These two have ended already.
+        assertThat(
+                        PracticeMigrationFixture.column(
+                                database,
+                                "SELECT right(id::text, 1) || ' ' || state || '|' || stop_reason FROM feedback_copy ORDER BY id"))
+                .containsExactly("1 WITHHELD|RESULT_MARKED_INCORRECT", "5 FAILED|DELIVERY_UNCONFIRMED");
         assertThat(PracticeMigrationFixture.column(database, "SELECT count(*) FROM feedback_decision"))
                 .containsExactly("0");
     }
@@ -113,6 +122,12 @@ class ApprovalRecordsMigrationTest {
         // write.
         send(database, 2, 1, "'PENDING'");
         copy(database, 1, "'PLANNED', NULL, NULL, NULL, NULL");
+        // This send has ended already.
+        send(database, 4, 1, "NULL");
+        PracticeMigrationFixture.execute(
+                database,
+                "UPDATE agent_action SET state='CANCELLED', stop_reason='EXPIRED', payload=NULL, ended_at=now()"
+                        + " WHERE delivery_key='approval-records-4'");
         feedback(database, 2, "ON_WORK", "READY|");
         decision(database, 2, 2, "APPROVE", 1);
         send(database, 3, 2, "NULL");
@@ -129,7 +144,10 @@ class ApprovalRecordsMigrationTest {
                        || '|' || (ended_at IS NOT NULL)
                 FROM agent_action ORDER BY id"""))
                 .containsExactly(
-                        "1 CANCELLED|WITHDRAWN|true|true", "2 ADMITTED||false|false", "3 ADMITTED||false|false");
+                        "1 CANCELLED|WITHDRAWN|true|true",
+                        "2 ADMITTED||false|false",
+                        "3 ADMITTED||false|false",
+                        "4 CANCELLED|EXPIRED|true|true");
     }
 
     @Test
@@ -171,7 +189,8 @@ class ApprovalRecordsMigrationTest {
 
     /**
      * The review timing leaves out feedback that an admin approved. Before the upgrade it asks for the approval, after it
-     * for the mark in the checks, which a server wrote or which the upgrade adds. The answers are the same.
+     * for the mark in the checks. The upgrade gives the mark to exactly the feedback with an approval, so the answers are the
+     * same.
      */
     @Test
     void shouldLeaveApprovedFeedbackOutOfTheTimingBeforeAndAfterTheUpgrade() throws Exception {
@@ -192,16 +211,23 @@ class ApprovalRecordsMigrationTest {
         timed(database, 4, "{" + composition + "}");
         decision(database, 6, 4, "WITHDRAW", 1);
         timed(database, 5, "{}");
+        // A server that refused an approval wrote the mark too, but no decision. The feedback was posted later.
+        String refused = "\"APPROVED\":{\"checks\":[{\"stage\":\"APPROVED\",\"allowed\":false}],"
+                + "\"evaluatedAt\":\"2026-10-01T00:00:59Z\"}";
+        timed(database, 6, "{" + composition + "," + refused + "}");
+        // The refusal of a second approval wrote over the mark of the first one.
+        timed(database, 7, "{" + refused + "}");
+        decision(database, 7, 7, "APPROVE", 1);
         String now = timelines();
         String earlier = now.replace("f.checks->'APPROVED' IS NULL", """
                 NOT EXISTS(SELECT 1 FROM feedback_decision d WHERE d.workspace_id=f.workspace_id
                     AND d.feedback_id=f.id AND d.action='APPROVE')""");
         assertThat(earlier).isNotEqualTo(now);
-        assertThat(timedReviews(database, earlier)).containsExactly("4", "5");
+        assertThat(timedReviews(database, earlier)).containsExactly("4", "5", "6");
 
         upgrade(database);
 
-        assertThat(timedReviews(database, now)).containsExactly("4", "5");
+        assertThat(timedReviews(database, now)).containsExactly("4", "5", "6");
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT right(id::text, 1) || ' ' || (checks -> 'COMPOSITION' IS NOT NULL) || ' '
                        || coalesce((checks -> 'APPROVED')::text, 'none') FROM feedback ORDER BY id"""))
@@ -211,7 +237,10 @@ class ApprovalRecordsMigrationTest {
                         "2 true {\"checks\": [], \"evaluatedAt\": \"2026-10-01T00:02:00.000000Z\"}",
                         "3 false {\"checks\": [], \"evaluatedAt\": \"2026-10-01T00:01:00.000000Z\"}",
                         "4 true none",
-                        "5 false none");
+                        "5 false none",
+                        "6 true none",
+                        "7 false {\"checks\": [{\"stage\": \"APPROVED\", \"allowed\": false}],"
+                                + " \"evaluatedAt\": \"2026-10-01T00:00:59Z\"}");
     }
 
     /**
@@ -299,7 +328,7 @@ class ApprovalRecordsMigrationTest {
                 .param("workspaceId", 978001L)
                 .param(
                         "ids",
-                        IntStream.rangeClosed(1, 5)
+                        IntStream.rangeClosed(1, 7)
                                 .mapToObj(n -> UUID.fromString("00000000-0000-0000-0000-00000097974" + n))
                                 .toList())
                 .param("readableTeams", "{}")
