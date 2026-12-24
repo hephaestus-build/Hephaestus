@@ -1,7 +1,6 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 
-import { canonicalCiJobName } from "./lib/ci-job-name.ts";
-
+import { committedShards } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 import { median, percentile } from "./lib/statistics.ts";
@@ -44,42 +43,26 @@ export function selectLatencyRuns(
 		);
 }
 
-// The sampling window still holds runs from earlier integration shard layouts.
-// The numeric legacy layout had eight shards, independently of the current partition.
-const historicalNumericShards = 8;
-const INTEGRATION_LAYOUTS = [
-	["providers-and-startup", "application"],
-	["providers", "runtime-and-startup", "application"],
-	["providers", "runtime-and-startup", "practices-and-agent", "application"],
-	["providers", "runtime-and-startup", "practices-and-agent", "application", "review"],
-	["review", "1", "2", "3", "4", "5", "6", "7", "8"],
+const shardCount = committedShards();
+/** The jobs that a run needs to count as a full verification in the latency sample. */
+const FULL_VERIFICATION_JOBS = [
+	"Server tests / Unit",
+	"Server tests / Architecture",
+	"Server tests / Integration (review)",
+	...Array.from(
+		{ length: shardCount },
+		(_, index) => `Server tests / Integration (${index + 1} of ${shardCount})`,
+	),
+	"Quality / Webapp",
+	"Quality / Webapp stories",
+	"Browser tests / Webapp",
+	"Build / Database migrations",
+	"Build / Generated API",
 ];
 
 export function isFullVerification(jobs: readonly { name: string }[]) {
-	const names = new Set(jobs.map((job) => canonicalCiJobName(job.name)));
-	const integrationJobs = [...names].filter((name) =>
-		name.startsWith("Server tests / Integration ("),
-	);
-	return (
-		(names.has("Server tests / Unit and architecture") ||
-			(names.has("Server tests / Unit") && names.has("Server tests / Architecture"))) &&
-		[
-			"Quality / Webapp stories",
-			"Browser tests / Webapp",
-			"Build / Database migrations",
-			"Build / Generated API",
-		].every((name) => names.has(name)) &&
-		(names.has("Quality / Webapp") || names.has("Quality / Webapp / Gates")) &&
-		INTEGRATION_LAYOUTS.some(
-			(shards) =>
-				shards.length === integrationJobs.length &&
-				shards.every((shard) =>
-					names.has(
-						`Server tests / Integration (${/^\d+$/u.test(shard) ? `${shard} of ${historicalNumericShards}` : shard})`,
-					),
-				),
-		)
-	);
+	const names = new Set(jobs.map((job) => job.name));
+	return FULL_VERIFICATION_JOBS.every((name) => names.has(name));
 }
 
 /** A release candidate's run also generates release evidence, which is not verification latency. */
@@ -109,7 +92,7 @@ export const QUEUE_TIER_JOBS = [
  * server tests has `review`. Unit does not identify the tier: a layer of a stack and a draft run it too.
  */
 export function isFastTier(jobs: readonly { name: string }[]) {
-	const names = jobs.map((job) => canonicalCiJobName(job.name));
+	const names = jobs.map((job) => job.name);
 	return (
 		names.includes("Server tests / Integration (review)") &&
 		!names.some((name) => QUEUE_ONLY_JOBS.some((pattern) => pattern.test(name)))
@@ -137,13 +120,11 @@ export function queueTierFailures(
 		(group) =>
 			group.conclusion === "success" ||
 			group.conclusion === "failure" ||
-			group.failedJobs.some((name) => !verdictJob.test(canonicalCiJobName(name))),
+			group.failedJobs.some((name) => !verdictJob.test(name)),
 	);
 	const failed = completed.filter((group) => group.conclusion !== "success");
 	const queueTier = failed.filter((group) =>
-		group.failedJobs.some((name) =>
-			QUEUE_TIER_JOBS.some((pattern) => pattern.test(canonicalCiJobName(name))),
-		),
+		group.failedJobs.some((name) => QUEUE_TIER_JOBS.some((pattern) => pattern.test(name))),
 	).length;
 	return {
 		groups: completed.length,
@@ -196,9 +177,7 @@ export function classifyCancellation(
 	ancestors: readonly Record<string, unknown>[],
 	removals: readonly QueueRemoval[],
 ): Cancellation {
-	const failedJobs = failedJobNames(jobs).filter(
-		(name) => !verdictJob.test(canonicalCiJobName(name)),
-	);
+	const failedJobs = failedJobNames(jobs).filter((name) => !verdictJob.test(name));
 	if (failedJobs.length > 0) {
 		return { cause: "worker_failure", failedJobs };
 	}
