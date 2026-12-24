@@ -111,7 +111,7 @@ async function render(): Promise<void> {
 		const small = await readFigure(page, "hephaestus-small.png");
 
 		if (all || values.only === "extension") {
-			await exportExtensionAssets(page, small);
+			await exportExtensionAssets(page, large, small);
 		}
 		if (all || values.only === "figma") {
 			await captureIcon(
@@ -344,7 +344,7 @@ async function captureIcon(
 }
 
 /** Chrome's store guidance leaves 8px free on each side of a 128px icon. The toolbar sizes use the full width. */
-async function exportExtensionAssets(page: Page, small: string): Promise<void> {
+async function exportExtensionAssets(page: Page, large: string, small: string): Promise<void> {
 	for (const [size, figure] of [
 		[16, 16],
 		[32, 32],
@@ -356,10 +356,10 @@ async function exportExtensionAssets(page: Page, small: string): Promise<void> {
 			figure,
 		});
 	}
-	const figure = await scale(page, small, 32);
+	const figure = await scale(page, large, 172);
 	await page.setViewportSize({ width: 440, height: 280 });
 	await page.setContent(
-		`<style>${FONT_FACE}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Inter,sans-serif;background:#234fc4;color:#fff}.card{position:relative;isolation:isolate;height:100%;padding:28px;overflow:hidden;background:linear-gradient(125deg,#315fdc 0%,#244dc0 60%,#193792 100%)}.card::after{content:"";position:absolute;z-index:-1;width:320px;height:320px;right:-170px;top:30px;border:1px solid #ffffff20;border-radius:50%;box-shadow:0 0 0 38px #ffffff05,0 0 0 78px #ffffff04}.brand{display:flex;align-items:center;gap:11px;font-size:20px;font-weight:650;letter-spacing:-.5px}.mark{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;background:#fff}h1{margin:27px 0 25px;font-size:32px;line-height:1.13;letter-spacing:-1px;font-weight:700}.sites{display:flex;gap:8px}.site{padding:6px 11px;border:1px solid #ffffff30;border-radius:6px;background:#ffffff0a;font-size:13px;font-weight:550;line-height:18px}</style><main class="card"><div class="brand"><div class="mark"><img src="${figure}" alt=""></div><span>Hephaestus</span></div><h1>Practice reviews,<br>in context.</h1><div class="sites"><span class="site">GitHub</span><span class="site">GitLab</span></div></main>`,
+		`<style>${FONT_FACE}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Inter,sans-serif;background:#fff;color:#18181b}.card{position:relative;height:100%;padding:28px}.figure{position:absolute;right:2px;bottom:52px;width:172px;height:172px}.name{font-size:20px;font-weight:650;letter-spacing:-.4px;line-height:28px;margin-top:24px}h1{margin:14px 0 16px;font-size:32px;line-height:1.13;letter-spacing:-1px;font-weight:700}.sites{display:flex;gap:14px;color:#52525b;font-size:14px;font-weight:550;line-height:20px}</style><main class="card"><img class="figure" src="${figure}" alt=""><div class="name">Hephaestus</div><h1>Practice reviews,<br>in context.</h1><div class="sites"><span>GitHub</span><span>GitLab</span></div></main>`,
 	);
 	await page.evaluate(async () => document.fonts.ready);
 	await page.screenshot({
