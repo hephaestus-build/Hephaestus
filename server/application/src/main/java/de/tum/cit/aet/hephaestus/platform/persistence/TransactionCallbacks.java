@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Side effects that must not become visible unless the row they describe is durable. */
+/** Side effects that wait for the end of the transaction that asked for them. */
 public final class TransactionCallbacks {
 
     private TransactionCallbacks() {}
@@ -23,6 +23,24 @@ public final class TransactionCallbacks {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    /**
+     * Run {@code action} once the current transaction has ended, also when it rolled back, or immediately when there
+     * is no transaction. The connection of the ended transaction is still bound then, so an {@code action} that uses
+     * the database needs a new transaction of its own.
+     */
+    public static void afterCompletion(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
                 action.run();
             }
         });

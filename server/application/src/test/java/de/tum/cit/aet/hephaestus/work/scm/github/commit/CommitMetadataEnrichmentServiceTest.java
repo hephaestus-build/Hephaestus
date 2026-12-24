@@ -153,7 +153,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         }
     }
 
-    /** An erased person gets no contributor row, and their commit keeps the text the erasure cleared (#6189). */
+    /** An erased person gets no contributor row, and the commit loses their part (#6189, #6850). */
     @Nested
     class ErasedPeople {
         private static final String HEADLINE = "Pair on the erasure";
@@ -162,7 +162,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         @SuppressWarnings("unchecked")
-        void shouldStoreNoRowForAnErasedAuthorAndKeepTheCommitTextAsTheErasureLeftIt() {
+        void shouldStoreNoRowForAnErasedAuthorAndMarkTheirCommit() {
             String sha = "d".repeat(40);
             Long commitId = 45L;
             Commit commit = commitNeedingEnrichment(sha, commitId);
@@ -197,6 +197,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(
                             commitId, 2002L, "COMMITTER", "Committer", "committer@example.com", 0);
+            verify(commitRepository).markErased(commitId, true, false, false);
             verify(commitRepository)
                     .updateEnrichmentMetadata(
                             eq(commit.getId()),
@@ -257,6 +258,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     .upsertContributorByNativeUserId(commitId, 2101L, "AUTHOR", "Author", "author@example.com", 0);
             verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(anyLong(), eq(2102L), anyString(), any(), any(), anyInt());
+            verify(commitRepository).markErased(commitId, false, false, true);
             verifyTextWrites(commitId, 1, null, null, null);
             verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
         }
@@ -320,6 +322,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(
                             anyLong(), any(), anyString(), any(), eq("3001+erased@users.noreply.github.com"), anyInt());
+            verify(commitRepository).markErased(commitId, false, true, false);
             // No write names a signer, so the update keeps a live signer that the erasure left.
             verifyTextWrites(commitId, 1, null, null, null);
             verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);

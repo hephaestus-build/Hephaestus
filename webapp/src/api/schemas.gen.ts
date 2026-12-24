@@ -6135,6 +6135,16 @@ export const GeneratedPathReviewSchema = {
 	required: ["excludedPaths", "patterns", "reason", "withheld"],
 } as const;
 
+export const GetStartedRequestSchema = {
+	type: "object",
+	properties: {
+		hidden: {
+			type: "boolean",
+		},
+	},
+	required: ["hidden"],
+} as const;
+
 export const GitHubAccountTypeSchema = {
 	type: "string",
 	enum: ["USER", "ORGANIZATION"],
@@ -8632,6 +8642,18 @@ export const LlmUsageByJobTypeSchema = {
 		"totalCalls",
 		"unpricedEventCount",
 	],
+} as const;
+
+export const LoginProviderDependentAccountsSchema = {
+	type: "object",
+	description: "The accounts that depend on a login provider.",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+			description: "active accounts with no other sign-in; absent for 1 to 4",
+		},
+	},
 } as const;
 
 export const LoginProviderProviderTypeSchema = {
@@ -12795,6 +12817,7 @@ export const ProblemDetailSchema = {
 				"no_access",
 				"not_owner",
 				"not_confirmed",
+				"other_account",
 				"installation_unusable",
 			],
 		},
@@ -13811,12 +13834,16 @@ export const PublicActivityPersonWeekSchema = {
 
 export const PublicActivityPolicySchema = {
 	type: "object",
+	description: "The policy with the revision that a change must name in <code>If-Match</code>.",
 	properties: {
 		allowed: {
 			type: "boolean",
 		},
+		etag: {
+			type: "string",
+		},
 	},
-	required: ["allowed"],
+	required: ["allowed", "etag"],
 } as const;
 
 export const PublicActivityRepositorySchema = {
@@ -18054,6 +18081,8 @@ export const ReviewRequestReasonSchema = {
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
 		"CONSENT_WITHHELD",
+		"COMMIT_AUTHOR_UNKNOWN",
+		"COMMITS_UNREADABLE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
@@ -21434,7 +21463,8 @@ export const TeamProjectJoinSchema = {
 
 export const TeamProjectJoinLinkSchema = {
 	type: "object",
-	description: "A team project's join link. A signed-in person who has it can join the team",
+	description:
+		"A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it",
 	properties: {
 		createdAt: {
 			type: "string",
@@ -22775,6 +22805,16 @@ export const UpdateProductFeedbackSharingSchema = {
 		},
 	},
 	required: ["allowPublic", "mention"],
+} as const;
+
+export const UpdatePublicActivityPolicySchema = {
+	type: "object",
+	properties: {
+		allowed: {
+			type: "boolean",
+		},
+	},
+	required: ["allowed"],
 } as const;
 
 export const UpdatePublicUsagePolicySchema = {
@@ -24486,6 +24526,10 @@ export const WorkspaceOnboardingSchema = {
 		enabled: {
 			type: "boolean",
 		},
+		getStartedHidden: {
+			type: "boolean",
+			description: "Whether this member hid Get started in this workspace",
+		},
 		links: {
 			type: "array",
 			items: {
@@ -24504,7 +24548,7 @@ export const WorkspaceOnboardingSchema = {
 				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
 		},
 	},
-	required: ["aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
+	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
 } as const;
 
 export const WorkspaceOnboardingLinkSchema = {

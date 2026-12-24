@@ -181,6 +181,20 @@ All twelve modules are closed. The architecture tests check their declared depen
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) lists the exceptions and the checks that prevent new ones.
 [Workspace context](./workspace-context) owns tenant enforcement.
 
+### Module borders
+
+The server moves from twelve modules to ten. `server/application/src/test/resources/architecture/target-modules.tsv` lists them from low to high, and gives each package its module.
+This order is where the server goes ([#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479)), and not yet how it is packaged: `ModulithVerificationTest` still checks the twelve modules.
+`ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
+
+If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
+After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` refuses more uses of one module by another than the base has.
+
+If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
+To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
+
+When all contracts of a module exist, set it to `closed` in the map and add the uses that remain to the lists. Then other modules can only add uses of its `contract` package and its annotations.
+
 ### The Mentor module
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
@@ -400,7 +414,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `accounts` | Sign-in, linked identities, profile, audit of configuration changes, account erasure and export | Customer/Supplier: it supplies the audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `aimodels` | Permission and metering of model calls | Customer/Supplier: Reviews and the Mentor call models through Agent Runs. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `calibration` | The comparison of candidates and its report | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `calibration` | Trials of practice versions on real work | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `connections` | Installations, credential generations, the inbox for provider events, verified route headers and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `delivery` | Authorized effects, account notifications and their receipts | Customer/Supplier: modules that request an effect or a notification | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `mentor` | The personal mentor: its mailbox, requests, conversations, settings and feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
@@ -628,7 +642,7 @@ The [repository review guide](/user/repository-reviews) describes how to run one
 ## Diagram map
 
 Each architecture diagram answers one question.
-Every structural view uses one legend. [Documentation guide § Structural maps in HyLiMo](./documentation-guide.mdx#structural-maps-in-hylimo) explains it.
+A structural view has a legend, or the text before it explains the lines. [Documentation guide § Structural maps in HyLiMo](./documentation-guide.mdx#structural-maps-in-hylimo) explains the notation.
 
 | Question | View | Page |
 | --- | --- | --- |
@@ -636,6 +650,7 @@ Every structural view uses one legend. [Documentation guide § Structural maps i
 | What runs, and what may each part reach? | Containers and trust boundaries | [Containers and trust boundaries](#containers-and-trust-boundaries) |
 | Where does each part run on a cluster, and who deploys and runs it? | Deployment | [Helm chart reference](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) |
 | Which part of the server owns which work? | Components of the server | [Components of the server](#components-of-the-server) |
+| Which part of Connections has which responsibility? | Components of Connections | [Connections](./connections.mdx#the-five-parts) |
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |

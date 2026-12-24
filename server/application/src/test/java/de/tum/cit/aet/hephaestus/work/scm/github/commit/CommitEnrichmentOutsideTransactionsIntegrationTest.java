@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -159,6 +160,47 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 .isZero();
         assertThat(commits.findShasWithoutContributorsByRepositoryId(repository.getId()))
                 .containsExactly(refused);
+    }
+
+    /** GitHub names an erased author on a commit without a link: their part goes, and the committer's row is stored. */
+    @Test
+    void shouldRemoveTheErasedAuthorsPartAndStoreTheCommitterWhenGitHubNamesTheAuthor() {
+        String sha = sha();
+        long commitId = commit(sha);
+        jdbc.update(
+                "INSERT INTO commit_file_change(commit_id,filename,change_type,additions,deletions,changes)"
+                        + " VALUES (?,'secret-plan.md','ADDED',1,0,1)",
+                commitId);
+        long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
+        var answer = new HashMap<>(commitData(sha, "VALID"));
+        answer.put(
+                "authors",
+                Map.of(
+                        "nodes",
+                        List.of(Map.of(
+                                "name", "Gone", "email", "author@example.com", "user", Map.of("databaseId", erased)))));
+        answer.put("committer", Map.of("name", "Committer", "email", "committer@example.com"));
+        answer(0, answer);
+
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT message, author_email, additions, author_erased, committer_erased FROM git_commit WHERE id = ?",
+                        commitId))
+                .containsEntry("message", "")
+                .containsEntry("author_email", null)
+                .containsEntry("additions", 10)
+                .containsEntry("author_erased", true)
+                .containsEntry("committer_erased", false);
+        assertThat(jdbc.queryForList(
+                        "SELECT role || ' ' || email FROM commit_contributor WHERE commit_id = ?",
+                        String.class,
+                        commitId))
+                .containsExactly("COMMITTER committer@example.com");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_file_change WHERE commit_id = ?", Long.class, commitId))
+                .isZero();
     }
 
     /** Applies the listener's own {@code @Transactional}, as its Spring proxy does. */

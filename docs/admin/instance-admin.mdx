@@ -130,6 +130,25 @@ A provider login that is not linked to the account creates a new account at sign
 The person can sign in again.
 If the account has a verified email address, Hephaestus sends a security notice that the account is unblocked.
 
+## Login providers
+
+Under **Instance administration → Login providers**, you add, change, disable and delete login providers.
+
+Before you disable or delete a provider, the confirmation shows how many active accounts sign in only with it.
+Those accounts cannot sign in without the provider.
+A count of 1 to 4 shows as **1 to 4 accounts**.
+
+These are not another way to sign in:
+
+- a passkey
+- a connected Slack or Outline account
+- a disabled provider
+- a GitLab provider whose private host you [removed from the list](./private-network#admit-a-git-provider-on-a-private-network).
+
+A provider that the server configuration added shows **Seeded**.
+If you delete a provider that the configuration still sets, the next start of the server can add it again and enable it.
+To keep a provider off, disable it.
+
 ## Workspaces
 
 1. Inspect workspace metadata and status.

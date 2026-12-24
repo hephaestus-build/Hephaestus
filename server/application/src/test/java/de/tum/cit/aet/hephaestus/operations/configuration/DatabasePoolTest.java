@@ -25,7 +25,18 @@ class DatabasePoolTest extends BaseUnitTest {
         assertThat(poolSize("48")).isEqualTo(48);
     }
 
+    /** The test profile has a shorter lock bound, so only this test sees the shipped one. */
+    @Test
+    void shouldBoundLockWaitsAndIdleTransactionsInTheShippedPool() throws IOException {
+        assertThat(pool(null).getDataSourceProperties())
+                .containsEntry("options", "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s");
+    }
+
     private static int poolSize(@Nullable String override) throws IOException {
+        return pool(override).getMaximumPoolSize();
+    }
+
+    private static HikariConfig pool(@Nullable String override) throws IOException {
         var environment = new MockEnvironment();
         // The first document of application.yml is the one no profile activates.
         environment
@@ -38,7 +49,6 @@ class DatabasePoolTest extends BaseUnitTest {
         }
         return Binder.get(environment)
                 .bind("spring.datasource.hikari", HikariConfig.class)
-                .orElseThrow(IllegalStateException::new)
-                .getMaximumPoolSize();
+                .orElseThrow(IllegalStateException::new);
     }
 }

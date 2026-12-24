@@ -1,0 +1,88 @@
+---
+title: Connections
+description: The five parts of the Connections module, the interfaces between them, and what each part is responsible for.
+page_type: explanation
+---
+
+Connections knows which providers a workspace is connected to, and it makes the API calls to them. Work runs Git with a credential from Connections.
+Every webhook of a provider enters here. Connections checks who sent it and hands the event on.
+It does not decide what a pull request or a message means. Work and the Mentor decide that. [System design](./system-design.mdx) shows the other modules.
+
+A **connection** joins one workspace with one account at a provider: GitHub, GitLab, Slack or Outline.
+The part **Connection** keeps the connections.
+
+## The five parts
+
+This view answers one question: which part has which responsibility, and through which interfaces does it work with the others?
+Start at the left border, where the other modules and the web app are. The providers are at the right border.
+
+It is a UML component diagram. The outer box, the frame, is the module.
+The part that offers an interface has the full circle. The part that uses it has the half circle.
+A small square on the frame passes an interface to the part behind it. There the view shows only the side of Connections, and the table below the picture names the other side.
+Active Connections and Event Handling appear twice: at the border for the other modules, and inside for another part.
+
+<SystemDiagram name="connections" title="Component view: Connections" alt="Component diagram of Connections: Connection, Provider Adapter, Provider Resource Cleanup, Webhook Receiver and Event Inbox, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Provider Calls | Provider Adapter | Work, Delivery, Mentor |
+| Connections API | Connection | The web app |
+| Connection Events | Connection | Work, Delivery, Mentor, Reviews |
+| Active Connections | Connection | Work, Delivery, Mentor, Event Inbox |
+| Data Erasure | Work, Mentor, Reviews | Connection |
+| Event Handling | Work, Mentor, Provider Adapter | Event Inbox |
+| Provider API | The provider | Provider Adapter |
+| Provider Webhooks | Webhook Receiver | The provider |
+| Stored Credentials | Connection | Provider Adapter |
+| Connection Setup | Provider Adapter | Connection |
+| Access Changes | Connection | Provider Adapter |
+| Cleanup Requests | Provider Resource Cleanup | Connection |
+| Resource Deletion | Provider Adapter | Provider Resource Cleanup |
+| Event Intake | Event Inbox | Webhook Receiver |
+| Webhook Verification | Provider Adapter | Webhook Receiver |
+
+</SystemDiagram>
+
+The Java types of each interface are in [`connections-interfaces.tsv`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/resources/architecture/connections-interfaces.tsv). An interface over HTTP has none.
+`ConnectionsComponentsArchTest` compares the code with that file.
+
+Each part has its own package in the server:
+
+| Part | Its responsibility | Package |
+| --- | --- | --- |
+| Connection | Keeps each connection with its credential, its webhooks and its problems. It is the only part that starts or ends a connection. | `connections.connection` |
+| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `connections.provider` and the memory of limits in `connections.provider.calls`. | `connections.provider.<name>` |
+| Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `connections.cleanup` |
+| Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
+| Event Inbox | Stores an event at most once for each workspace that gets it, and an event about a GitHub installation once without a workspace. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
+
+Some interfaces need more than their name:
+
+- **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
+- **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
+- **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app.
+- **Connection Events.** Connection publishes an event and the other modules listen. When GitHub, GitLab or Outline is connected, Work starts the first sync.
+- **Event Handling.** The inbox hands a pull request to Work. The event that our GitHub App was installed, suspended or removed goes to the adapter.
+- **Data Erasure.** Connection decides when the data of an ended connection goes, and each module deletes its own rows.
+
+## When a provider refuses or does not answer
+
+- **Limits.** The adapter remembers when a provider told it to wait, and makes no call under that limit before then, for at most one day. Each server learns the limits on its own, and a restart forgets them.
+- **Events.** The inbox repeats the handling of an event. [Webhook delivery and retry order](./ingest-durability.mdx) has the rules.
+- **Webhooks.** Connection records a webhook before the adapter creates it. If the answer of the provider is lost, a later check finds the webhook and removes it.
+- **Refused credentials.** The adapter reports them through Access Changes. Connection shows the problem to the admin.
+- **Removals.** The cleanup repeats a removal. 24 hours after a disconnect, Hephaestus can delete the credential that the removal needs. Then an instance admin [finishes the removal](/admin/instance-admin#provider-resource-cleanup).
+
+## What the view leaves out
+
+- **Two interfaces of the adapter.** Through Workspace Setup, the GitHub adapter has Work find or create the workspace of an installation. Through Webhook Paths, each provider names its webhook addresses, and the server opens only these webhook addresses without a sign-in.
+- **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `ProviderEventAdmission`. It can handle the event there.
+- **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.
+- **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection.
+- **Figma.** A workspace does not connect to Figma. [ADR 0185](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) gives the reasons.
+
+## Next steps
+
+- [Webhook delivery and retry order](./ingest-durability.mdx) owns the rules of the inbox.
+- [Sync lifecycle](./sync-lifecycle.mdx) says what Work does with a connection.
+- [Provider resource cleanup](./provider-resource-cleanup.mdx) owns the rules of a removal.

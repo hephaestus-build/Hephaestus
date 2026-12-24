@@ -194,8 +194,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         var review = reconciler.findOrCreateCommentedReview(
                 parent,
                 fixture.author(),
-                discussionId,
-                NOTE_AT,
+                new GitLabReviewReconciler.Discussion(discussionId, NOTE_AT, null),
                 fixture.providerId(),
                 ProcessingContext.forSync(fixture.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB));
 
@@ -248,7 +247,11 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         Fixture fixture = fixture(true);
         PullRequest parent = detachedPullRequest(fixture);
         var created = Objects.requireNonNull(reconciler.findOrCreateCommentedReview(
-                parent, fixture.author(), "detached-diff-" + fixture.parentId(), NOTE_AT, fixture.providerId(), null));
+                parent,
+                fixture.author(),
+                new GitLabReviewReconciler.Discussion("detached-diff-" + fixture.parentId(), NOTE_AT, null),
+                fixture.providerId(),
+                null));
         var review = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> reviews.findById(created.getId()).orElseThrow()));
         assertThat(Hibernate.isInitialized(review.getComments())).isFalse();

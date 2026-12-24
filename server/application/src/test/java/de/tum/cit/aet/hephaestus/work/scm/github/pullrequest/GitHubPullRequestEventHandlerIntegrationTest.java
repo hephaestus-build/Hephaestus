@@ -541,7 +541,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             team.setNativeId(nativeId);
             team.setName(slug);
             team.setSlug(slug);
-            team.setOrganization(FIXTURE_ORG_LOGIN);
+            team.setOrganization(Objects.requireNonNull(testRepository.getOrganization()));
             team.setHtmlUrl("https://github.com/orgs/" + FIXTURE_ORG_LOGIN + "/teams/" + slug);
             team.setPrivacy(Team.Privacy.VISIBLE);
             team.setProviderId(Objects.requireNonNull(testProvider.getId()));

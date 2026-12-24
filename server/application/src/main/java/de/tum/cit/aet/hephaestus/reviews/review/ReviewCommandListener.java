@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
@@ -36,6 +38,7 @@ public class ReviewCommandListener {
     private final ReviewCommandReplies replies;
     private final ReviewRepository reviews;
     private final ReviewItemRepository memberships;
+    private final ReviewFeedbackCounts feedback;
 
     // Not joined: a review request runs only outside a transaction.
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -90,34 +93,66 @@ public class ReviewCommandListener {
                     "Hephaestus did not start a review: " + refusal);
     }
 
-    /**
-     * A review that a comment requested answers that comment when it measured nothing, because then it sends no
-     * feedback. One that measured something answers with its feedback.
-     */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(CommentRequestedReviewEnded ended) {
-        var review = reviews.findByIdAndWorkspaceId(ended.reviewId(), ended.workspaceId())
-                .orElse(null);
-        if (review == null || review.getKind() != ReviewKind.ITEM) return;
+        answer(ended.workspaceId(), ended.reviewId(), false);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void on(CommentedReviewWorkSettled settled) {
+        answer(settled.workspaceId(), settled.reviewId(), true);
+    }
+
+    /**
+     * Answers the comment once its review has ended and nothing of the review follows on the work. The feedback itself
+     * is the answer of a review that posts some. The end of the review, each withholding and the mentor's decision call
+     * this after their commit, so the last of them sees the others. The reply's key keeps it to one answer.
+     *
+     * @param settled whether feedback for the work was withheld or the mentor decided about the work
+     */
+    private void answer(long workspaceId, UUID reviewId, boolean settled) {
+        var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId).orElse(null);
+        if (review == null
+                || review.getKind() != ReviewKind.ITEM
+                || !review.getStatus().isTerminal()) return;
         var command = review.command().orElse(null);
         if (command == null || command.address() == null) return;
-        var counts = memberships.stateCounts(ended.workspaceId(), ended.reviewId());
-        if (counts.getJudged() > 0) return;
-        boolean kept = review.getStatus() == ReviewStatus.COMPLETE
-                && counts.getReused() > 0
-                && counts.getReused() == counts.getListed();
-        var kind = command.kind();
+        var counts = memberships.stateCounts(workspaceId, reviewId);
+        if (counts.getJudged() > 0 && feedbackCanFollow(review, settled)) return;
         replies.reply(
-                kind,
+                command.kind(),
                 Long.toString(command.commentId()),
-                ended.workspaceId(),
+                workspaceId,
                 review.getItemId(),
                 command.address(),
-                kept
-                        ? "Nothing that the practices read has changed since the last review, so Hephaestus did not"
-                                + " review this " + work(kind) + " again. Its observations and feedback still stand."
-                        : "Hephaestus could not review this " + work(kind) + " this time, so it has no new feedback."
-                                + " The review in Hephaestus says why.");
+                answer(review, counts, work(command.kind())));
+    }
+
+    /**
+     * The reply is public on the work. So a review whose feedback was withheld gets the reply of one that found nothing
+     * to say, whatever withheld it.
+     */
+    private static String answer(Review review, ReviewItemRepository.StateCounts counts, String work) {
+        boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
+        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL))
+            return "Hephaestus reviewed this " + work + " and has no comment to post here.";
+        if (complete && counts.getReused() > 0 && counts.getReused() == counts.getListed())
+            return "Nothing that the practices read has changed since the last review, so Hephaestus did not"
+                    + " review this " + work + " again. Its observations and feedback still stand.";
+        return "Hephaestus could not review this " + work + " this time, so it has no new feedback."
+                + " The review in Hephaestus says why.";
+    }
+
+    /** The mentor decides about the work only after its review has ended, so no feedback yet does not mean none. */
+    private boolean feedbackCanFollow(Review review, boolean settled) {
+        return switch (feedback.onWork(review.getWorkspaceId(), review.getId())) {
+            case POSSIBLE -> true;
+            case WITHHELD -> false;
+            case NONE ->
+                !settled
+                        && (review.getFeedbackProducer() == FeedbackProducer.MENTOR
+                                || review.getFeedbackProducer() == FeedbackProducer.WORK_PLACE);
+        };
     }
 
     private static void refused(BotCommandReceivedEvent command, RuntimeException reason) {
@@ -160,6 +195,11 @@ public class ReviewCommandListener {
                 "this " + work(kind) + " or its author is outside the workspace’s review scope.";
             case PRACTICES_DISABLED -> "practice review is turned off for this workspace.";
             case GATE_WITHHELD -> "requested reviews are turned off for this workspace.";
+            case COMMIT_AUTHOR_UNKNOWN ->
+                "it cannot match an email address in the commits of this " + work(kind) + " to a " + provider(kind)
+                        + " account. The person can add the address to their account, or the commit can use an address of"
+                        + " that account. Ask again after the next sync.";
+            case COMMITS_UNREADABLE -> "it could not read the commits of this " + work(kind) + ". Ask again later.";
             default -> COULD_NOT_START;
         };
     }

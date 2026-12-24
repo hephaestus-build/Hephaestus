@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.doAnswer;
@@ -85,10 +86,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.AddressLink;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -267,6 +271,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitRepository commits;
+
+    @Autowired
+    private CommitContributorRepository contributors;
+
+    @Autowired
+    private ScmContributorQueryRepository contributorQueries;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -2996,6 +3006,127 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         Long.toString(fixture.author().getNativeId()),
                         Long.toString(committer.getNativeId()),
                         Long.toString(commenter.getNativeId()));
+    }
+
+    /** A person can be linked on the commit or on its contributor row. The same commit in a fork has its own links. */
+    @Test
+    void shouldReadWhomTheCommitsOfARepositoryLinkToTheirAddresses() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        String address = UUID.randomUUID() + "@example.com";
+        var author = person(fixture, "author");
+        var committer = person(fixture, "committer");
+        var coAuthor = person(fixture, "co-author");
+        var commit = commit(fixture, "7", author, committer);
+        commit.setAuthorEmail("Author-" + address);
+        commit.setCommitterEmail("Committer-" + address);
+        commits.saveAndFlush(commit);
+        contributors.upsertContributor(commit.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "Co-" + address, 1);
+        contributors.upsertContributor(commit.getId(), null, "CO_AUTHOR", "D", "unlinked-" + address, 2);
+        var fork = fixture(IdentityProviderType.GITHUB);
+        var elsewhere = commit(fork, "7", person(fork, "other"), null);
+        elsewhere.setAuthorEmail("author-" + address);
+        commits.saveAndFlush(elsewhere);
+
+        assertThat(contributorQueries.commitLinks(fixture.repository().getId(), new String[] {commit.getSha()}))
+                .extracting(AddressLink::getSha, AddressLink::getAddress, AddressLink::getUserId)
+                .containsExactlyInAnyOrder(
+                        tuple(commit.getSha(), "author-" + address, author.getId()),
+                        tuple(commit.getSha(), "committer-" + address, committer.getId()),
+                        tuple(commit.getSha(), "co-" + address, coAuthor.getId()));
+    }
+
+    @Test
+    void shouldNameEachUnlinkedCoAuthorOfARepositoryOnceWithTheirNewestCommit() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var author = person(fixture, "author");
+        String unlinked = UUID.randomUUID() + "@example.com";
+        String linked = UUID.randomUUID() + "@example.com";
+        var older = commit(fixture, "7", author, null);
+        var newer = commit(fixture, "8", author, null);
+        for (var commit : List.of(older, newer))
+            contributors.upsertContributor(commit.getId(), null, "CO_AUTHOR", "C", unlinked, 1);
+        contributors.upsertContributor(newer.getId(), author.getId(), "CO_AUTHOR", "D", linked, 2);
+        contributors.upsertContributor(newer.getId(), null, "AUTHOR", "E", UUID.randomUUID() + "@example.com", 0);
+        var elsewhere = fixture(IdentityProviderType.GITHUB);
+        contributors.upsertContributor(
+                commit(elsewhere, "9", author, null).getId(), null, "CO_AUTHOR", "C", unlinked, 1);
+
+        assertThat(contributors.findUnlinkedCoAuthors(fixture.repository().getId()))
+                .containsExactly(new CommitContributorRepository.UnlinkedCoAuthor(unlinked, newer.getSha()));
+    }
+
+    @Test
+    void shouldFindTheMergeRequestsWhoseCommitsNeedAnAuthor() {
+        var fixture = fixture(IdentityProviderType.GITLAB);
+        long repositoryId = fixture.repository().getId();
+        long pullId = Objects.requireNonNull(recordedPullRequest(fixture, 41).sourceId());
+        recordedPullRequest(fixture, 42);
+        var updated = Instant.parse("2026-10-01T10:00:00Z");
+        var later = updated.plusSeconds(1);
+        jdbc.update("UPDATE issue SET commits = 1 WHERE id = ?", pullId);
+        // A commit that no row links yet: nobody asked for its author.
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later, later))
+                .containsExactly("41");
+
+        var head = commit(fixture, "c", person(fixture, "author"), null);
+        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", head.getId(), pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated, later))
+                .isEmpty();
+
+        // After a force push the link to the replaced commit stays, and the new head has none.
+        var pushed = commit(fixture, "a", person(fixture, "second"), null);
+        jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", pushed.getId());
+        jdbc.update("UPDATE issue SET head_ref_oid = ? WHERE id = ?", pushed.getSha(), pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated, later))
+                .containsExactly("41");
+        jdbc.update("UPDATE issue SET head_ref_oid = ? WHERE id = ?", head.getSha(), pullId);
+
+        jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", head.getId());
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated, updated))
+                .isEmpty();
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later, later))
+                .containsExactly("41");
+        jdbc.update("UPDATE issue SET state = 'CLOSED' WHERE id = ?", pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated, later))
+                .containsExactly("41");
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later, later))
+                .isEmpty();
+        jdbc.update("UPDATE issue SET state = 'OPEN', deleted_at = now() WHERE id = ?", pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later, later))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldFindEachOwnerOfAnAddressOnItsProviderOnly() {
+        String address = UUID.randomUUID() + "@example.com";
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var author = person(fixture, "author");
+        var committer = person(fixture, "committer");
+        var coAuthor = person(fixture, "co-author");
+        var profile = person(fixture, "profile");
+        var commit = commit(fixture, "7", author, committer);
+        commit.setAuthorEmail("Owned-" + address);
+        commit.setCommitterEmail("Owned-" + address);
+        commits.saveAndFlush(commit);
+        contributors.upsertContributor(commit.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "Owned-" + address, 1);
+        profile.setEmail("Owned-" + address);
+        users.saveAndFlush(profile);
+        var elsewhere = fixture(IdentityProviderType.GITLAB);
+        var stranger = person(elsewhere, "stranger");
+        stranger.setEmail("owned-" + address);
+        users.saveAndFlush(stranger);
+        var foreign = commit(elsewhere, "7", stranger, null);
+        foreign.setAuthorEmail("owned-" + address);
+        commits.saveAndFlush(foreign);
+
+        assertThat(contributorQueries.addressOwners(
+                        Objects.requireNonNull(fixture.provider().getId()), new String[] {"owned-" + address, address}))
+                .extracting(AddressOwner::getAddress, AddressOwner::getUserId)
+                .containsExactlyInAnyOrder(
+                        tuple("owned-" + address, author.getId()),
+                        tuple("owned-" + address, committer.getId()),
+                        tuple("owned-" + address, coAuthor.getId()),
+                        tuple("owned-" + address, profile.getId()));
     }
 
     private User person(Fixture fixture, String login) {

@@ -54,7 +54,7 @@ void test("reads the top-level class from the test cases, not the display name o
 		classSeconds(
 			'<testsuite name="A display name" time="1.5"><testcase classname="de.Example$Nested" name="a()"/></testsuite>',
 		),
-		{ name: "de.Example", topLevel: false, seconds: 1.5, boots: [], dirties: false },
+		{ name: "de.Example", seconds: 1.5, boots: [] },
 	);
 	assert.equal(classSeconds('<testsuite name="Empty" time="0"/>'), undefined);
 	assert.throws(() => classSeconds('<testsuite><testcase classname="de.A"/></testsuite>'));
@@ -64,59 +64,20 @@ void test("reads the top-level class from the test cases, not the display name o
 const report = (log: string, time = 60) =>
 	`<testsuite name="de.Example" time="${time}"><testcase classname="de.Example" name="a()"/><system-out><![CDATA[${log}]]></system-out></testsuite>`;
 
-void test("takes the test context boot out of the class's seconds and reads its context", () => {
+void test("takes the test context boot out of the class's seconds", () => {
 	const log = [
 		'{"message":"Started Example in 21.5 seconds (process running for 80.1)"}',
 		'{"message":"Started GradleWorkerMain in 3 seconds (process running for 90)"}',
-		'{"message":"hephaestus-test-context=de.Base boot=true dirties=false order=4"}',
 	].join("\n");
-	assert.deepEqual(classSeconds(report(log)), {
-		name: "de.Example",
-		topLevel: true,
-		seconds: 38.5,
-		boots: [21.5],
-		context: "de.Base",
-		dirties: false,
-	});
-	const reused = classSeconds(
-		report("hephaestus-test-context=de.Base$Inner boot=false dirties=true order=5", 2),
-	);
-	assert.deepEqual(reused, {
-		name: "de.Example",
-		topLevel: true,
-		seconds: 2,
-		boots: [],
-		context: "de.Base$Inner",
-		dirties: true,
-	});
+	const booted = classSeconds(report(log));
+	assert.deepEqual(booted, { name: "de.Example", seconds: 38.5, boots: [21.5] });
+	assert.equal(measuredSeconds(booted), 60);
+	assert.deepEqual(classSeconds(report("", 2)), { name: "de.Example", seconds: 2, boots: [] });
 });
 
-void test("a top-level report counts only its own lines, not those of its nested classes", () => {
-	const log = [
-		"Started Example.Inner in 12 seconds",
-		"hephaestus-test-context-scan contexts=80 millis=9000",
-		"hephaestus-test-context=de.Inner boot=true dirties=false order=2",
-		"Started Example in 20 seconds",
-		"hephaestus-test-context=de.Base boot=true dirties=true order=1",
-	].join("\n");
-	// The class is the first of its JVM, so its boot is the JVM's warm-up, not a boot of its context.
-	const first = classSeconds(report(log));
-	assert.deepEqual(first, {
-		name: "de.Example",
-		topLevel: true,
-		seconds: 40,
-		boots: [],
-		warmup: 20,
-		context: "de.Base",
-		dirties: true,
-	});
-	assert.equal(measuredSeconds(first), 60);
-	// The grouping runs after the class ends, so Gradle's time for the class does not include it.
-	const scanned = [
-		"hephaestus-test-context-scan contexts=80 millis=9000",
-		"hephaestus-test-context=de.Base boot=false dirties=false order=1",
-	].join("\n");
-	assert.equal(classSeconds(report(scanned))?.seconds, 60);
+void test("a top-level report counts only its own boot, not those of its nested classes", () => {
+	const log = ["Started Example.Inner in 12 seconds", "Started Example in 20 seconds"].join("\n");
+	assert.deepEqual(classSeconds(report(log)), { name: "de.Example", seconds: 40, boots: [20] });
 });
 
 void test("a nested class's boot names it after its top-level class", () => {
@@ -126,19 +87,14 @@ void test("a nested class's boot names it after its top-level class", () => {
 	assert.deepEqual(classSeconds(nested)?.boots, [12]);
 });
 
-const measure = (seconds: number, boots: number[] = [], context?: string, dirties = false) => ({
-	seconds,
-	boots,
-	...(context === undefined ? {} : { context }),
-	dirties,
-});
+const measure = (seconds: number, boots: number[] = []) => ({ seconds, boots });
 
 void test("a run moves each class half way and forgets the classes it did not run", () => {
 	const measured = new Map([
 		["A", measure(20)],
 		["C", measure(3.04)],
 	]);
-	assert.deepEqual(record(measured, committed, 8, now), {
+	assert.deepEqual(record(measured, committed, now), {
 		shards: 8,
 		recordedAt: now.toISOString(),
 		seconds: { A: 15, C: 3 },
@@ -146,26 +102,33 @@ void test("a run moves each class half way and forgets the classes it did not ru
 	});
 });
 
-void test("a run records contexts and boots, and a class that gains its context restarts", () => {
+void test("a refresh keeps the committed contexts of the classes that ran", () => {
 	const previous = {
 		...committed,
-		seconds: { A: 70, B: 5, C: 40 },
-		contexts: { B: "Base", C: "Base" },
+		seconds: { A: 70, B: 5, C: 40, Gone: 1 },
+		contexts: { B: "Base", C: "Base", Gone: "Gone" },
 		boots: { Base: 40, Gone: 9 },
+		dirties: ["C", "Gone"],
 	};
 	const measured = new Map([
-		["A", measure(10, [50], "Base")],
-		["B", measure(7, [], "Base")],
+		// A has no context, so its boot stays in its seconds.
+		["A", measure(10, [50])],
+		["B", measure(7)],
 		["C", measure(20, [10])],
-		["D", measure(4, [], "D", true)],
 	]);
-	assert.deepEqual(record(measured, previous, 8, now), {
+	const kept = { contexts: { B: "Base", C: "Base" }, boots: { Base: 40 }, dirties: ["C"] };
+	assert.deepEqual(record(measured, previous, now), {
 		shards: 8,
 		recordedAt: now.toISOString(),
-		seconds: { A: 10, B: 6, C: 30, D: 4 },
-		contexts: { A: "Base", B: "Base", C: "Base", D: "D" },
-		boots: { Base: 35 },
-		dirties: ["D"],
+		seconds: { A: 65, B: 6, C: 30 },
+		...kept,
+	});
+	const run = { classes: measured, shards: [], current: true };
+	assert.deepEqual(rebuild([run], previous, now), {
+		shards: 8,
+		recordedAt: now.toISOString(),
+		seconds: { A: 60, B: 7, C: 20 },
+		...kept,
 	});
 });
 
@@ -176,43 +139,15 @@ const merged = (classes: Record<string, number>, shards: number[], current = tru
 });
 
 void test("a rebuild keeps each class's mean over the runs that ran it", () => {
-	assert.deepEqual(rebuild([merged({ A: 10, B: 2 }, []), merged({ A: 20.04 }, [])], 8, now), {
-		shards: 8,
-		recordedAt: now.toISOString(),
-		seconds: { A: 15, B: 2 },
-		...empty,
-	});
-});
-
-void test("a rebuild takes boots out of older reports by the newest context of each class", () => {
-	const newest = {
-		classes: new Map([
-			["A", measure(10, [20], "Base")],
-			["B", measure(4, [], "Base")],
-			["S", measure(5, [8], "S", true)],
-		]),
-		shards: [],
-		current: true,
-	};
-	const older = {
-		classes: new Map([
-			["A", measure(12, [])],
-			["B", measure(6, [40])],
-			["C", measure(3, [30])],
-			["N", measure(1, [2])],
-		]),
-		shards: [],
-		current: false,
-	};
-	const previous = { ...committed, contexts: { C: "Base", S: "S" }, boots: { Base: 99, S: 10 } };
-	assert.deepEqual(rebuild([newest, older], 8, now, previous), {
-		shards: 8,
-		recordedAt: now.toISOString(),
-		seconds: { A: 11, B: 5, C: 3, N: 3, S: 5 },
-		contexts: { A: "Base", B: "Base", C: "Base", S: "S" },
-		boots: { Base: 30, S: 8 },
-		dirties: ["S"],
-	});
+	assert.deepEqual(
+		rebuild([merged({ A: 10, B: 2 }, []), merged({ A: 20.04 }, [])], committed, now),
+		{
+			shards: 8,
+			recordedAt: now.toISOString(),
+			seconds: { A: 15, B: 2 },
+			...empty,
+		},
+	);
 });
 
 void test("a file that names most classes and splits the shards evenly needs no refresh", () => {

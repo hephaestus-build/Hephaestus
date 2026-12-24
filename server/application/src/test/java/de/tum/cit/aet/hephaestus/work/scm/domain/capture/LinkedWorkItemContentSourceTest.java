@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -226,12 +227,12 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     private void commitMessages(String... messages) {
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
         doAnswer(invocation -> {
-                    Consumer<String> consumer = invocation.getArgument(3);
-                    for (String message : messages) consumer.accept(message);
+                    Consumer<CommitSignature> consumer = invocation.getArgument(3);
+                    for (String message : messages) consumer.accept(new CommitSignature(HEAD, "", "", message));
                     return null;
                 })
                 .when(gitRepositoryManager)
-                .forEachCommitMessage(eq(KEY), eq(BASE), eq(HEAD), any());
+                .forEachCommitSignature(eq(KEY), eq(BASE), eq(HEAD), any());
     }
 
     private JsonNode payload(ObjectNode metadata) throws Exception {
@@ -704,7 +705,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             doThrow(new GitRepositoryManager.GitOperationException(
                             "JGit failed", new IOException("Unreadable repository")))
                     .when(gitRepositoryManager)
-                    .forEachCommitMessage(eq(KEY), eq(BASE), eq(HEAD), any());
+                    .forEachCommitSignature(eq(KEY), eq(BASE), eq(HEAD), any());
 
             // A failed read of the mirror can pass on another attempt.
             assertThatThrownBy(() -> provider.capture(request(sampleMetadata()), provider.sourceKinds()))

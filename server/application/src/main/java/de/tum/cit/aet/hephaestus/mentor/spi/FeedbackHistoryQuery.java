@@ -16,6 +16,13 @@ public interface FeedbackHistoryQuery {
     List<FeedbackHistoryEntry> forDeveloper(long workspaceId, long developerAccountId, Instant since, int limit);
 
     /**
+     * {@link #forDeveloper} of the private destinations: no feedback on the work counts toward the limit. A piece counts
+     * from {@code since} when it was prepared or delivered since then, so an old card that was read lately is one of
+     * them.
+     */
+    List<FeedbackHistoryEntry> privateForDeveloper(long workspaceId, long developerAccountId, Instant since, int limit);
+
+    /**
      * The developer's delivered feedback on the work of one item, from reviews other than {@code excludedReviewId},
      * newest first: the public history that the review on the work reads. The query selects only those rows, so no
      * private row of the developer is read or counts toward the limit (ADR 0121 decision 4). Feedback of a review from
@@ -48,4 +55,7 @@ public interface FeedbackHistoryQuery {
     /** Why a public piece composed from {@code publicationContext} cannot be prepared now. */
     Optional<FeedbackStopReason> publicationRefusal(
             long workspaceId, long itemId, UUID reviewId, long developerId, @Nullable String publicationContext);
+
+    /** Whether {@code summary} repeats the developer's last summary on the work, so preparation would withhold it. */
+    boolean repeatsLastSummary(long workspaceId, long itemId, long developerId, String summary);
 }

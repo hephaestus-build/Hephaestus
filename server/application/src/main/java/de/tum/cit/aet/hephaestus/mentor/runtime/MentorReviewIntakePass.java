@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -43,10 +44,17 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class MentorReviewIntakePass {
-    /** A review's mentor work ends this long after its seal: when its work-place handoff expires. */
+    /** A team's or a work place's review ends this long after its seal: when its work-place handoff expires. */
     static final Duration LIFETIME = Duration.ofHours(2);
 
+    /**
+     * A person's review ends this long after its seal: when its inputs are no longer kept. After {@link #LIFETIME} only
+     * the practice page is written.
+     */
+    static final Duration PERSONAL_LIFETIME = Duration.ofHours(24);
+
     private static final double LIFETIME_SECONDS = (double) LIFETIME.toSeconds();
+    private static final double PERSONAL_LIFETIME_SECONDS = (double) PERSONAL_LIFETIME.toSeconds();
 
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
@@ -57,6 +65,7 @@ public class MentorReviewIntakePass {
     private final WorkspaceLocks workspaces;
     private final MentorTeamOwnerRepository teamOwners;
     private final MentorReviewSignals signals;
+    private final OnWorkFeedback onWork;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -102,7 +111,7 @@ public class MentorReviewIntakePass {
             var _ = rows.insertOwner(account);
             if (rows.lockOwnerOrSkip(account).isEmpty()) return 0;
         }
-        var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
+        var pending = rows.lockPendingOrSkip(account, PERSONAL_LIFETIME_SECONDS, limit);
         return take(new ReviewScope.Personal(account), pending, admitted ? null : Reason.OWNER_REFUSED);
     }
 
@@ -133,16 +142,27 @@ public class MentorReviewIntakePass {
             @Nullable Reason refused = ownerRefused != null ? ownerRefused : unopenable(event);
             // Only a request's insert checks the review's key: take it only for an event that may open one.
             if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
-            taken++;
             if (refused == null) refused = refusal(scope, event);
+            // While a person's review runs, its end would find no decision and leave a comment without its answer. A
+            // team's review never posts on the work.
+            boolean reports = refused != null && scope instanceof ReviewScope.Personal;
+            if (reports && running(event)) continue;
+            taken++;
             if (refused == null) {
                 open(scope, event.getId());
             } else if (!leave(scope, event.getId(), refused)) {
                 continue;
             }
+            if (reports) onWork.decided(event.getWorkspaceId(), event.getReviewId());
             signals.eventTaken(event, refused);
         }
         return taken;
+    }
+
+    private boolean running(MentorReviewRepository.Pending event) {
+        return onWork.status(event.getWorkspaceId(), event.getReviewId())
+                .filter(status -> !status.isTerminal())
+                .isPresent();
     }
 
     /** Records on the event why it opens nothing. */
@@ -160,7 +180,7 @@ public class MentorReviewIntakePass {
         UUID attempt = UUID.randomUUID();
         boolean opened = switch (scope) {
             case ReviewScope.Personal(long account) ->
-                rows.openRequest(request, event, account, LIFETIME_SECONDS) == 1
+                rows.openRequest(request, event, account, PERSONAL_LIFETIME_SECONDS) == 1
                         && rows.queueAttempt(attempt, request, account) == 1
                         && rows.markOpened(event, account, request) == 1;
             case ReviewScope.Team(long workspace, UUID team) ->

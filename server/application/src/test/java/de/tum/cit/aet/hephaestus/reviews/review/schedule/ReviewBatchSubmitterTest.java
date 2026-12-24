@@ -118,7 +118,9 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         "OUT_OF_REVIEW_SCOPE,OUT_OF_REVIEW_SCOPE",
         "BOT_AUTHOR,BOT_AUTHOR",
         "MEMBER_AI_DECLINED,NO_ACTIVE_PRACTICE",
-        "CONSENT_WITHHELD,ITEM_INELIGIBLE"
+        "CONSENT_WITHHELD,ITEM_INELIGIBLE",
+        "COMMIT_AUTHOR_UNKNOWN,ITEM_INELIGIBLE",
+        "COMMITS_UNREADABLE,SOURCE_UNAVAILABLE"
     })
     void shouldRecordTheEventReasonOfAnIneligibleItem(ReviewRequestReason eventReason, ReviewBatchSkipReason expected) {
         var refusal = new ReviewRequestRejected(

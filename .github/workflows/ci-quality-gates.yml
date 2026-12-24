@@ -33,13 +33,23 @@ on:
         required: false
         type: string
         default: "true"
+      alert_rules_changed:
+        description: "Whether the alert rules, their promtool cases or the check itself changed"
+        required: false
+        type: string
+        default: "true"
       evals_changed:
         description: "Whether the evals package changed"
         required: false
         type: string
         default: "false"
       windows_changed:
-        description: "Whether the pull request changes Windows inputs or requests the queue tier"
+        description: "Whether the change can behave differently on Windows"
+        required: false
+        type: string
+        default: "true"
+      clean_install_changed:
+        description: "Whether the change reaches a first install"
         required: false
         type: string
         default: "true"
@@ -119,7 +129,7 @@ jobs:
 
       # The alert-rule checks run Prometheus: scripts/check-alert-rules.ts pins the same reference.
       - uses: ./.github/actions/pinned-images
-        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == ''
+        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == '' && inputs.alert_rules_changed != 'false'
         with:
           images: prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
       - uses: ./.github/actions/setup-ci-tool
@@ -200,6 +210,7 @@ jobs:
           # judges the pull requests ahead of it too, each against the entry before it. A pull request uses
           # its merge base.
           BUNDLE_BASE: ${{ inputs.merge_group_base }}
+          ALERT_RULES_CHANGED: ${{ inputs.alert_rules_changed }}
           HEPHAESTUS_NODE_TEST_SHARD: ${{ env.NODE_TEST_SHARD }}
         # 15 minutes, under the job's 20: a hung task is named in the log and the summary before the
         # job limit cancels the run, which can lose its log. The step takes 5 to 11 minutes.
@@ -209,7 +220,7 @@ jobs:
           # once the shorter one ends. A failure in one suite does not hide the result of the other.
           case "$LEG" in
             server) deadline vp run ci:server ;;
-            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then VP_RUN_CONCURRENCY_LIMIT=1 deadline vp run --no-bail ci:tooling-tests; else deadline vp run ci:tooling; fi ;;
+            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then VP_RUN_CONCURRENCY_LIMIT=1 deadline vp run --no-bail ci:tooling-tests; elif [ "$ALERT_RULES_CHANGED" != false ]; then deadline vp run ci:tooling-and-alerts; else deadline vp run ci:tooling; fi ;;
             webapp) deadline vp run ci:webapp ;;
             webapp-tests) deadline vp run ci:webapp-tests ;;
             webapp-report) deadline vp run ci:webapp-test-report ;;
@@ -510,7 +521,7 @@ jobs:
 
   windows:
     name: Windows
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && (github.event_name != 'pull_request' || inputs.windows_changed != 'false')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -526,7 +537,7 @@ jobs:
 
   clean-install:
     name: "Clean install"
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Clean install"')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.clean_install_changed != 'false' && !contains(inputs.verified_legs, '"Quality / Clean install"')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

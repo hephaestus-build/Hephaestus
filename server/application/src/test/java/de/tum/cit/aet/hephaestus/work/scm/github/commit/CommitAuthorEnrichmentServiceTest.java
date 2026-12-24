@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
@@ -74,6 +75,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     private CommitRepository commitRepository;
 
     @Mock
+    private CommitContributorRepository contributorRepository;
+
+    @Mock
     private CommitIdentityResolutionRepository identityResolutions;
 
     @Mock
@@ -100,6 +104,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     void setUp() {
         service = new CommitAuthorEnrichmentService(
                 commitRepository,
+                contributorRepository,
                 identityResolutions,
                 authorResolver,
                 graphQlClientProvider,
@@ -124,6 +129,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         void useTheRealClassification() {
             service = new CommitAuthorEnrichmentService(
                     commitRepository,
+                    contributorRepository,
                     identityResolutions,
                     authorResolver,
                     graphQlClientProvider,
@@ -389,7 +395,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             return Stream.of(
                     Named.of("a refused token", http(401)),
                     Named.of("a connection that ended", new ConnectionEndedException(1L)),
-                    Named.of("a paused installation", new InstallationSuspendedException(1L)),
+                    Named.of(
+                            "a paused installation",
+                            new InstallationSuspendedException(1L, new IllegalStateException("fixture"))),
                     Named.of("an installation that is gone", new InstallationNotFoundException(1L)));
         }
 
@@ -573,16 +581,24 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     : Map.of("email", email, "user", Map.of("login", login, "databaseId", 5L));
         }
 
-        @SuppressWarnings("unchecked")
         private void gitHubReturns(Map<String, Object> commit) {
             // No stored email matches, so only the GitHub lookup can link this email.
             when(authorResolver.resolveByEmail(EMAIL, 2L, IdentityProviderType.GITHUB))
                     .thenReturn(null);
             when(commitRepository.findRepresentativeShasByUnresolvedEmail(1L))
                     .thenReturn(List.<Object[]>of(new Object[] {EMAIL, SHA}));
+            gitHubAnswers(commit);
+            lenient().when(authorResolver.resolveByLogin("author", 2L)).thenReturn(7L);
+            lenient().when(authorResolver.resolveByLogin("committer", 2L)).thenReturn(8L);
+        }
+
+        @SuppressWarnings("unchecked")
+        private void gitHubAnswers(Map<String, Object> commit) {
             ClientResponseField field = mock(ClientResponseField.class);
             when(field.getValue()).thenReturn(commit);
-            when(field.toEntity(any(ParameterizedTypeReference.class))).thenReturn(commit);
+            lenient()
+                    .when(field.toEntity(any(ParameterizedTypeReference.class)))
+                    .thenReturn(commit);
             ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
             when(response.isValid()).thenReturn(true);
             when(response.field("repository.commit0")).thenReturn(field);
@@ -590,8 +606,6 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(response));
             when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
-            lenient().when(authorResolver.resolveByLogin("author", 2L)).thenReturn(7L);
-            lenient().when(authorResolver.resolveByLogin("committer", 2L)).thenReturn(8L);
         }
 
         @Test
@@ -606,6 +620,25 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             verify(commitRepository).bulkUpdateAuthorIdByEmail(EMAIL, 1L, 7L);
             verify(client).document(contains("author { email user"));
             verify(client).document(contains("committer { email user"));
+        }
+
+        /** The person added the address to their account after the first answer, and a review waits for the link. */
+        @Test
+        void shouldAskAgainForACoAuthorAndLinkThemWhenGitHubKnowsTheirAddressNow() {
+            String coAuthor = "co-author@example.com";
+            when(contributorRepository.findUnlinkedCoAuthors(1L))
+                    .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
+            when(contributorRepository.backfillUserIdByEmail(coAuthor, 1L, 9L)).thenReturn(1);
+            when(authorResolver.resolveByLogin("co-author", 2L)).thenReturn(9L);
+            gitHubAnswers(Map.of(
+                    "author", actor(EMAIL, "author"),
+                    "authors", Map.of("nodes", List.of(actor(EMAIL, "author"), actor(coAuthor, "co-author")))));
+
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .isEqualTo(1);
+
+            verify(client).document(contains("authors(first: 100)"));
+            verify(contributorRepository).backfillUserIdByEmail(coAuthor, 1L, 9L);
         }
 
         @Test

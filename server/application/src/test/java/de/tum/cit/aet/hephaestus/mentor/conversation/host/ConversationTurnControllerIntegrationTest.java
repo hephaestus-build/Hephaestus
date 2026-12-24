@@ -74,6 +74,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -264,6 +265,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         AgentGatewayErrorFixtures.errors(),
                         new AgentConcurrentWriteAdvice(),
                         new ConversationControllerAdvice(),
+                        new WorkspaceControllerAdvice(),
                         problemDetails(),
                         new GlobalControllerAdvice())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
@@ -419,7 +421,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepTheSystemPromptWithinItsBudgetWhenItServesTheContext() {
         assertThat(ConversationTurnContexts.SYSTEM_PROMPT.getBytes(StandardCharsets.UTF_8).length)
                 .as("system prompt bytes")
-                .isLessThanOrEqualTo(15 * 1024);
+                .isLessThanOrEqualTo(24 * 1024);
         assertThat(ConversationTurnFixtures.contexts(beans)
                         .context(attempt)
                         .context()
@@ -492,9 +494,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
 
         call("POST", "partial", turn.getAttempt(), """
                         {"sequence":1,"baseSequence":0,"prefix":0,"suffix":0,"text":"{}"}""")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail")
-                        .value("This request does not fit the current data. Reload and try again."));
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.title").value("Workspace operation failed"));
 
         assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
     }

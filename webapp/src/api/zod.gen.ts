@@ -1570,6 +1570,10 @@ export const zGeneratedPathReview = z.object({
 	withheld: z.boolean(),
 });
 
+export const zGetStartedRequest = z.object({
+	hidden: z.boolean(),
+});
+
 export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 
 export const zGitHubInstallationClaimOutcome = z.enum([
@@ -2688,6 +2692,17 @@ export const zLlmUsageByJobType = z.object({
 	ownProviderTotalCostUsd: z.number(),
 	totalCalls: z.int(),
 	unpricedEventCount: z.int(),
+});
+
+/**
+ * The accounts that depend on a login provider.
+ */
+export const zLoginProviderDependentAccounts = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 });
 
 export const zLoginProviderProviderType = z.enum([
@@ -4041,8 +4056,12 @@ export const zPublicActivityPersonIdentity = z.object({
 	name: z.string(),
 });
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
+	etag: z.string(),
 });
 
 export const zPublicActivityRepository = z.object({
@@ -6974,7 +6993,7 @@ export const zTeamProjectDisclosure = z.enum([
 ]);
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8047,6 +8066,10 @@ export const zUpdateProductFeedbackSharing = z.object({
 	mention: z.boolean(),
 });
 
+export const zUpdatePublicActivityPolicy = z.object({
+	allowed: z.boolean(),
+});
+
 export const zUpdatePublicUsagePolicy = z.object({
 	allowed: z.boolean(),
 });
@@ -8812,6 +8835,7 @@ export const zWorkspaceOnboarding = z.object({
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
+	getStartedHidden: z.boolean(),
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),

@@ -235,6 +235,9 @@ pmd {
     ruleSets = emptyList()
     ruleSetFiles = files(rootProject.file("pmd-ruleset.xml"))
     isConsoleOutput = true
+    // The default is one thread. The number is an input of the task, so it is the same everywhere:
+    // otherwise CI could not reuse the output of its cache job.
+    threads = 4
 }
 
 tasks.withType<Pmd>().configureEach {
@@ -506,9 +509,12 @@ fun Test.selectTestTier(tag: String) {
 tasks.test {
     selectTestTier(testTiers.getValue("test"))
     // The unit tier is the longest chain after packaging. Unit tests share no container or port, so
-    // two JVMs split it; org.gradle.workers.max caps forks at two anyway. A profile keeps one JVM:
-    // both forks would dump to the one recording file, and its history compares one JVM's runs.
-    maxParallelForks = if (profileTests.get()) 1 else 2
+    // four JVMs split it. org.gradle.workers.max caps them at two; the CI job raises it to its four
+    // cores. A profile keeps one JVM: all forks would dump to the one recording file, and its
+    // history compares one JVM's runs.
+    maxParallelForks = if (profileTests.get()) 1 else 4
+    // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
+    if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
 }
 
@@ -581,9 +587,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // still ends the test as failed when it returns. The separate-thread mode would end it
             // sooner, but Spring binds a test's transaction and context to the test thread.
             systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
-            // TestContextKeyReporter names each test context for the shards. For that, it scans
-            // every test class in each JVM.
-            systemProperty("hephaestus.test.context-keys", "true")
             // A virtual thread that parks in a native frame or a class initializer keeps its
             // carrier (since JDK 24 a monitor no longer pins, JEP 491). A few of them stall every
             // virtual thread, a pool's waiters among them. The JDK records each such park of 20 ms

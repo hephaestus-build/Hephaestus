@@ -163,21 +163,20 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /**
      * Reads that are gone for everyone while team mentoring is off: each answers 404 to a reader it answered while on,
      * the same to every admin, in the team or not. They say that team projects are not available, which an empty
-     * answer could not: the team project lists, and the admin's reads of a project's work end and of the workspace's
-     * team work retention.
+     * answer could not: the admin's reads of a project's work end and of the workspace's team work retention. The team
+     * project lists stay, so people can still leave a team and an admin can still remove them.
      */
-    private static final Set<String> GONE_WHILE_OFF = Set.of(
-            W + "/team-projects/mine",
-            W + "/admin/team-projects",
-            W + "/admin/team-projects/{teamId}/join-link",
-            W + "/admin/team-projects/{teamProjectId}/work-end",
-            W + "/admin/team-work/retention");
+    private static final Set<String> GONE_WHILE_OFF =
+            Set.of(W + "/admin/team-projects/{teamProjectId}/work-end", W + "/admin/team-work/retention");
 
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
      * content is never listed for convenience: it is probed.
      */
     private static final Map<String, String> NOT_PROBED = Map.ofEntries(
+            Map.entry(
+                    "/admin/login-providers/{registrationId}/dependent-accounts",
+                    "Instance admin only: no reader of this sweep reaches it."),
             Map.entry("/admin/person-data/{id}", "Instance admin only: no reader of this sweep reaches it."),
             Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
             Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
@@ -1226,7 +1225,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         Workspace course = scenario.workspace();
         long ws = Objects.requireNonNull(course.getId());
-        // Team content exists only in a workspace with team mentoring on; off, every team route answers 404 to all.
+        // The routes serve team content only in a workspace with team mentoring on.
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", ws);
         long adminMember = account(course, WorkspaceRole.ADMIN);
         long adminOutside = account(course, WorkspaceRole.ADMIN);

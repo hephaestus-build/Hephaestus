@@ -117,6 +117,21 @@ function UnconfirmedAnswers({ locator }: { locator: string }) {
 	);
 }
 
+/** The locator of a feedback copy that Hephaestus could not check, with the work that it may be on. */
+const UNCHECKED_COPY = /^feedback-copy:(?<copy>[^?]+)(?:\?on=(?<work>https?:\/\/.+))?$/u;
+
+function CopyLocator({ locator }: { locator: string }) {
+	const unchecked = UNCHECKED_COPY.exec(locator)?.groups;
+	const address = isWebAddress(locator) ? locator : unchecked?.work;
+	return address === undefined ? (
+		<code>{unchecked?.copy ?? locator}</code>
+	) : (
+		<InlineLink href={address} external>
+			{address}
+		</InlineLink>
+	);
+}
+
 export function InstancePersonDataPage({
 	providers,
 	selection,
@@ -427,9 +442,9 @@ function RequestCard({
 								un-delivering external feedback explains how.
 							</p>
 							<p className="mt-2">
-								If a line says that a provider write is unresolved, remove nothing for it yet. Open
-								that feedback and select <strong>Check delivery</strong>. A copy that the check
-								confirms then appears here as a comment to remove.
+								If a line says that a provider write is unresolved, remove nothing for it yet.
+								Hephaestus checks it after you start the erasure. When the check has ended, select{" "}
+								<strong>Resume erasure…</strong> to see its result.
 							</p>
 							<ul className="mt-2 space-y-1">
 								{adminCopies.map((delivery) => (
@@ -437,14 +452,9 @@ function RequestCard({
 										{delivery.handler === "DELETE_FAILED" &&
 											"Hephaestus could not delete this reply. "}
 										<UnconfirmedAnswers locator={delivery.locator} />
-										Workspace {delivery.workspaceId}:{" "}
-										{isWebAddress(delivery.locator) ? (
-											<InlineLink href={delivery.locator} external>
-												{delivery.locator}
-											</InlineLink>
-										) : (
-											<code>{delivery.locator}</code>
-										)}
+										{UNCHECKED_COPY.test(delivery.locator) &&
+											"Hephaestus could not check this work. A comment from it may still be there. "}
+										Workspace {delivery.workspaceId}: <CopyLocator locator={delivery.locator} />
 									</li>
 								))}
 							</ul>

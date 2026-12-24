@@ -147,6 +147,34 @@ groups:
         annotations:
           summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A missing repository and a refused read are normal for some repositories, and a refused credential has
+      # its own alert. The full sync runs at least once a day by default, so the rule asks for the others in two windows.
+      # Each holds a daily run, and the six hours between them keep one bad run out of the second one.
+      - alert: HephaestusSyncErrors
+        expr: >-
+          sum by (provider) (label_replace(increase(github_sync_errors_total{job="hephaestus",category=~"retryable|unavailable|client_error|unknown"}[30h]), "provider", "github", "", "")
+          or label_replace(increase(gitlab_sync_errors_total{job="hephaestus",category=~"retryable|client_error|unknown"}[30h]), "provider", "gitlab", "", "")) >= 20
+          and
+          sum by (provider) (label_replace(increase(github_sync_errors_total{job="hephaestus",category=~"retryable|unavailable|client_error|unknown"}[30h] offset 36h), "provider", "github", "", "")
+          or label_replace(increase(gitlab_sync_errors_total{job="hephaestus",category=~"retryable|client_error|unknown"}[30h] offset 36h), "provider", "gitlab", "", "")) >= 20
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.provider }} sync keeps failing, so the stored work can be out of date
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A sweep that cannot prove the provider's listing complete deletes nothing, so what was deleted at the
+      # provider stays. One bad run can be a passing fault, so the rule asks for skips in two windows with six
+      # hours between them.
+      - alert: HephaestusDeletionSweepsSkipped
+        expr: >-
+          sum by (provider) (increase(scm_deletion_sweep_skipped_total{job="hephaestus"}[30h])) > 0
+          and
+          sum by (provider) (increase(scm_deletion_sweep_skipped_total{job="hephaestus"}[30h] offset 36h)) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.provider }} deletion sweeps keep being skipped, so deleted items stay visible
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The daily sync proves and renews each repository's readers; a proof that waits 26 hours missed a sync.
       - alert: HephaestusRepositoryReadersWaiting
         expr: max(monitored_repository_readers_waiting_seconds{job="hephaestus"}) > 93600
@@ -598,7 +626,7 @@ groups:
           summary: One step of the mentor's review pass failed at least ten times in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A review whose seal chose the mentor closes at the seal and has no feedback row until the mentor answers, so no
-      # other alert sees it stall. A wait at stage attempt cannot pass two hours, when the request ends. A wait at stage
+      # other alert sees it stall. A wait at stage attempt cannot pass 24 hours, when the request ends. A wait at stage
       # event can: with the review pass off, each event stays pending. See the runbook cause.
       - alert: HephaestusMentorReviewStalled
         expr: max by (stage) (mentor_review_waiting_seconds{job="hephaestus"}) > 1800
@@ -624,13 +652,14 @@ groups:
         annotations:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # Each count is a request that failed for good after three claims, so one is enough.
+      # Each count is one failed call. A request calls again about every ten minutes, so the window holds three calls of
+      # one request. The rule sums the requests of an owner, so three reviews that fail in one short outage fire it too.
       - alert: HephaestusMentorProviderUnavailable
-        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[15m])) > 0
+        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[45m])) >= 3
         labels:
           severity: warning
         annotations:
-          summary: The AI provider was unavailable for the last try of at least one mentor request in 15 minutes
+          summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAnswerTextMissing
         expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0

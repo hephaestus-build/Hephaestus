@@ -13,11 +13,6 @@ public class InstallationSuspendedException extends RuntimeException {
 
     private final long installationId;
 
-    public InstallationSuspendedException(long installationId) {
-        super(formatMessage(installationId));
-        this.installationId = installationId;
-    }
-
     public InstallationSuspendedException(long installationId, Throwable cause) {
         super(formatMessage(installationId), cause);
         this.installationId = installationId;
@@ -28,6 +23,6 @@ public class InstallationSuspendedException extends RuntimeException {
     }
 
     private static String formatMessage(long installationId) {
-        return "Installation " + installationId + " is suspended. Refusing to mint token.";
+        return "Installation " + installationId + " is suspended. GitHub gives it no token.";
     }
 }

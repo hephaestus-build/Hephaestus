@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -69,6 +68,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
@@ -276,7 +276,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         when(teams.syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin()))
                 .thenAnswer(invocation -> {
                     requestCancellation(run.connection());
-                    return 0;
+                    return OptionalInt.of(0);
                 });
 
         run.trigger().syncAllRepositories(workspace.getId());
@@ -354,8 +354,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(CommitAuthorEnrichmentService.class),
                 mock(CommitMetadataEnrichmentService.class),
                 exceptionClassifier,
-                sources,
-                mock(GitHubApp.class),
                 graphQlClients,
                 mock(ActivityLedgerRepair.class),
                 mock(GitHubIssueCommentSyncService.class),

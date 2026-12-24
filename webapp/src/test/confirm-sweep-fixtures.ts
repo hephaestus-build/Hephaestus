@@ -232,7 +232,9 @@ const installation = {
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
-	http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
+	http.get("*/admin/settings/public-activity", () =>
+		HttpResponse.json({ allowed: true, etag: '"1"' }),
+	),
 	http.get("*/admin/settings/public-usage", () =>
 		HttpResponse.json({ allowed: true, withdrawals: [] }),
 	),
@@ -275,6 +277,9 @@ export const instanceHandlers = [
 		HttpResponse.json({ items: [], cleanups: [] }),
 	),
 	http.get("*/admin/github-installations", () => HttpResponse.json([installation])),
+	http.get("*/admin/login-providers/:registrationId/dependent-accounts", () =>
+		HttpResponse.json({ count: 12 }),
+	),
 	http.get("*/admin/login-providers", () =>
 		HttpResponse.json([
 			loginProvider("github", "GitHub", true),

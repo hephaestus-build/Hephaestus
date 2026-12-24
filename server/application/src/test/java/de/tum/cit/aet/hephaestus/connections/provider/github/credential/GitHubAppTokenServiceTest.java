@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.github.benmanes.caffeine.cache.Ticker;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -35,6 +37,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
@@ -145,12 +148,88 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> tokens.installationToken(11))
                 .isNotInstanceOf(InstallationSuspendedException.class)
                 .isInstanceOf(TransientFailure.class);
-        assertThat(tokens.isInstallationMarkedSuspended(11)).isFalse();
 
         limited.set(false);
         clock.advance(Duration.ofSeconds(60));
         assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
-        assertThat(tokens.isInstallationMarkedSuspended(11)).isTrue();
+    }
+
+    /** GitHub sends the event that ends a suspension once, so only one of several servers gets it. */
+    @Test
+    void shouldGetATokenAfterTheSuspensionWithoutTheEventThatEndsIt() {
+        var suspended = new AtomicBoolean(true);
+        var nanos = new AtomicLong();
+        var tokens = suspendable(suspended, nanos::get);
+        assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
+
+        suspended.set(false);
+        nanos.addAndGet(Duration.ofMinutes(1).toNanos());
+
+        assertThat(tokens.installationToken(11)).isEqualTo("ghs_test");
+    }
+
+    @Test
+    void shouldAskOnceWhenCallersRepeatDuringASuspension() {
+        var nanos = new AtomicLong();
+        var tokens = suspendable(new AtomicBoolean(true), nanos::get);
+
+        for (int call = 0; call < 3; call++) {
+            assertThatThrownBy(() -> tokens.installationToken(11))
+                    .isInstanceOf(InstallationSuspendedException.class)
+                    .hasCauseInstanceOf(WebClientResponseException.Forbidden.class);
+            nanos.addAndGet(Duration.ofSeconds(29).toNanos());
+        }
+
+        assertThat(mints).hasValue(1);
+    }
+
+    @Test
+    void shouldKeepATokenLongerThanARefusal() {
+        var suspended = new AtomicBoolean(true);
+        var nanos = new AtomicLong();
+        var tokens = suspendable(suspended, nanos::get);
+        assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
+        suspended.set(false);
+        nanos.addAndGet(Duration.ofMinutes(1).toNanos());
+        tokens.installationToken(11);
+
+        nanos.addAndGet(Duration.ofMinutes(54).toNanos());
+
+        assertThat(tokens.installationToken(11)).isEqualTo("ghs_test");
+        assertThat(mints).as("one refusal and one token").hasValue(2);
+    }
+
+    @Test
+    void shouldAskAtOnceWhenTheEventEndsTheSuspension() {
+        var suspended = new AtomicBoolean(true);
+        var tokens = suspendable(suspended, () -> 0);
+        assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
+        suspended.set(false);
+
+        tokens.forget(11);
+
+        assertThat(tokens.installationToken(11)).isEqualTo("ghs_test");
+    }
+
+    private GitHubAppTokenService suspendable(AtomicBoolean suspended, Ticker ticker) {
+        ExchangeFilterFunction github = (_, _) -> {
+            mints.incrementAndGet();
+            return Mono.just(
+                    suspended.get()
+                            ? ClientResponse.create(HttpStatus.FORBIDDEN).build()
+                            : token("ghs_test", Duration.ofHours(1)));
+        };
+        return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, Clock.systemUTC()), ticker);
+    }
+
+    @Test
+    void shouldAskForANewTokenWhenGitHubSuspendedTheInstallation() {
+        var tokens = service((_, _) -> Mono.just(token("ghs_" + mints.incrementAndGet(), Duration.ofHours(1))));
+        String before = tokens.installationToken(11);
+
+        tokens.forget(11);
+
+        assertThat(tokens.installationToken(11)).isNotEqualTo(before);
     }
 
     /** Such an answer has the status of a success, so it says nothing about the access of the workspace. */

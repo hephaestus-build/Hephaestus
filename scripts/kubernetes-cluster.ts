@@ -3404,6 +3404,28 @@ async function bashRunning(claim: string): Promise<boolean> {
 	return observed.trim() === "running";
 }
 
+/** Whether the fake's 30 s command has ended in the conversation sandbox, by itself or with its Pod. */
+async function bashEnded(claim: string): Promise<boolean> {
+	const pod = await kubectl([
+		"-n",
+		SANDBOXES,
+		"get",
+		`pod/${claim}`,
+		"--ignore-not-found",
+		"-o",
+		"name",
+	]);
+	if (pod.trim() === "") {
+		return true;
+	}
+	try {
+		return !(await bashRunning(claim));
+	} catch {
+		// A Pod that ends between the two calls refuses the exec. The next read finds it gone.
+		return false;
+	}
+}
+
 /** From now on the fake answers each model call instead of asking for another command. */
 async function releaseRollProvider(): Promise<void> {
 	await kubectl([
@@ -3806,9 +3828,15 @@ export async function turnRemoval(
 		await deleteEntry(conversation, token, held.questionId);
 		const atRemoval = await removedTurnState(held.id);
 		await releaseRollProvider();
-		// A reply that outlived the removal would answer at its next model call, after the 30 s command.
-		await sleep(75_000);
-		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
+		// A reply that outlived the removal would answer at its next model call, once the command has ended. The
+		// turns below then each run from question to answer before the last check of this drill reads the stopped turn.
+		await until(
+			"the stopped turn's bash command did not end",
+			5,
+			async () => bashEnded(claim),
+			(observed) => observed,
+			"turn removal",
+		);
 
 		// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
 		// reads the text while its source exists; after the source's removal no model request may hold it.
@@ -3849,6 +3877,7 @@ export async function turnRemoval(
 			anchorChecks({ beforeReply, afterQuestionReply, afterAnswerReply, beforeNext, afterNext }),
 			"turn removal",
 		);
+		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
 	});
 }
 

@@ -27,10 +27,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -66,6 +70,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -122,6 +127,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Mock
     private OutlineRosterIdentityResolver people;
 
+    @Mock
+    private StoredEvents inbox;
+
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service(int exportBudget) {
@@ -129,26 +137,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private OutlineDocumentSyncService service(int exportBudget, int cacheMaxSizeMb) {
-        OutlineProperties properties = new OutlineProperties(
-                new OutlineProperties.Sync(exportBudget),
-                new OutlineProperties.Cache(cacheMaxSizeMb),
-                Duration.ofDays(30));
+        OutlineProperties properties = properties(exportBudget, cacheMaxSizeMb);
         // Every collection these tests write into is registered.
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(
-                workspaces.query(),
-                workspaces,
-                new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                mock(ConnectionProblemRecorder.class));
-        OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                access,
-                locks,
-                documentRepository,
-                collectionRepository,
-                people,
-                mock(ApplicationEventPublisher.class)));
+        var access = access();
+        OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
         return new OutlineDocumentSyncService(
                 access,
                 OutlineClientFixture.content(access, outlineApiClient),
@@ -160,10 +155,39 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 mock(OutlineDocumentEventRecorder.class));
     }
 
+    private static OutlineProperties properties(int exportBudget, int cacheMaxSizeMb) {
+        return new OutlineProperties(
+                new OutlineProperties.Sync(exportBudget),
+                new OutlineProperties.Cache(cacheMaxSizeMb),
+                Duration.ofDays(30));
+    }
+
+    private OutlineConnectionResolver access() {
+        return new OutlineConnectionResolver(
+                workspaces.query(),
+                workspaces,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                mock(ConnectionProblemRecorder.class));
+    }
+
+    private OutlineMirrorWriter mirrorWriter(OutlineConnectionResolver access) {
+        return new OutlineMirrorWriter(new OutlineMirrorTransactions(
+                access,
+                locks,
+                documentRepository,
+                collectionRepository,
+                people,
+                mock(ApplicationEventPublisher.class),
+                inbox));
+    }
+
     @BeforeEach
     void setUp() {
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
+        lenient()
+                .when(locks.shareStored(WORKSPACE, IntegrationKind.OUTLINE, REF.teamId()))
+                .thenReturn(true);
         lenient()
                 .when(locks.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
@@ -357,7 +381,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         sync.refreshDocument(REF, "documents.delete", "doc-1", EventAttempt.none());
 
         connected(generations(5L, 7L));
-        sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID, EventAttempt.none());
+        sync.refreshCollectionCatalog(REF, EventAttempt.none());
 
         workspaces.disconnect(WORKSPACE);
         sync.syncCollection(REF, COLLECTION_ID);
@@ -819,7 +843,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         inMirror(row);
 
         service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T2), EventAttempt.none());
-        service(10).refreshDocument(REF, "documents.delete", "doc-1", meta("doc-1", T2), EventAttempt.none());
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T2);
 
         assertThat(row.getTitle()).isEqualTo("Stored title");
         assertThat(row.getBodyMarkdown()).isEqualTo("# stored body");
@@ -838,7 +862,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         inMirror(row);
 
         service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T1), EventAttempt.none());
-        service(10).refreshDocument(REF, "documents.delete", "doc-1", meta("doc-1", T1), EventAttempt.none());
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T1);
 
         assertThat(row.getTitle()).isEqualTo("Renamed later");
         assertThat(row.getOutlineUpdatedAt()).isEqualTo(T2);
@@ -1054,17 +1078,121 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void refreshCollectionCatalog_deleteEvent_tombstonesTheCollectionsDocuments() {
+    void shouldClearTheOlderDocumentsOfADeletedCollection() {
+        OutlineDocument undated = mirrored("doc-1");
+        undated.setBodyMarkdown("# body");
+        OutlineDocument older = mirrored("doc-2");
+        older.setBodyMarkdown("# older");
+        older.setOutlineUpdatedAt(T1);
+        OutlineDocument newer = mirrored("doc-3");
+        newer.setBodyMarkdown("# newer");
+        newer.setOutlineUpdatedAt(T2.plusSeconds(1));
+        inMirror(undated, older, newer);
+        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(Stream.of(undated, older, newer)
+                        .map(OutlineDocumentSnapshot::of)
+                        .toList());
+
+        applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, T2);
+
+        assertThat(undated.isDeleted()).isTrue();
+        assertThat(older.isDeleted()).isTrue();
+        // The time of the delivery is not a version of the document. A document that is restored must not look older.
+        assertThat(older.getOutlineUpdatedAt()).isEqualTo(T1);
+        assertThat(newer.getBodyMarkdown()).isEqualTo("# newer");
+        assertThat(collection.getLastSyncError()).contains("deleted in Outline");
+        verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.COLLECTION, COLLECTION_ID);
+    }
+
+    @Test
+    void shouldClearEachDocumentOfACollectionThatIsDeletedWithoutATime() {
         OutlineDocument row = mirrored("doc-1");
         row.setBodyMarkdown("# body");
+        row.setOutlineUpdatedAt(T2);
         inMirror(row);
         when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
                 .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
 
-        service(10).refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID, EventAttempt.none());
+        applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, null);
 
-        assertThat(row.isDeleted()).isTrue();
-        assertThat(collection.getLastSyncError()).contains("deleted in Outline");
+        assertThat(row.getBodyMarkdown()).isNull();
+    }
+
+    @Test
+    void shouldEndTheWaitingEventsOfADeletedDocumentAndKeepItsVersion() {
+        OutlineDocument row = mirrored("doc-1");
+        row.setBodyMarkdown("# body");
+        row.setOutlineUpdatedAt(T1);
+        inMirror(row);
+
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T2);
+
+        assertThat(row.getBodyMarkdown()).isNull();
+        assertThat(row.getOutlineUpdatedAt()).isEqualTo(T2);
+        verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.DOCUMENT, "doc-1");
+        verifyNoInteractions(outlineApiClient);
+    }
+
+    @Test
+    void shouldChangeNothingWhenTheDataOfTheConnectionIsGone() {
+        OutlineDocument row = mirrored("doc-1");
+        row.setBodyMarkdown("# body");
+        inMirror(row);
+        when(locks.shareStored(WORKSPACE, IntegrationKind.OUTLINE, REF.teamId()))
+                .thenReturn(false);
+
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T2);
+
+        assertThat(row.getBodyMarkdown()).isEqualTo("# body");
+        verifyNoInteractions(inbox);
+    }
+
+    @Test
+    void shouldTryADeletionAgainWhenAnotherWriteWins() {
+        OutlineDocument lost = mirrored("doc-1");
+        OutlineDocument current = mirrored("doc-1");
+        current.setBodyMarkdown("# body");
+        readsInTurn(lost, current);
+        when(documentRepository.saveAndFlush(lost))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, "doc-1"));
+
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T2);
+
+        assertThat(current.getBodyMarkdown()).isNull();
+        verify(documentRepository).saveAndFlush(current);
+    }
+
+    /** A retry reads the row again, so a move that won the race decides. */
+    @Test
+    void shouldKeepADocumentThatLeavesTheDeletedCollectionDuringTheWrite() {
+        OutlineDocument row = mirrored("doc-1");
+        row.setBodyMarkdown("# body");
+        inMirror(row);
+        OutlineDocument moved = mirrored("doc-1");
+        moved.setBodyMarkdown("# body");
+        moved.setCollectionId("other-collection");
+        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
+        readsInTurn(row, moved);
+        when(documentRepository.saveAndFlush(row))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, "doc-1"));
+
+        applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, T2);
+
+        assertThat(moved.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(moved.isDeleted()).isFalse();
+    }
+
+    /** The row as each of two transactions reads it. */
+    private void readsInTurn(OutlineDocument first, OutlineDocument second) {
+        when(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(WORKSPACE, CONNECTION, "doc-1"))
+                .thenReturn(Optional.of(first))
+                .thenReturn(Optional.of(second));
+    }
+
+    private void applyDeletion(OutlineEventType type, String id, @Nullable Instant at) {
+        new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200))
+                .applyDeletion(REF.ref(), new OutlineDeletion(type, id, at), EventAttempt.none());
     }
 
     @Test

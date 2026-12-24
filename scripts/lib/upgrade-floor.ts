@@ -7,7 +7,7 @@ export const UPGRADE_FLOOR_SOURCE =
 const RESOURCES = "server/application/src/main/resources/";
 
 export interface UpgradeFloor {
-	/** The release tag, such as `v1.0.0-rc.26`. */
+	/** The release tag, such as `v1.0.0-rc.31`. */
 	readonly release: string;
 	/** The repository path of the floor release's newest changelog. */
 	readonly file: string;

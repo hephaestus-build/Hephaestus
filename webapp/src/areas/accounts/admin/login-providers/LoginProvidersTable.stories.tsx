@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -11,7 +11,7 @@ import {
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed } from "@/stories/overlay";
 
-import { LoginProvidersTable } from "./LoginProvidersTable";
+import { LoginProvidersTable, type ProviderConfirm } from "./LoginProvidersTable";
 
 const providers: LoginProviderView[] = [
 	{
@@ -52,8 +52,33 @@ const providers: LoginProviderView[] = [
 	},
 ];
 
+/** The page's part: it holds the open confirmation, and drops it with the row that it names. */
+function ConfirmingTable({
+	onConfirmingChange,
+	...props
+}: ComponentProps<typeof LoginProvidersTable>) {
+	const [confirming, setConfirming] = useState<ProviderConfirm | null>(props.confirming);
+	const listed = props.providers.some(
+		(provider) => provider.registrationId === confirming?.registrationId,
+	);
+	if (confirming !== null && !listed) {
+		setConfirming(null);
+	}
+	return (
+		<LoginProvidersTable
+			{...props}
+			confirming={confirming}
+			onConfirmingChange={(next) => {
+				onConfirmingChange(next);
+				setConfirming(next);
+			}}
+		/>
+	);
+}
+
 const meta = preview.meta({
 	component: LoginProvidersTable,
+	render: (args) => <ConfirmingTable {...args} />,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
@@ -62,6 +87,9 @@ const meta = preview.meta({
 		loading: false,
 		isError: false,
 		mutatingIds: new Set<string>(),
+		confirming: null,
+		onConfirmingChange: fn(),
+		dependentAccounts: { status: "ready", count: 0 },
 		onEdit: fn(),
 		onToggleEnabled: fn(),
 		onDelete: fn(),
@@ -103,14 +131,72 @@ export const RowBusy = meta.story({
 	},
 });
 
+/** Before a disable, the confirmation says how many accounts lose their only way to sign in. */
+export const ConfirmDisable = meta.story({
+	args: { dependentAccounts: { status: "ready", count: 12 } },
+	play: async ({ args, canvas }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("switch", { name: "Disable GitHub" }),
+			"Disable login provider “GitHub”?",
+			"Cancel",
+			"[Space]",
+		);
+		await expect(
+			within(dialog).getByText("12 accounts sign in only with this provider"),
+		).toBeVisible();
+		await expect(args.onToggleEnabled).not.toHaveBeenCalled();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Disable provider" }));
+		await expect(args.onToggleEnabled).toHaveBeenCalledWith(
+			expect.objectContaining({ registrationId: "github" }),
+			false,
+		);
+		await expectDismissed("alertdialog");
+		await waitFor(async () =>
+			expect(canvas.getByRole("switch", { name: "Disable GitHub" })).toHaveFocus(),
+		);
+	},
+});
+
+/** While the count loads, the confirmation says so and takes no answer but Cancel. */
+export const ConfirmDisableWhileCounting = meta.story({
+	args: { dependentAccounts: { status: "loading" } },
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("switch", { name: "Disable GitHub" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(within(dialog).getByRole("status")).toHaveTextContent(/^Counting the accounts/u);
+		const confirm = within(dialog).getByRole("button", { name: "Disable provider" });
+		await expect(confirm).toHaveAttribute("aria-disabled", "true");
+		confirm.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onToggleEnabled).not.toHaveBeenCalled();
+	},
+});
+
+/** Enabling again takes nothing from anyone, so it asks nothing. */
+export const EnableInOneStep = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("switch", { name: "Enable ACME GitLab" }));
+		await expect(args.onToggleEnabled).toHaveBeenCalledWith(
+			expect.objectContaining({ registrationId: "gitlab-acme" }),
+			true,
+		);
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+	},
+});
+
 /** Deleting is a destructive, irreversible action: one hoisted dialog, destructive confirm button. */
 export const ConfirmDelete = meta.story({
+	args: { dependentAccounts: { status: "ready", count: undefined } },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Delete ACME Outline/iu }));
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(within(dialog).getByRole("heading")).toHaveTextContent(
 			"Delete login provider “ACME Outline”?",
 		);
+		await expect(
+			within(dialog).getByText("1 to 4 accounts sign in only with this provider"),
+		).toBeVisible();
 
 		const confirm = within(dialog).getByRole("button", { name: "Delete provider" });
 		await userEvent.click(confirm);
@@ -119,6 +205,44 @@ export const ConfirmDelete = meta.story({
 		);
 	},
 });
+
+/** The server configuration can bring any provider back, so the dialog does not call the deletion final. */
+export const ConfirmDeleteNamesTheConfiguration = meta.story({
+	args: { dependentAccounts: { status: "ready", count: 0 } },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete GitHub" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toHaveTextContent(
+			"the next start of the server can add it again and turn it on",
+		);
+		await expect(dialog).not.toHaveTextContent("You cannot undo this");
+	},
+});
+
+const longName = "Verbundanmeldung".repeat(12);
+
+/** An admin chooses the name, so a long one without spaces wraps in both confirmations. */
+export const LongProviderName = meta.story({
+	args: {
+		providers: providers.map((provider) =>
+			provider.registrationId === "github" ? { ...provider, displayName: longName } : provider,
+		),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: `Delete ${longName}` }));
+		await expectFitsDialog(`Delete login provider “${longName}”?`);
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("alertdialog");
+		await userEvent.click(canvas.getByRole("switch", { name: `Disable ${longName}` }));
+		await expectFitsDialog(`Disable login provider “${longName}”?`);
+	},
+});
+
+async function expectFitsDialog(name: string) {
+	const dialog = await screen.findByRole("alertdialog", { name });
+	await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+}
 
 /**
  * While the delete is in flight the row's Delete starts nothing, and it stays focusable, so a
@@ -172,7 +296,10 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
 			<h1 id="login-providers-heading" tabIndex={-1} className="text-2xl font-semibold">
 				Login providers
 			</h1>
-			<LoginProvidersTable
+			<ConfirmingTable
+				confirming={null}
+				onConfirmingChange={fn()}
+				dependentAccounts={{ status: "ready", count: 0 }}
 				pending={false}
 				providers={state.providers}
 				loading={false}

@@ -168,7 +168,7 @@ export const ProviderCopies = meta.story({
 });
 
 const unresolvedCopy =
-	"Feedback copy 0b1c2d3e-0000-4000-8000-000000000002 of feedback 0b1c2d3e-0000-4000-8000-000000000003: unresolved provider write. Open that feedback and select Check delivery.";
+	"Feedback copy 0b1c2d3e-0000-4000-8000-000000000002 of feedback 0b1c2d3e-0000-4000-8000-000000000003: unresolved provider write. Hephaestus checks it after the erasure starts.";
 
 /** The erasure waits for a copy whose provider write is unresolved: its step is the delivery check, not a removal. */
 export const UnresolvedProviderWrite = meta.story({
@@ -197,8 +197,49 @@ export const UnresolvedProviderWrite = meta.story({
 				/If a line says that a provider write is unresolved, remove nothing for it yet\./u,
 			),
 		).toBeVisible();
-		await expect(canvas.getByText("Check delivery", { selector: "strong" })).toBeVisible();
+		await expect(
+			canvas.getByText(/Hephaestus checks it after you start the erasure\./u),
+		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
+	},
+});
+
+/** Hephaestus tried to check these copies and got no answer, so the administrator looks and decides. */
+export const UncheckedCopies = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator:
+							"feedback-copy:22222222-2222-2222-2222-222222222222?on=https://github.com/acme/api/pull/12",
+						handler: "ADMINISTRATOR",
+					},
+					{
+						workspaceId: 7,
+						locator: "feedback-copy:33333333-3333-3333-3333-333333333333",
+						handler: "ADMINISTRATOR",
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/A comment from it may still be there\./u)).toHaveLength(2);
+		await expect(
+			canvas.getByRole("link", { name: /^https:\/\/github\.com\/acme\/api\/pull\/12/u }),
+		).toHaveAttribute("href", "https://github.com/acme/api/pull/12");
+		await expect(canvas.getByText("33333333-3333-3333-3333-333333333333")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(
+			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+		).toBeVisible();
 	},
 });
 

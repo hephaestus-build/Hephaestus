@@ -92,6 +92,7 @@ public class ReviewBatchSubmitter {
             case NO_ACTIVE_PRACTICE, MEMBER_AI_DECLINED -> ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;
             case OUT_OF_REVIEW_SCOPE -> ReviewBatchSkipReason.OUT_OF_REVIEW_SCOPE;
             case PRACTICES_DISABLED -> ReviewBatchSkipReason.PRACTICES_DISABLED;
+            case COMMITS_UNREADABLE -> ReviewBatchSkipReason.SOURCE_UNAVAILABLE;
             case null, default -> ReviewBatchSkipReason.ITEM_INELIGIBLE;
         };
     }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -143,7 +145,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(onOtherInstance, onThisInstance));
         connectedWithSelection(2L, RepositorySelection.ALL);
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
+        adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP));
 
         verify(membershipService).syncWorkspaceMembers(syncOf(onThisInstance), any());
         verify(membershipService, never()).syncWorkspaceMembers(syncOf(onOtherInstance), any());
@@ -155,7 +157,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         Workspace second = unlinked(2L, PROVIDER_ID);
         when(workspaceRepository.findAllByAccountLoginIgnoreCase(GROUP)).thenReturn(List.of(first, second));
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
+        adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP));
 
         verify(membershipService, never()).syncWorkspaceMembers(any(), any());
     }
@@ -163,7 +165,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Test
     void shouldReachTheLinkedWorkspaceOnlyWhileItIsConnectedToTheGroupsInstance() {
         Workspace linked = linked(3L);
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
 
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.empty());
         adapter.onOrganizationMembershipsSynced(queued);
@@ -181,7 +183,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     void shouldGrantNothingFromAGitLabGroupWhoseConnectionIsGoneOrWhichSelectedItsProjects() {
         linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
 
         // No active GitLab connection once the lifecycle lock is held: disconnected or replaced while waiting.
         adapter.onOrganizationMembershipsSynced(queued);
@@ -196,7 +198,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         Workspace linked = linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
 
         when(locks.holdActive(3L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
         adapter.onOrganizationMembershipsSynced(queued);
@@ -219,9 +221,9 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, false));
+        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, false, Set.of(8L)));
 
-        verify(membershipService).ensureMemberships(syncOf(linked), any());
+        verify(membershipService).ensureMemberships(syncOf(linked), any(), eq(Set.of(8L)));
         verify(membershipService, never()).syncWorkspaceMembers(any(), any());
     }
 
@@ -231,7 +233,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         workspaces.remove(3L);
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
+        adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP));
 
         verifyNoInteractions(locks, sources, membershipService);
     }

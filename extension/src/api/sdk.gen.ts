@@ -49,6 +49,9 @@ import type {
 	AdminCountConfigAuditEventsData,
 	AdminCountConfigAuditEventsErrors,
 	AdminCountConfigAuditEventsResponses,
+	AdminCountLoginProviderDependentAccountsData,
+	AdminCountLoginProviderDependentAccountsErrors,
+	AdminCountLoginProviderDependentAccountsResponses,
 	AdminCreateLlmConnectionData,
 	AdminCreateLlmConnectionErrors,
 	AdminCreateLlmConnectionResponses,
@@ -1305,6 +1308,9 @@ import type {
 	UpdateFeaturesData,
 	UpdateFeaturesErrors,
 	UpdateFeaturesResponses,
+	UpdateGetStartedData,
+	UpdateGetStartedErrors,
+	UpdateGetStartedResponses,
 	UpdateGitLabRepositorySelectionData,
 	UpdateGitLabRepositorySelectionErrors,
 	UpdateGitLabRepositorySelectionResponses,
@@ -2511,6 +2517,32 @@ export const adminUpdateLoginProvider = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Count the accounts that sign in only through a login provider
+ */
+export const adminCountLoginProviderDependentAccounts = <ThrowOnError extends boolean = false>(
+	options: Options<AdminCountLoginProviderDependentAccountsData, ThrowOnError>,
+): RequestResult<
+	AdminCountLoginProviderDependentAccountsResponses,
+	AdminCountLoginProviderDependentAccountsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		AdminCountLoginProviderDependentAccountsResponses,
+		AdminCountLoginProviderDependentAccountsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/login-providers/{registrationId}/dependent-accounts",
+		...options,
 	});
 
 /**
@@ -8615,6 +8647,28 @@ export const dismissMemberOnboarding = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Hide or show Get started in this workspace, on each of your devices
+ */
+export const updateGetStarted = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGetStartedData, ThrowOnError>,
+): RequestResult<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError> =>
+	(options.client ?? client).put<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/onboarding/me/get-started",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Get this workspace's member-onboarding settings
  */
 export const getMemberOnboardingSettings = <ThrowOnError extends boolean = false>(
@@ -12157,7 +12211,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * List your team projects
  *
- * The team projects that you are a current member of, by name. A workspace admin also gets only their own.
+ * The team projects that you are a current member of, by name. A workspace admin also gets only their own. While the team mentor is off, you can leave a team but not open it.
  */
 export const listMyTeamProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListMyTeamProjectsData, ThrowOnError>,

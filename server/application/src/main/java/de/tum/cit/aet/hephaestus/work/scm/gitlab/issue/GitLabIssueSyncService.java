@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
@@ -483,7 +484,7 @@ public class GitLabIssueSyncService {
         String closedAt = node.get("closedAt") != null ? node.get("closedAt").toString() : null;
         Integer userNotesCount =
                 node.get("userNotesCount") != null ? ((Number) node.get("userNotesCount")).intValue() : null;
-        Integer milestoneIid = extractMilestoneIid(node);
+        GitLabMilestoneDTO milestone = GitLabMilestoneDTO.fromGraphQlNode((Map<String, Object>) node.get("milestone"));
         String typeName = (String) node.get("type");
         String closedAsDuplicateOfGid = null;
         Map<String, Object> closedAsDuplicateOf = (Map<String, Object>) node.get("closedAsDuplicateOf");
@@ -580,7 +581,7 @@ public class GitLabIssueSyncService {
                 userNotesCount,
                 syncLabels,
                 syncAssignees,
-                milestoneIid,
+                milestone,
                 typeName,
                 closedAsDuplicateOfGid);
         GitLabItemWrite<Issue> write = admission
@@ -606,24 +607,6 @@ public class GitLabIssueSyncService {
         }
 
         return issue;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private static Integer extractMilestoneIid(Map<String, Object> node) {
-        Map<String, Object> milestone = (Map<String, Object>) node.get("milestone");
-        if (milestone == null) {
-            return null;
-        }
-        Object iid = milestone.get("iid");
-        if (iid == null) {
-            return null;
-        }
-        try {
-            return Integer.parseInt(iid.toString());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     // Nested overflow detection and follow-up pagination

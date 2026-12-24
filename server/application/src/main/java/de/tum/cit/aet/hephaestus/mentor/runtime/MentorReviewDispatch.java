@@ -67,13 +67,13 @@ class MentorReviewDispatch implements MentorDispatchFence {
                 boolean current = switch (OwnerKind.valueOf(source.getOwnerKind())) {
                     case PERSONAL -> {
                         copies.holdForCapture();
-                        yield admits(personal(source, attemptId, leaseEpoch, route), session);
+                        yield admits(personal(source, attemptId, leaseEpoch, route), session, source.getAccountId());
                     }
                     case WORK_PLACE -> {
                         copies.holdForCapture();
                         // A work place has no person, so no practice page.
                         yield session == ReviewModelCalls.Session.WORK_PLACE
-                                && admits(workPlace(source, attemptId, leaseEpoch, route), session);
+                                && admits(workPlace(source, attemptId, leaseEpoch, route), session, null);
                     }
                     case TEAM -> teamCurrent(source, attemptId, leaseEpoch, route, session);
                 };
@@ -123,12 +123,12 @@ class MentorReviewDispatch implements MentorDispatchFence {
     }
 
     /** Whether the review still takes this call: a newer review did not supersede it, and what it read still holds. */
-    private boolean admits(@Nullable SealedReviewRef review, ReviewModelCalls.Session session) {
+    private boolean admits(@Nullable SealedReviewRef review, ReviewModelCalls.Session session, @Nullable Long account) {
         return review != null
                 && !onWork.superseded(review.workspaceId(), review.reviewId())
                 && switch (session) {
                     case WORK_PLACE -> workPlaces.vouches(review);
-                    case PRACTICE_PAGE -> pages.vouches(review);
+                    case PRACTICE_PAGE -> account != null && pages.maySend(review, account);
                     case TEAM -> false;
                 };
     }

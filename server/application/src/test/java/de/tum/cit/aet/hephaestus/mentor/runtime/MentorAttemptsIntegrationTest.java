@@ -365,7 +365,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 lease.workClass(),
                 epoch,
                 token,
-                lease.leasedUntil());
+                lease.leasedUntil(),
+                lease.last());
     }
 
     @Test

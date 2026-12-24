@@ -335,6 +335,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/login-providers/{registrationId}/dependent-accounts",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/person-data/providers",
 		"access": "internal"
 	},
@@ -2107,6 +2111,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/dismissal",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/get-started",
 		"access": "internal"
 	},
 	{

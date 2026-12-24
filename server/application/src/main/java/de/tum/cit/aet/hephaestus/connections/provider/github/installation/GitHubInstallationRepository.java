@@ -79,6 +79,9 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     @Query("SELECT r.status FROM GitHubInstallation r WHERE r.installationId = :installationId")
     Optional<GitHubInstallationStatus> findStatus(@Param("installationId") long installationId);
 
+    @Query("SELECT r.accountId FROM GitHubInstallation r WHERE r.installationId = :installationId")
+    Optional<Long> findAccountId(@Param("installationId") long installationId);
+
     record Pending(long installationId, @Nullable Long accountId, AccountType accountType) {}
 
     @Query("""

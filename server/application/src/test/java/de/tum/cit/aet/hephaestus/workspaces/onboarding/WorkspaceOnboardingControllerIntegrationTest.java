@@ -42,12 +42,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String MEMBER = "mock-jwt-token-for-test-user";
@@ -97,6 +105,12 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Workspace workspace(String slug, User member) {
         var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
@@ -498,6 +512,132 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .get()
                 .extracting(Account::getAiChoice)
                 .isNull();
+    }
+
+    @Test
+    void shouldKeepGetStartedHiddenForOneMemberInOneWorkspace() {
+        var user = persistUser("testuser");
+        var first = workspace("get-started-one", user);
+        var second = workspace("get-started-two", user);
+        var other = persistUser("get-started-other");
+        ensureMembership(first, other, Membership.WorkspaceRole.MEMBER);
+
+        updateGetStarted(first, true);
+        var hiddenAt = getStartedHiddenAt(first, user);
+        updateGetStarted(first, true);
+
+        assertThat(hiddenAt).isNotNull();
+        assertThat(getStartedHiddenAt(first, user)).isEqualTo(hiddenAt);
+        assertThat(getStartedHiddenAt(first, other)).isNull();
+        assertThat(state(second.getWorkspaceSlug()).getStartedHidden()).isFalse();
+
+        updateGetStarted(first, false);
+        updateGetStarted(first, false);
+
+        assertThat(getStartedHiddenAt(first, user)).isNull();
+    }
+
+    @Test
+    void shouldHideGetStartedAfterAnotherDeviceShowedItAtTheSameTime() throws Exception {
+        var user = persistUser("testuser");
+        var workspace = workspace("get-started-race", user);
+        updateGetStarted(workspace, true);
+
+        assertThat(hideWhileTheRowChanges(workspace, user, member -> member.setGetStartedHidden(false)))
+                .isEqualTo(200);
+        assertThat(getStartedHiddenAt(workspace, user)).isNotNull();
+    }
+
+    @Test
+    void shouldRefuseToHideGetStartedWhenTheMembershipEndsAtTheSameTime() throws Exception {
+        var user = persistUser("testuser");
+        var workspace = workspace("get-started-ended", user);
+
+        assertThat(hideWhileTheRowChanges(workspace, user, member -> member.setLeftAt(Instant.now())))
+                .isEqualTo(403);
+        assertThat(getStartedHiddenAt(workspace, user)).isNull();
+    }
+
+    /** The status of a hide that waits for the row while {@code change} commits. */
+    private int hideWhileTheRowChanges(Workspace workspace, User user, Consumer<Membership> change) throws Exception {
+        long accountId = accountId(user);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var hiding = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+                var member =
+                        members.lockMembership(workspace.getId(), accountId).orElseThrow();
+                int holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                var waiting = executor.submit(() -> client.put()
+                        .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
+                        .headers(headers -> headers.setBearerAuth(MEMBER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(Map.of("hidden", true))
+                        .exchange()
+                        .expectBody(Void.class)
+                        .returnResult()
+                        .getStatus()
+                        .value());
+                Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
+                    jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                    return Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            holder));
+                });
+                change.accept(member);
+                return waiting;
+            }));
+            return hiding.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Hides or shows Get started, and reads the same answer back, as another device does. */
+    private void updateGetStarted(Workspace workspace, boolean hidden) {
+        client.put()
+                .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("hidden", hidden))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.getStartedHidden")
+                .isEqualTo(hidden);
+        assertThat(state(workspace.getWorkspaceSlug()).getStartedHidden()).isEqualTo(hidden);
+    }
+
+    private @Nullable Instant getStartedHiddenAt(Workspace workspace, User user) {
+        return members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
+                .orElseThrow()
+                .getGetStartedHiddenAt();
+    }
+
+    @Test
+    void shouldRefuseToHideGetStartedWithoutAnAnswerOrAMembership() {
+        var user = persistUser("testuser");
+        var workspace = workspace("get-started-refused", user);
+        client.put()
+                .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        assertThat(getStartedHiddenAt(workspace, user)).isNull();
+
+        var foreign = createWorkspace(
+                "get-started-foreign", "Public", "public", AccountType.ORG, persistUser("get-started-owner"));
+        client.put()
+                .uri("/workspaces/{slug}/onboarding/me/get-started", foreign.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("hidden", true))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     private WorkspaceOnboardingDTO state(String slug) {

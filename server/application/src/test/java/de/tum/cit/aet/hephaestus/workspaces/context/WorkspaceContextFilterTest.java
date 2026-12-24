@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -29,6 +30,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -95,6 +97,22 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     @Test
     void shouldReserveEveryRegistrySegmentAsASlug() {
         assertThat(WorkspaceContextFilter.REGISTRY_SEGMENTS).noneMatch(WorkspaceSlugValidator::isAssignable);
+    }
+
+    /** The status routes of a suspended workspace go on to the role check, which asks a signed-out caller to sign in. */
+    @ParameterizedTest
+    @CsvSource({"/status, 401", "/status/erasure, 401", "/statuses, 404", "/status-report, 404"})
+    void shouldOpenASuspendedWorkspaceOnlyForTheWholeStatusSegment(String route, int answer) throws Exception {
+        var suspended = Workspace.create("suspended", "Suspended", "suspended", AccountType.ORG);
+        ReflectionTestUtils.setField(suspended, "id", 1L);
+        ReflectionTestUtils.setField(suspended, "status", WorkspaceStatus.SUSPENDED);
+        when(workspaces.findAnyKindByWorkspaceSlug("suspended")).thenReturn(Optional.of(suspended));
+        var response = new MockHttpServletResponse();
+
+        filter.doFilter(get("/workspaces/suspended" + route), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(answer);
+        verifyNoInteractions(chain);
     }
 
     /** An instance admin is refused another person's personal space before elevation, so no elevation is recorded. */
