@@ -194,7 +194,7 @@ public class ReviewAttemptOutputs {
     }
 
     /** What a measuring attempt's sandbox reported, which the attempt keeps when it hands its review on. */
-    record Measured(AgentResult agentResult, SandboxResult sandboxResult) {}
+    record Measured(AgentResult agentResult, SandboxResult sandboxResult, Instant receivedAt) {}
 
     /**
      * Hands the admitted review of the attempt that runs here on to the run that composes its feedback in the review's
@@ -255,6 +255,7 @@ public class ReviewAttemptOutputs {
         practiceScriptRuns.record(
                 locked,
                 measured.sandboxResult().outputFiles().get(SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE),
+                measured.receivedAt(),
                 Instant.now());
         return true;
     }
@@ -303,7 +304,7 @@ public class ReviewAttemptOutputs {
     // Its lease expires, and the run reaper ends the attempt and settles its open calls.
     @Nullable
     ReviewJobStatus persistTerminalState(
-            UUID jobId, AgentRunFence fence, AgentResult agentResult, SandboxResult sandboxResult) {
+            UUID jobId, AgentRunFence fence, AgentResult agentResult, SandboxResult sandboxResult, Instant receivedAt) {
         JsonNode output = objectMapper.valueToTree(agentResult.output());
         boolean storable = textRepresentableInJsonb(output);
         if (!storable) {
@@ -312,7 +313,8 @@ public class ReviewAttemptOutputs {
         try {
             return terminalPersistRetries.execute(named(
                     "Terminal persistence for jobId=" + jobId,
-                    () -> persistTerminalStateOnce(jobId, fence, agentResult, sandboxResult, output, storable)));
+                    () -> persistTerminalStateOnce(
+                            jobId, fence, agentResult, sandboxResult, receivedAt, output, storable)));
         } catch (RetryException e) {
             throw new TerminalPersistenceException(e);
         }
@@ -323,6 +325,7 @@ public class ReviewAttemptOutputs {
             AgentRunFence fence,
             AgentResult agentResult,
             SandboxResult sandboxResult,
+            Instant receivedAt,
             JsonNode output,
             boolean storable) {
         return transactionTemplate.execute(status -> {
@@ -360,7 +363,10 @@ public class ReviewAttemptOutputs {
             jobRepository.saveAndFlush(freshJob);
 
             practiceScriptRuns.record(
-                    freshJob, sandboxResult.outputFiles().get(SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE), finishedAt);
+                    freshJob,
+                    sandboxResult.outputFiles().get(SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE),
+                    receivedAt,
+                    finishedAt);
             return terminalStatus;
         });
     }

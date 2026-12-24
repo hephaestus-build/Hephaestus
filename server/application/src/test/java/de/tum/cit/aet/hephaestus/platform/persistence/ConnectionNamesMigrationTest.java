@@ -33,21 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
 class ConnectionNamesMigrationTest {
     private static final String CHANGELOG = "-refactor-connection-names.xml";
 
-    /**
-     * Each column, constraint, index, trigger, policy and function with its definition. The number that PostgreSQL adds
-     * to a taken name, and whether the check of the append-only log is validated, do not come back with a rollback.
-     */
-    private static final String SCHEMA = """
-            SELECT concat_ws(' ', 'column', table_name, column_name, data_type, is_nullable, column_default)
-              FROM information_schema.columns WHERE table_schema = 'public'
-            UNION ALL SELECT concat_ws(' ', 'constraint', conrelid::regclass, regexp_replace(conname, '_not_null[0-9]+$', '_not_null'),
-                                       replace(pg_get_constraintdef(oid), ' NOT VALID', ''))
-              FROM pg_constraint WHERE connamespace = 'public'::regnamespace
-            UNION ALL SELECT concat_ws(' ', 'index', tablename, indexdef) FROM pg_indexes WHERE schemaname = 'public'
-            UNION ALL SELECT concat_ws(' ', 'trigger', t.tgenabled, pg_get_triggerdef(t.oid)) FROM pg_trigger AS t
-              JOIN pg_class AS c ON c.oid = t.tgrelid
-              WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
-            UNION ALL SELECT concat_ws(' ', 'policy', tablename, policyname, roles, cmd, qual, with_check)
+    /** Each policy, and each function with its rights. The schema fingerprint does not hold them in this form. */
+    private static final String POLICIES_AND_FUNCTIONS = """
+            SELECT concat_ws(' ', 'policy', tablename, policyname, roles, cmd, qual, with_check)
               FROM pg_policies WHERE schemaname = 'public'
             UNION ALL SELECT concat_ws(' ', 'function', oid::regprocedure, prosecdef, proconfig, proacl,
                                        regexp_replace(prosrc, '\\s+', ' ', 'g'))
@@ -184,6 +172,25 @@ class ConnectionNamesMigrationTest {
     /** The schema of the previous release, with one workspace for each connection that a test writes. */
     private static final TestDatabase BEFORE = before();
 
+    /**
+     * The schema fingerprint, with the policies and the rights of functions. Whether the check of the append-only log is
+     * validated does not come back with a rollback.
+     */
+    private static List<String> schema(TestDatabase database) throws Exception {
+        var lines = new ArrayList<String>();
+        try (var connection =
+                DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password())) {
+            SchemaFingerprint.of(connection).stream()
+                    .filter(line -> !line.startsWith("function|"))
+                    .map(line -> line.replace(" NOT VALID", ""))
+                    .forEach(lines::add);
+        }
+        PracticeMigrationFixture.column(database, POLICIES_AND_FUNCTIONS).stream()
+                .map(Objects::requireNonNull)
+                .forEach(lines::add);
+        return lines;
+    }
+
     private static TestDatabase before() {
         var database = PostgreSQLTestContainer.createDatabase("connection_names_before");
         PostgreSQLTestContainer.applyDatabaseRoles("connection_names_before");
@@ -201,7 +208,7 @@ class ConnectionNamesMigrationTest {
         return database;
     }
 
-    /** The 1.0 baseline (v1.0.0-rc.1) is the oldest schema that an upgrade can start from. */
+    /** The starting schema (v1.0.0-rc.31) is the oldest one that an upgrade can start from. */
     private static TestDatabase baseline() throws Exception {
         String name = name();
         var database = PostgreSQLTestContainer.createDatabase(name);
@@ -229,7 +236,7 @@ class ConnectionNamesMigrationTest {
     void shouldKeepEachRowAndRuleWhenUpgradedRolledBackAndUpgradedAgain() throws Exception {
         var owner = copy();
         PracticeMigrationFixture.execute(owner, ROWS);
-        var schema = PracticeMigrationFixture.column(owner, SCHEMA);
+        var schema = schema(owner);
         var facts = PracticeMigrationFixture.column(owner, OLD_FACTS);
         assertThat(facts).hasSizeGreaterThanOrEqualTo(22);
         var renamed = facts.stream()
@@ -256,7 +263,7 @@ class ConnectionNamesMigrationTest {
 
         rollback(owner);
 
-        assertThat(PracticeMigrationFixture.column(owner, SCHEMA)).isEqualTo(schema);
+        assertThat(schema(owner)).isEqualTo(schema);
         assertThat(PracticeMigrationFixture.column(owner, OLD_FACTS))
                 .containsExactlyInAnyOrderElementsOf(facts.stream()
                         .map(Objects::requireNonNull)

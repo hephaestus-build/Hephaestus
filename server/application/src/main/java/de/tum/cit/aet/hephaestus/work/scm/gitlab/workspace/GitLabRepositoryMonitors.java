@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter.Discovery;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
@@ -25,6 +26,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,7 @@ public class GitLabRepositoryMonitors {
     private final ActiveGitLabStops stops;
     private final SyncTargetProvider syncTargetProvider;
     private final IdentityProviderLookup providers;
+    private final ApplicationEventPublisher events;
 
     public GitLabRepositoryMonitors(
             WorkspaceScopeFilter workspaceScopeFilter,
@@ -61,7 +64,8 @@ public class GitLabRepositoryMonitors {
             ConnectionLocks locks,
             ActiveGitLabStops stops,
             SyncTargetProvider syncTargetProvider,
-            IdentityProviderLookup providers) {
+            IdentityProviderLookup providers,
+            ApplicationEventPublisher events) {
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.monitors = monitors;
         this.monitorCommands = monitorCommands;
@@ -71,6 +75,7 @@ public class GitLabRepositoryMonitors {
         this.stops = stops;
         this.syncTargetProvider = syncTargetProvider;
         this.providers = providers;
+        this.events = events;
     }
 
     /**
@@ -146,7 +151,7 @@ public class GitLabRepositoryMonitors {
                         continue;
                     }
                     RepositoryToMonitor monitor = monitorCommands.add(workspaceId, path, nativeId);
-                    syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, path);
+                    events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(repository.id())));
                     own.add(monitor);
                     created++;
                 }

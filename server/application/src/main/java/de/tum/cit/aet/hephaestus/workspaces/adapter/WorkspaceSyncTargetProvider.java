@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
@@ -612,7 +613,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             return;
         }
         locked(syncTargetId, null).ifPresent(rtm -> {
-            boolean dirty = false;
+            boolean anotherRepository = false;
 
             // Replace an ID proven to belong to another provider instance's repository of the same name:
             // the scoped queries would hide the monitored repository.
@@ -632,7 +633,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                             resolvedNativeId);
                 } else {
                     rtm.setNativeId(resolvedNativeId);
-                    dirty = true;
+                    anotherRepository = true;
                 }
             }
 
@@ -662,15 +663,17 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                         sanitizeForLog(resolvedNameWithOwner),
                         rtm.getNativeId());
                 rtm.setNameWithOwner(Objects.requireNonNull(resolvedNameWithOwner));
-                dirty = true;
                 nameChanged = true;
             }
 
-            if (dirty) {
+            if (anotherRepository || nameChanged) {
                 repositoryToMonitorRepository.saveAndFlush(rtm);
             }
-            eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
-                    workspaceId, repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId)));
+            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
+            eventPublisher.publishEvent(
+                    anotherRepository
+                            ? new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds)
+                            : new MonitoredRepositoriesConfirmedEvent(workspaceId, repositoryIds));
         });
     }
 
