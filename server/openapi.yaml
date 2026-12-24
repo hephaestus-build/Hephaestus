@@ -33833,6 +33833,10 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed
       - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
@@ -37049,6 +37053,11 @@ components:
       enum:
       - QUEUE_STALLED
       - QUEUE_HELD_FOR_BUDGET
+      - REVIEWS_OFF
+      - AUTOMATIC_REVIEWS_OFF
+      - NO_MODEL
+      - UNOFFERED_CAPABILITIES
+      - UNCAPTURABLE_READS
       - DELIVERY_PAUSED
       - FEEDBACK_OFF
       - NOTHING_IN_SCOPE
@@ -37056,6 +37065,7 @@ components:
       oneOf:
       - $ref: "#/components/schemas/QueueStallEvidence"
       - $ref: "#/components/schemas/QueueBudgetEvidence"
+      - $ref: "#/components/schemas/StoppedPracticesEvidence"
       - $ref: "#/components/schemas/DeliveryEvidence"
       - $ref: "#/components/schemas/FeedbackModeEvidence"
       - $ref: "#/components/schemas/ScopeEvidence"
@@ -39879,6 +39889,22 @@ components:
             \ as read"
       required:
       - heldSince
+    StoppedPracticesEvidence:
+      type: object
+      properties:
+        practicesStopped:
+          type: integer
+          format: int64
+          description: "How many practices the problem stops, of those that Hephaestus\
+            \ reviews"
+        slugs:
+          type: array
+          description: The slugs of the first 20 of them
+          items:
+            type: string
+      required:
+      - practicesStopped
+      - slugs
     SubmittedVersion:
       allOf:
       - type: object
