@@ -70,6 +70,11 @@ public class ScmCaptureConsent {
                     new PersonIdentity(provider.id(), key, null),
                     new PersonCopyIdentity(provider.type().name(), provider.serverUrl(), key, null));
         }
+
+        /** The same person, whose words and changes the capture does not hold. */
+        Contributor named() {
+            return new Contributor(identity, copy.named());
+        }
     }
 
     /** Names {@code users} as contributors, with one read of their providers. */
@@ -86,7 +91,10 @@ public class ScmCaptureConsent {
         requireContributors(subjects.stream().map(contributorsFor(subjects)).toList());
     }
 
-    /** Refuses the whole capture when one of these subjects, current or retained, refuses. */
+    /**
+     * Refuses the whole capture when one of these subjects, current or retained, refuses. The first of several entries for
+     * one person says whether the capture only names them.
+     */
     public void requireContributors(Collection<Contributor> subjects) {
         for (Contributor subject : distinct(subjects)) {
             if (decision(subject) != Decision.PERMITTED) throw withheld();
@@ -103,7 +111,7 @@ public class ScmCaptureConsent {
         for (Contributor person : distinct(named)) {
             var decision = decision(person);
             if (decision == Decision.ERASED || decision == Decision.CONFLICTED) throw withheld();
-            copies.recordIdentity(person.copy());
+            copies.recordIdentity(person.copy().named());
         }
     }
 

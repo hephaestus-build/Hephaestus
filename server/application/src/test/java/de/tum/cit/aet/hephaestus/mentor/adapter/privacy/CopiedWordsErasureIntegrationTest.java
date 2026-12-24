@@ -327,6 +327,94 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(feedback)).isFalse();
     }
 
+    /** A merger or an assignee wrote nothing there, so the developer keeps the result and its feedback (#7709). */
+    @Test
+    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        named(result);
+        receiptThatOnlyNamesThePerson();
+        UUID feedback = feedback();
+        record(feedback, null, List.of(result.getId()));
+        assertThat(copies.recorded(result.getWorkspaceId(), List.of(feedback)).get(feedback))
+                .containsExactly(identity().named());
+        var person = mirrored("merger-login", "Erika Muster");
+
+        erase(person);
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(feedback)).isTrue();
+        assertThat(count("SELECT count(*) FROM review_item_copied_identity WHERE subject=?", SUBJECT))
+                .as("the record names the erased person no more")
+                .isZero();
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
+                .isZero();
+    }
+
+    @Test
+    void shouldDeleteAResultThatNamesThePersonAndAlsoCopiedTheirWords() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        copied(SUBJECT);
+
+        erase(mirrored("merger-login", "Erika Muster"));
+
+        assertThat(resultIsKept()).isFalse();
+    }
+
+    /** More than a mark of the name would remain. JSON writes a line break and a quote as an escape. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Ask merger-login.",
+                "Reviewed by\nMERGER-LOGIN",
+                "Erika \"Eri\" Muster (she) merged it.",
+            })
+    void shouldDeleteAResultThatOnlyNamesThePersonWhenItsTextRepeatsTheirName(String text) {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        var other = anotherDevelopersResult();
+        named(other);
+        asOwnerOfHistory(() -> {
+            jdbc.update("UPDATE result SET summary=? WHERE id=?", text, result.getId());
+            jdbc.update("UPDATE problem SET explanation=? WHERE result_id=?", text, other.getId());
+        });
+
+        erase(mirrored("merger-login", "Erika \"Eri\" Muster (she)"));
+
+        assertThat(resultIsKept()).isFalse();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .as("the result whose problem repeats the name")
+                .isZero();
+    }
+
+    @Test
+    void shouldKeepAResultWhoseTextHoldsTheNameOnlyInsideAnotherWord() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        asOwnerOfHistory(
+                () -> jdbc.update("UPDATE result SET summary='The annotation is missing.' WHERE id=?", result.getId()));
+
+        erase(mirrored("anno", "Tati"));
+
+        assertThat(resultIsKept()).isTrue();
+    }
+
+    @Test
+    void shouldDeleteOnlyTheFeedbackThatRepeatsTheNameOfAPersonWhomItOnlyNames() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        UUID repeating = feedback(result, result.getDeveloperId(), "Ask Erika Muster before you merge.");
+        record(repeating, List.of(identity().named()), List.of(result.getId()));
+        UUID other = feedback();
+        record(other, List.of(identity().named()), List.of(result.getId()));
+
+        erase(mirrored("merger-login", "Erika Muster"));
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(repeating)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+    }
+
     /** Feedback written after the erasure froze its selection: its own record still decides. */
     @Test
     void shouldDeleteOnlyTheLateFeedbackThatNamesThePerson() {
@@ -788,6 +876,36 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 by.getItemId(),
                 provider.getServerUrl(),
                 subject);
+    }
+
+    /** A copy record of the result that names the person without their words or changes. */
+    private void named(Result by) {
+        copied(by, SUBJECT);
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE review_item_copied_identity SET only_named=true WHERE workspace_id=? AND review_id=?",
+                by.getWorkspaceId(),
+                by.getReviewId()));
+    }
+
+    private void receiptThatOnlyNamesThePerson() {
+        receipt("COMPLETE", SUBJECT);
+        jdbc.update(
+                "UPDATE person_evidence_copy SET payload=jsonb_set(payload,'{identities,0,onlyNamed}','true')"
+                        + " WHERE job_id=?",
+                job);
+    }
+
+    /** The person with their provider profile, which holds their names until the erasure has selected its rows. */
+    private PersonScope mirrored(String login, String name) {
+        long user = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO "user"(native_id,provider_id,login,name,avatar_url,html_url,type)
+                VALUES (?,?,?,?,'','','USER') RETURNING id
+                """, Long.class, Long.valueOf(SUBJECT), provider.getId(), login, name));
+        return new PersonScope(
+                null,
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)),
+                List.of(user));
     }
 
     private UUID feedback() {

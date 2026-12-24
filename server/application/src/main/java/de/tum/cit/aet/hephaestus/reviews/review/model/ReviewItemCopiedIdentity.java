@@ -62,6 +62,10 @@ public class ReviewItemCopiedIdentity {
     @Column(name = "team_id", length = 255)
     private @Nullable String teamId;
 
+    /** Whether the copy only names the person. A row from before this column can hold the person's words. */
+    @Column(name = "only_named", nullable = false)
+    private boolean onlyNamed;
+
     public static ReviewItemCopiedIdentity of(ReviewItem member, PersonCopyIdentity identity) {
         var copy = new ReviewItemCopiedIdentity();
         copy.workspaceId = member.getWorkspaceId();
@@ -72,11 +76,12 @@ public class ReviewItemCopiedIdentity {
         copy.providerOrigin = identity.providerOrigin();
         copy.subject = identity.subject();
         copy.teamId = identity.teamId();
+        copy.onlyNamed = identity.onlyNamed();
         return copy;
     }
 
     public PersonCopyIdentity identity() {
-        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId);
+        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed);
     }
 
     public ReviewItem.Id member() {

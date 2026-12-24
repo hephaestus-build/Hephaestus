@@ -4,7 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
-/** The mirrored people of a provider: opaque native mirror ids, and the logins that the provider shows for them. */
+/** The mirrored people of a provider: opaque native mirror ids, and the names that the provider shows for them. */
 public interface ProviderPersonLookup {
     Set<String> providerTypes();
 
@@ -12,4 +12,7 @@ public interface ProviderPersonLookup {
 
     /** The logins of these mirrored people. An id that this lookup does not own has none. */
     List<ProviderLogin> logins(Collection<Long> mirrorIds);
+
+    /** The logins and display names of these mirrored people, by which a text can name them. */
+    List<String> names(Collection<Long> mirrorIds);
 }

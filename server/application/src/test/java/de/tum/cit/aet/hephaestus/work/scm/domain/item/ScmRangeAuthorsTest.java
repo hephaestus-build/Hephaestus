@@ -83,14 +83,14 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
 
     @Test
     void shouldKnowNobodyWhenTheAddressBelongsToNobody() {
-        assertThat(read(signed(ADA, ADA))).isEqualTo(new People(Set.of(), false));
+        assertThat(read(signed(ADA, ADA))).isEqualTo(new People(Set.of(), Set.of(), false));
     }
 
     @Test
     void shouldKnowTheOneOwnerOfAnAddressInAnyCase() {
         owners.add(new Owner(ADA, 11L));
 
-        assertThat(read(signed(ADA.toUpperCase(Locale.ROOT), ADA))).isEqualTo(new People(Set.of(11L), true));
+        assertThat(read(signed(ADA.toUpperCase(Locale.ROOT), ADA))).isEqualTo(new People(Set.of(11L), Set.of(), true));
     }
 
     @Test
@@ -98,7 +98,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         owners.add(new Owner(ADA, 11L));
         owners.add(new Owner(ADA, 22L));
 
-        assertThat(read(signed(ADA, ADA))).isEqualTo(new People(Set.of(), false));
+        assertThat(read(signed(ADA, ADA))).isEqualTo(new People(Set.of(), Set.of(), false));
     }
 
     /** The commit's own link is a fact of the provider, so another owner of the same address does not change it. */
@@ -107,7 +107,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         links.add(new Link(SHA, ADA, 33L));
         owners.add(new Owner(ADA, 11L));
 
-        assertThat(read(signed(ADA, ADA))).isEqualTo(new People(Set.of(33L), true));
+        assertThat(read(signed(ADA, ADA))).isEqualTo(new People(Set.of(33L), Set.of(), true));
     }
 
     @Test
@@ -115,7 +115,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         links.add(new Link(SHA, ADA, 33L));
 
         assertThat(read(signed(ADA, ADA), new CommitSignature("b".repeat(40), ADA, ADA, "Another")))
-                .isEqualTo(new People(Set.of(33L), false));
+                .isEqualTo(new People(Set.of(33L), Set.of(), false));
     }
 
     @Test
@@ -124,7 +124,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         when(resolver.resolveByEmail(noreply, PROVIDER, IdentityProviderType.GITHUB))
                 .thenReturn(44L);
 
-        assertThat(read(signed(noreply, noreply))).isEqualTo(new People(Set.of(44L), true));
+        assertThat(read(signed(noreply, noreply))).isEqualTo(new People(Set.of(44L), Set.of(), true));
     }
 
     @ParameterizedTest
@@ -132,7 +132,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
     void shouldNotAskWhoTheServerIsThatCommitted(String server) {
         owners.add(new Owner(ADA, 11L));
 
-        assertThat(read(signed(ADA, server))).isEqualTo(new People(Set.of(11L), true));
+        assertThat(read(signed(ADA, server))).isEqualTo(new People(Set.of(11L), Set.of(), true));
     }
 
     @ParameterizedTest
@@ -159,7 +159,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         owners.add(new Owner(ADA, 11L));
 
         assertThat(read(new CommitSignature(SHA, ADA, ADA, "Change\n\nCo-authored-by: Claude Code <" + tool + ">\n")))
-                .isEqualTo(new People(Set.of(11L), complete));
+                .isEqualTo(new People(Set.of(11L), Set.of(), complete));
     }
 
     @Test
@@ -179,11 +179,25 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         owners.add(new Owner(ADA, 11L));
         var commit = new CommitSignature(SHA, ADA, ADA, message);
 
-        assertThat(read(commit)).isEqualTo(new People(Set.of(11L), false));
+        assertThat(read(commit)).isEqualTo(new People(Set.of(11L), Set.of(), false));
 
         owners.add(new Owner("bob@example.com", 22L));
 
-        assertThat(read(commit)).isEqualTo(new People(Set.of(11L, 22L), true));
+        assertThat(read(commit)).isEqualTo(new People(Set.of(11L, 22L), Set.of(), true));
+    }
+
+    @Test
+    void shouldTellWhoOnlyCommittedTheWorkOfOthers() {
+        owners.add(new Owner(ADA, 11L));
+        links.add(new Link(SHA, "bob@example.com", 22L));
+
+        assertThat(read(signed(ADA, "bob@example.com"))).isEqualTo(new People(Set.of(11L, 22L), Set.of(22L), true));
+        assertThat(read(signed("bob@example.com", ADA), new CommitSignature("b".repeat(40), ADA, ADA, "Another")))
+                .as("Ada committed one change of Bob, and she wrote another")
+                .isEqualTo(new People(Set.of(11L, 22L), Set.of(), true));
+        assertThat(read(new CommitSignature(
+                        SHA, ADA, "bob@example.com", "Change\n\nCo-authored-by: Bob <bob@example.com>\n")))
+                .isEqualTo(new People(Set.of(11L, 22L), Set.of(), true));
     }
 
     @Test
@@ -191,7 +205,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         // A profile with an empty address is nobody's address either.
         owners.add(new Owner("", 11L));
 
-        assertThat(read(signed("", ""))).isEqualTo(new People(Set.of(), false));
+        assertThat(read(signed("", ""))).isEqualTo(new People(Set.of(), Set.of(), false));
     }
 
     @Test
@@ -200,7 +214,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         var commit = new CommitSignature(SHA, ADA, ADA, "Change\n\nCo-authored-by: Ada <" + "@".repeat(500_000) + "\n");
 
         assertThat(assertTimeoutPreemptively(Duration.ofSeconds(20), () -> read(commit)))
-                .isEqualTo(new People(Set.of(11L), true));
+                .isEqualTo(new People(Set.of(11L), Set.of(), true));
     }
 
     @Test
@@ -208,7 +222,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         owners.add(new Owner(ADA, 11L));
 
         assertThat(read(signed(ADA, ADA), new CommitSignature("b".repeat(40), ADA, "eve@example.com", "Another")))
-                .isEqualTo(new People(Set.of(11L), false));
+                .isEqualTo(new People(Set.of(11L), Set.of(), false));
     }
 
     private static CommitSignature signed(String author, String committer) {

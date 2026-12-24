@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -39,5 +41,13 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     @Override
     public List<ProviderLogin> logins(Collection<Long> mirrorIds) {
         return mirrorIds.isEmpty() ? List.of() : users.findProviderLogins(mirrorIds);
+    }
+
+    @Override
+    public List<String> names(Collection<Long> mirrorIds) {
+        return users.findAllById(mirrorIds).stream()
+                .flatMap(user -> Stream.of(user.getLogin(), Objects.requireNonNullElse(user.getName(), "")))
+                .filter(name -> !name.isBlank())
+                .toList();
     }
 }

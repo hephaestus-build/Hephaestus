@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -59,10 +60,11 @@ class ScmRangeAuthors {
 
     /**
      * @param userIds the known people of the range
+     * @param onlyCommitted those of them who are neither author nor co-author of a commit
      * @param complete false when the range also names somebody who is not known
      */
-    record People(Set<Long> userIds, boolean complete) {
-        static final People NONE = new People(Set.of(), true);
+    record People(Set<Long> userIds, Set<Long> onlyCommitted, boolean complete) {
+        static final People NONE = new People(Set.of(), Set.of(), true);
     }
 
     People of(PreparedReview range) {
@@ -70,7 +72,7 @@ class ScmRangeAuthors {
     }
 
     private People read(PreparedReview range) {
-        Map<String, Set<String>> named = new LinkedHashMap<>();
+        Map<String, Map<String, Boolean>> named = new LinkedHashMap<>();
         git.forEachCommitSignature(
                 range.key(), range.target(), range.head(), commit -> named.put(commit.sha(), addresses(commit)));
         if (named.isEmpty()) return People.NONE;
@@ -80,30 +82,36 @@ class ScmRangeAuthors {
             links.computeIfAbsent(link.getSha(), sha -> new HashMap<>())
                     .computeIfAbsent(link.getAddress(), address -> new HashSet<>())
                     .add(link.getUserId());
-        Set<Long> people = new HashSet<>();
-        Set<String> unlinked = new HashSet<>();
+        // Each with whether they wrote a commit.
+        Map<Long, Boolean> people = new HashMap<>();
+        Map<String, Boolean> unlinked = new HashMap<>();
         named.forEach((sha, addresses) -> {
             var own = links.getOrDefault(sha, Map.of());
-            for (String address : addresses) {
+            addresses.forEach((address, wrote) -> {
                 var users = own.get(address);
-                if (users == null) unlinked.add(address);
-                else people.addAll(users);
-            }
+                if (users == null) unlinked.merge(address, wrote, Boolean::logicalOr);
+                else users.forEach(user -> people.merge(user, wrote, Boolean::logicalOr));
+            });
         });
         boolean complete = unlinked.isEmpty() || resolve(repositoryId, unlinked, people);
-        return new People(Set.copyOf(people), complete);
+        var onlyCommitted = people.entrySet().stream()
+                .filter(person -> !person.getValue())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+        return new People(Set.copyOf(people.keySet()), onlyCommitted, complete);
     }
 
     /** Adds the one owner of each address to {@code people}; false when an address has none, or more than one. */
-    private boolean resolve(long repositoryId, Set<String> addresses, Set<Long> people) {
+    private boolean resolve(long repositoryId, Map<String, Boolean> addresses, Map<Long, Boolean> people) {
         long providerId = queries.providerOf(repositoryId);
         var type = providers.findById(providerId).orElseThrow().type();
         Map<String, Set<Long>> owners = new HashMap<>();
-        for (var owner : queries.addressOwners(providerId, addresses.toArray(String[]::new)))
+        for (var owner : queries.addressOwners(providerId, addresses.keySet().toArray(String[]::new)))
             owners.computeIfAbsent(owner.getAddress(), address -> new HashSet<>())
                     .add(owner.getUserId());
         boolean complete = true;
-        for (String address : addresses) {
+        for (var named : addresses.entrySet()) {
+            String address = named.getKey();
             if (address.isEmpty()) {
                 complete = false;
                 continue;
@@ -114,23 +122,28 @@ class ScmRangeAuthors {
                     ? resolver.resolveByEmail(address, providerId, type)
                     : users.size() == 1 ? users.iterator().next() : null;
             if (user == null) complete = false;
-            else people.add(user);
+            else people.merge(user, named.getValue(), Boolean::logicalOr);
         }
         return complete;
     }
 
-    /** The addresses of the people that a commit names, in lower case. One without an address names nobody: "". */
-    private Set<String> addresses(CommitSignature commit) {
-        Set<String> addresses = new HashSet<>();
-        addresses.add(normalized(commit.authorEmail()));
+    /**
+     * The addresses of the people that a commit names, in lower case, each with whether that person wrote it. One without
+     * an address names nobody: "".
+     */
+    private Map<String, Boolean> addresses(CommitSignature commit) {
+        Map<String, Boolean> addresses = new HashMap<>();
         String committer = normalized(commit.committerEmail());
-        if (rules.stream().noneMatch(rule -> rule.isWebCommitter(committer))) addresses.add(committer);
+        if (rules.stream().noneMatch(rule -> rule.isWebCommitter(committer))) addresses.put(committer, false);
+        addresses.put(normalized(commit.authorEmail()), true);
         var trailer = CO_AUTHOR.matcher(commit.message());
         while (trailer.find()) {
             String coAuthor = normalized(Objects.requireNonNull(trailer.group(1)));
-            if (coAuthor.contains("@")) addresses.add(coAuthor);
+            if (coAuthor.contains("@")) addresses.put(coAuthor, true);
         }
-        addresses.removeIf(address -> TOOLS.contains(address) || rules.stream().anyMatch(rule -> rule.isTool(address)));
+        addresses
+                .keySet()
+                .removeIf(address -> TOOLS.contains(address) || rules.stream().anyMatch(rule -> rule.isTool(address)));
         return addresses;
     }
 

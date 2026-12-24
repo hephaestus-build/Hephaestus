@@ -125,7 +125,20 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - The provider login of a workspace that is installed on the person's own GitHub or GitLab account. It stays as the name of that workspace.
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
-A result about another developer goes only when its review copied the person's words, for example a comment on that work.
+
+A result about another developer also goes when its review copied the person's words or changes.
+An example is a comment or a commit of the person on that work.
+The copy record of the review names these people.
+It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
+
+A result whose record only marks the person stays, unless its text holds the person's login or display name.
+The same rule applies to the person's mark in the record of feedback.
+Hephaestus compares the names that it stores at the time of the erasure.
+It does not find an earlier login, a nickname or a first name alone.
+
+The upgrade that adds this mark does not change earlier records.
+Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
+
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
 The feedback on a result that stays goes when the feedback's own record names the person.

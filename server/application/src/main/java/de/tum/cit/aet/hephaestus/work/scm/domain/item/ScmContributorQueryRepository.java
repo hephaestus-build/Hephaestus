@@ -37,6 +37,12 @@ public interface ScmContributorQueryRepository extends Repository<Issue, Long> {
         """, nativeQuery = true)
     List<Long> diffContributors(@Param("id") long id);
 
+    /** Those of {@link #diffContributors} who wrote a commit: a committer alone changed nothing. */
+    @Query(value = """
+        SELECT DISTINCT roles.user_id FROM commit_pull_request cp JOIN (SELECT id AS commit_id,author_id AS user_id FROM git_commit UNION ALL SELECT commit_id,user_id FROM commit_contributor WHERE role<>'COMMITTER') roles ON roles.commit_id=cp.commit_id WHERE cp.pull_request_id=:id AND roles.user_id IS NOT NULL
+        """, nativeQuery = true)
+    List<Long> diffAuthors(@Param("id") long id);
+
     /** One address, in lower case, and a user that a stored commit links to it. */
     interface AddressLink {
         String getSha();

@@ -53,6 +53,10 @@ public class FeedbackCopiedIdentity {
     @Column(name = "team_id", length = 255)
     private @Nullable String teamId;
 
+    /** Whether the copy only names the person. A row from before this column can hold the person's words. */
+    @Column(name = "only_named", nullable = false)
+    private boolean onlyNamed;
+
     static FeedbackCopiedIdentity of(Feedback feedback, PersonCopyIdentity identity) {
         var copy = new FeedbackCopiedIdentity();
         copy.workspaceId = feedback.getWorkspaceId();
@@ -61,10 +65,11 @@ public class FeedbackCopiedIdentity {
         copy.providerOrigin = identity.providerOrigin();
         copy.subject = identity.subject();
         copy.teamId = identity.teamId();
+        copy.onlyNamed = identity.onlyNamed();
         return copy;
     }
 
     PersonCopyIdentity identity() {
-        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId);
+        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed);
     }
 }

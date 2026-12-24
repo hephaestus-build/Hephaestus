@@ -53,6 +53,7 @@ class ExternalFeedbackPersonDataStoreTest {
                 mock(PersonIdentityResolver.class),
                 mock(AccountMembershipWorkspaces.class),
                 mock(ItemIndexService.class),
+                List.of(),
                 List.of());
         var store = new ExternalFeedbackPersonDataStore(
                 mock(FeedbackCopyCleanupCustody.class),

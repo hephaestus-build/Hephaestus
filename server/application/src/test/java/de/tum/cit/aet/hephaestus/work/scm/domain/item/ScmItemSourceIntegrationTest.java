@@ -3129,6 +3129,29 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         tuple("owned-" + address, profile.getId()));
     }
 
+    /** Only the committer of a commit by others wrote nothing in the change. */
+    @Test
+    void shouldTellTheAuthorsOfAChangeFromItsCommitters() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        long pull = Objects.requireNonNull(recordedPullRequest(fixture).sourceId());
+        var author = person(fixture, "author");
+        var committer = person(fixture, "committer");
+        var coAuthor = person(fixture, "co-author");
+        var rebased = commit(fixture, "a", author, committer);
+        contributors.upsertContributor(rebased.getId(), committer.getId(), "COMMITTER", "B", "b@example.com", 1);
+        contributors.upsertContributor(rebased.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 2);
+        var both = person(fixture, "both");
+        var own = commit(fixture, "b", both, both);
+        for (var commit : List.of(rebased, own))
+            jdbc.update(
+                    "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commit.getId(), pull);
+
+        assertThat(contributorQueries.diffContributors(pull))
+                .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
+        assertThat(contributorQueries.diffAuthors(pull))
+                .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
+    }
+
     private User person(Fixture fixture, String login) {
         return users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),

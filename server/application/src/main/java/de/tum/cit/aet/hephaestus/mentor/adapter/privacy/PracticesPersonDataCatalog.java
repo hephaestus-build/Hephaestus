@@ -95,16 +95,36 @@ public class PracticesPersonDataCatalog
                     + "resolve_written,stop_reason,changed_at";
 
     /**
+     * Whether a stored row, as text, holds a login or the display name of the person as a word. JSON writes a line
+     * break as an escape whose letter would join the next word.
+     */
+    private static String namesThePerson(String row) {
+        return "regexp_replace(" + row + ",'\\\\[nrtbf]',' ','g') ~* ANY(:names)";
+    }
+
+    /** The review items whose capture copied the person's words or changes, or only named them. */
+    private static final String ITEMS_NAMING_THE_PERSON =
+            "SELECT held.workspace_id,held.review_id,held.practice_id,held.item_id"
+                    + " FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
+                    + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
+                    + " JOIN review_item held ON held.workspace_id=copy.workspace_id AND held.review_id=copy.review_id"
+                    + " AND held.practice_id=copy.practice_id AND held.item_id=copy.item_id";
+
+    /**
      * Whether the review item {@code m} copied the person's words: its own copied identities decide. They are recorded
      * when the result is admitted, and an admitted result always has a complete record. A record of an earlier release
      * also names the people of each earlier result that its capture copied. The job's receipt gains more people
      * afterwards, when the feedback's composition reads the developer's earlier results, so it would name people whom
-     * this result never read. A record that is not complete names everyone whose words the item may hold.
+     * this result never read. A record that is not complete names everyone whose words the item may hold. A person whom
+     * the capture only named takes the item with them when its result repeats their name, or when it has no result.
      */
     private static final String COPIED_THE_PERSON =
-            "((m.workspace_id,m.review_id,m.practice_id,m.item_id) IN(SELECT copy.workspace_id,copy.review_id,"
-                    + "copy.practice_id,copy.item_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-                    + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
+            "((m.workspace_id,m.review_id,m.practice_id,m.item_id) IN(" + ITEMS_NAMING_THE_PERSON
+                    + " WHERE NOT copy.only_named OR held.result_id IS NULL OR "
+                    + namesThePerson("(SELECT to_jsonb(r)::text||COALESCE((SELECT string_agg(to_jsonb(p)::text,' ')"
+                            + " FROM problem p WHERE p.workspace_id=r.workspace_id AND p.result_id=r.id),'')"
+                            + " FROM result r WHERE r.workspace_id=held.workspace_id AND r.id=held.result_id)")
+                    + "))";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     private static final String RESULT_IDS =
@@ -116,11 +136,14 @@ public class PracticesPersonDataCatalog
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
-     * names everyone whose words the piece may contain.
+     * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
+     * their name.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
-            + CopiedIdentityMatch.PERSON;
+            + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
+            + namesThePerson("(SELECT to_jsonb(held)::text FROM feedback held"
+                    + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id)");
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
     private static final String REDACTED = "'Erased administrator text'";
@@ -288,7 +311,8 @@ public class PracticesPersonDataCatalog
                                 "created_by_account_id=NULL",
                                 400),
                         // A trial that read the person's work, or evidence derived from their copies, loses its
-                        // report: the report cites that work (ADR 0118). Its memberships go with the review_item store.
+                        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
+                        // Its memberships go with the review_item store.
                         // The report holds every developer's outcome, so a person export names the trial without it.
                         new CopyingPersonDataStore(
                                 jdbc,
@@ -298,8 +322,9 @@ public class PracticesPersonDataCatalog
                                 "review",
                                 "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
-                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR "
-                                        + COPIED_THE_PERSON + "))",
+                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR"
+                                        + " (m.workspace_id,m.review_id,m.practice_id,m.item_id) IN("
+                                        + ITEMS_NAMING_THE_PERSON + ")))",
                                 "id,workspace_id,status,created_at,completed_at",
                                 "id,workspace_id",
                                 "report=NULL",
