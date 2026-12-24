@@ -443,6 +443,35 @@ The rules for the people who wrote the source still apply where the source prove
 
 The work of a team project and its reviews keep the course rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md): no member's choice stops such a review or selects its model.
 
+## Update — 2026-12-24: a result knows who made its change
+
+**Status of this update:** Accepted (coordinator, 2026-12-24). It completes "The change" in the update of 2026-12-22.
+
+A stored result follows the later **No AI** choice, block or erasure of the people who made the change that it read.
+A later In-house choice does not close it.
+Two sources name them: the copy record of the result, and the commits that are stored at the time of the read.
+
+- **The mark.** The record tells for each copied person if they made the change of the pull request.
+  They made it as an author, a committer or a co-author of a commit in the captured range.
+  A commit that was stored for the pull request at the time of the capture counts too, also one that a force push replaced.
+  If the capture was not allowed to read the change, it is false for all of them.
+  If the change could not be fetched, it can still be true.
+  Capture writes it only after the consent check of the change passed.
+  A person of copied history or of a later read never gets the mark for this change.
+- **One question.** The stored commits and the record answer the same question, and one rule applies to each read that asks the source check.
+- **Earlier results.** An earlier record does not tell who made the change, and no upgrade fills it.
+  If such a result could read the change, it closes when a stored commit of its pull request has the mark that an erasure removed its text.
+  A commit whose text was erased before that mark existed does not have it, unless a later sync sets it.
+  An erasure also removes such a result when the person is an author or a co-author of a stored commit of the pull request.
+  Besides the copy record, it looks only at commits that are linked to the pull request and to a profile of the person, so it can miss an earlier result.
+  A result that could not read the change stays.
+- **Committers.** A committer made the change for the question of consent.
+  For the erasure of an earlier result, a person who only committed is not enough, because Git does not tell whether they wrote something.
+  A linked committer counts as the author when the author has the same email but no link.
+- **Rejected: a backfill.** The commits that are stored now do not prove which people a past capture read.
+
+**Confirmation of this update:** `ScmCaptureConsentTest`, `ResultSourceAuthorizationTest`, `ScmItemSourceIntegrationTest` and `EvidenceFolderAccountErasureIntegrationTest`.
+
 ## Revisit trigger
 
 Revisit when a device model becomes available, when approved processors have recorded retention terms, or when an institution resolves the assessment question.

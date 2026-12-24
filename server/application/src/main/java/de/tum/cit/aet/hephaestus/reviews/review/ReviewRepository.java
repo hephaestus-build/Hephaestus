@@ -297,8 +297,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     long countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);
 
-    boolean existsByWorkspaceIdAndItemIdAndOriginAndCreatedAtGreaterThanEqual(
-            long workspaceId, long itemId, ReviewOrigin origin, Instant since);
+    /** Whether a person asked for a review of the item since then. One that ended because practices went off does not count. */
+    @Query("""
+        SELECT count(r) > 0 FROM Review r
+        WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.origin = 'REQUEST'
+          AND r.createdAt >= :since
+          AND (r.stopReason IS NULL OR r.stopReason <> 'PRACTICES_DISABLED')
+        """)
+    boolean existsRequestSince(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("since") Instant since);
 
     boolean existsByWorkspaceIdAndItemIdAndStatusInAndOriginNot(
             long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewOrigin origin);
