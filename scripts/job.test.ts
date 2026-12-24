@@ -5,10 +5,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { replaceSleep } from "./fixtures/replace-sleep.ts";
 import { STILL_RUNNING, start, wait } from "./job.ts";
 
 /** Keeps the job alive until this test releases its connection, independent of scheduling. */
@@ -49,13 +48,7 @@ async function completionGate() {
 	};
 }
 
-/** Read the exit file more often than an agent needs. The deadline of `wait` stays: it is a time, not a count of polls. */
-const pollOften = (t: TestContext) => {
-	replaceSleep(t, async (ms, sleep) => sleep(Math.min(ms, 50)));
-};
-
 void test("a job outlives the process that started it, and a bounded wait reports it in steps", async (t) => {
-	pollOften(t);
 	const root = await mkdtemp(path.join(tmpdir(), "job-"));
 	const gate = await completionGate();
 	t.after(async () => {
@@ -83,7 +76,6 @@ void test("a job outlives the process that started it, and a bounded wait report
 });
 
 void test("a failed job reports its status and the end of its log", async (t) => {
-	pollOften(t);
 	const root = await mkdtemp(path.join(tmpdir(), "job-"));
 	t.after(async () => {
 		await rm(root, { recursive: true, force: true });
@@ -98,7 +90,6 @@ void test("a failed job reports its status and the end of its log", async (t) =>
 });
 
 void test("a job whose supervisor was killed fails instead of waiting forever", async (t) => {
-	pollOften(t);
 	const root = await mkdtemp(path.join(tmpdir(), "job-"));
 	const gate = await completionGate();
 	t.after(async () => {

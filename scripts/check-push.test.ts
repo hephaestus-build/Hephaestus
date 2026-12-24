@@ -11,7 +11,7 @@ import {
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, test, type TestContext } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
 import { NOT_CHECKED } from "./check-java-format.ts";
@@ -251,25 +251,8 @@ appendFileSync(process.env.CALLS, JSON.stringify({cwd:process.cwd(),args:process
 	);
 }
 
-/** The repositories that the tests copy, by name. Each one is built once and does not change after that. */
-const templates = new Map<string, Promise<string>>();
-after(async () => {
-	for (const template of templates.values()) {
-		await rm(await template, { recursive: true, force: true });
-	}
-});
-
-async function copyOf(name: string, build: () => Promise<string>): Promise<string> {
-	const template = templates.get(name) ?? build();
-	templates.set(name, template);
+async function fixture() {
 	const directory = await mkdtemp(path.join(tmpdir(), "check-push-"));
-	await cp(await template, directory, { recursive: true });
-	return directory;
-}
-
-/** The scripts of the hook in one commit, with a recorder in the place of each check. */
-async function hookRepository(): Promise<string> {
-	const directory = await mkdtemp(path.join(tmpdir(), "check-push-template-"));
 	await mkdir(path.join(directory, "scripts/lib"), { recursive: true });
 	for (const file of [
 		"check-push.ts",
@@ -305,19 +288,14 @@ if (${JSON.stringify(check)} === process.env.FAIL_CHECK) { console.log('what is 
 	}
 	await writeFile(path.join(directory, "package.json"), '{"type":"module"}');
 	await writeFile(path.join(directory, ".gitignore"), "node_modules/\n");
-	const { git } = commandsIn(directory);
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { cwd: directory, env: environmentForGitFixture(), stdio: "pipe" });
 	git("init", "--quiet");
 	git("config", "user.name", "Test");
 	git("config", "user.email", "test@example.invalid");
 	git("add", ".");
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "fixture");
-	return directory;
-}
-
-/** What a test does in its copy: `git`, and the hook with a record of its checks. */
-function commandsIn(directory: string) {
-	const git = (...args: string[]) =>
-		execFileSync("git", args, { cwd: directory, env: environmentForGitFixture(), stdio: "pipe" });
+	await installCli(directory);
 	const calls = path.join(directory, ".git/calls");
 	const run = (cwd = directory, base = "HEAD", failCheck?: string, prBaseSha?: string) =>
 		spawnSync(process.execPath, [path.join(cwd, "scripts/check-push.ts"), "--base", base], {
@@ -335,32 +313,21 @@ function commandsIn(directory: string) {
 	return { directory, git, run, calls };
 }
 
-async function fixture() {
-	const directory = await copyOf("hook", hookRepository);
-	await installCli(directory);
-	return commandsIn(directory);
-}
-
-/** Commits a migration, and commits what is in the index. */
-function migrationsIn({ directory, git }: ReturnType<typeof commandsIn>) {
-	const next = path.join(directory, NEXT_CHANGELOG_DIRECTORY);
+async function migrationFixture(t: TestContext, stacked = false) {
+	const f = await fixture();
+	t.after(async () => {
+		await rm(f.directory, { recursive: true, force: true });
+	});
+	const next = path.join(f.directory, NEXT_CHANGELOG_DIRECTORY);
 	const commit = (message: string) => {
-		git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", message);
+		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", message);
 	};
 	const addMigration = async (name: string, xml = "<databaseChangeLog/>\n") => {
 		await mkdir(next, { recursive: true });
 		await writeFile(path.join(next, name), xml);
-		git("add", "--", path.join(next, name));
+		f.git("add", "--", path.join(next, name));
 		commit(name);
 	};
-	return { next, commit, addMigration };
-}
-
-/** A branch `topic` with a release note, on a main or a stacked branch that has its own migration. */
-async function migrationRepository(stacked: boolean): Promise<string> {
-	const directory = await copyOf("hook", hookRepository);
-	const f = commandsIn(directory);
-	const { commit, addMigration } = migrationsIn(f);
 	f.git("branch", "-M", "main");
 	await addMigration("20261103000000-merged.xml");
 	f.git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -369,28 +336,16 @@ async function migrationRepository(stacked: boolean): Promise<string> {
 		f.git("checkout", "--quiet", "-b", "stack-base", "HEAD^");
 		await addMigration("20261101000000-parent.xml");
 	}
+	const base = f.git("rev-parse", "HEAD").toString().trim();
 	f.git("checkout", "--quiet", "-b", "topic");
-	await mkdir(path.join(directory, ".changeset"));
+	await mkdir(path.join(f.directory, ".changeset"));
 	await writeFile(
-		path.join(directory, ".changeset/migrations.md"),
+		path.join(f.directory, ".changeset/migrations.md"),
 		'---\n"hephaestus": patch\n---\n\nApply the new migrations.\n',
 	);
 	f.git("add", ".changeset");
 	commit("release note");
-	return directory;
-}
-
-async function migrationFixture(t: TestContext, stacked = false) {
-	const directory = await copyOf(stacked ? "stacked migrations" : "migrations", async () =>
-		migrationRepository(stacked),
-	);
-	t.after(async () => {
-		await rm(directory, { recursive: true, force: true });
-	});
-	await installCli(directory);
-	const f = commandsIn(directory);
-	const base = f.git("rev-parse", "HEAD^").toString().trim();
-	return { ...f, ...migrationsIn(f), base };
+	return { ...f, next, base, commit, addMigration };
 }
 
 /** The checks that a fixture's push started, by their first argument that is not the CLI. */

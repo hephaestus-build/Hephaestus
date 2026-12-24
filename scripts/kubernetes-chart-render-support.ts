@@ -115,72 +115,10 @@ export function valuesFiles(directory: string, layers: readonly Layer[]): string
 	});
 }
 
-const renders = new Map<string, Rendered>();
-
-function freeze(value: unknown): void {
-	if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-		for (const child of Object.values(value)) {
-			freeze(child);
-		}
-		Object.freeze(value);
-	}
-}
-
-const documents = new Map<string, Resource[]>();
-
-/**
- * The resources in the text of one manifest document. Two renders differ in few documents, so each text is parsed once
- * and every render gets the same frozen resources.
- */
-function documentResources(text: string): Resource[] {
-	const known = documents.get(text);
-	if (known !== undefined) {
-		return known;
-	}
-	const resources: Resource[] = [];
-	for (const document of parseAllDocuments(text)) {
-		assert.deepEqual(document.errors, [], "helm rendered invalid YAML");
-		const value: unknown = document.toJS();
-		if (isRecord(value)) {
-			resources.push(value);
-		}
-	}
-	freeze(resources);
-	documents.set(text, resources);
-	return resources;
-}
-
-/**
- * What `helm template` makes of the chart source, or of `source`. The chart does not change while the
- * tests run, so the same layers run Helm once, and every caller gets the same frozen answer. Another
- * source or a values file outside the chart can change between two calls, so those run each time.
- */
+/** One `helm template` run of the chart source, or of `source`. */
 export function render(
 	layers: readonly Layer[],
 	{ release = "heph", namespace = "hephaestus", source = chart } = {},
-): Rendered {
-	const fixed =
-		source === chart &&
-		layers.every((layer) => typeof layer !== "string" || layer.startsWith(chart));
-	if (!fixed) {
-		return helmTemplate(layers, release, namespace, source);
-	}
-	const key = JSON.stringify([release, namespace, layers]);
-	const known = renders.get(key);
-	if (known !== undefined) {
-		return known;
-	}
-	const result = helmTemplate(layers, release, namespace, source);
-	freeze(result);
-	renders.set(key, result);
-	return result;
-}
-
-function helmTemplate(
-	layers: readonly Layer[],
-	release: string,
-	namespace: string,
-	source: string,
 ): Rendered {
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-chart-"));
 	try {
@@ -207,9 +145,15 @@ function helmTemplate(
 		if (result.status !== 0) {
 			return { ok: false, stderr: result.stderr, resources: [] };
 		}
-		// At the start of a line, `---` is always the marker of a document: the lines of a text value are indented.
-		const texts = result.stdout.split(/^---$/mu);
-		const resources = texts.flatMap((text) => documentResources(text));
+		const documents = parseAllDocuments(result.stdout);
+		const resources: Resource[] = [];
+		for (const document of documents) {
+			assert.deepEqual(document.errors, [], "helm rendered invalid YAML");
+			const value: unknown = document.toJS();
+			if (isRecord(value)) {
+				resources.push(value);
+			}
+		}
 		return { ok: true, stderr: result.stderr, resources };
 	} finally {
 		rmSync(directory, { recursive: true, force: true });

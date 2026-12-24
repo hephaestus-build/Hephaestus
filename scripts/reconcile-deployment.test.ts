@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	copyFile,
-	cp,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -14,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after as afterTests, test } from "node:test";
+import { test } from "node:test";
 
 import { parse } from "yaml";
 
@@ -749,27 +748,6 @@ await test("a host on a release candidate stops for its major's stable release",
 	// A candidate of a patch or minor release is not the major's cutover.
 	assert.equal(isMajorCutover("v1.0.1", "v1.0.1-rc.1", "1.0.1-rc.1"), false);
 	assert.equal(isMajorCutover("v1.1.0", "v1.1.0-rc.2", "1.1.0-rc.2"), false);
-	// A candidate of a later patch is past the major's cutover.
-	assert.equal(isMajorCutover("v1.0.1-rc.1", "v1.0.0-rc.28", "1.0.0-rc.28"), true);
-});
-
-await test("a host that passed a major's cutover does not return to its candidate, whichever source names the release", () => {
-	for (const [recorded, installed] of [
-		["v1.0.0", "1.0.0"],
-		["v1.0.1-rc.1", "1.0.1-rc.1"],
-		["v1.1.0-rc.0", "1.0.0-rc.28"],
-	] as const) {
-		assert.throws(
-			() => isMajorCutover("v1.0.0-rc.28", recorded, installed),
-			/major downgrade requires a database restore/u,
-			`recorded ${recorded}, installed ${installed}`,
-		);
-	}
-	assert.throws(
-		() => isMajorCutover("v1.0.0", "v0.95.1", "2.0.0"),
-		/major downgrade requires a database restore/u,
-	);
-	assert.equal(isMajorCutover("v1.0.1", "v1.0.2", "1.0.2"), false);
 });
 
 const stop = (words: string, file = "MIGRATION.md") => ({
@@ -997,50 +975,39 @@ const reconcilerSubprocess = {
 	skip: process.platform === "win32" && "the systemd host uses POSIX executable stubs",
 };
 
-interface ReleaseCheckout {
-	/** Holds `checkout` and its bare `origin.git`. */
-	directory: string;
-	/** The source commit of each fixture release. */
-	commits: ReadonlyMap<string, string>;
-	channelCommit: string;
-}
-
-const releaseCheckouts = new Map<string, ReleaseCheckout>();
-afterTests(async () => {
-	for (const { directory } of releaseCheckouts.values()) {
-		await rm(directory, { recursive: true, force: true });
-	}
-});
-
-/** The repositories of a host, built once for each pair of releases. A scenario works on a copy. */
-async function releaseCheckout(
-	targetRelease: string,
-	initialRelease: string,
-): Promise<ReleaseCheckout> {
-	const releases = `${initialRelease} to ${targetRelease}`;
-	const known = releaseCheckouts.get(releases);
-	if (known !== undefined) {
-		return known;
-	}
-	const directory = await mkdtemp(path.join(tmpdir(), "reconcile-template-"));
+async function reconcilerFixture(
+	directory: string,
+	targetRelease = "v1.0.0",
+	initialRelease = targetRelease,
+) {
 	const checkout = path.join(directory, "checkout");
-	await mkdir(path.join(checkout, "scripts/lib"), { recursive: true });
-	await writeFile(path.join(checkout, "package.json"), '{"type":"module"}\n');
-	for (const file of [
-		"reconcile-deployment.ts",
-		"kubernetes-chart.ts",
-		"release-chart.ts",
-		"release-image-lock.ts",
-		"lib/release-identities.ts",
-		"lib/release-signer.ts",
-		"commit-image-lock.ts",
-		"lib/env.ts",
-		"lib/json.ts",
-		"lib/process.ts",
-		"lib/registry.ts",
-		"lib/release-version.ts",
-	]) {
-		await copyFile(path.join(import.meta.dirname, file), path.join(checkout, "scripts", file));
+	const bootstrap = path.join(directory, "bootstrap");
+	const units = path.join(directory, "units");
+	const bin = path.join(directory, "bin");
+	const callsFile = path.join(directory, "calls");
+	const metricsFile = path.join(directory, "deploy.prom");
+	await Promise.all(
+		[checkout, units, bin].map(async (folder) => mkdir(folder, { recursive: true })),
+	);
+	for (const tree of [checkout, bootstrap]) {
+		await mkdir(path.join(tree, "scripts/lib"), { recursive: true });
+		await writeFile(path.join(tree, "package.json"), '{"type":"module"}\n');
+		for (const file of [
+			"reconcile-deployment.ts",
+			"kubernetes-chart.ts",
+			"release-chart.ts",
+			"release-image-lock.ts",
+			"lib/release-identities.ts",
+			"lib/release-signer.ts",
+			"commit-image-lock.ts",
+			"lib/env.ts",
+			"lib/json.ts",
+			"lib/process.ts",
+			"lib/registry.ts",
+			"lib/release-version.ts",
+		]) {
+			await copyFile(path.join(import.meta.dirname, file), path.join(tree, "scripts", file));
+		}
 	}
 	const sourceUnits = path.join(checkout, "deploy/reconcile");
 	await mkdir(sourceUnits, { recursive: true });
@@ -1128,6 +1095,9 @@ async function releaseCheckout(
 	if (initialRelease !== targetRelease) {
 		gitIn(checkout, "tag", initialRelease, releaseCommit);
 	}
+	// The installed tooling has its own source revision, separate from the runtime's applied record.
+	await rm(bootstrap, { recursive: true, force: true });
+	gitIn(checkout, "worktree", "add", "--quiet", "--detach", bootstrap, "v0.8.0");
 	gitIn(checkout, "checkout", "--quiet", "-b", "deploy-state");
 	await mkdir(path.join(checkout, "channels"));
 	await writeFile(
@@ -1153,41 +1123,10 @@ async function releaseCheckout(
 	gitIn(checkout, "add", "channels");
 	gitIn(checkout, "commit", "--quiet", "-m", "promotion");
 	const channelCommit = gitIn(checkout, "rev-parse", "HEAD");
-	gitIn(checkout, "clone", "--quiet", "--bare", checkout, path.join(directory, "origin.git"));
-	gitIn(checkout, "checkout", "--quiet", "main");
-	const built = { directory, commits, channelCommit };
-	releaseCheckouts.set(releases, built);
-	return built;
-}
-
-async function reconcilerFixture(
-	directory: string,
-	targetRelease = "v1.0.0",
-	initialRelease = targetRelease,
-) {
-	const checkout = path.join(directory, "checkout");
 	const origin = path.join(directory, "origin.git");
-	const bootstrap = path.join(directory, "bootstrap");
-	const units = path.join(directory, "units");
-	const bin = path.join(directory, "bin");
-	const callsFile = path.join(directory, "calls");
-	const metricsFile = path.join(directory, "deploy.prom");
-	const {
-		directory: template,
-		commits,
-		channelCommit,
-	} = await releaseCheckout(targetRelease, initialRelease);
-	const commitOf = (release: string): string => {
-		const sourceCommit = commits.get(release);
-		assert.ok(sourceCommit !== undefined, `the fixture has no ${release}`);
-		return sourceCommit;
-	};
-	await cp(template, directory, { recursive: true });
-	await mkdir(units);
-	await mkdir(bin);
+	gitIn(checkout, "clone", "--quiet", "--bare", checkout, origin);
 	gitIn(checkout, "remote", "add", "origin", origin);
-	// The installed tooling has its own source revision, separate from the runtime's applied record.
-	gitIn(checkout, "worktree", "add", "--quiet", "--detach", bootstrap, "v0.8.0");
+	gitIn(checkout, "checkout", "--quiet", "main");
 	await symlink(bootstrap, path.join(directory, "tooling"));
 	await writeFile(metricsFile, "previous metrics\n");
 	await writeFile(callsFile, "");
@@ -1236,12 +1175,16 @@ writeFileSync(path.join(destination, release + ".images.yaml"), JSON.stringify({
 		checkout,
 		origin,
 		units,
-		releaseCommit: commitOf(targetRelease),
+		releaseCommit,
 		record,
 		metricsFile,
 		calls: async () => readFile(callsFile, "utf8"),
 		/** The source commit a fixture release was tagged at. */
-		commitOf,
+		commitOf: (release: string): string => {
+			const sourceCommit = commits.get(release);
+			assert.ok(sourceCommit !== undefined, `the fixture has no ${release}`);
+			return sourceCommit;
+		},
 		run: ({
 			cli = false,
 			failVerification = false,
@@ -1291,20 +1234,12 @@ await test(
 			const result = fixture.run({ cli: true, channel: "production" });
 
 			assert.notEqual(result.status, 0, "an unpromoted host must not report success");
-			assert.match(result.stderr, /no channels\/production\.json on deploy-state/u);
+			assert.match(result.stderr, /channels\/production\.json/u);
 			assert.match(result.stderr, /has not been promoted yet/u);
 			assert.match(result.stderr, /Run the Release \/ Promote workflow/u);
 			// The whole point: the journal gets the sentence, not a Node stack.
 			assert.doesNotMatch(result.stderr, /^\s+at /mu);
 			assert.doesNotMatch(result.stderr, /OperatorActionRequiredError:/u);
-			assert.equal(await readApplied(path.join(directory, "applied.json")), undefined);
-			assert.equal(await readlink(path.join(directory, "tooling")), fixture.bootstrap);
-			assert.match(
-				await readFile(fixture.metricsFile, "utf8"),
-				/^hephaestus_deploy_reconcile_success 0$/mu,
-			);
-			// A failed channel check starts no workload and changes no installed unit.
-			assert.doesNotMatch(await fixture.calls(), /cosign|docker|systemctl/u);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -1955,12 +1890,9 @@ await test(
 			);
 
 			// `main` reverts the change. An entry of another change does not stand for it.
-			for (const [unrelated, statuses] of [
-				[[], ["pending-upgrade", "failed", "deployed"]],
-				[["before the unused tables go"], ["deployed"]],
-			] satisfies [string[], string[]][]) {
+			for (const unrelated of [[], ["before the unused tables go"]]) {
 				await promoteTarget(fixture, await commitEntries(fixture, { unrelated }));
-				for (const status of statuses) {
+				for (const status of ["pending-upgrade", "failed", "deployed"]) {
 					waitsForOperator(
 						await tick(helmRevision(status, { commit: target })),
 						/does not have:[^]*while the indexes are rebuilt/u,
@@ -2395,14 +2327,19 @@ for (const mode of [
 for (const failure of [
 	"none",
 	"completed before record",
+	"completed with every role",
 	"failed migration",
+	"installed major downgrade",
 	"sandboxes disabled",
 	"verification",
 	"apply",
 	"pending",
 	"reload",
 	"unitcopy",
+	"downgrade",
 	"writers",
+	"writers despite zero replicas",
+	"stopped at capacity",
 	"sandbox",
 ] as const) {
 	await test(`signed release channel: ${failure}`, reconcilerSubprocess, async () => {
@@ -2418,7 +2355,17 @@ for (const failure of [
 					HELM_VALUES: JSON.stringify({
 						release: { version: "v1.0.0", commit: fixture.releaseCommit },
 						images: {},
-						// The operator can already have started every role.
+						server: { replicas: 1 },
+						webhook: { replicas: 0 },
+					}),
+				},
+				"completed with every role": {
+					HELM_RELEASES: JSON.stringify([
+						{ name: "hephaestus", app_version: "1.0.0", status: "deployed" },
+					]),
+					HELM_VALUES: JSON.stringify({
+						release: { version: "v1.0.0", commit: fixture.releaseCommit },
+						images: {},
 						server: { replicas: 1 },
 						webhook: { replicas: 2 },
 					}),
@@ -2426,6 +2373,11 @@ for (const failure of [
 				"failed migration": {
 					HELM_RELEASES: JSON.stringify([
 						{ name: "hephaestus", app_version: "1.0.0", status: "failed" },
+					]),
+				},
+				"installed major downgrade": {
+					HELM_RELEASES: JSON.stringify([
+						{ name: "hephaestus", app_version: "2.0.0", status: "deployed" },
 					]),
 				},
 				"sandboxes disabled": {
@@ -2436,6 +2388,14 @@ for (const failure of [
 				pending: { HELM_STATUS: "pending-upgrade" },
 				reload: { FAIL_RELOAD: "1" },
 				writers: { HELM_VALUES: '{"server":{"replicas":1},"sandbox":{"namespace":"sandboxes"}}' },
+				"writers despite zero replicas": {
+					HELM_VALUES:
+						'{"server":{"replicas":0,"stopped":false},"sandbox":{"namespace":"sandboxes"}}',
+				},
+				"stopped at capacity": {
+					HELM_VALUES:
+						'{"server":{"replicas":2,"stopped":true},"sandbox":{"namespace":"sandboxes"}}',
+				},
 				sandbox: {
 					CHART_WORKLOADS:
 						'{"items":[{"metadata":{"labels":{"hephaestus.build/sandbox-kind":"review"}}}]}',
@@ -2449,21 +2409,26 @@ for (const failure of [
 			if (failure === "unitcopy") {
 				await mkdir(path.join(fixture.units, "hephaestus-reconcile.timer"));
 			}
-			const previous = { ...fixture.record, release: "v0.95.1" };
+			const previous = {
+				...fixture.record,
+				release: failure === "downgrade" ? "v2.0.0" : "v0.95.1",
+			};
 			await writeFile(path.join(directory, "applied.json"), JSON.stringify(previous));
 			const result = fixture.run({ environment });
 			const record = await readApplied(path.join(directory, "applied.json"));
 			if (
 				failure === "none" ||
 				failure === "sandboxes disabled" ||
+				failure === "stopped at capacity" ||
 				failure === "completed before record" ||
+				failure === "completed with every role" ||
 				failure === "reload" ||
 				failure === "unitcopy"
 			) {
 				assert.equal(record?.release, "v1.0.0");
 				const calls = await log();
 				const upgrade = calls.find((call) => call.startsWith("upgrade ")) ?? "";
-				if (failure === "completed before record") {
+				if (failure === "completed before record" || failure === "completed with every role") {
 					assert.equal(upgrade, "", "a completed cutover does not run migration hooks again");
 				} else {
 					assert.match(upgrade, /chart\/hephaestus-1\.0\.0\.tgz/u);
@@ -2509,10 +2474,22 @@ for (const failure of [
 const candidate = "v1.0.0-rc.28";
 const stable = "v1.0.0";
 for (const [name, installed, recorded, target, outcome] of [
+	["stable installed and recorded", stable, stable, candidate, "refused"],
 	["stable installed with a stale candidate record", stable, candidate, candidate, "refused"],
 	["stable recorded with a candidate installed", candidate, stable, candidate, "refused"],
 	["candidate restored and recorded", candidate, candidate, candidate, "rolling"],
+	["stable patch rollback", "v1.0.2", "v1.0.2", "v1.0.1", "rolling"],
 	["candidate promoted to stable", candidate, candidate, stable, "stopped"],
+	[
+		"later patch candidate installed and recorded",
+		"v1.0.1-rc.1",
+		"v1.0.1-rc.1",
+		candidate,
+		"refused",
+	],
+	["later minor candidate recorded", candidate, "v1.1.0-rc.0", candidate, "refused"],
+	["candidate promoted to a later patch candidate", candidate, candidate, "v1.0.1-rc.1", "stopped"],
+	["candidate to the next candidate", "v1.0.0-rc.27", "v1.0.0-rc.27", candidate, "rolling"],
 ] as const) {
 	await test(`signed release transition: ${name}`, reconcilerSubprocess, async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-release-transition-"));
@@ -2579,78 +2556,108 @@ for (const [name, installed, recorded, target, outcome] of [
 	});
 }
 
-/** A host that runs `release` with the tooling of that release: the first tick adopts it before it reads a channel. */
-async function adoptedHost(directory: string, release: string) {
-	const fixture = await reconcilerFixture(directory, release);
-	const { helm, log } = await fakeHelm(directory);
-	const record = { ...fixture.record, commit: fixture.releaseCommit };
-	await writeFile(path.join(directory, "applied.json"), JSON.stringify(record));
-	const environment = { HEPHAESTUS_HELM: helm, HEPHAESTUS_SECRETS: directory };
-	assert.equal(fixture.run({ environment }).status, 0);
-	return { fixture, log, record, tick: () => fixture.run({ channel: "chart", environment }) };
+for (const [release, direction, allowRollback] of [
+	["v1.0.0", "behind", false],
+	["v1.0.0", "divergent", false],
+	["v1.0.0", "behind", true],
+	["v1.0.0", "divergent", true],
+	["v0.95.1", "behind", true],
+] as const) {
+	await test(
+		`a commit channel ${direction} ${release} with rollback ${allowRollback} is ${release === "v0.95.1" ? "applied" : "refused"}`,
+		reconcilerSubprocess,
+		async () => {
+			const directory = await mkdtemp(path.join(tmpdir(), "release-commit-order-"));
+			try {
+				const fixture = await reconcilerFixture(directory, release);
+				const { helm, log } = await fakeHelm(directory);
+				let target = fixture.commitOf("v0.9.0");
+				if (direction === "divergent") {
+					gitIn(fixture.checkout, "checkout", "--quiet", "-b", "divergent", target);
+					await writeFile(path.join(fixture.checkout, "branch-marker"), "another source history");
+					gitIn(fixture.checkout, "add", "branch-marker");
+					gitIn(fixture.checkout, "commit", "--quiet", "-m", "divergent source");
+					target = gitIn(fixture.checkout, "rev-parse", "HEAD");
+					gitIn(fixture.checkout, "push", "--quiet", "origin", "divergent:refs/heads/divergent");
+				}
+				gitIn(fixture.checkout, "checkout", "--quiet", "deploy-state");
+				await writeFile(
+					path.join(fixture.checkout, "channels/chart.json"),
+					JSON.stringify({ commit: target, images: chartChannelImages(), allowRollback }),
+				);
+				gitIn(fixture.checkout, "add", "channels/chart.json");
+				gitIn(fixture.checkout, "commit", "--quiet", "-m", "commit promotion");
+				gitIn(
+					fixture.checkout,
+					"push",
+					"--quiet",
+					"origin",
+					"deploy-state:refs/heads/deploy-state",
+				);
+				gitIn(fixture.checkout, "checkout", "--quiet", "main");
+				const record = { ...fixture.record, commit: fixture.releaseCommit };
+				await writeFile(path.join(directory, "applied.json"), JSON.stringify(record));
+				// The first tick finishes adoption of the recorded source before reading a channel.
+				assert.equal(
+					fixture.run({
+						environment: {
+							HEPHAESTUS_HELM: helm,
+							HEPHAESTUS_SECRETS: directory,
+						},
+					}).status,
+					0,
+				);
+				const result = fixture.run({
+					channel: "chart",
+					environment: {
+						HEPHAESTUS_HELM: helm,
+						HEPHAESTUS_SECRETS: directory,
+					},
+				});
+				if (release === "v0.95.1") {
+					assert.equal(result.status, 0, result.stderr);
+					const rollbackRecord = await readApplied(path.join(directory, "applied.json"));
+					const calls = await log();
+					assert.equal(rollbackRecord?.commit, target);
+					assert.ok(calls.some((call) => call.startsWith("upgrade ")));
+					return;
+				}
+				assert.notEqual(result.status, 0, result.stderr);
+				assert.match(
+					result.stderr,
+					allowRollback ? /major downgrade requires a database restore/u : /behind the running/u,
+				);
+				if (allowRollback) {
+					assert.match(result.stderr, /pull-based-deployment#recover-a-stopped-cutover/u);
+				}
+				assert.deepEqual(await readApplied(path.join(directory, "applied.json")), record);
+				assert.deepEqual(await log(), []);
+			} finally {
+				await rm(directory, { recursive: true, force: true });
+			}
+		},
+	);
 }
 
 await test(
-	"a commit channel that does not follow the running v1.0.0 is refused, with and without a rollback",
+	"the CLI explains an unpromoted channel without starting a workload",
 	reconcilerSubprocess,
 	async () => {
-		const directory = await mkdtemp(path.join(tmpdir(), "release-commit-order-"));
+		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-missing-channel-"));
 		try {
-			const { fixture, log, record, tick } = await adoptedHost(directory, "v1.0.0");
-			const behind = fixture.commitOf("v0.9.0");
-			gitIn(fixture.checkout, "checkout", "--quiet", "-b", "divergent", behind);
-			await writeFile(path.join(fixture.checkout, "branch-marker"), "another source history");
-			gitIn(fixture.checkout, "add", "branch-marker");
-			gitIn(fixture.checkout, "commit", "--quiet", "-m", "divergent source");
-			const divergent = gitIn(fixture.checkout, "rev-parse", "HEAD");
-			gitIn(fixture.checkout, "push", "--quiet", "origin", "divergent:refs/heads/divergent");
-			for (const [direction, target] of Object.entries({ behind, divergent })) {
-				for (const allowRollback of [false, true]) {
-					const scenario = `${direction}, rollback ${String(allowRollback)}`;
-					await promoteTarget(fixture, target, { allowRollback });
-					const result = tick();
-					assert.notEqual(result.status, 0, scenario);
-					assert.match(
-						result.stderr,
-						allowRollback ? /major downgrade requires a database restore/u : /behind the running/u,
-						scenario,
-					);
-					if (allowRollback) {
-						assert.match(
-							result.stderr,
-							/pull-based-deployment#recover-a-stopped-cutover/u,
-							scenario,
-						);
-					}
-					assert.deepEqual(
-						await readApplied(path.join(directory, "applied.json")),
-						record,
-						scenario,
-					);
-					assert.deepEqual(await log(), [], scenario);
-				}
-			}
-		} finally {
-			await rm(directory, { recursive: true, force: true });
-		}
-	},
-);
-
-await test(
-	"a commit channel behind v0.95.1 is applied with a rollback",
-	reconcilerSubprocess,
-	async () => {
-		const directory = await mkdtemp(path.join(tmpdir(), "release-commit-order-"));
-		try {
-			const { fixture, log, tick } = await adoptedHost(directory, "v0.95.1");
-			const target = fixture.commitOf("v0.9.0");
-			await promoteTarget(fixture, target, { allowRollback: true });
-			const result = tick();
-			assert.equal(result.status, 0, result.stderr);
-			const record = await readApplied(path.join(directory, "applied.json"));
-			assert.equal(record?.commit, target);
-			const calls = await log();
-			assert.ok(calls.some((call) => call.startsWith("upgrade ")));
+			const fixture = await reconcilerFixture(directory);
+			const result = fixture.run({ cli: true, channel: "unpromoted" });
+			assert.notEqual(result.status, 0);
+			assert.match(result.stderr, /no channels\/unpromoted\.json on deploy-state/u);
+			assert.match(result.stderr, /Run the Release \/ Promote workflow/u);
+			assert.equal(await readApplied(path.join(directory, "applied.json")), undefined);
+			assert.equal(await readlink(path.join(directory, "tooling")), fixture.bootstrap);
+			assert.match(
+				await readFile(fixture.metricsFile, "utf8"),
+				/^hephaestus_deploy_reconcile_success 0$/mu,
+			);
+			// A failed channel check starts no workload and changes no installed unit.
+			assert.doesNotMatch(await fixture.calls(), /cosign|docker|systemctl/u);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}

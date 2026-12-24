@@ -6,7 +6,7 @@ import { glob, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { data, Evaluator, type Expr, Lexer, Parser } from "@actions/expressions";
+import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import {
 	type Document,
 	isMap,
@@ -321,29 +321,11 @@ export interface TierRun {
 	readonly draft?: string;
 }
 
-type FunctionInfos = ConstructorParameters<typeof Parser>[2];
-
-const parsedExpressions = new Map<string, Expr>();
-
-/** A workflow expression, parsed once for each text: the contracts ask the same few for hundreds of runs. */
-function parseExpression(
-	expression: string,
-	contexts: string[],
-	functions: FunctionInfos = [],
-): Expr {
-	const key = JSON.stringify([expression, contexts, functions.map(({ name }) => name)]);
-	const parsed =
-		parsedExpressions.get(key) ??
-		new Parser(new Lexer(expression).lex().tokens, contexts, functions).parse();
-	parsedExpressions.set(key, parsed);
-	return parsed;
-}
-
 /** A `detect-changes` tier output for one event and run. */
 export function evaluateTierOutput(source: string, event: string, run: TierRun = {}): string {
 	const body = /^\$\{\{ (?<body>.+) \}\}$/u.exec(source)?.groups?.body;
 	assert.ok(isSet(body));
-	const parsed = parseExpression(body, ["github", "steps"]);
+	const parsed = new Parser(new Lexer(body).lex().tokens, ["github", "steps"], []).parse();
 	const optIn = {
 		...(run.full === undefined ? {} : { full: run.full }),
 		...(run.images === undefined ? {} : { images: run.images }),
@@ -558,7 +540,11 @@ export function jobRuns(
 		data.reviver,
 	);
 	assert.ok(context instanceof data.Dictionary);
-	const parsed = parseExpression(source, ["needs", "github", "inputs"], functions);
+	const parsed = new Parser(
+		new Lexer(source).lex().tokens,
+		["needs", "github", "inputs"],
+		functions,
+	).parse();
 	const evaluator = new Evaluator(
 		parsed,
 		context,
@@ -661,7 +647,10 @@ export function expandExpressions(value: unknown, context: Record<string, unknow
 	const dictionary: unknown = JSON.parse(JSON.stringify(context), data.reviver);
 	assert.ok(dictionary instanceof data.Dictionary);
 	return String(value).replaceAll(/\$\{\{(?<expression>[\s\S]+?)\}\}/gu, (_, expression: string) =>
-		new Evaluator(parseExpression(expression, Object.keys(context)), dictionary)
+		new Evaluator(
+			new Parser(new Lexer(expression).lex().tokens, Object.keys(context), []).parse(),
+			dictionary,
+		)
 			.evaluate()
 			.coerceString(),
 	);
@@ -792,10 +781,11 @@ export function evaluateLeg(
 	queue: boolean,
 	leg: Record<string, string | boolean> = {},
 ): string {
-	const parsed = parseExpression(String(source).replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, ""), [
-		"inputs",
-		"env",
-	]);
+	const parsed = new Parser(
+		new Lexer(String(source).replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, "")).lex().tokens,
+		["inputs", "env"],
+		[],
+	).parse();
 	const context: unknown = JSON.parse(
 		JSON.stringify({
 			inputs: { queue, ...leg },

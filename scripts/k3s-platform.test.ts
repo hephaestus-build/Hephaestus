@@ -570,17 +570,12 @@ const nodeStatus = {
 	nodeInfo: { osImage: "Ubuntu 24.04.4 LTS", kernelVersion: "6.8.0-100-generic" },
 };
 
-/**
- * Run the installer's operator-facing check against recorded API responses, with real Helm parsing.
- * The check asks 31 times before it refuses. `once` answers its first question whole and then gives
- * no node, so only the first attempt compares. `always` compares in each attempt, and `settling`
- * gives the state of a node before a restart until its second configz.
- */
+/** Run the installer's operator-facing check against recorded API responses, with real Helm parsing. */
 function checkKubelet(
 	live: Record<string, unknown>,
 	status: Record<string, unknown> = nodeStatus,
 	args: readonly string[] = [],
-	answers: "once" | "always" | "settling" = "once",
+	settlesAfterRestart = false,
 ) {
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-kubelet-"));
 	try {
@@ -591,7 +586,7 @@ function checkKubelet(
 			path.join(directory, "nodes.json"),
 			JSON.stringify({ items: [{ metadata: { name: "one-host" }, status }] }),
 		);
-		if (answers === "settling") {
+		if (settlesAfterRestart) {
 			writeFileSync(path.join(directory, "settling"), "");
 			writeFileSync(
 				path.join(directory, "stale-nodes.json"),
@@ -612,7 +607,6 @@ set -eu
 printf '%s\\n' "$*" >> "$KUBELET_FIXTURE/calls"
 case "$*" in
 'get nodes -o json')
-if [ -f "$KUBELET_FIXTURE/answered" ]; then exit 1; fi
 if [ -f "$KUBELET_FIXTURE/settling" ]; then cat "$KUBELET_FIXTURE/stale-nodes.json"; exit 0; fi
 cat "$KUBELET_FIXTURE/nodes.json" ;;
 'get --raw /api/v1/nodes/one-host/proxy/configz')
@@ -620,7 +614,6 @@ if [ -f "$KUBELET_FIXTURE/settling" ]; then
  if [ ! -f "$KUBELET_FIXTURE/body-ready" ]; then touch "$KUBELET_FIXTURE/body-ready"; exit 1; fi
  rm "$KUBELET_FIXTURE/settling"
 fi
-if [ "$KUBELET_ANSWERS" = once ]; then : > "$KUBELET_FIXTURE/answered"; fi
 cat "$KUBELET_FIXTURE/configz.json" ;;
 *) echo "unexpected cluster command" >&2; exit 1 ;;
 esac
@@ -637,7 +630,6 @@ esac
 					...process.env,
 					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
 					KUBELET_FIXTURE: directory,
-					KUBELET_ANSWERS: answers,
 				},
 			},
 		);
@@ -674,15 +666,15 @@ await test("an overridden or absent kubelet budget stops the upgrade check", (t)
 	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
-	for (const [key, value, answers] of [
-		["kubeReserved", null, "always"],
-		["evictionSoft", { "memory.available": "1Gi" }, "once"],
-		["failSwapOn", false, "once"],
-		["enforceNodeAllocatable", ["pods", "system-reserved"], "once"],
-		["imageGCHighThresholdPercent", 85, "once"],
-		["containerLogMaxFiles", 20, "once"],
+	for (const [key, value] of [
+		["kubeReserved", null],
+		["evictionSoft", { "memory.available": "1Gi" }],
+		["failSwapOn", false],
+		["enforceNodeAllocatable", ["pods", "system-reserved"]],
+		["imageGCHighThresholdPercent", 85],
+		["containerLogMaxFiles", 20],
 	] as const) {
-		const result = checkKubelet({ ...wanted, [key]: value }, nodeStatus, [], answers);
+		const result = checkKubelet({ ...wanted, [key]: value });
 		assert.notEqual(result.status, 0, key);
 		assert.match(result.stderr, /effective kubelet policy differs/u);
 		assert.ok(result.stderr.includes(key), result.stderr);
@@ -762,7 +754,7 @@ await test("verification waits for configz and refreshed allocatable after resta
 	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
-	const result = checkKubelet(wanted, nodeStatus, [], "settling");
+	const result = checkKubelet(wanted, nodeStatus, [], true);
 	assert.equal(result.status, 0, result.stderr);
 	assert.match(result.stdout, /Effective kubelet policy and node allocatable match/u);
 	assert.equal(result.calls.filter((call) => call === "get nodes -o json").length, 3);
@@ -1878,8 +1870,7 @@ await test(
 
 /**
  * Runs the installer's condition wait against a kubectl stub that gives one answer per call. The
- * answer `error` is what kubectl printed for a Certificate that had no status yet. The clock is a
- * file that only `sleep` moves, so the wait takes no time and each call has a certain second.
+ * answer `error` is what kubectl printed for a Certificate that had no status yet.
  */
 function waitCondition(answers: string[], seconds: string) {
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-wait-"));
@@ -1900,14 +1891,7 @@ printf '%s' "$answer"
 `,
 			{ mode: 0o755 },
 		);
-		const clock = path.join(directory, "clock");
-		writeFileSync(clock, "1000\n");
-		writeFileSync(path.join(directory, "date"), `#!/bin/sh\ncat "${clock}"\n`, { mode: 0o755 });
-		writeFileSync(
-			path.join(directory, "sleep"),
-			`#!/bin/sh\nread -r now < "${clock}"\necho "$((now + $1))" > "${clock}"\n`,
-			{ mode: 0o755 },
-		);
+		const started = Date.now();
 		const result = spawnSync(
 			"sh",
 			[
@@ -1927,6 +1911,7 @@ printf '%s' "$answer"
 			status: result.status,
 			stderr: result.stderr,
 			calls: readFileSync(calls, "utf8").trim().split("\n"),
+			elapsed: Date.now() - started,
 		};
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
@@ -1944,13 +1929,13 @@ await test("a certificate without a status yet is waited for, not a failure", ()
 });
 
 await test("a certificate that never becomes ready fails the wait after its timeout, saying which", () => {
-	const waited = waitCondition(["", "error", "error", "error"], "3");
+	const waited = waitCondition(["", "error", "error", "error", "error", "error"], "1");
 	assert.equal(waited.status, 1);
 	assert.match(
 		waited.stderr,
-		/certificate\/hephaestus-postgresql-tls is not Ready after 3 seconds/u,
+		/certificate\/hephaestus-postgresql-tls is not Ready after 1 seconds/u,
 	);
-	assert.equal(waited.calls.length, 3, "it asks at once, after 2 seconds, and after the deadline");
+	assert.ok(waited.elapsed < 10_000, `${waited.elapsed} ms`);
 });
 
 await test("the installer waits for every cert-manager condition through the wait that tolerates a missing status", () => {

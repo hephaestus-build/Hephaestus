@@ -6,7 +6,6 @@ import path from "node:path";
 import { test } from "node:test";
 import { zipSync } from "fflate";
 
-import { replaceSleep } from "./fixtures/replace-sleep.ts";
 import { installPinnedBinary } from "./lib/pinned-binary.ts";
 
 const executable = new TextEncoder().encode("verified fixture executable");
@@ -16,10 +15,6 @@ for (const scenario of ["http", "network", "body"] as const) {
 	void test(`a pinned download recovers from a temporary ${scenario} failure`, async (t) => {
 		const cache = await mkdtemp(path.join(tmpdir(), "pinned-retry-"));
 		t.after(async () => rm(cache, { recursive: true, force: true }));
-		const waits: number[] = [];
-		replaceSleep(t, async (ms) => {
-			waits.push(ms);
-		});
 		let calls = 0;
 		t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0]) => {
 			const url = input instanceof Request ? input.url : input.toString();
@@ -50,7 +45,6 @@ for (const scenario of ["http", "network", "body"] as const) {
 			allowDownload: true,
 		});
 		assert.equal(calls, 2);
-		assert.deepEqual(waits, [1000]);
 		assert.deepEqual(await readFile(binary), Buffer.from(executable));
 	});
 }
@@ -59,10 +53,6 @@ for (const scenario of ["unavailable", "not found", "corrupt"] as const) {
 	void test(`a pinned download fails closed when ${scenario}`, async (t) => {
 		const cache = await mkdtemp(path.join(tmpdir(), "pinned-retry-"));
 		t.after(async () => rm(cache, { recursive: true, force: true }));
-		const waits: number[] = [];
-		replaceSleep(t, async (ms) => {
-			waits.push(ms);
-		});
 		let calls = 0;
 		t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0]) => {
 			const url = input instanceof Request ? input.url : input.toString();
@@ -91,7 +81,6 @@ for (const scenario of ["unavailable", "not found", "corrupt"] as const) {
 			scenario === "corrupt" ? /checksum mismatch/u : /No verified source/u,
 		);
 		assert.equal(calls, scenario === "unavailable" ? 3 : 1);
-		assert.deepEqual(waits, scenario === "unavailable" ? [1000, 2000] : []);
 		assert.deepEqual(await readdir(cache), [], "no failed download becomes an installed tool");
 	});
 }

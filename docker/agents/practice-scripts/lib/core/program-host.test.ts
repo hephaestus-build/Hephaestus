@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test, type TestContext } from "node:test";
 // oxlint-disable-next-line no-restricted-imports -- fake reviews and tools take real time, which the host's timeouts and cancellation are tested against
-import { setImmediate as nextTurn, setTimeout as sleep } from "node:timers/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { parseDiff } from "../../kits/scm/diff-parser.ts";
@@ -15,19 +14,13 @@ import { stagePracticeScripts } from "../../stage.ts";
 import {
 	executionEntrySchema,
 	INPUTS_FILE_SUFFIX,
-	metaSchema,
 	NOT_A_DEFINITION_ERROR,
 	practiceInputsSchema,
 	type Candidate,
 	type ReviewOptions,
 } from "./contract.ts";
 import { EvidenceReader, noReceipts, type EvidenceSources } from "./evidence-reader.ts";
-import {
-	MAX_IPC_MESSAGE_BYTES,
-	type ChildMessage,
-	type HostMessage,
-	type ReadRequest,
-} from "./ipc.ts";
+import { MAX_IPC_MESSAGE_BYTES, type HostMessage, type ReadRequest } from "./ipc.ts";
 import { resolveLeads } from "./leads.ts";
 import { UnratedError } from "./practice-script.ts";
 import { programContext } from "./program-context.ts";
@@ -234,11 +227,11 @@ async function run(ws: Workspace, slug: string, options: RunOptions = {}) {
 }
 
 /** Deny process signals in the host while keeping a rescue timer for the old runtime. */
-function blockedSignals(t: TestContext, workingStop: "exit" | "disconnect" = "exit") {
+function blockedSignals(t: TestContext, workingStop: "exit" | "disconnect" | "none" = "exit") {
 	let exitSignal: string | null | undefined;
 	const start: typeof forkedProgram = (options) => {
 		const child = forkedProgram(options);
-		const { send, kill } = child;
+		const { send, kill, disconnect } = child;
 		const rescue = new AbortController();
 		void (async () => {
 			try {
@@ -263,6 +256,11 @@ function blockedSignals(t: TestContext, workingStop: "exit" | "disconnect" = "ex
 			send(message: Parameters<typeof send>[0]) {
 				if (workingStop === "exit" || message.kind !== "exit") {
 					send(message);
+				}
+			},
+			disconnect() {
+				if (workingStop !== "none") {
+					disconnect();
 				}
 			},
 		});
@@ -308,134 +306,23 @@ void describe("script shutdown with signals denied", { concurrency: true }, () =
 		assert.equal(outcome.stopReason, "deadline");
 		assert.equal(child.exitSignal(), null, "the deadline must close without a signal");
 	});
-});
 
-/** A read that ends only when the host cancels it. */
-async function heldRead(_request: ReadRequest, signal?: AbortSignal): Promise<never> {
-	assert.ok(signal !== undefined);
-	await once(signal, "abort");
-	throw new UnratedError("cancelled", "stopped");
-}
-
-/**
- * A process with a scripted answer to each stop and each message of the host. It starts no program,
- * so only the clock of the host decides when a bound has passed.
- */
-function scriptedProcess(
-	answer: (asked: string, child: { say: (text: string) => void; close: () => void }) => void,
-): typeof forkedProgram {
-	return () => {
-		let hear: ((text: string) => void) | undefined;
-		const closed = Promise.withResolvers<undefined>();
-		const child = {
-			say: (text: string) => {
-				hear?.(text);
-			},
-			close: () => closed.resolve(undefined),
-		};
-		return {
-			connected: true,
-			send: (message) => answer(message.kind, child),
-			disconnect: () => answer("disconnect", child),
-			kill: (signal = "SIGKILL") => answer(signal, child),
-			onOutput: () => undefined,
-			onMessage: (listener) => {
-				hear = listener;
-			},
-			onClose: (listener) => {
-				void (async () => {
-					await closed.promise;
-					listener(null);
-				})();
-			},
-			onError: () => undefined,
-		};
-	};
-}
-
-/** Gives the test the host's clock: the time passes only when the test calls the result. */
-function hostClock(t: TestContext) {
-	t.mock.timers.enable({ apis: ["setTimeout"] });
-	// The mock replaces the module's function, but a named import keeps the old one until this call.
-	syncBuiltinESMExports();
-	t.after(() => {
-		t.mock.timers.reset();
-		syncBuiltinESMExports();
-	});
-	return async (ms: number) => {
-		// The host starts its next timer in the turn that ended the last one.
-		await nextTurn();
-		t.mock.timers.tick(ms);
-	};
-}
-
-const written = (message: ChildMessage) => JSON.stringify(message);
-
-// The mocked clock is the process's own, so these cases run alone.
-void describe("the time that the host gives a stop", () => {
 	void test("an exhausted shutdown records the failed steps and a sibling keeps its result", async (t) => {
-		const ws = await workspace({ stuck: await fixture("direct"), sibling: null });
-		const pass = hostClock(t);
-		const stopping = Promise.withResolvers<undefined>();
-		const steps: string[] = [];
-		const start = scriptedProcess((asked, child) => {
-			if (asked === "job") {
-				child.say("{");
-				return;
-			}
-			steps.push(asked);
-			stopping.resolve(undefined);
+		const ws = await workspace({
+			stuck: program(
+				"definePracticeScript",
+				`{ meta: {}, async run() { process.send("{"); return Promise.withResolvers().promise; } }`,
+			),
+			sibling: null,
 		});
-		const both = Promise.all([run(ws, "stuck", { start }), run(ws, "sibling")]);
-		await stopping.promise;
-		for (const reached of [1, 2, 3, 4]) {
-			assert.equal(steps.length, reached, "each step gets its own time before the next one");
-			await pass(RETURN_MS);
-			await nextTurn();
-		}
-		const [stuck, sibling] = await both;
-		assert.deepEqual(steps, ["exit", "disconnect", "SIGTERM", "SIGKILL"]);
+		const child = blockedSignals(t, "none");
+		const [stuck, sibling] = await Promise.all([
+			run(ws, "stuck", child),
+			run(ws, "sibling", { review: async () => REVIEWED }),
+		]);
 		assert.equal(stuck.outcome.status, "failed");
 		assert.match(stuck.outcome.error ?? "", /IPC exit, IPC disconnect, SIGTERM, and SIGKILL/u);
 		assert.equal(sibling.outcome.status, "ok", sibling.outcome.error);
-	});
-
-	void test("a request that ignores cancellation ends the attempt within the settlement bound", async (t) => {
-		const ws = await workspace({ stuck: await fixture("direct") });
-		const pass = hostClock(t);
-		const reviewing = Promise.withResolvers<undefined>();
-		const pending = Promise.withResolvers<never>();
-		const start = scriptedProcess((asked, child) => {
-			if (asked === "job") {
-				child.say(written({ kind: "meta", meta: {} }));
-			} else if (asked === "meta-accepted") {
-				child.say(written({ kind: "review", id: 0, options: {} }));
-			} else if (asked === "exit") {
-				child.close();
-			}
-		});
-		const deadlineMs = 30_000;
-		const refused = assert.rejects(
-			run(ws, "stuck", {
-				start,
-				deadlineMs,
-				review: async () => {
-					reviewing.resolve(undefined);
-					return pending.promise;
-				},
-			}),
-			ProgramSettlementError,
-		);
-		try {
-			await reviewing.promise;
-			await pass(deadlineMs);
-			// One bound for the review that has the program's result, one for its requests.
-			await pass(RETURN_MS);
-			await pass(RETURN_MS);
-			await refused;
-		} finally {
-			pending.reject(new Error("cleanup"));
-		}
 	});
 });
 
@@ -670,32 +557,35 @@ void describe("a practice's result", () => {
 		assert.deepEqual(searchesOf(decided.outcome), [lead]);
 	});
 
-	// The host refuses before it looks at the outcome, so each cause comes with another outcome.
-	for (const [outcome, result, cause, before, reason] of [
-		["NOT_MET", NOT_MET, "a failed read", FAILED_READ, /1 of its reads failed/u],
-		["OPEN", OPEN, "a failed citation", FAILED_CITE, /1 of its reads failed/u],
-		["MET", MET, "a record that was not captured", NOT_CAPTURED, /review_threads\.json/u],
-	] as const) {
-		void test(`code that decides ${outcome} after ${cause} is refused with its own reason`, async () => {
-			const ws = await workspace({ decides: readThen(before, result) });
+	for (const [outcome, result] of Object.entries({ NOT_MET, OPEN, MET, DOES_NOT_APPLY })) {
+		for (const [cause, before, reason] of [
+			["a failed read", FAILED_READ, /1 of its reads failed/u],
+			["a failed citation", FAILED_CITE, /1 of its reads failed/u],
+			["a record that was not captured", NOT_CAPTURED, /review_threads\.json/u],
+		] as const) {
+			void test(`code that decides ${outcome} after ${cause} is refused with its own reason`, async () => {
+				const ws = await workspace({ decides: readThen(before, result) });
+				const { outcome: ran } = await run(ws, "decides");
+				assert.equal(ran.status, "failed");
+				assert.equal(ran.stopReason, "unread-evidence");
+				assert.match(ran.error ?? "", reason);
+				assert.equal(ran.candidate, undefined);
+			});
+		}
+	}
+
+	for (const [outcome, result] of Object.entries({ NOT_MET, OPEN, MET, DOES_NOT_APPLY })) {
+		void test(`code that decides ${outcome} after it catches a failure of the kit is refused`, async () => {
+			const ws = await workspace({ decides: kitProgram(result) });
+			await malformed(ws);
 			const { outcome: ran } = await run(ws, "decides");
 			assert.equal(ran.status, "failed");
 			assert.equal(ran.stopReason, "unread-evidence");
-			assert.match(ran.error ?? "", reason);
+			assert.match(ran.error ?? "", /review_threads\.json is not valid JSON/u);
 			assert.equal(ran.candidate, undefined);
+			assert.equal(ran.coverageReached.failedReads, 1);
 		});
 	}
-
-	void test("code that decides DOES_NOT_APPLY after it catches a failure of the kit is refused", async () => {
-		const ws = await workspace({ decides: kitProgram(DOES_NOT_APPLY) });
-		await malformed(ws);
-		const { outcome: ran } = await run(ws, "decides");
-		assert.equal(ran.status, "failed");
-		assert.equal(ran.stopReason, "unread-evidence");
-		assert.match(ran.error ?? "", /review_threads\.json is not valid JSON/u);
-		assert.equal(ran.candidate, undefined);
-		assert.equal(ran.coverageReached.failedReads, 1);
-	});
 
 	void test("a review after a caught failure of the kit names it in its coverage", async () => {
 		const ws = await workspace({ reviews: kitProgram("ctx.review({})") });
@@ -830,45 +720,27 @@ void describe("a practice's result", () => {
 		assert.match(outcome.error ?? "", /^met_coverage_incomplete:/u);
 	});
 
-	void test("a script can import no name outside the export map, in any form", async () => {
-		const contract = path.resolve(import.meta.dirname, "contract.ts");
-		const forms = {
-			"a relative path": "../lib/core/contract.ts",
-			"a path through the install": "../kits/scm/index.ts",
-			"an absolute path": contract,
-			"a file URL": pathToFileURL(contract).href,
-			"a deep name": "@hephaestus/practice-scripts/lib/core/contract.ts",
-			"a Node module": "node:fs",
-			"a package": "zod",
-			"the retired models entry": "@hephaestus/practice-scripts/models",
-			"the private chat schema": "@hephaestus/practice-scripts/chat/records",
-			"the private document schema": "@hephaestus/practice-scripts/docs/records",
-			"a data URL": "data:text/javascript,export default 1",
-		};
-		const ws = await workspace({
-			importer: program(
-				"definePracticeScript",
-				`{ meta: {}, run: async (ctx) => {
-					for (const [form, name] of Object.entries(${JSON.stringify(forms)})) {
-						ctx.log(form + ": " + await import(name).then(() => "imported", (error) => error.message));
-					}
-					return ctx.review({});
-				} }`,
-			),
-		});
-		const { logs } = await run(ws, "importer");
-		for (const [form, name] of Object.entries(forms)) {
-			const line = logs.find((logged) => logged.startsWith(`${form}: `)) ?? `${form}: no answer`;
-			assert.match(line, /A practice script can import only @hephaestus\/practice-scripts/u);
-			assert.ok(line.includes(`, not ${name}. `), line);
-		}
-	});
-
 	for (const [form, line] of [
-		["a static import", `import "../lib/core/contract.ts";`],
+		["a relative path", `import "../lib/core/contract.ts";`],
+		["a path through the install", `import "../kits/scm/index.ts";`],
+		[
+			"an absolute path",
+			`import ${JSON.stringify(path.resolve(import.meta.dirname, "contract.ts"))};`,
+		],
+		[
+			"a file URL",
+			`import ${JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname, "contract.ts")).href)};`,
+		],
+		["a deep name", `import "@hephaestus/practice-scripts/lib/core/contract.ts";`],
+		["a Node module", `import "node:fs";`],
+		["a package", `import "zod";`],
+		["the retired models entry", `import "@hephaestus/practice-scripts/models";`],
+		["the private chat schema", `import "@hephaestus/practice-scripts/chat/records";`],
+		["the private document schema", `import "@hephaestus/practice-scripts/docs/records";`],
+		["a data URL", `import "data:text/javascript,export default 1";`],
 		["a dynamic import", `await import("../lib/core/contract.ts");`],
 	] as const) {
-		void test(`a script that loads another file with ${form} stops as an invalid program`, async () => {
+		void test(`a script that imports ${form} stops as an invalid program, and names the import`, async () => {
 			const ws = await workspace({
 				importer: `${line}
 import { definePracticeScript } from "@hephaestus/practice-scripts";
@@ -887,30 +759,28 @@ export default definePracticeScript({ meta: {}, run: async (ctx) => ctx.review({
 		});
 	}
 
-	void test("a stored script with nonempty metadata is invalid", async () => {
-		const required = { models: { chat: "required" } };
-		for (const meta of [
-			required,
-			{ models: { chat: "optional" } },
-			{ models: {} },
-			{ limits: {} },
-		]) {
-			assert.equal(metaSchema.safeParse(meta).success, false, JSON.stringify(meta));
-		}
-		const ws = await workspace({
-			importer: `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({ meta: ${JSON.stringify(required)}, run: async (ctx) => ctx.review() });`,
+	for (const meta of [
+		{ models: { chat: "required" } },
+		{ models: { chat: "optional" } },
+		{ models: {} },
+		{ limits: {} },
+	]) {
+		void test(`a stored script with nonempty metadata ${JSON.stringify(meta)} is invalid`, async () => {
+			const ws = await workspace({
+				importer: `import { definePracticeScript } from "@hephaestus/practice-scripts";
+export default definePracticeScript({ meta: ${JSON.stringify(meta)}, run: async (ctx) => ctx.review() });`,
+			});
+			const { outcome, reviews } = await run(ws, "importer");
+			assert.equal(outcome.status, "failed");
+			assert.equal(outcome.stopReason, "invalid-program");
+			assert.equal(
+				outcome.error,
+				"A practice script must declare empty meta. Rewrite the script for this API.",
+			);
+			assert.deepEqual(outcome.calls, calls(0));
+			assert.deepEqual(reviews, []);
 		});
-		const { outcome, reviews } = await run(ws, "importer");
-		assert.equal(outcome.status, "failed");
-		assert.equal(outcome.stopReason, "invalid-program");
-		assert.equal(
-			outcome.error,
-			"A practice script must declare empty meta. Rewrite the script for this API.",
-		);
-		assert.deepEqual(outcome.calls, calls(0));
-		assert.deepEqual(reviews, []);
-	});
+	}
 
 	void test("a script with a name in the export map runs", async () => {
 		const ws = await workspace({
@@ -1139,21 +1009,15 @@ export default definePracticeScript({
 				} }`,
 			),
 		});
-		// The held reads are certainly open at the review; the others race with it.
-		for (const [reads, answer] of [
-			["reads held until the program ends", heldRead],
-			["reads answered at once", undefined],
-			["reads answered at once, again", undefined],
-		] as const) {
+		for (let round = 0; round < 12; round += 1) {
 			const { outcome } = await run(ws, "busy", {
-				...(answer === undefined ? {} : { answer }),
 				review: async () => {
 					await sleep(20);
 					return REVIEWED;
 				},
 			});
-			assert.equal(outcome.status, "ok", `${reads}: ${outcome.error ?? ""}`);
-			assert.deepEqual(outcome.calls, calls(1), reads);
+			assert.equal(outcome.status, "ok", outcome.error);
+			assert.deepEqual(outcome.calls, calls(1));
 		}
 	});
 
@@ -1214,6 +1078,23 @@ void describe("the host's bounds on a program's messages", () => {
 		assert.equal(next.outcome.status, "ok", next.outcome.error);
 	});
 
+	void test("a request that ignores cancellation ends the attempt within the settlement bound", async () => {
+		const pending = Promise.withResolvers<never>();
+		const ws = await workspace({
+			stuck: program(
+				"definePracticeScript",
+				`{ meta: {}, async run(ctx) { return ctx.review(); } }`,
+			),
+		});
+		try {
+			await assert.rejects(
+				run(ws, "stuck", { deadlineMs: 2000, review: async () => pending.promise }),
+				ProgramSettlementError,
+			);
+		} finally {
+			pending.reject(new Error("cleanup"));
+		}
+	});
 	void test("a shared-reference object is refused without JSON expansion in the host", async () => {
 		const ws = await workspace({ graph: await fixture("shared-reference-ipc") });
 		const { outcome } = await run(ws, "graph");
@@ -1289,9 +1170,7 @@ void describe("the host's bounds on a program's messages", () => {
 		{ when: "while its request is open", pause: "" },
 		{
 			when: "after its request was answered",
-			pause: `await new Promise((answered) => {
-				process.on("message", (message) => { if (message.id === 7) answered(); });
-			});`,
+			pause: "await new Promise((resolve) => setTimeout(resolve, 500));",
 		},
 	]) {
 		void test(`a request id used again ${when} stops the program`, async () => {
@@ -1352,22 +1231,14 @@ void describe("a program that does not stop when the host stops it", { concurren
 		const ws = await workspace({
 			rethrows: program(
 				"definePracticeScript",
-				`{ meta: {}, async run(ctx) {
-					const aborted = new Promise((end) => ctx.abortSignal.addEventListener("abort", end));
-					ctx.log("running");
-					await aborted;
-					throw new Error("stopped");
-				} }`,
+				'{ meta: {}, async run() { await new Promise((end) => setTimeout(end, 1500)); throw new Error("stopped"); } }',
 			),
 		});
-		const { outcome } = await run(ws, "rethrows", {
-			signal: cancel.signal,
-			log: (line) => {
-				if (line.endsWith("] running")) {
-					cancel.abort(new UnratedError("unavailable", "the tools side stopped"));
-				}
-			},
-		});
+		// oxlint-disable-next-line no-restricted-globals -- the cancel must arrive while the program runs, which is the behaviour under test
+		setTimeout(() => {
+			cancel.abort(new UnratedError("unavailable", "the tools side stopped"));
+		}, 700);
+		const { outcome } = await run(ws, "rethrows", { signal: cancel.signal });
 		assert.equal(outcome.status, "failed");
 		assert.equal(outcome.stopReason, "unavailable");
 	});
