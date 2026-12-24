@@ -322,5 +322,6 @@ Nobody can approve or reject feedback any more, so the records serve no decision
 
 - The upgrade deletes each `feedback_decision` row with the action `APPROVE` or `REJECT`. The withdrawals and the restorations stay.
 - Rejected feedback stays held back by its own state, `REJECTED`. The upgrade first stores this state on feedback whose last record is a rejection and that was never sent.
+- The review timing still leaves out feedback that an admin approved. It reads the entry `APPROVED` in the checks of the feedback, and the upgrade adds this entry where it was missing.
 - The database, the server and the API no longer know the two actions.
 - The delivery states, the stop reasons of closed drafts and the audit entries keep their old words as history.

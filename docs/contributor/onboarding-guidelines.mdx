@@ -59,10 +59,8 @@ Three facts shape onboarding in Hephaestus.
 7. **State only measured times.** If the person's own action starts the result, name that action and give no time.
    If the system works on the result, name the stage that the result waits for.
    Give a time only when the server measures it for this case ([NN/g long waits](https://www.nngroup.com/articles/designing-for-waits-and-interruptions/)).
-8. **Do not let held-back feedback look like a clean result.** A proposal can wait for the approval of a workspace admin.
-   The server hides such a proposal from the developer.
+8. **Do not let held-back feedback look like a clean result.** The server can withhold feedback from the developer.
    Do not disclose such an item, and do not imply that nothing was found.
-   State the fact about the workspace instead, such as "a workspace admin approves feedback before it is posted".
    `FeedbackState.VISIBLE_TO_DEVELOPER` owns what a developer may learn about an item.
    Its one exception is `FeedbackStopReason.PERSON_ACTIONABLE`.
    The person's own command repairs such a withholding, so the card of a copy on the work shows it.
@@ -92,7 +90,6 @@ A pull request that adds or changes one of these screens adds a story for it.
 | Member, no review yet, a review can run       | The events that start a review for the active practices, and where the result appears                                                 | Open a pull request, or read what the workspace reviews                                    | No time. The person's own action starts it.                                            |
 | Member, no review can run                     | The reason from the server, such as reviews off, reviews on request only, outside the review scope, No AI, or no model for the choice | The direct link that removes the cause, or the role that can remove it                     | Reviews start after the cause changes.                                                 |
 | Member, review queued or running              | Which work the review is on, and its stage                                                                                            | Nothing                                                                                    | The stage, such as "Waiting" or "Running". No time.                                    |
-| Member, the workspace approves feedback first | That a workspace admin approves feedback before it is posted. Never say whether an item waits.                                        | Nothing                                                                                    | No time. A person decides.                                                             |
 | Member, first feedback                        | The card, which explains itself                                                                                                       | The card's next step                                                                       | The card counts what resolves it.                                                      |
 | Ask Hephaestus, no review yet                 | What it can answer now, such as questions about the practices and the person's recent work                                            | Select an example question about the practices. It fills the composer and does not send.   | Answers that use observations or feedback wait for the first review.                   |
 

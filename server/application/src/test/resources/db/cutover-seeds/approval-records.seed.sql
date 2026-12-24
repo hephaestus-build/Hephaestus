@@ -1,7 +1,7 @@
 -- Feedback of the previous release with approvals and rejections from Approve first. Feedback 1 and 2 were rejected last
 -- but have another state, which only a change by hand can leave: 1 waits for the end of a mark, 2 is private and ready.
 -- Feedback 3 was approved after its rejection. 4 has the state of its rejection. 5 was approved, sent, withdrawn and
--- restored, and its withdrawal stores a digest. 6 was sent before its rejection. The feedback names a review that this
+-- restored, and its withdrawal stores a digest. Only 2 has the mark of its approval in its checks. 6 was sent before its rejection. The feedback names a review that this
 -- seed does not write, so the seed writes it with the foreign keys off. A release that has the change set stores the
 -- converted rows itself.
 SET session_replication_role = replica;
@@ -13,10 +13,17 @@ DECLARE
                       AND column_name IN ('developer_id', 'person_account_id'));
 BEGIN
     EXECUTE format($insert$
-        INSERT INTO feedback (id, workspace_id, review_id, item_id, %I, destination, state, stop_reason, delivered_at)
+        INSERT INTO feedback (id, workspace_id, review_id, item_id, %I, destination, state, stop_reason, delivered_at,
+                              checks)
         SELECT ('00000000-0000-0000-0000-00000097960' || n)::uuid, 979600, '00000000-0000-0000-0000-000000979699',
                979600, 979600, destination, CASE WHEN $1 AND n IN (1, 2) THEN 'REJECTED' ELSE state END,
-               CASE WHEN $1 AND n IN (1, 2) THEN NULL ELSE stop_reason END, delivered_at::timestamptz
+               CASE WHEN $1 AND n IN (1, 2) THEN NULL ELSE stop_reason END, delivered_at::timestamptz,
+               CASE WHEN n = 2 THEN '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:21:59Z"}}'::jsonb
+                    WHEN $1 AND n = 3 THEN
+                        '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:25:00.000000Z"}}'::jsonb
+                    WHEN $1 AND n = 5 THEN
+                        '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:27:00.000000Z"}}'::jsonb
+                    ELSE '{}'::jsonb END
         FROM (VALUES (1, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL),
                      (2, 'PRACTICE_PAGE', 'READY', NULL, NULL),
                      (3, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL),

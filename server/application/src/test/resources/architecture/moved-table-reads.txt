@@ -60,7 +60,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository reads fe
 # Mentor owns feedback_decision and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback_decision of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultRepository reads feedback_decision of mentor x1
-reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository reads feedback_decision of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository reads feedback_decision of mentor x2
 
 # Accounts owns identity and has no read port for this use yet.

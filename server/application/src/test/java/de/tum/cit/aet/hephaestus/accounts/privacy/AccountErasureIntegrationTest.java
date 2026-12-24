@@ -2559,6 +2559,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 targetId,
                 administratorId,
                 ADMIN_BROWSER);
+        // An approval that the upgrade marked, without a check.
+        String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
+        jdbc.update("UPDATE feedback SET checks = CAST(? AS jsonb) WHERE id = ?", approved, onWork.getId());
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2645,6 +2648,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("feedback"))
                 .allSatisfy(row -> assertThat(row.path("body").toString())
                         .contains("Practice guidance for developer " + target.getId()));
+        assertThat(export.path("stores").path("feedback"))
+                .filteredOn(
+                        row -> row.path("id").asString().equals(onWork.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved)));
         assertThat(counts.get("result_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())

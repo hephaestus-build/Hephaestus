@@ -3,13 +3,20 @@
     <changeSet id="1798075082000-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="feedback" columnName="state"/>
+            <columnExists tableName="feedback" columnName="checks"/>
             <columnExists tableName="feedback_copy" columnName="readback"/>
             <columnExists tableName="feedback_decision" columnName="decided_at"/>
             <columnExists tableName="agent_action" columnName="restore_outcome"/>
         </preConditions>
-        <comment>Rows to delete: the approvals and the rejections of the ended mode Approve first (feedback_decision.action APPROVE and REJECT). Since that mode ended (ADR 0121, update of 2026-12-09), no server records a new one. The withdrawals and the restorations stay. Rows to correct first: feedback whose last such decision is a rejection, that never reached the work or a conversation, and whose own state is not REJECTED. Each release stored the rejection in the state too, so no such row is expected, but until this release the end of a mark read the decision and not the state. The feedback becomes REJECTED, which nothing leaves, and its waiting send ends. Feedback with a posted copy or a write that can still be on the work keeps its state, because the decision never held it back. The change set is one transaction, so no rejection is lost when it stops.</comment>
+        <comment>Rows to delete: the approvals and the rejections of the ended mode Approve first (feedback_decision.action APPROVE and REJECT). Since that mode ended (ADR 0121, update of 2026-12-09), no server records a new one. The withdrawals and the restorations stay. Rows to correct first: feedback with an approval and no mark APPROVED in its checks gets the mark, with no check in it and the time of its last approval. Servers since v1.0.0-rc.1 write the mark with an approval. The review timing leaves out feedback with the mark, as it left out feedback with an approval, so no shown time changes. Then: feedback whose last such decision is a rejection, that never reached the work or a conversation, and whose own state is not REJECTED. Each release stored the rejection in the state too, so no such row is expected, but until this release the end of a mark read the decision and not the state. The feedback becomes REJECTED, which nothing leaves, and its waiting send ends. Feedback with a posted copy or a write that can still be on the work keeps its state, because the decision never held it back. The change set is one transaction, so no mark and no rejection is lost when it stops.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
+            UPDATE feedback f SET checks = f.checks || jsonb_build_object('APPROVED', jsonb_build_object(
+                'checks', jsonb_build_array(),
+                'evaluatedAt', to_char(a.decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
+            FROM (SELECT feedback_id, workspace_id, max(decided_at) AS decided_at
+                  FROM feedback_decision WHERE action = 'APPROVE' GROUP BY feedback_id, workspace_id) a
+            WHERE a.feedback_id = f.id AND a.workspace_id = f.workspace_id AND f.checks -> 'APPROVED' IS NULL;
             WITH last_decision AS (
                 SELECT DISTINCT ON (feedback_id) feedback_id, workspace_id, action
                 FROM feedback_decision

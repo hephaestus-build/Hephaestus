@@ -3,13 +3,17 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -21,6 +25,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
  * The approvals and the rejections of Approve first are deleted. Feedback that only its record held back keeps the
@@ -156,6 +163,51 @@ class ApprovalRecordsMigrationTest {
     }
 
     /**
+     * The review timing leaves out feedback that an admin approved. Before the upgrade it asks for the approval, after it
+     * for the mark in the checks, which a server wrote or which the upgrade adds. The answers are the same.
+     */
+    @Test
+    void shouldLeaveApprovedFeedbackOutOfTheTimingBeforeAndAfterTheUpgrade() throws Exception {
+        var database = before();
+        String composition = "\"COMPOSITION\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:00:00Z\"}";
+        String byAServer = "\"APPROVED\":{\"checks\":[{\"stage\":\"APPROVED\",\"allowed\":true}],"
+                + "\"evaluatedAt\":\"2026-10-01T00:00:59Z\"}";
+        timed(database, 1, "{" + composition + "," + byAServer + "}");
+        decision(database, 1, 1, "APPROVE", 1);
+        timed(database, 2, "{" + composition + "}");
+        decision(database, 2, 2, "APPROVE", 1);
+        decision(database, 3, 2, "APPROVE", 2);
+        // The old query asked for any approval, also with a later rejection.
+        timed(database, 3, "{}");
+        decision(database, 4, 3, "APPROVE", 1);
+        decision(database, 5, 3, "REJECT", 2);
+        // No approval: a withdrawal alone, and no decision.
+        timed(database, 4, "{" + composition + "}");
+        decision(database, 6, 4, "WITHDRAW", 1);
+        timed(database, 5, "{}");
+        String now = timelines();
+        String earlier = now.replace("f.checks->'APPROVED' IS NULL", """
+                NOT EXISTS(SELECT 1 FROM feedback_decision d WHERE d.workspace_id=f.workspace_id
+                    AND d.feedback_id=f.id AND d.action='APPROVE')""");
+        assertThat(earlier).isNotEqualTo(now);
+        assertThat(timedReviews(database, earlier)).containsExactly("4", "5");
+
+        upgrade(database);
+
+        assertThat(timedReviews(database, now)).containsExactly("4", "5");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT right(id::text, 1) || ' ' || (checks -> 'COMPOSITION' IS NOT NULL) || ' '
+                       || coalesce((checks -> 'APPROVED')::text, 'none') FROM feedback ORDER BY id"""))
+                .containsExactly(
+                        "1 true {\"checks\": [{\"stage\": \"APPROVED\", \"allowed\": true}],"
+                                + " \"evaluatedAt\": \"2026-10-01T00:00:59Z\"}",
+                        "2 true {\"checks\": [], \"evaluatedAt\": \"2026-10-01T00:02:00.000000Z\"}",
+                        "3 false {\"checks\": [], \"evaluatedAt\": \"2026-10-01T00:01:00.000000Z\"}",
+                        "4 true none",
+                        "5 false none");
+    }
+
+    /**
      * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later release
      * before this change set, and a release that already has it.
      */
@@ -207,6 +259,46 @@ class ApprovalRecordsMigrationTest {
                 "db/master.xml",
                 new ClassLoaderResourceAccessor(),
                 DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection)));
+    }
+
+    /** Inserts posted feedback {@code n} with these checks, on a finished review of its own. */
+    private static void timed(TestDatabase database, int n, String checks) {
+        String review = "00000000-0000-0000-0000-00000097974" + n;
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,
+                                   audience,completed_at)
+                VALUES('%s',978001,978006,'ITEM','native-v1','REQUEST','COMPLETE',now(),'ITEM_REVISION','PERSONAL',now());
+                """.formatted(review));
+        feedback(database, n, "ON_WORK", "DELIVERED|");
+        PracticeMigrationFixture.execute(
+                database,
+                "UPDATE feedback SET review_id='" + review + "', checks='" + checks + "' WHERE id='" + id(n) + "'");
+        copy(database, n, "'POSTED', now(), NULL, 'provider:" + n + "', now()");
+    }
+
+    /** The query that the server runs for the review timing. */
+    private static String timelines() throws Exception {
+        return ReviewTimingRepository.class
+                .getMethod("timelines", long.class, Collection.class, String.class, String.class)
+                .getAnnotation(Query.class)
+                .value();
+    }
+
+    /** The last digit of each {@link #timed} review whose first post the query counts. */
+    private static List<String> timedReviews(TestDatabase database, String query) {
+        var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
+        return JdbcClient.create(source)
+                .sql("SELECT right(id::text, 1) FROM (" + query + ") t WHERE firstPostedAt IS NOT NULL ORDER BY id")
+                .param("workspaceId", 978001L)
+                .param(
+                        "ids",
+                        IntStream.rangeClosed(1, 5)
+                                .mapToObj(n -> UUID.fromString("00000000-0000-0000-0000-00000097974" + n))
+                                .toList())
+                .param("readableTeams", "{}")
+                .param("endedReviews", "{}")
+                .query(String.class)
+                .list();
     }
 
     private static String id(int n) {

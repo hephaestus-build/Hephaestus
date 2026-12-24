@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
@@ -137,6 +138,62 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         assertThat(facts.window(scenario.workspace().getId(), at, at.plusSeconds(60)))
                 .extracting(row -> row.reviewId())
                 .containsExactly(selected.getReviewId());
+    }
+
+    /** An admin's approval decided when such feedback was posted, so its post is no post of the review on its own. */
+    @Test
+    void shouldLeaveOutFeedbackThatAnAdminApproved() {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var automatic = data.result(scenario, ResultOutcome.MET, at).getReviewId();
+        posted(automatic, "{}", at.plusSeconds(60));
+        var approved = data.result(scenario, ResultOutcome.MET, at).getReviewId();
+        posted(approved, """
+                {"APPROVED":{"checks":[{"stage":"APPROVED","allowed":true,"reason":null,
+                 "checkedAt":"2026-10-14T07:00:30Z","facts":{"admittedRolloutRevision":1,"evaluatedRolloutRevision":1,
+                 "inScope":true,"evidenceAllowed":true,"modelAllowed":true,"deliveryEnabled":true,"incorrectBasis":false,
+                 "currentVersion":true,"approvalCurrent":true,"writeStarted":false}}],
+                 "evaluatedAt":"2026-10-14T07:00:30Z"}}""", at.plusSeconds(60));
+        var markedByTheUpgrade = data.result(scenario, ResultOutcome.MET, at).getReviewId();
+        posted(markedByTheUpgrade, """
+                {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
+        var both = data.result(scenario, ResultOutcome.MET, at).getReviewId();
+        posted(both, """
+                {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
+        posted(both, "{}", at.plusSeconds(120));
+
+        assertThat(facts.timelines(
+                        scenario.workspace().getId(), List.of(automatic, approved, markedByTheUpgrade, both)))
+                .extracting(fact -> fact.reviewId(), fact -> fact.firstAutomaticPostedAt())
+                .containsExactlyInAnyOrder(
+                        tuple(automatic, at.plusSeconds(60)),
+                        tuple(approved, null),
+                        tuple(markedByTheUpgrade, null),
+                        tuple(both, at.plusSeconds(120)));
+    }
+
+    private void posted(UUID reviewId, String checks, Instant at) {
+        var id = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO"
+                                + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,checks,created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED',CAST(:checks AS jsonb),:at,:at)")
+                .param("id", id)
+                .param("ws", scenario.workspace().getId())
+                .param("review", reviewId)
+                .param("item", scenario.item().getId())
+                .param("developer", scenario.account().getId())
+                .param("checks", checks)
+                .param("at", Timestamp.from(at))
+                .update();
+        jdbc.sql("INSERT INTO"
+                        + " feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,external_ref,posted_at)"
+                        + " VALUES(:copy,:ws,:id,'SUMMARY',0,'POSTED',:key,:at,:key,:at)")
+                .param("copy", UUID.randomUUID())
+                .param("ws", scenario.workspace().getId())
+                .param("id", id)
+                .param("key", "copy-" + id)
+                .param("at", Timestamp.from(at))
+                .update();
     }
 
     private void withheld(UUID reviewId, Instant at) {
