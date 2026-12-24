@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -10,7 +14,10 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,19 +30,23 @@ import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 import reactor.core.publisher.Flux;
 
 /** The size limit of a request to the workspace MCP endpoint, over real HTTP. */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
 
     private static final int LIMIT = McpRequestSizeFilter.MAX_BODY_BYTES;
 
     @Autowired
     private WebTestClient webTestClient;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private HephaestusJwtIssuer jwtIssuer;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -46,6 +57,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
+    private long accountId;
     private String slug;
     private String cookie;
     private String accessToken;
@@ -54,7 +66,12 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
     void connectAnAdminsClient() {
         var flow = new McpAuthorizationFlow(webTestClient, cookieName);
         slug = "mcp-size-" + UUID.randomUUID().toString().substring(0, 8);
-        cookie = flow.signIn(slug);
+        accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("MCP request size")).getId());
+        Instant now = Instant.now();
+        cookie = jwtIssuer
+                .issue(accountId, TokenConstraints.session(now.plus(Duration.ofHours(1)), now), null)
+                .value();
         joinAsAdmin(slug);
         accessToken = flow.connect(cookie, slug).accessToken();
     }
@@ -130,7 +147,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         workspace = workspaceRepository.save(workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
-        membership.setId(new Membership.Id(workspace.getId(), McpAuthorizationFlow.accountId(cookie)));
+        membership.setId(new Membership.Id(workspace.getId(), accountId));
         membership.setRole(Membership.WorkspaceRole.ADMIN);
         membershipRepository.save(membership);
     }
