@@ -471,6 +471,7 @@ export type AuthEventEventType =
 	| "PRODUCT_FEEDBACK_FILED_BY_ADMIN"
 	| "RESEARCH_DATASET_RELEASED"
 	| "RESEARCH_REMOVAL_RECORDED"
+	| "RESEARCH_RESERVED_DAYS_CHANGED"
 	| "MCP_CLIENT_APPROVED"
 	| "MCP_CLIENT_REFUSED"
 	| "MCP_CLIENT_REVOKED";
@@ -4805,6 +4806,15 @@ export type MyProductFeedback = {
 	waitingForModel: boolean;
 };
 
+export type NarrowResearchReservedDays = {
+	/**
+	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
+	 */
+	keep: Array<ResearchDays>;
+	reserved: ResearchDays;
+	workspaceId: string;
+};
+
 /**
  * The review put no copy on the work.
  */
@@ -7322,6 +7332,17 @@ export type ResearchConsent = {
 	researchOrganization?: string;
 };
 
+/**
+ * UTC days, the last one included.
+ */
+export type ResearchDays = {
+	/**
+	 * Absent when every day through the last day is meant
+	 */
+	firstDay?: Date;
+	lastDay: Date;
+};
+
 export type ResearchDisclosureClosure = "DESTROYED" | "ANONYMIZED";
 
 /**
@@ -7346,6 +7367,20 @@ export type ResearchRemovalObligation = {
 
 export type ResearchRemovalReceipt = {
 	recorded: number;
+};
+
+export type ResearchReservedDays = {
+	/**
+	 * The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.
+	 */
+	datasetId?: string;
+	days: ResearchDays;
+	workspaceId: string;
+};
+
+export type ReserveResearchDays = {
+	days: ResearchDays;
+	workspaceId: string;
 };
 
 /**
@@ -14772,7 +14807,7 @@ export type ReleaseResearchDatasetData = {
 
 export type ReleaseResearchDatasetErrors = {
 	/**
-	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day. Or consent changed or a restore lost a release record. Nothing was exported.
+	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day, or the day is reserved. Or consent changed or a restore lost a release record. Nothing was exported.
 	 */
 	409: ProblemDetail;
 	/**
@@ -14832,6 +14867,102 @@ export type CheckResearchRemovalsResponses = {
 
 export type CheckResearchRemovalsResponse =
 	CheckResearchRemovalsResponses[keyof CheckResearchRemovalsResponses];
+
+export type ListResearchReservedDaysData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ListResearchReservedDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListResearchReservedDaysError =
+	ListResearchReservedDaysErrors[keyof ListResearchReservedDaysErrors];
+
+export type ListResearchReservedDaysResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ResearchReservedDays>;
+};
+
+export type ListResearchReservedDaysResponse =
+	ListResearchReservedDaysResponses[keyof ListResearchReservedDaysResponses];
+
+export type ReserveResearchDaysData = {
+	body: ReserveResearchDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ReserveResearchDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReserveResearchDaysError = ReserveResearchDaysErrors[keyof ReserveResearchDaysErrors];
+
+export type ReserveResearchDaysResponses = {
+	/**
+	 * Reserved
+	 */
+	204: void;
+};
+
+export type ReserveResearchDaysResponse =
+	ReserveResearchDaysResponses[keyof ReserveResearchDaysResponses];
+
+export type NarrowResearchReservedDaysData = {
+	body: NarrowResearchReservedDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days/narrowing";
+};
+
+export type NarrowResearchReservedDaysErrors = {
+	/**
+	 * The named days are no longer reserved. Nothing changed.
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type NarrowResearchReservedDaysError =
+	NarrowResearchReservedDaysErrors[keyof NarrowResearchReservedDaysErrors];
+
+export type NarrowResearchReservedDaysResponses = {
+	/**
+	 * Changed
+	 */
+	204: void;
+};
+
+export type NarrowResearchReservedDaysResponse =
+	NarrowResearchReservedDaysResponses[keyof NarrowResearchReservedDaysResponses];
 
 export type CloseResearchDisclosureData = {
 	body: CloseResearchDisclosure;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
@@ -59,6 +60,7 @@ public class InstanceFailedEventController {
         return service.listInstallation(cursor, size);
     }
 
+    @RateLimitExempt(reason = "queues one stored event, which must fail again before anyone can replay it again")
     @PostMapping("/{id}/replays")
     @Operation(operationId = "replayInstanceFailedEvent", summary = "Replay an unassigned installation failed event")
     @ApiResponse(responseCode = "200", description = "The failed event, which waits to be processed again")

@@ -41,9 +41,9 @@ import org.jspecify.annotations.Nullable;
 public class LoginProvider {
 
     public enum ProviderType {
-        GITHUB,
+        GITHUB(Link.STANDARD, false, true),
         /** Its user endpoint reports when the primary address was confirmed. */
-        GITLAB(Link.STANDARD, true),
+        GITLAB(Link.STANDARD, true, true),
         /** Link-only OIDC provider; attaching its identity requires an authenticated account. */
         SLACK(Link.TEAM),
         /** Link-only OAuth2 provider; Outline identity comes from POST /api/auth.info, without OIDC discovery. */
@@ -60,23 +60,30 @@ public class LoginProvider {
 
         private final Link link;
         private final boolean datesEmailConfirmation;
+        private final boolean datesAccountCreation;
 
         ProviderType() {
             this(Link.STANDARD);
         }
 
         ProviderType(Link link) {
-            this(link, false);
+            this(link, false, false);
         }
 
-        ProviderType(Link link, boolean datesEmailConfirmation) {
+        ProviderType(Link link, boolean datesEmailConfirmation, boolean datesAccountCreation) {
             this.link = link;
             this.datesEmailConfirmation = datesEmailConfirmation;
+            this.datesAccountCreation = datesAccountCreation;
         }
 
         /** Whether {@code confirmed_at}, not {@code email_verified}, tells that an address is verified. */
         public boolean datesEmailConfirmation() {
             return datesEmailConfirmation;
+        }
+
+        /** Whether {@code created_at}, in the user that a sign-in reads, tells when the provider created the account. */
+        public boolean datesAccountCreation() {
+            return datesAccountCreation;
         }
 
         public boolean requiresTeam() {

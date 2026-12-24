@@ -17,6 +17,7 @@ Hephaestus is not an identity server here. It sends people to the provider, then
 - The issuer of the provider, such as `https://login.example.org/realms/example`. Hephaestus reads `<issuer>/.well-known/openid-configuration`, and the document must name the same issuer.
 - The issuer, its authorization endpoint, its token endpoint and its key set on a public HTTPS address. A provider on a private network needs the Git provider list, `hephaestus.scm.egress.private-hosts`, as [Admit a Git provider on a private network](./private-network#admit-a-git-provider-on-a-private-network) describes.
 - The instance admin role, and a recent sign-in.
+- An operator of the provider whom you trust with every account that uses it, as [Attacker assumptions](./threat-model#attacker-assumptions) explains.
 
 ## Register the client at the provider
 

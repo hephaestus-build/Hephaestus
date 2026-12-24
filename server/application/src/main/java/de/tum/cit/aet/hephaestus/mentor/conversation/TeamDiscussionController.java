@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.AskTeamQuestionRequestDTO;
@@ -77,6 +79,7 @@ public class TeamDiscussionController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow(), cursor, size);
     }
 
+    @RateLimited(RateLimit.CONVERSATION_TURNS)
     @PostMapping("/reviews/{reviewId}/discussion/questions")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(

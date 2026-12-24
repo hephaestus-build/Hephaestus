@@ -917,6 +917,9 @@ import type {
 	ListReceivedSupportSharesData,
 	ListReceivedSupportSharesErrors,
 	ListReceivedSupportSharesResponses,
+	ListResearchReservedDaysData,
+	ListResearchReservedDaysErrors,
+	ListResearchReservedDaysResponses,
 	ListResponses,
 	ListResultMarksData,
 	ListResultMarksErrors,
@@ -1008,6 +1011,9 @@ import type {
 	MovePracticeData,
 	MovePracticeErrors,
 	MovePracticeResponses,
+	NarrowResearchReservedDaysData,
+	NarrowResearchReservedDaysErrors,
+	NarrowResearchReservedDaysResponses,
 	OfferTeamReviewSetupData,
 	OfferTeamReviewSetupErrors,
 	OfferTeamReviewSetupResponses,
@@ -1149,6 +1155,9 @@ import type {
 	RequestTeamReviewData,
 	RequestTeamReviewErrors,
 	RequestTeamReviewResponses,
+	ReserveResearchDaysData,
+	ReserveResearchDaysErrors,
+	ReserveResearchDaysResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -3441,6 +3450,90 @@ export const checkResearchRemovals = <ThrowOnError extends boolean = false>(
 		],
 		url: "/admin/research-disclosures/removal-checks",
 		...options,
+	});
+
+/**
+ * List the days that no new research export may include
+ *
+ * Covers every workspace. Days with a dataset ID come from an export. The other days were reserved by a restore or by an instance admin.
+ */
+export const listResearchReservedDays = <ThrowOnError extends boolean = false>(
+	options?: Options<ListResearchReservedDaysData, ThrowOnError>,
+): RequestResult<ListResearchReservedDaysResponses, ListResearchReservedDaysErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListResearchReservedDaysResponses,
+		ListResearchReservedDaysErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/reserved-days",
+		...options,
+	});
+
+/**
+ * Reserve days of an export that has no record here
+ *
+ * A new export of the workspace cannot include these days.
+ */
+export const reserveResearchDays = <ThrowOnError extends boolean = false>(
+	options: Options<ReserveResearchDaysData, ThrowOnError>,
+): RequestResult<ReserveResearchDaysResponses, ReserveResearchDaysErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReserveResearchDaysResponses,
+		ReserveResearchDaysErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/reserved-days",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Make days available that are reserved without an export record
+ *
+ * Records the operator's statement that no export without a record here includes the days that become available. The days of a recorded export stay reserved.
+ */
+export const narrowResearchReservedDays = <ThrowOnError extends boolean = false>(
+	options: Options<NarrowResearchReservedDaysData, ThrowOnError>,
+): RequestResult<
+	NarrowResearchReservedDaysResponses,
+	NarrowResearchReservedDaysErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		NarrowResearchReservedDaysResponses,
+		NarrowResearchReservedDaysErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/reserved-days/narrowing",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
