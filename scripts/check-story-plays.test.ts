@@ -396,8 +396,8 @@ const done = (id: string) => [
 const BUDGETS = { timeoutMs: 40, pollMs: 5, callMs: 40 };
 
 interface Script {
-	/** What the story reports. `cold` is true for the first story of a document. */
-	events?: (cold: boolean, earlier: readonly string[]) => Promise<readonly LifecycleEvent[]>;
+	/** What the story reports. `first` is true for the first story of a document. */
+	events?: (first: boolean, earlier: readonly string[]) => Promise<readonly LifecycleEvent[]>;
 	viewport?: ViewportRequest;
 	file?: string;
 	trace?: () => Promise<Partial<Trace>>;
@@ -562,8 +562,8 @@ await test("a story that opens on a cold page too must pass both times", async (
 		coldFault: {
 			file: SHARED,
 			trace: overlay,
-			events: async (cold) =>
-				cold
+			events: async (first) =>
+				first
 					? [event("playFunctionThrewException", { message: "Shown in the page" })]
 					: done("coldFault"),
 		},
@@ -612,8 +612,8 @@ await test("a story that fails after another one fails the check, also when it p
 	const scripts: Record<string, Script> = {
 		a: {},
 		b: {
-			events: async (cold) =>
-				cold ? done("b") : [event("playFunctionThrewException", { message: "stale state" })],
+			events: async (first) =>
+				first ? done("b") : [event("playFunctionThrewException", { message: "stale state" })],
 		},
 	};
 	const { openContext, results } = await run(scripts);
