@@ -334,6 +334,46 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** GitHub shows another repository at the path of a copy, as after a deletion and a new one of the same name. */
+    @Test
+    void shouldStoreARepositoryAtThePathThatTheCopyOfAnotherOneHolds() {
+        long nativeId = 4_500_000L + gitHubId;
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        String path = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId));
+        jdbc.update(
+                "INSERT INTO repository_to_monitor(workspace_id, generated_paths, name_with_owner, native_id)"
+                        + " VALUES (?, '[]', ?, ?)",
+                workspaceId,
+                path,
+                repositoryNativeId);
+        serve("""
+                {"data":{%s,"repository":{"databaseId":%d,"name":"repo","nameWithOwner":"%s",
+                "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false}}}
+                """.formatted(RATE_LIMIT, nativeId, path, path));
+        var read = context.getBean(SyncTargetProvider.class)
+                .beginRepositoryReads(workspaceId, providerId)
+                .forRepository(nativeId);
+
+        var synced = repositories().syncRepository(workspaceId, path, providerId, nativeId, read);
+
+        assertThat(synced).get().satisfies(repository -> {
+            assertThat(repository.getNativeId()).isEqualTo(nativeId);
+            assertThat(repository.getNameWithOwner()).isEqualTo(path);
+        });
+        assertThat(List.of(
+                        Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId)),
+                        Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?",
+                                String.class,
+                                workspaceId,
+                                repositoryNativeId))))
+                .as("the older copy and its monitor leave the path together")
+                .containsOnly(path + "~" + repositoryNativeId);
+    }
+
     private void serveRepositoryMetadata(Repository repository, Repository.Visibility visibility) {
         serve("""
             {"data":{%s,"repository":{"databaseId":%d,"name":"repo","nameWithOwner":"%s",
