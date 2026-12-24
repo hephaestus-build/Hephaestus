@@ -13086,6 +13086,12 @@ export const PracticeScriptRunSchema = {
 		scriptKind: {
 			$ref: "#/components/schemas/ScriptKind",
 		},
+		startedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the practice started. Absent when it was cut off before it ended, when no start was recorded, and in the review of a person's own work.",
+		},
 		status: {
 			$ref: "#/components/schemas/ScriptRunStatus",
 		},
@@ -13111,6 +13117,7 @@ export const PracticeScriptRunSchema = {
 		"practiceVersionId",
 		"reviewModelCalls",
 		"scriptKind",
+		"startedAt",
 		"status",
 		"stopReason",
 	],

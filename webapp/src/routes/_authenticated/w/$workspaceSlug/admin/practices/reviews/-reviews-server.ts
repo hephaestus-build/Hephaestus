@@ -37,11 +37,13 @@ import {
 	resultMarks,
 	reviewAccounts,
 	reviewDetail,
+	reviewDetailCompleted,
 	reviewFeedback,
 	reviewFeedbackChecksOf,
 	reviewProblems,
 	reviewResults,
 	reviews,
+	reviewTraceOf,
 	workspaceMembers,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -508,6 +510,14 @@ function reviewDetailHandlers() {
 			HttpResponse.json(reviewDetail(String(params.reviewId))),
 		),
 		reviewCoverageHandler,
+		// A test that serves a review of its own gets a trace without observations for it.
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace", ({ params }) => {
+			const id = String(params.reviewId);
+			const known = reviews.some((review) => review.id === id);
+			return HttpResponse.json(
+				reviewTraceOf(known ? reviewDetail(id) : { ...reviewDetailCompleted, id }),
+			);
+		}),
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/feedback-checks",
 			({ params }) =>

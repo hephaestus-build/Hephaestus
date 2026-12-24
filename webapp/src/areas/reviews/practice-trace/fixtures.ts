@@ -4,7 +4,6 @@ import type {
 	ItemRef,
 	ItemTrace,
 	OwnItemTrace,
-	PracticeScriptRun,
 	PracticeTraceEntry,
 	ResultList,
 	ReviewRef,
@@ -243,44 +242,6 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		withheldReasons: [],
 	},
 ];
-
-const script = (
-	fields: Pick<PracticeScriptRun, "scriptKind" | "status"> & Partial<PracticeScriptRun>,
-): PracticeScriptRun => ({
-	jobId: "a1b2c3d4-0000-4000-8000-000000000001",
-	attempt: 1,
-	practiceId: "41",
-	practiceVersionId: "112",
-	stopReason: null,
-	noResultCause: null,
-	finishedAt: new Date("2026-08-06T10:20:00Z"),
-	durationMs: 4200,
-	error: null,
-	reviewModelCalls: null,
-	...fields,
-});
-
-export const practiceScriptRuns = {
-	returned: script({ scriptKind: "CUSTOM", status: "OK" }),
-	builtin: script({ scriptKind: "BUILTIN", status: "OK" }),
-	withheld: script({ scriptKind: "CUSTOM", status: "WITHHELD", stopReason: "UNAVAILABLE" }),
-	outOfTime: script({ scriptKind: "CUSTOM", status: "FAILED", stopReason: "DEADLINE" }),
-	evidenceNotRead: script({
-		scriptKind: "BUILTIN",
-		status: "FAILED",
-		stopReason: "OFF_FORMAT",
-		noResultCause: "EVIDENCE_NOT_READ",
-		reviewModelCalls: 6,
-	}),
-	notReached: script({ scriptKind: "CUSTOM", status: "NOT_REACHED", durationMs: null }),
-	notFinished: script({ scriptKind: "CUSTOM", status: "NOT_FINISHED", durationMs: null }),
-	failed: script({
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "ERROR",
-		error: "TypeError: cannot read properties of undefined",
-	}),
-} satisfies Record<string, PracticeScriptRun>;
 
 export const deniedFeedbackCheck: FeedbackCheck = {
 	stage: "EGRESS",

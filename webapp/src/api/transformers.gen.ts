@@ -4166,6 +4166,9 @@ export const updateReviewScheduleResponseTransformer = async (
 
 const practiceScriptRunSchemaResponseTransformer = (data: any) => {
 	data.finishedAt = new Date(data.finishedAt);
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
 	return data;
 };
 

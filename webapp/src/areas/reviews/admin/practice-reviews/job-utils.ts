@@ -1,4 +1,3 @@
-import { formatDistanceStrict } from "date-fns";
 import type { ReviewJob } from "@/api/types.gen";
 import { asDate } from "@/lib/dates";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -7,15 +6,6 @@ export const REVIEWABLE_ON_DEMAND: ReadonlySet<string> = new Set([
 	ITEM_KIND.pullRequest,
 	ITEM_KIND.issue,
 ]);
-
-export interface JobPhases {
-	wait: string;
-	execution: string;
-}
-
-const IN_PROGRESS = "In progress";
-const NOT_STARTED = "Not started";
-const NOT_RECORDED = "Not recorded";
 
 /** The last recorded worker invocation ended; future scan work is not known here. */
 export function invocationCompletedAt(
@@ -50,17 +40,6 @@ export function firstStartedAt(
 		: new Date(Math.min(...started.map((at) => at.getTime())));
 }
 
-function elapsed(from: Date | undefined, to: Date | undefined): string {
-	if (!from || !to || to.getTime() < from.getTime()) {
-		return NOT_RECORDED;
-	}
-	const ms = to.getTime() - from.getTime();
-	if (ms > 0 && ms < 1000) {
-		return "Under 1 s";
-	}
-	return formatDistanceStrict(to, from, { roundingMethod: "floor" });
-}
-
 /**
  * The latest attempt, counted from 1, of a review carried by one job that went past its first.
  * The job's attempt is the slot it reached, not how many times it ran, and several jobs share no one
@@ -69,18 +48,4 @@ function elapsed(from: Date | undefined, to: Date | undefined): string {
 export function latestAttempt(jobs: readonly Pick<ReviewJob, "attempt">[]): number | undefined {
 	const [only] = jobs;
 	return jobs.length === 1 && only !== undefined && only.attempt > 0 ? only.attempt + 1 : undefined;
-}
-
-/** The job's current attempt only: a later attempt replaces the job's availability and start. */
-export function jobPhases(
-	job: Pick<ReviewJob, "status" | "availableAt" | "startedAt" | "completedAt">,
-): JobPhases {
-	if (job.status === "QUEUED") {
-		return { wait: IN_PROGRESS, execution: NOT_STARTED };
-	}
-	const started = asDate(job.startedAt);
-	const wait = elapsed(asDate(job.availableAt), started);
-	const execution =
-		job.status === "RUNNING" ? IN_PROGRESS : elapsed(started, asDate(job.completedAt));
-	return { wait, execution };
 }
