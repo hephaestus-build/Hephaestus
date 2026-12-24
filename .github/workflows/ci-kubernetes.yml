@@ -105,12 +105,27 @@ jobs:
           # No public catalog carries the agent-sandbox kinds: their schemas come from the pinned definitions.
           node scripts/crd-schemas.ts deploy/platform/k3s-agent-sandbox.yaml platform-schemas
           # Recursive CRD schemas are in the local-reference catalog, not the standalone catalog.
-          for version in 1.35.0 1.37.0; do
-            kubeconform -strict -summary -kubernetes-version "$version" \
+          validate() {
+            kubeconform -strict -summary -kubernetes-version "$1" -cache schema-cache \
+              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
               -schema-location "$KUBERNETES_SCHEMAS/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
               -schema-location "$KUBERNETES_SCHEMAS/{{.NormalizedKubernetesVersion}}-local/{{.ResourceKind}}{{.KindSuffix}}.json" \
-              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
               -schema-location "$CRD_SCHEMAS" manifests.yaml
+          }
+          mkdir schema-cache
+          # The manifests and both schema sources are pinned, so only the network can differ between two attempts.
+          # A resource that is wrong or has no schema is refused each time.
+          for version in 1.35.0 1.37.0; do
+            for attempt in 1 2 3; do
+              if validate "$version"; then
+                continue 2
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                sleep 20
+              fi
+            done
+            echo "::error title=Chart validation::kubeconform did not accept every resource on Kubernetes $version in three attempts. The output above names each one."
+            exit 1
           done
 
       - name: Resolve this run's images
