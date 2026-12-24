@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
 import {
@@ -7,6 +7,7 @@ import {
 	getReviewOptions,
 	getReviewTabCountsQueryKey,
 	listReviewFeedbackChecksOptions,
+	listReviewFeedbackOptions,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackCheck, ReviewDetail, ReviewFileCoverage } from "@/api/types.gen";
@@ -14,6 +15,7 @@ import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
 } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -26,6 +28,7 @@ export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
 	coverage: PanelState<{ coverage: ReviewFileCoverage }>;
+	nothingPosted: string | undefined;
 	onCancel: () => void;
 	cancelPending: boolean;
 }
@@ -51,6 +54,15 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	const checksQuery = useQuery({ ...checksOptions, retry: retryQuery });
 	const coverageOptions = getReviewFileCoverageOptions({ path: { workspaceSlug, reviewId } });
 	const coverageQuery = useQuery({ ...coverageOptions, retry: retryQuery });
+	const onWorkOptions = listReviewFeedbackOptions({
+		path: { workspaceSlug },
+		query: { reviewId, destination: ["ON_WORK"], size: 100 },
+	});
+	const onWorkQuery = useQuery({
+		...onWorkOptions,
+		queryFn: (reviewQuery.data?.feedback.withheld ?? 0) > 0 ? onWorkOptions.queryFn : skipToken,
+		retry: retryQuery,
+	});
 
 	// Refresh checks, coverage and lists after processing finishes; their last polled state can predate the final results.
 	// The work's lists include the read of whether a review of it is still active.
@@ -58,6 +70,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
 		coverageOptions.queryKey,
+		onWorkOptions.queryKey,
 		getReviewTabCountsQueryKey({ path: { workspaceSlug } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { reviewId } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { itemId: reviewQuery.data?.item.id } }),
@@ -80,6 +93,11 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		review: panelState(reviewQuery, (review) => ({ status: "ready" as const, review })),
 		feedbackChecks: panelState(checksQuery, (checks) => ({ status: "ready" as const, checks })),
 		coverage: panelState(coverageQuery, (coverage) => ({ status: "ready" as const, coverage })),
+		// The sentence speaks for all of the feedback, so a page that does not hold all of it says nothing.
+		nothingPosted:
+			onWorkQuery.data?.totalPages === 1
+				? nothingPostedSentence(onWorkQuery.data.content)
+				: undefined,
 		onCancel: () => cancelReview.mutate({ path: { workspaceSlug, reviewId } }),
 		cancelPending: cancelReview.isPending,
 	};
