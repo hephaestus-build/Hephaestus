@@ -351,10 +351,13 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Find SHAs of commits that have no contributor rows yet.
      * These commits need metadata enrichment (multi-author data + PR links).
+     * A commit of an erased author can stay without a row for good, so an answer that brought the parents ends its
+     * enrichment.
      */
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
         WHERE gc.repository_id = :repositoryId
+          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
           )
