@@ -313,6 +313,8 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByK
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByKindAndStateAndProviderResourceCleanupRequestedAtNotNull(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findCleanupsRequestedBefore(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState, java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findWorkspaceIdsByStoredAccount(java.lang.String, java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findWorkspaceIdsOfAnotherAccount([Ljava.lang.Long;, java.lang.String, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
 de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepository.findActiveInstallationSnapshot(long)

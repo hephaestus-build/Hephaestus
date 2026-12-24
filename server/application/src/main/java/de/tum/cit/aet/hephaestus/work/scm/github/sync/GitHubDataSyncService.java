@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -128,6 +129,7 @@ public class GitHubDataSyncService {
     private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
+    private final GitHubTokenAccounts tokenAccounts;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final SourceWrites sourceWrites;
 
@@ -152,6 +154,7 @@ public class GitHubDataSyncService {
             CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
+            GitHubTokenAccounts tokenAccounts,
             GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService,
@@ -176,6 +179,7 @@ public class GitHubDataSyncService {
         this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
+        this.tokenAccounts = tokenAccounts;
         this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
@@ -722,13 +726,14 @@ public class GitHubDataSyncService {
             var synced = again(scopeId, () -> organizationSyncService.syncOrganization(scopeId, organizationLogin));
             if (synced != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
-
                 organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
                         synced.organization().getId(),
                         organizationLogin,
                         synced.rosterComplete(),
                         synced.listedUserIds()));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
+                // Last, so that a failure here loses no member that GitHub listed.
+                tokenAccounts.recordAccount(scopeId, synced.organization().getNativeId());
             }
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;

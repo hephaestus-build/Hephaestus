@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
@@ -1287,6 +1288,71 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("4747");
     }
 
+    /** GitHub renamed the account, and the workspace did not follow, so only the stored ID still names the person. */
+    @Test
+    void shouldFindTheWorkspaceOfARenamedAccountByTheIdThatItsTokenConnectionStores() {
+        long connection = erasableInstallation(4545L, "present-login", "renamed-token-install");
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4545L));
+        token.setDisplayName("former-login");
+        connections.saveAndFlush(token);
+        jdbc.update(
+                "UPDATE workspace SET account_login='former-login' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
+                connection);
+        UUID requestId = previewErasure();
+        var export = PersonDataBundles.of(
+                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+        assertThat(export.path("stores").path("installation_account"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("id").asLong()).isEqualTo(connection));
+
+        eraseAndComplete(requestId);
+        workspaceLifecycle.purgeWorkspace("renamed-token-install");
+
+        assertThat(namespace(connection))
+                .containsEntry("connection_name", "Erased connection")
+                .containsEntry("erased", true);
+    }
+
+    /** The former owner of the login renamed their account, and the person of this request took the login. */
+    @Test
+    void shouldLeaveTheWorkspaceOfAnotherAccountThatHadThePersonsLogin() {
+        long connection = erasableInstallation(4343L, "taken-login", "taken-login-install");
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4242L));
+        connections.saveAndFlush(token);
+        UUID requestId = previewErasure();
+        var export = PersonDataBundles.of(
+                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+        assertThat(export.path("stores").path("installation_account")).isEmpty();
+
+        eraseAndComplete(requestId);
+
+        assertThat(namespace(connection))
+                .containsEntry("account_login", "taken-login")
+                .containsEntry("pending", false)
+                .containsEntry("awaiting", 0L);
+    }
+
+    /** The app is installed again on the live workspace after the erasure completed, which gives it a new connection. */
+    @Test
+    void shouldEraseAConnectionThatCameAfterTheRequestAtThePurge() {
+        long before = erasableInstallation(4444L, "installed-again", "installed-again-install");
+        eraseAndComplete(previewErasure());
+        jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", before);
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, before));
+        var again = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(4444L, null));
+        again.setDisplayName("installed-again");
+        long after = Objects.requireNonNull(connections.saveAndFlush(again).getId());
+
+        workspaceLifecycle.purgeWorkspace("installed-again-install");
+
+        assertThat(jdbc.queryForList(
+                        "SELECT display_name FROM connection WHERE id IN (?, ?)", String.class, before, after))
+                .containsExactly("Erased connection", "Erased connection");
+    }
+
     @Test
     void shouldExportTheAccountIdBesideAConnectionThatThisVersionCannotRead() {
         long connection = erasableInstallation(4646L, "token-beside", "token-beside-install");
@@ -1310,8 +1376,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         assertThat(row.path("account_id").asString()).isEqualTo("4646");
                     });
         } finally {
-            // No query that loads the settings of this row works, also in the cleanup of other tests.
-            jdbc.update("DELETE FROM connection WHERE kind = 'FIGMA'");
+            ConnectionFixtures.deleteUnreadable(jdbc, token.getWorkspaceId());
         }
     }
 

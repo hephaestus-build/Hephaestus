@@ -582,7 +582,10 @@ Then the login of that account is the name and namespace of the workspace.
 It is in the workspace slug, the display name, the account login, the connection name and the monitored repository paths.
 This is the same kind of data as the `owner/name` path of a repository.
 If the workspace uses a GitHub token, the connection settings also hold GitHub's ID of the account.
+
 Person export lists the connections of these workspaces under `installation_account`, with that ID.
+Export and erasure find such a workspace by the ID that a token connection stores, also after the account got a new login.
+If no ID is stored, they find it by the present login of the person.
 
 While the workspace exists, person erasure keeps the login and the ID, because the workspace still uses them.
 The purged workspace keeps its row, so that nobody else can take its slug.
@@ -602,6 +605,7 @@ Person erasure removes the login from a purged workspace:
 - The slug and the account login become `erased-<id>`.
   If that name is taken, or is a form of the person's login such as `erased_<id>`, they become `erased-<id>-<n>`.
 - The display name becomes `Erased workspace`, and the selected connections are named `Erased connection`.
+  A later purge does the same for each GitHub and GitLab connection that came after the request.
 - The connection settings lose the login, and the ID of the account that a token connection stores.
 - The old slug stays reserved, so that nobody else can take it.
   For this, Hephaestus keeps a keyed hash of the slug, never the slug itself.

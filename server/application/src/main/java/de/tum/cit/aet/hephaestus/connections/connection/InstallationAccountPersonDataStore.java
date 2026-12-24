@@ -8,18 +8,20 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.StoredAccount;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,10 +68,19 @@ final class InstallationAccountPersonDataStore implements PersonDataContributor,
 
     private record OwnConnection(String id, String workspaceId) {}
 
-    /** The connections that a workspace with this login as its namespace has, or had, at the login's provider. */
+    /**
+     * The connections at the login's provider that a workspace of this person has, or had. The account ID that a token
+     * connection stores decides, because a login can pass to another person. Without an ID, the login names the workspace.
+     */
     private Stream<OwnConnection> installedOn(ProviderLogin account) {
         var provider = providers.findById(account.providerId()).orElseThrow();
-        return workspaces.findPersonal(account.login()).stream()
+        String kind = provider.type().name();
+        String accountId = Long.toString(account.nativeId());
+        Set<Long> own = new TreeSet<>(workspaces.findPersonal(account.login()));
+        own.removeAll(settings.findWorkspaceIdsOfAnotherAccount(
+                own.toArray(Long[]::new), kind, provider.serverUrl(), accountId));
+        own.addAll(settings.findWorkspaceIdsByStoredAccount(kind, provider.serverUrl(), accountId));
+        return own.stream()
                 .flatMap(workspaceId -> sources.findAll(workspaceId).stream()
                         .filter(connection -> connection.kind() == IntegrationKind.of(provider.type())
                                 && connection.serverUrl().equals(provider.serverUrl()))
@@ -80,25 +91,21 @@ final class InstallationAccountPersonDataStore implements PersonDataContributor,
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         List<JsonNode> rows = new ArrayList<>();
-        byWorkspace(selection)
-                .forEach((workspaceId, connectionIds) -> connections.findByWorkspaceId(workspaceId).stream()
-                        .filter(connection -> connectionIds.contains(connection.id()))
-                        .forEach(connection -> rows.add(mapper.createObjectNode()
-                                .put("id", connection.id())
-                                .put("workspace_id", workspaceId)
-                                .put("kind", connection.kind().name())
-                                .put("display_name", connection.displayName())
-                                .put("account_id", accountId(workspaceId, connection.id())))));
+        byWorkspace(selection).forEach((workspaceId, connectionIds) -> {
+            // Without the settings themselves, so a connection of another tool that this version cannot read stops no
+            // export.
+            Map<Long, String> accounts = settings.findStoredAccounts(workspaceId).stream()
+                    .collect(Collectors.toMap(StoredAccount::getConnectionId, StoredAccount::getAccountId));
+            connections.findByWorkspaceId(workspaceId).stream()
+                    .filter(connection -> connectionIds.contains(connection.id()))
+                    .forEach(connection -> rows.add(mapper.createObjectNode()
+                            .put("id", connection.id())
+                            .put("workspace_id", workspaceId)
+                            .put("kind", connection.kind().name())
+                            .put("display_name", connection.displayName())
+                            .put("account_id", accounts.get(connection.id()))));
+        });
         return List.copyOf(rows);
-    }
-
-    /** Reads the settings of the source connections only, so an unreadable one of another tool stops no export. */
-    private @Nullable String accountId(long workspaceId, long connectionId) {
-        return settings.findSourceConnectionsInAnyState(workspaceId, SourceConnectionReader.SOURCE_KINDS).stream()
-                .filter(connection -> connection.id() == connectionId)
-                .findFirst()
-                .flatMap(connection -> Optional.ofNullable(connection.config().tokenAccountId()))
-                .orElse(null);
     }
 
     /**
