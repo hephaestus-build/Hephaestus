@@ -1,7 +1,7 @@
 /**
- * The one stand-in for everything that the server calls: GitLab at the root, a model provider below `/model`. It keeps
- * every request, so a promise can look for a marker in all that left the server. It answers what the promises need and
- * says 404 to the rest.
+ * The one stand-in for everything that the server calls: GitLab at the root, a model provider below `/model`, Slack, and
+ * a mail server at its own port. It keeps every request and every email, so a promise can look for a marker in all that
+ * left the server. It answers what the promises need and says 404 to the rest.
  *
  * `setup.ts` starts it once, before the first test. The server accepts it as its GitLab only at the address in
  * `hephaestus.e2e.scm-origin`, so the address is fixed.
@@ -10,6 +10,8 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { asArray, asRecord, asString, isRecord, parseJson } from "../lib/json.ts";
+import { startMailbox } from "./mailbox.ts";
+import { SlackStandIn } from "./slack-stand-in.ts";
 
 export const STAND_IN = process.env.HEPHAESTUS_E2E_SCM_ORIGIN ?? "http://127.0.0.1:8099";
 /** The account of the token that the server uses. */
@@ -105,6 +107,24 @@ export async function webhookOf(project: string): Promise<Webhook | undefined> {
 	);
 }
 
+/** What the server wrote in this channel of Slack. */
+export async function slackMessages(channel: string): Promise<string[]> {
+	const all = await received();
+	return all
+		.filter(({ path }) => path === "/api/chat.postMessage")
+		.map(({ body }) => new URLSearchParams(body))
+		.filter((message) => message.get("channel") === channel)
+		.map((message) => message.get("text") ?? "");
+}
+
+/** The emails to this address, each with its headers. */
+export async function emails(address: string): Promise<string[]> {
+	const all = await received();
+	return all
+		.filter(({ method, path }) => method === "SMTP" && path === address)
+		.map(({ body }) => body);
+}
+
 async function read(request: IncomingMessage): Promise<string> {
 	const chunks: Buffer[] = [];
 	for await (const part of request) {
@@ -174,7 +194,10 @@ class GitLab {
 			/^(?<method>\w+) \/projects\/(?<project>[^/]+)\/merge_requests\/\d+\/(?<rest>.+)$/u.exec(
 				route,
 			)?.groups;
-		const project = this.#projects.get(decodeURIComponent(below?.project ?? ""));
+		// GitLab takes the path of a project or its ID.
+		const named = decodeURIComponent(below?.project ?? "");
+		const project =
+			this.#projects.get(named) ?? [...this.#projects.values()].find(({ id }) => id === named);
 		return (
 			project && this.#mergeRequest(project, `${below?.method ?? ""} ${below?.rest ?? ""}`, body)
 		);
@@ -223,12 +246,22 @@ class GitLab {
 		body: string,
 	): { status: number; body: unknown } | undefined {
 		const notes = this.#notes.get(project.path) ?? [];
+		const one = /^(?<method>GET|DELETE) notes\/(?<id>\d+)$/u.exec(route)?.groups;
+		if (one) {
+			const at = notes.findIndex(({ id }) => id === Number(one.id));
+			const note = notes[at];
+			if (note === undefined) {
+				return { status: 404, body: { message: "404 Not found" } };
+			}
+			if (one.method === "DELETE") {
+				notes.splice(at, 1);
+				return { status: 204, body: undefined };
+			}
+			return { status: 200, body: restNote(note) };
+		}
 		switch (route) {
 			case "GET notes": {
-				return {
-					status: 200,
-					body: notes.map((note) => ({ ...note, author: ACCOUNT, system: false, internal: false })),
-				};
+				return { status: 200, body: notes.map(restNote) };
 			}
 			case "GET draft_notes": {
 				return { status: 200, body: [] };
@@ -313,19 +346,24 @@ class GitLab {
 		if (Array.isArray(userIds)) {
 			return { group: this.#membersOf(asRecord(variables, "variables").fullPath, userIds) };
 		}
-		const path = isRecord(variables) ? variables.fullPath : undefined;
+		const path = isRecord(variables) ? (variables.fullPath ?? variables.project) : undefined;
 		const project = this.#projects.get(typeof path === "string" ? path : "");
 		const currentUser = { id: `gid://gitlab/User/${ACCOUNT.id}`, username: ACCOUNT.username };
 		if (project === undefined) {
 			return { currentUser, project: null };
 		}
 		const { id, number, head } = project.mergeRequest;
+		const notes = (this.#notes.get(project.path) ?? []).map(graphQlNote);
 		return {
 			currentUser,
 			project: {
 				id: `gid://gitlab/Project/${project.id}`,
 				fullPath: project.path,
 				repository: { commit: { sha: head } },
+				// The name under which the check after a restore asks for the merge request.
+				target: {
+					notes: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: notes },
+				},
 				mergeRequest: {
 					id: `gid://gitlab/MergeRequest/${id}`,
 					iid: String(number),
@@ -340,6 +378,22 @@ class GitLab {
 		};
 	}
 }
+
+const restNote = (note: Note) => ({
+	...note,
+	type: null,
+	author: ACCOUNT,
+	system: false,
+	internal: false,
+});
+
+const graphQlNote = ({ id, body }: Note) => ({
+	id: `gid://gitlab/Note/${id}`,
+	body,
+	discussion: { id: `gid://gitlab/Discussion/${id}` },
+	author: { id: `gid://gitlab/User/${ACCOUNT.id}` },
+	position: null,
+});
 
 const graphQlUser = ({ id, username }: Project["people"][number]) => ({
 	id: `gid://gitlab/User/${id}`,
@@ -389,6 +443,7 @@ function readProject(value: unknown): Project {
 
 function standIn() {
 	const gitlab = new GitLab();
+	const slack = new SlackStandIn();
 	const requests: Received[] = [];
 	const held = new Map<string, PromiseWithResolvers<undefined>>();
 	/** What the tests ask of the stand-in itself. */
@@ -430,14 +485,14 @@ function standIn() {
 		const known =
 			method === "GET" && url.pathname === "/model/v1/models"
 				? { status: 200, body: { object: "list", data: [{ id: "stand-in", object: "model" }] } }
-				: gitlab.answer(method, url, body);
+				: (slack.answer(url, body, authorization) ?? gitlab.answer(method, url, body));
 		answer(
 			response,
 			known?.status ?? 404,
 			known === undefined ? { message: "404 Not Found" } : known.body,
 		);
 	};
-	return createServer((request, response) => {
+	const server = createServer((request, response) => {
 		void (async () => {
 			try {
 				await handle(request, response);
@@ -446,17 +501,22 @@ function standIn() {
 			}
 		})();
 	});
+	return { server, requests };
 }
 
 /** Starts the stand-in and returns how to stop it. */
 export async function startStandIn(): Promise<() => void> {
 	const { hostname, port } = new URL(STAND_IN);
-	const server = standIn();
+	const { server, requests } = standIn();
 	// Node ends a connection after five idle seconds. A request that arrives at that moment would get no answer.
 	server.keepAliveTimeout = 0;
 	server.listen(Number(port), hostname);
 	await once(server, "listening");
+	const stopMailbox = await startMailbox(hostname, (address, body) => {
+		requests.push({ method: "SMTP", path: address, body, authorization: "" });
+	});
 	return () => {
+		stopMailbox();
 		server.close();
 		server.closeAllConnections();
 	};

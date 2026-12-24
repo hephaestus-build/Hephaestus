@@ -205,6 +205,8 @@ jobs:
           E2E_WEB_APP_URL: http://localhost:4200
           # The promise tests start their stand-in for GitLab and the model provider at this address.
           HEPHAESTUS_E2E_SCM_ORIGIN: http://127.0.0.1:8099
+          # The stand-in is also their Slack and, at a port of its own, their mail server.
+          SPRING_MAIL_PORT: "8098"
         run: |
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
@@ -217,6 +219,10 @@ jobs:
           GITHUB_WEBHOOK_SECRET="$(openssl rand -hex 24)"
           echo "::add-mask::${GITHUB_WEBHOOK_SECRET}"
           export GITHUB_WEBHOOK_SECRET
+          # The promise tests sign a message with it, as Slack does.
+          SLACK_SIGNING_SECRET="$(openssl rand -hex 24)"
+          echo "::add-mask::${SLACK_SIGNING_SECRET}"
+          export SLACK_SIGNING_SECRET
           SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
           SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"
@@ -258,6 +264,9 @@ jobs:
             HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
             SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200 \
             GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" HEPHAESTUS_MCP_ENABLED=true \
+            SLACK_ENABLED=true SLACK_API_BASE_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" SLACK_CLIENT_ID=stand-in SLACK_CLIENT_SECRET=stand-in \
+            SPRING_MAIL_HOST=127.0.0.1 HEPHAESTUS_EMAIL_FROM=hephaestus@example.invalid SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=false \
+            SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=false SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED=false \
             setsid java -jar "$SERVER_JAR" --spring.profiles.active=e2e,playwright \
             --hephaestus.integration.gitlab.enabled=true > e2e-server.log 2>&1 &
           SERVER_PID=$!
@@ -277,8 +286,11 @@ jobs:
             psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
           timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e
           # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
-          PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD" \
-            timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
+          export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
+          promises() { timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts "$@"; }
+          promises 'scripts/promises/*.test.ts'
+          # These turn a switch of the whole instance, so they run after all others.
+          promises --test-concurrency=1 'scripts/promises/alone/*.test.ts'
       # A green browser suite can still hide server startup failures. Preserve the raw log too.
       - name: Upload diagnostics
         if: always()
