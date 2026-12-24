@@ -4642,6 +4642,10 @@ export const approveMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		],
 		url: "/mcp/oauth/requests/{requestId}/approval",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

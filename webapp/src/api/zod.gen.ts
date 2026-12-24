@@ -2763,6 +2763,13 @@ export const zLoginProviderView = z.object({
 });
 
 /**
+ * What the account allows on the consent page.
+ */
+export const zMcpConsentApproval = z.object({
+	scopes: z.array(z.string().min(1)).min(1).max(16),
+});
+
+/**
  * Where the browser goes next: the client's redirect, with the code or the refusal.
  */
 export const zMcpConsentRedirect = z.object({

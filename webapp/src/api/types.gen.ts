@@ -4655,6 +4655,16 @@ export type McpClientGrant = {
 };
 
 /**
+ * What the account allows on the consent page.
+ */
+export type McpConsentApproval = {
+	/**
+	 * The scopes that the account chose. Each one is a scope of the consent request
+	 */
+	scopes: Array<string>;
+};
+
+/**
  * Where the browser goes next: the client's redirect, with the code or the refusal.
  */
 export type McpConsentRedirect = {
@@ -16550,7 +16560,7 @@ export type GetMcpConsentRequestResponse =
 	GetMcpConsentRequestResponses[keyof GetMcpConsentRequestResponses];
 
 export type ApproveMcpConsentRequestData = {
-	body?: never;
+	body: McpConsentApproval;
 	path: {
 		requestId: string;
 	};
