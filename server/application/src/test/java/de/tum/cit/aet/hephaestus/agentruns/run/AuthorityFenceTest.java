@@ -172,6 +172,18 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.FAILED);
     }
 
+    @Test
+    void shouldLetAQuestionGoOnWhenItsWorkspaceWasPausedAndIsActiveAgain() {
+        ConversationTurn turn = runningTurn();
+
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId());
+        jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace.getId());
+
+        assertThatCode(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.RUNNING);
+    }
+
     /** No read of a running question rests on the asker's role, and each staff read asks for the role of now. */
     @Test
     void shouldLetTheQuestionOfAFormerAdminGoOnAndRefuseTheirNextStaffRead() {
