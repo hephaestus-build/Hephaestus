@@ -507,6 +507,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestRev
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeRootComment(long, de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment)
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.ReviewThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
@@ -523,7 +524,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService

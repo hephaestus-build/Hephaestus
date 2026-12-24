@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkFeedbackThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -383,12 +383,13 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 .get()
                 .satisfies(stored ->
                         assertThat(stored.getNodeId()).isEqualTo(event.thread().nodeId()));
-        assertThat(publications.stream(
-                        WorkFeedbackThreadChangedEvent.class, WorkFeedbackThreadChangedEvent::itemId, item.getId()))
+        assertThat(publications.stream(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::itemId, item.getId()))
                 .singleElement()
                 .satisfies(changed -> {
                     assertThat(changed.threadRef()).isEqualTo(event.thread().nodeId());
                     assertThat(changed.resolved()).isTrue();
+                    assertThat(changed.actor())
+                            .isEqualTo(String.valueOf(required(event.sender()).getDatabaseId()));
                 });
     }
 

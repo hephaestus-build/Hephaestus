@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
+package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The thread state that a feedback copy's thread ref names, read from the pull and merge request mirror: a GitHub
+ * The thread state that a thread ref names, read from the pull and merge request mirror: a GitHub
  * review thread by its node id, a GitLab discussion by its global id. Only the threads of the workspace's own items
  * are read.
  */
