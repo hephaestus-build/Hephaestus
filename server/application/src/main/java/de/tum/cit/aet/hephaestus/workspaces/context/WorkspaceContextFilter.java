@@ -147,7 +147,7 @@ public class WorkspaceContextFilter implements Filter {
         String method = httpRequest.getMethod();
         String remainingPath = matcher.group(2) != null ? matcher.group(2) : "";
         boolean isBasePath = remainingPath.isBlank() || "/".equals(remainingPath);
-        boolean isStatusPath = remainingPath.startsWith("/status");
+        boolean isStatusPath = "/status".equals(remainingPath) || remainingPath.startsWith("/status/");
 
         try {
             var workspaceOpt = workspaceRepository.findAnyKindByWorkspaceSlug(slug);
