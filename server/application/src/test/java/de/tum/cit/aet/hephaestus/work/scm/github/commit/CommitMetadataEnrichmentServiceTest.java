@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -66,6 +67,9 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     @Mock
     private PersonDataWriteFence fence;
 
+    @Mock
+    private CommitErasure erasure;
+
     private CommitMetadataEnrichmentService service;
 
     @BeforeEach
@@ -77,7 +81,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                new ErasedCommitActors(commitRepository, fence));
+                new ErasedCommitActors(commitRepository, fence, erasure));
     }
 
     @Nested
@@ -167,6 +171,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 45L;
             Commit commit = commitNeedingEnrichment(sha, commitId);
             when(commitRepository.nativeUserErased(commitId, 2001L)).thenReturn(true);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -197,7 +202,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(
                             commitId, 2002L, "COMMITTER", "Committer", "committer@example.com", 0);
-            verify(commitRepository).markErased(commitId, true, false, false);
+            verify(erasure).markActors(commitId, true, false, false);
+            verify(erasure).removeEmail(1L, "erased@example.com");
             verify(commitRepository)
                     .updateEnrichmentMetadata(
                             eq(commit.getId()),
@@ -219,6 +225,39 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             any(),
                             any(),
                             any());
+        }
+
+        /** A removal reads every commit of the provider, so many commits of one person must not repeat it. */
+        @Test
+        void shouldRemoveAnErasedPersonsEmailOnceWhenSeveralCommitsNameIt() {
+            List<String> shas = List.of("1".repeat(40), "2".repeat(40));
+            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(shas);
+            when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
+            when(commitRepository.providerIdOfCommit(anyLong())).thenReturn(1L);
+            Map<String, Map<String, Object>> answers = new HashMap<>();
+            for (int i = 0; i < shas.size(); i++) {
+                Commit commit = new Commit();
+                commit.setId(60L + i);
+                when(commitRepository.findByShaAndRepositoryId(shas.get(i), 1L)).thenReturn(Optional.of(commit));
+                answers.put(
+                        "repository.commit" + i,
+                        Map.of(
+                                "oid",
+                                shas.get(i),
+                                "authors",
+                                Map.of(
+                                        "nodes",
+                                        List.of(actor("Erased", "erased@example.com", 2001L)),
+                                        "pageInfo",
+                                        Map.of("hasNextPage", false))));
+            }
+            respond(answers);
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(erasure).markActors(60L, true, false, false);
+            verify(erasure).markActors(61L, true, false, false);
+            verify(erasure).removeEmail(1L, "erased@example.com");
         }
 
         @Test
@@ -258,7 +297,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     .upsertContributorByNativeUserId(commitId, 2101L, "AUTHOR", "Author", "author@example.com", 0);
             verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(anyLong(), eq(2102L), anyString(), any(), any(), anyInt());
-            verify(commitRepository).markErased(commitId, false, false, true);
+            verify(erasure).markActors(commitId, false, false, true);
+            verify(erasure, never()).removeEmail(anyLong(), any());
             verifyTextWrites(commitId, 1, null, null, null);
             verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
         }
@@ -303,6 +343,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.nativeUserErased(commitId, 3002L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3004L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3001L)).thenReturn(true);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
             // An actor without a GitHub account: only the noreply address names the erased person.
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
@@ -322,7 +363,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(
                             anyLong(), any(), anyString(), any(), eq("3001+erased@users.noreply.github.com"), anyInt());
-            verify(commitRepository).markErased(commitId, false, true, false);
+            verify(erasure).markActors(commitId, false, true, false);
+            verify(erasure).removeEmail(1L, "3001+erased@users.noreply.github.com");
             // No write names a signer, so the update keeps a live signer that the erasure left.
             verifyTextWrites(commitId, 1, null, null, null);
             verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
@@ -359,13 +401,15 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     Map.of("nodes", List.of()));
             respond(Map.of("repository.commit0", commitData));
 
-            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+            int enriched = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
             verify(fence)
                     .holdForWrite(List.of(new PersonIdentity(1L, "2201", null), new PersonIdentity(1L, "2202", null)));
-            // A refused hold means that an erasure restricted one of them after the check: the text stays as stored.
+            // A refused hold means that an erasure restricted one of them after the check. The failure takes back the
+            // contributor rows too, and the next run enriches the commit again.
+            assertThat(enriched).isEqualTo(held ? 1 : 0);
             verifyTextWrites(commitId, held ? 1 : 0, HEADLINE, BODY, SIGNER);
-            verifyTextWrites(commitId, held ? 0 : 1, null, null, null);
+            verifyTextWrites(commitId, 0, null, null, null);
         }
 
         @Test

@@ -48,6 +48,16 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             nativeQuery = true)
     int correctCommitActors(@Param("resolutionId") long resolutionId, @Param("admitted") List<Long> admitted);
 
+    @WorkspaceAgnostic("An erased commit author leaves the activity of each workspace that holds the source event")
+    @Modifying
+    @Query(value = """
+        UPDATE activity_event e SET actor_id = NULL FROM git_commit c
+        WHERE c.id IN (:commitIds) AND c.author_erased
+          AND e.repository_id = c.repository_id AND e.target_id = c.id
+          AND e.target_type = 'commit' AND e.event_type = 'COMMIT_CREATED' AND e.actor_id IS NOT NULL
+        """, nativeQuery = true)
+    int clearErasedCommitActors(@Param("commitIds") List<Long> commitIds);
+
     /**
      * Issue row {@code i} is contradicted by a pull request: GitHub numbers issues and pull requests in one
      * space per repository, so a stored GitHub pull request with its provider, repository and number means
