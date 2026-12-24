@@ -171,6 +171,16 @@ public class ScmItemEventRecorder {
         }
     }
 
+    /** Only an issue has an event for its deletion. The items of the reviews go with {@link #onReviewDeleted}. */
+    @EventListener
+    @Transactional
+    public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
+        for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST.value(), event.pullRequestId())) {
+            writer.remove(
+                    item.getWorkspaceId(), item.getItemId(), event.context().occurredAt());
+        }
+    }
+
     /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {

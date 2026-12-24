@@ -72,6 +72,7 @@ owns the executable transition table.
 These methods refuse illegal moves.
 
 `ReviewClosure` closes the children, freezes a scan report, records the end and publishes its notifications in the caller's transaction.
+Last, it tells the mentor (`ReviewEnded`), which writes the [feedback records](./practice-review-pipeline.mdx#one-record-for-each-audience) of the review.
 Every end path uses this closure, including selection refusal and replacement by a newer update.
 
 The database trigger `guard_review` also refuses a change to a terminal status.

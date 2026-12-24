@@ -591,6 +591,14 @@ groups:
         annotations:
           summary: At least three feedback deliveries to one destination failed in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # Only a failure has this reason. not_composed also says that the workspace's team AI rule allowed no text.
+      - alert: HephaestusFeedbackNotWritten
+        expr: sum by (destination) (increase(practice_feedback_settled_total{job="hephaestus",state="withheld",reason="not_written"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: Hephaestus could not write at least three pieces of feedback for one destination in one hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMcpToolsFailing
         expr: sum(increase(mcp_tool_calls_total{job="hephaestus",outcome="failed"}[1h])) >= 3
         labels:
@@ -603,7 +611,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "At least three reads of a pull request or issue across workspaces failed in one hour ({{ $labels.part }})"
+          summary: "At least three reads of one part of a piece of work or a review failed in one hour ({{ $labels.part }})"
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusClientSessionRotationGraceHigh
         expr: sum by (client_kind) (increase(auth_client_session_rotation_grace_total{job="hephaestus"}[1h])) >= 30

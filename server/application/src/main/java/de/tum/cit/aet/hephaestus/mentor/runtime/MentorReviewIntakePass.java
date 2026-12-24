@@ -23,21 +23,21 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Turns one owner's sealed reviews into mentor work (ADR 0160), for an account or for a project team (ADR 0165): each
  * {@code PENDING} {@code REVIEW_SEALED} event opens request v1 of kind {@code REVIEW} with one queued background attempt
- * and becomes {@code OPENED}, or becomes {@code RECORDED} with the reason it opened nothing. Database only. Where another
- * pass or a workspace purge can hold a row, it skips instead of waiting: the copy fence, the owner row, and each event
- * with its workspace and review are try-locks, so a held one leaves its work to the next pass. It waits only for the
- * shared locks that its authority takes: the author's write fence and membership row, or the team's row, each of which a
- * change holds for one short transaction. It also gives the review runner the accounts with due work and the sealed
- * review that an attempt answers.
+ * and becomes {@code OPENED}, or becomes {@code RECORDED} with the reason it opened nothing, which also ends the
+ * review's feedback records ({@link ReviewEndings}). Database only. Where another pass or a workspace purge can hold a
+ * row, it skips instead of waiting: the copy fence, the owner row, and each event with its workspace and review are
+ * try-locks, so a held one leaves its work to the next pass. It waits only for the shared locks that its authority
+ * takes, which are the author's write fence and membership row, or the team's row, and for a feedback record that the
+ * end of the review writes: a change holds each of them for one short transaction. It also gives the review runner the
+ * accounts with due work and the sealed review that an attempt answers.
  *
  * <p>Lock order: the copy fence shared, for an account its write fence, the owner row, the events, each event's
- * workspace shared and, for an event that may open a request, its review, then the authority's membership or team row,
- * before the request and attempt inserts. A team's pass holds the workspace before its owner row, whose first insert
- * takes it. A workspace purge holds the workspace before it locks any mentor row, so a pass never opens a request
- * between the purge's lock passes, and a purge that starts later waits until the pass commits (transactions.mdx § 6).
- * The event comes before its review: its row says whether the review is needed at all, and both are try-locks, so
- * neither order waits. The seal takes the review, then the fence shared; two share locks never wait on each other, so
- * the seal never waits for this pass.
+ * workspace shared and its review, then the authority's membership or team row, before the request and attempt inserts or
+ * the feedback records. A team's pass holds the workspace before its owner row, whose first insert takes it. A
+ * workspace purge holds the workspace before it locks any mentor row, so a pass never opens a request between the
+ * purge's lock passes, and a purge that starts later waits until the pass commits (transactions.mdx § 6).
+ * The event comes before its review, and both are try-locks, so neither order waits. The seal takes the review, then the
+ * fence shared; two share locks never wait on each other, so the seal never waits for this pass.
  */
 @Component
 @ConditionalOnServerRole
@@ -66,6 +66,7 @@ public class MentorReviewIntakePass {
     private final MentorTeamOwnerRepository teamOwners;
     private final MentorReviewSignals signals;
     private final OnWorkFeedback onWork;
+    private final ReviewEndings endings;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -140,8 +141,8 @@ public class MentorReviewIntakePass {
             // A purge that holds the workspace or the review waits for this event, so this pass waits for neither.
             if (workspaces.tryHold(event.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY) continue;
             @Nullable Reason refused = ownerRefused != null ? ownerRefused : unopenable(event);
-            // Only a request's insert checks the review's key: take it only for an event that may open one.
-            if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
+            // Both the request and the record of a refusal check the review's key.
+            if (!reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
             if (refused == null) refused = refusal(scope, event);
             // While a person's review runs, its end would find no decision and leave a comment without its answer. A
             // team's review never posts on the work.
@@ -152,6 +153,8 @@ public class MentorReviewIntakePass {
                 open(scope, event.getId());
             } else if (!leave(scope, event.getId(), refused)) {
                 continue;
+            } else {
+                endings.eventRefused(scope, event.getWorkspaceId(), event.getReviewId(), refused);
             }
             if (reports) onWork.decided(event.getWorkspaceId(), event.getReviewId());
             signals.eventTaken(event, refused);

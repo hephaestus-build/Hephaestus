@@ -464,10 +464,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         pr.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         pr.setDraft(dto.draft());
         pr.setMerged(mappedState == Issue.State.MERGED);
-        pr.setAdditions(0);
-        pr.setDeletions(0);
-        pr.setChangedFiles(0);
-        pr.setCommits(0);
+        // A note carries no counts of its merge request: PullRequest#countsKnown stays false until a sync reads them.
         pr.setHeadRefName(dto.sourceBranch());
         pr.setBaseRefName(dto.targetBranch());
         pr.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
