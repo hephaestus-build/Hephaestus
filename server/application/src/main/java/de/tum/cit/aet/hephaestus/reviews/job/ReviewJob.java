@@ -190,7 +190,7 @@ public class ReviewJob {
     @RawObservationAccess
     private @Nullable JsonNode capture;
 
-    /** What the job's last attempt reported, or the details of its refusal. The columns below say how it ended. */
+    /** An attempt's report, a note that it could not be stored, or the details of a refusal. */
     @Setter(AccessLevel.NONE)
     @JdbcTypeCode(SqlTypes.JSON)
     @ToString.Exclude
@@ -294,7 +294,7 @@ public class ReviewJob {
         return spentAttempts;
     }
 
-    /** Keeps an attempt's report in place of everything that an earlier attempt left. */
+    /** Keeps an attempt's report in place of the earlier report, outcome and measurement's end. */
     public void keepReport(JsonNode report) {
         replaceOutput(report, null, null, null);
     }
@@ -304,7 +304,7 @@ public class ReviewJob {
         replaceOutput(report, null, status, error);
     }
 
-    /** Records why the job ends, in place of everything that an earlier attempt left. The caller ends the job. */
+    /** Records why the job ends, in place of the report and the measurement's end. The caller ends the job. */
     public void dropReport(RefusalOutcome outcome) {
         replaceOutput(null, outcome, null, null);
     }
