@@ -119,7 +119,10 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
     }
 
-    /** Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. */
+    /**
+     * Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. A
+     * private review is the work of the member who asked for it, so it goes on for them alone.
+     */
     @Override
     public Optional<Members.Work> work(AgentRunRef run) {
         var rows = jobs.findReviewedPeople(run.id(), run.workspaceId());
