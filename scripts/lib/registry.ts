@@ -8,11 +8,12 @@ export const REGISTRY_RETRY_DELAYS_MS = [30_000, 90_000];
 
 /**
  * A registry read that can succeed when repeated: a manifest the CDN does not serve yet, an HTTP 5xx,
- * the 429 that Docker Hub gives hosted runners in bursts, a dropped connection, a CDN's TLS error, or
+ * the 429 that a registry gives hosted runners in bursts, a dropped connection, a CDN's TLS error, or
  * a read that hung until its own deadline. A digest mismatch is never transient: it means the content
- * changed. An abort for any reason other than the deadline, such as a cancelled job, is not repeated
- * either. A scanner's own progress lines say nothing about the failure, and a count in them can look
- * like a status code.
+ * changed. Nor is a refused login, a missing program, or an abort for any reason other than the
+ * deadline, such as a cancelled job. The cause decides, not the text around it: `failed open` also
+ * stands around a 403 and an unknown certificate, and a tag, a timestamp or a count in a scanner's own
+ * progress lines can look like a status code.
  */
 export function isTransientRegistryFailure(error: unknown): boolean {
 	if (!isRecord(error)) {
@@ -25,10 +26,14 @@ export function isTransientRegistryFailure(error: unknown): boolean {
 		typeof error.stderr === "string"
 			? error.stderr.replaceAll(/^.*\b(?:DEBUG|INFO|WARN)\b.*$/gmu, "")
 			: "";
-	if (/digest mismatch|unexpected digest/iu.test(stderr)) {
+	if (
+		/digest mismatch|unexpected digest|\bunauthorized\b|\bforbidden\b|error getting credentials|executable file not found/iu.test(
+			stderr,
+		)
+	) {
 		return false;
 	}
-	return /not found|\b5\d\d\b|too many requests|\bTOOMANYREQUESTS\b|status code:? 429\b|bad gateway|service unavailable|gateway timeout|httpReadSeeker|failed open|connection (?:reset|refused)|i\/o timeout|TLS handshake timeout|tls: internal error|\bEOF\b/iu.test(
+	return /not found|(?:status(?: code)?:?|request to \S+:) (?:429|5\d\d)\b|too many requests|\bTOOMANYREQUESTS\b|internal server error|bad gateway|service unavailable|gateway timeout|connection (?:reset|refused)|context deadline exceeded|i\/o timeout|TLS handshake timeout|tls: internal error|stream error: stream ID|\bEOF\b/iu.test(
 		stderr,
 	);
 }
