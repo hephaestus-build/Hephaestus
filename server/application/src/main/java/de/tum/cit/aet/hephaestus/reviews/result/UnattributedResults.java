@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class UnattributedResults {
-    private final List<ItemSourceAccess> access;
+    private final List<PartlyWrittenItems> access;
     private final ResultRepository results;
     private final ReviewItemRepository assignments;
     private final ReviewItemCustody custodies;
@@ -70,7 +70,7 @@ public class UnattributedResults {
                 .toList();
     }
 
-    private List<UUID> couldRead(ItemSourceAccess owner, long workspaceId, List<UUID> ids) {
+    private List<UUID> couldRead(PartlyWrittenItems owner, long workspaceId, List<UUID> ids) {
         if (ids.isEmpty()) return List.of();
         var facts = results.ordered(workspaceId, ids).stream()
                 .map(result -> result.facts())

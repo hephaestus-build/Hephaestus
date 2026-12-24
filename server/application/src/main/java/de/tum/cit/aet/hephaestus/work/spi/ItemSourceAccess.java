@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
@@ -45,13 +44,6 @@ public interface ItemSourceAccess {
      */
     default Set<ItemRef> partlyErased(Collection<ItemRef> items) {
         return Set.of();
-    }
-
-    /**
-     * The ids of the items whose part that {@link #partlyWithheld} is about has the person as an author, by workspace.
-     */
-    default Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
-        return Map.of();
     }
 
     /**

@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.util.Collection;
 import java.util.HashMap;
@@ -54,7 +54,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmItemSourceAccess implements ItemSourceAccess {
+public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final ScmItemAccess items;
     private final ItemIndexService index;
     private final RepositoryRepository repositories;
