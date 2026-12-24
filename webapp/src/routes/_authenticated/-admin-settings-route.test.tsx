@@ -678,7 +678,7 @@ describe("instance settings route", () => {
 				puts.push([request.headers.get("If-Match"), await request.json()]);
 				etag = '"5"';
 				return HttpResponse.json(
-					{ status: 412, title: "Precondition failed", detail: "Someone changed these settings." },
+					{ status: 412, title: "Precondition failed", detail: "Reload this page." },
 					{ status: 412 },
 				);
 			}),
@@ -687,7 +687,7 @@ describe("instance settings route", () => {
 
 		const name = "Allow public activity pages";
 		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
-		await screen.findByText("Someone changed these settings.");
+		await screen.findByText(/^The instance settings changed\. Check the current state/u);
 		await waitFor(async () => {
 			await user.click(screen.getByRole("switch", { name }));
 			expect(puts).toContainEqual(['"5"', { allowed: false }]);
