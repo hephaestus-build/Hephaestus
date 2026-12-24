@@ -83,9 +83,9 @@ export function SuspendedWorkspaceCard({
 						<p>
 							Someone uninstalled the Hephaestus app in GitHub. To reopen the workspace, install the
 							app again on the same GitHub organization or personal account. This does not work if
-							the person of a personal account left the workspace, or if the app on that account now
-							belongs to another workspace. To remove its data, delete the workspace, or let an
-							owner have it erased in 30 days.
+							the person of a personal account left the workspace. It also does not work if the app
+							on that account now belongs to another workspace. To remove its data, delete the
+							workspace, or let an owner have it erased in 30 days.
 						</p>
 					)}
 					{closed && eraseAfter !== undefined && (
