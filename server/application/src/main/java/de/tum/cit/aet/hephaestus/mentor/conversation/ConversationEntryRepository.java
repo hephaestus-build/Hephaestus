@@ -368,7 +368,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
      * must not stand in for one that was erased. A message without a text of its own counts only in a turn that is done:
-     * its answer can be the words of a link. In a turn that failed or was stopped, it is a call before any answer.
+     * its answer can be the words of a link. In a turn that failed or was stopped, it counts as no answer.
      */
     @Query("""
             SELECT e FROM ConversationEntry e
