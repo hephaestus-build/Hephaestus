@@ -5012,16 +5012,16 @@ tests:
               summary: Servers failed at least three renewals of their model call permits in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a capture over 10 minutes fires, a sandbox of the same length does not
+  - name: three captures over 10 minutes fire, three compositions under 10 minutes do not
     interval: 1m
     input_series:
       - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok"}'
         values: "0 1 2 3x20"
       - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok",le="600.0"}'
         values: "0x22"
-      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="sandbox",outcome="ok"}'
+      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="composition",outcome="ok"}'
         values: "0 1 2 3x20"
-      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="sandbox",outcome="ok",le="1800.0"}'
+      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="composition",outcome="ok",le="600.0"}'
         values: "0 1 2 3x20"
     alert_rule_test:
       - eval_time: 1m
@@ -5034,25 +5034,7 @@ tests:
               severity: warning
               stage: capture
             exp_annotations:
-              summary: One stage of review attempts ran past its bound at least three times in six hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a sandbox over 30 minutes fires
-    interval: 1m
-    input_series:
-      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="sandbox",outcome="ok"}'
-        values: "0 1 2 3x20"
-      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="sandbox",outcome="ok",le="1800.0"}'
-        values: "0x22"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusReviewStageSlow
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              stage: sandbox
-            exp_annotations:
-              summary: One stage of review attempts ran past its bound at least three times in six hours
+              summary: One stage of review attempts took more than 10 minutes at least three times in six hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: three truncated redelivery runs in two hours fire, two do not

@@ -115,16 +115,4 @@ class ReviewStageTelemetryTest extends BaseUnitTest {
         assertThat(span.getAttributes().get(AttributeKey.stringKey("hephaestus.review.stage.outcome")))
                 .isEqualTo("handed_on");
     }
-
-    @Test
-    void shouldEndTheSpanOfAStageThatDidNotRunWithoutASample() {
-        var sandbox = stages.start(ReviewStageTelemetry.Stage.SANDBOX);
-        sandbox.discard();
-        sandbox.end(ReviewStageTelemetry.Outcome.FAILED);
-
-        assertThat(registry.get(AgentMetrics.AGENT_JOB_STAGE_DURATION).timers())
-                .allSatisfy(timer -> assertThat(timer.count()).isZero());
-        assertThat(finished).extracting(SpanData::getName).containsExactly("practice_review.sandbox");
-        assertThat(tracer.currentSpan()).isNull();
-    }
 }
