@@ -4,6 +4,7 @@
 **Date:** 2026-11-25
 **Authors:** Felix T.J. Dietrich
 **Amended:** 2026-11-29: decisions 2, 3 and 5 hold during a rolling upgrade ([#5158](https://github.com/hephaestus-build/Hephaestus/issues/5158))
+**Amended:** 2026-12-24: decision 4 also covers the usage of the answers after a dropped summary
 
 **Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (exact coverage and freshness for mentor place summaries)
 
@@ -73,6 +74,10 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 4. A summary that the attempt appends after its question is an overflow summary, and can quote an output.
    The server does not store it.
    The path builder links the stored entries itself, so a dropped summary leaves no gap in the replay path.
+   An answer after a dropped summary counted the shortened conversation in its usage.
+   The server stores that usage as zero, so the next turn does not trust it.
+   When the path is past the trigger, that turn compacts it before its prompt.
+   Such an answer that stopped at the output limit is stored as complete, because Pi drops one whose output count is below the limit.
    A summary that the attempt appends before its question reads only stored entries, and is stored.
 5. One migration converts the stored rows, in batches by id:
    - It rewrites each unredacted context-tool result, `fetch_context` included, to its note, and removes its `details`. It takes the call by `toolCallId` from the nearest assistant entry before the result, as decision 3 does. A result with no such call there, or with two, gets the note with `an earlier path` or an empty command. A redacted row stays as it is.
@@ -114,7 +119,8 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 
 ## Confirmation
 
-Not enforced yet: the #5158 pull request adds these checks, and its review confirms each one.
+The server tests below enforce decisions 1 to 4.
+Not enforced yet: the pull request with the migration of decision 5 adds the database test.
 
 - A server test: `turn/end` stores the note for a context-tool result with output, with `details` and with unknown fields, and keeps `durationMs`.
   It stores a `context_edit` replacement without the agent's text and keeps a null replacement.
@@ -125,6 +131,7 @@ Not enforced yet: the #5158 pull request adds these checks, and its review confi
 - A database test: on seeded rows, each context-tool output, a truncated `read` with `details` and a `fetch_context` result become notes. A covering summary and a thread summary hold the marker and keep their `firstKeptEntryId`.
   The next turn's context starts at the covering summary.
   A redacted row stays, and no other row changes.
+- An agent test: a turn whose request overflowed is answered. The next turn is past the trigger and compacts before its prompt, although the summary of that overflow is not stored.
 - `CascadeTableTest`: the `SOURCE_ERASURE × CONVERSATION_COPY` cell cites these tests for the scope that they prove.
 
 ## Revisit trigger
