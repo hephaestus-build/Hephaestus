@@ -6135,6 +6135,16 @@ export const GeneratedPathReviewSchema = {
 	required: ["excludedPaths", "patterns", "reason", "withheld"],
 } as const;
 
+export const GetStartedRequestSchema = {
+	type: "object",
+	properties: {
+		hidden: {
+			type: "boolean",
+		},
+	},
+	required: ["hidden"],
+} as const;
+
 export const GitHubAccountTypeSchema = {
 	type: "string",
 	enum: ["USER", "ORGANIZATION"],
@@ -24526,6 +24536,10 @@ export const WorkspaceOnboardingSchema = {
 		enabled: {
 			type: "boolean",
 		},
+		getStartedHidden: {
+			type: "boolean",
+			description: "Whether this member hid Get started in this workspace",
+		},
 		links: {
 			type: "array",
 			items: {
@@ -24544,7 +24558,7 @@ export const WorkspaceOnboardingSchema = {
 				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
 		},
 	},
-	required: ["aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
+	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
 } as const;
 
 export const WorkspaceOnboardingLinkSchema = {

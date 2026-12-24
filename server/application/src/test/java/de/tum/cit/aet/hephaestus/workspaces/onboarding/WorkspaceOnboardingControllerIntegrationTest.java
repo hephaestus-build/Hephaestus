@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -498,6 +499,79 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .get()
                 .extracting(Account::getAiChoice)
                 .isNull();
+    }
+
+    @Test
+    void shouldKeepGetStartedHiddenForOneMemberInOneWorkspace() {
+        var user = persistUser("testuser");
+        var first = workspace("get-started-one", user);
+        var second = workspace("get-started-two", user);
+        var other = persistUser("get-started-other");
+        ensureMembership(first, other, Membership.WorkspaceRole.MEMBER);
+
+        updateGetStarted(first, true);
+        var hiddenAt = getStartedHiddenAt(first, user);
+        updateGetStarted(first, true);
+
+        assertThat(hiddenAt).isNotNull();
+        assertThat(getStartedHiddenAt(first, user)).isEqualTo(hiddenAt);
+        assertThat(getStartedHiddenAt(first, other)).isNull();
+        assertThat(state(second.getWorkspaceSlug()).getStartedHidden()).isFalse();
+
+        updateGetStarted(first, false);
+        updateGetStarted(first, false);
+
+        assertThat(getStartedHiddenAt(first, user)).isNull();
+    }
+
+    /** Hides or shows Get started, and reads the same answer back, as another device does. */
+    private void updateGetStarted(Workspace workspace, boolean hidden) {
+        client.put()
+                .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("hidden", hidden))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.getStartedHidden")
+                .isEqualTo(hidden);
+        assertThat(state(workspace.getWorkspaceSlug()).getStartedHidden()).isEqualTo(hidden);
+    }
+
+    private @Nullable Instant getStartedHiddenAt(Workspace workspace, User user) {
+        return members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
+                .orElseThrow()
+                .getGetStartedHiddenAt();
+    }
+
+    @Test
+    void shouldRefuseToHideGetStartedWithoutAnAnswerOrAMembership() {
+        var user = persistUser("testuser");
+        var workspace = workspace("get-started-refused", user);
+        client.put()
+                .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        assertThat(getStartedHiddenAt(workspace, user)).isNull();
+
+        var foreign = createWorkspace(
+                "get-started-foreign", "Public", "public", AccountType.ORG, persistUser("get-started-owner"));
+        client.put()
+                .uri("/workspaces/{slug}/onboarding/me/get-started", foreign.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("hidden", true))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     private WorkspaceOnboardingDTO state(String slug) {

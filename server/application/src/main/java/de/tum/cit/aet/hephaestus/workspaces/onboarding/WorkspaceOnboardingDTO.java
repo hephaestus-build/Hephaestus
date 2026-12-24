@@ -20,6 +20,12 @@ public record WorkspaceOnboardingDTO(
         @NonNull String workspaceName,
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean enabled,
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean needsSetup,
+
+        @Schema(
+                description = "Whether this member hid Get started in this workspace",
+                requiredMode = RequiredMode.REQUIRED)
+        boolean getStartedHidden,
+
         @Nullable AiChoice aiChoice,
         @NonNull List<WorkspaceAiOptionDTO> aiOptions,
         @NonNull List<WorkspaceOnboardingLinkDTO> links,

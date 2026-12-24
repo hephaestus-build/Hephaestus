@@ -13889,6 +13889,47 @@ paths:
       summary: Skip first-visit setup for now without treating that as an AI choice
       tags:
       - workspace-onboarding
+  /workspaces/{workspaceSlug}/onboarding/me/get-started:
+    put:
+      operationId: updateGetStarted
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetStartedRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOnboarding"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Hide or show Get started in this workspace, on each of your devices"
+      tags:
+      - workspace-onboarding
   /workspaces/{workspaceSlug}/onboarding/settings:
     get:
       operationId: getMemberOnboardingSettings
@@ -28137,6 +28178,13 @@ components:
       - patterns
       - reason
       - withheld
+    GetStartedRequest:
+      type: object
+      properties:
+        hidden:
+          type: boolean
+      required:
+      - hidden
     GitHubAccountType:
       type: string
       enum:
@@ -43452,6 +43500,9 @@ components:
             \ admits each question; null when Hephaestus can answer"
         enabled:
           type: boolean
+        getStartedHidden:
+          type: boolean
+          description: Whether this member hid Get started in this workspace
         links:
           type: array
           items:
@@ -43468,6 +43519,7 @@ components:
       required:
       - aiOptions
       - enabled
+      - getStartedHidden
       - links
       - needsSetup
       - workspaceName
