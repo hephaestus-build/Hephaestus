@@ -179,6 +179,23 @@ export const Loading = meta.story({
 	},
 });
 
+/** Each read of the page fails on its own, and says which part is missing. */
+export const ReadsFailed = meta.story({
+	args: {
+		openWork: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+		overview: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+		timeline: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load open work")).toBeVisible();
+		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
+		await expect(canvas.getByText("We could not load activity")).toBeVisible();
+		// A failed read is no claim that there is nothing.
+		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();
+	},
+});
+
 export const MembershipFailed = meta.story({
 	args: { account: { pending: false, status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
