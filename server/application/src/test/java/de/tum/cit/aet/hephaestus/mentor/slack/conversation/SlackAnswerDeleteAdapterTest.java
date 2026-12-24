@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -110,6 +111,12 @@ class SlackAnswerDeleteAdapterTest extends BaseUnitTest {
         when(connections.activeSince(7L, IntegrationKind.SLACK)).thenReturn(Optional.of(DELETED.plusSeconds(seconds)));
 
         assertThat(adapter(Map.of()).sourceIsCurrent(7L, payload(), false)).isEqualTo(current);
+    }
+
+    @Test
+    void shouldStillDeleteTheAnswerWhileTheWorkspaceIsNotActive() {
+        assertThat(adapter(Map.of()).whileInactive("slack_answer_delete", payload()))
+                .isEqualTo(InactiveWorkspace.ADAPTER_DECIDES);
     }
 
     private JsonNode payload() {
