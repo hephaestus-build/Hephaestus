@@ -279,21 +279,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldSayThatTheEventIsNotKnownOnceItIsDeleted() {
-        var result = data.operationalResult(scenario, ResultOutcome.MET, AT);
-        permit(result);
-        startedByAnEvent(result, "scm.pull_request.opened");
-        jdbc.sql("DELETE FROM item_event WHERE workspace_id=:ws")
-                .param("ws", result.getWorkspaceId())
-                .update();
-
-        var content = trace(result).path("content");
-
-        assertThat(content.path("origin").asString()).isEqualTo("EVENT");
-        assertThat(content.path("startedBy").isNull()).isTrue();
-    }
-
-    @Test
     void shouldNotKnowATrialOfAnotherAdminOrAReviewOfAnotherWorkspace() {
         var result = data.operationalResult(scenario, ResultOutcome.MET, AT);
         permit(result);

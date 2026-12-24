@@ -24,8 +24,7 @@ public record ReviewTraceContentDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The event that started the review. Null when no event did, and when origin is EVENT but"
-                        + " the event is not stored any more: then what started the review is not known.")
+                description = "The event that started the review. Null when no event did.")
         @Nullable
         ItemEventDTO startedBy,
 
