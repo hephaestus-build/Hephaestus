@@ -61,7 +61,7 @@ If the ID is absent or different, the sync stops for that repository. Earlier pa
 
 An update can omit counts and discussion-lock state. On an existing issue, pull request or merge
 request, an absent value preserves the stored value. An explicit zero count or unlocked state
-replaces it. Insert defaults apply only to new rows.
+replaces it. Insert defaults apply only to new rows. The commit, line and file counts below have their own rule.
 
 The GitHub events of a review, a review comment and a review thread carry a pull request without its counts and without `merged`.
 A merge time is a merge, also when the flag is absent.
@@ -69,8 +69,8 @@ The commit, line and file counts of a pull or merge request describe one diff:
 
 - A payload without the counts keeps the stored ones for the same head and target. With another head or target, the counts become unknown.
 - A new row has known counts only when its payload carries all four.
-- `read_whole_at` holds the time of the last read that carried all four. A zero in a row without this time means that the counts are not known.
-  A row from before this column has known counts when it has commits.
+- `read_whole_at` holds the time of the last read that carried all four for the stored head and target.
+  A row without this time and without commits has unknown counts. A row from before this column has known counts when it has commits.
 
 Reviews, conversations and practice scripts leave out a count that is not known.
 
@@ -81,11 +81,13 @@ It chooses them at random, so those whose read always fails do not keep the othe
 A GitLab merge request sync fills in the counts of each merge request that it reads.
 
 The repair of the activity ledger adds the merge of a pull request that has a merge time.
-It removes the entry that the same pull request was closed, if that entry is not from before the merge.
+It removes the entry that the same pull request was closed. An entry from before the merge stays, unless it has the closing time that is stored now.
 
 GitLab merge request sync treats an absent or failed count or lock field as unknown. Each field is
 checked at its own GraphQL error path, so an error in one field does not discard valid sibling
 values. An unknown note count cannot skip discussion sync.
+The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
+has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
 ### A provider limits requests
 

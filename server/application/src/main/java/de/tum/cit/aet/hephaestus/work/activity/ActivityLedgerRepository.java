@@ -209,8 +209,8 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             @Param("last") long last);
 
     /**
-     * Removes this workspace's entry that merged work was closed without a merge. An entry from before the merge stays:
-     * the pull request was closed, and then reopened.
+     * Removes this workspace's entry that merged work was closed without a merge. An entry from before the merge stays,
+     * because the pull request was reopened after it. An entry with the stored closing time always goes.
      */
     @Modifying
     @Query(value = """
