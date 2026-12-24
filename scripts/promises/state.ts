@@ -40,7 +40,7 @@ export async function accountOf(person: Person): Promise<string> {
 
 /**
  * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
- * column of every table, also at bytes. A text of digits is an ID, so it does not count as a part of a longer number.
+ * column of every table, also at bytes, and takes capital and small letters as the same. A text of digits is an ID, so it does not count as a part of a longer number.
  * It does not find a text that is encrypted or compressed.
  */
 export async function places(
@@ -63,7 +63,7 @@ export async function places(
 				name,
 			}) => `SELECT '${String(name)}' AS place, field.key, text.name, count(*) AS rows FROM ${String(name)} AS record
 				CROSS JOIN LATERAL jsonb_each_text(to_jsonb(record)) AS field
-				JOIN unnest($1::text[], $2::text[]) AS text(name, pattern) ON field.value ~ text.pattern
+				JOIN unnest($1::text[], $2::text[]) AS text(name, pattern) ON field.value ~* text.pattern
 				GROUP BY 1, 2, 3`,
 		)
 		.join(" UNION ALL ");

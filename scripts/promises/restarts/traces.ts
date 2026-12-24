@@ -8,7 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { reviewed } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest } from "../state.ts";
+import { accountOf, openMergeRequest, places } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -88,7 +88,12 @@ async function sameSteps(
 	};
 }
 
-export async function twoPeople(base: Workspace): Promise<{ removed: Traces; other: Traces }> {
+/** Lets GitLab send the work and the membership of the first person again, and waits until the server handled it. */
+type SendAgain = (title: string) => Promise<void>;
+
+export async function twoPeople(
+	base: Workspace,
+): Promise<{ removed: Traces; other: Traces; sendAgain: SendAgain }> {
 	const { place, people, workspace, secrets, onWork } = base;
 	const { developer, colleague, owner } = people;
 
@@ -153,7 +158,24 @@ export async function twoPeople(base: Workspace): Promise<{ removed: Traces; oth
 	}
 	// One more copy of all this. Only the first person has one, because the removal ends the exports of a workspace.
 	await exportOf(developer);
+	const sendAgain = async (title: string) => {
+		const known = base.mergeRequest.provider;
+		// The work that the server knew, and work that it never got before.
+		await send(mergeRequestEvent(workspace, known, author, title));
+		const unknown = { ...known, id: `8${known.id}`, number: 7 };
+		await send(mergeRequestEvent(workspace, unknown, author, title));
+		await send(memberEvent(team, author));
+		// The server handles the events in their order, so when the last one is there, the others are done.
+		const control = marker("control");
+		const last = { ...known, id: `9${known.id}`, number: 5 };
+		await send(mergeRequestEvent(workspace, last, other, control));
+		await eventually("the last merge request", async () => {
+			const found = await places({ control });
+			return found.has("control: public.issue.title") ? true : undefined;
+		});
+	};
 	return {
+		sendAgain,
 		removed: { ...secrets, onWork, title: titles.first, ...first.traces },
 		other: { ...theirs, title: titles.second, ...second.traces },
 	};

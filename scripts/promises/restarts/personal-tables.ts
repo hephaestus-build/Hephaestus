@@ -21,7 +21,8 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 
 /**
  * The tables that this run can leave without a row, below the reason. `AccountErasureIntegrationTest` of the server
- * erases a person with rows in most of them. Its `nonPersonalProjections` names stores that it leaves empty.
+ * erases a person with rows in most of them. Its `nonPersonalProjections` names stores that it leaves empty. It covers
+ * none of the tables of the last five reasons, so each of these names its own test.
  */
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs an agent, and none runs on this server.": [
@@ -101,19 +102,24 @@ export const WITHOUT_A_ROW: Reasons = {
 		"team_join_block",
 		"workspace_onboarding_settings",
 	],
-	"The server deletes its row again, so a row can be gone when the test looks.": [
-		"event_publication",
-		"host_pairing",
-	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
-	"It is a record of a removal at a provider, or of a restore.": [
+	"The mentor removes its own posts in Slack: MentorRetractWaitIntegrationTest.": [
 		"person_data_external_removal",
-		"person_data_reply_deletion",
-		"product_feedback_cleanup",
-		"provider_resource_operation",
-		"restore_target_read",
 	],
+	"A removal deletes replies in Slack: UnconfirmedConversationCopyErasureIntegrationTest.": [
+		"person_data_reply_deletion",
+	],
+	"A report was filed in GitHub: ProductFeedbackCleanupIntegrationTest.": [
+		"product_feedback_cleanup",
+	],
+	"A removal at a provider is not settled: ProviderResourceOperationDeletionIntegrationTest.": [
+		"provider_resource_operation",
+	],
+	"A restore reads the work at a provider again: RestoreReconcileTest.": ["restore_target_read"],
 };
+
+/** The tables whose rows the server deletes again soon, so a row can be there or gone when the test looks. */
+export const SHORT_LIVED = ["event_publication", "host_pairing"];
 
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {

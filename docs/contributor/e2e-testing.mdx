@@ -224,7 +224,7 @@ The test kills the server in the middle of the removal and starts it again.
 Then it restores a backup from before the removal, with the facts of the privacy journal, as [Reapply erasures after a restore](/admin/erasure-recovery) describes.
 
 Each time, it searches every column of every table for the words, the name, the address and the provider number of both people.
-Of the removed person, it finds only what `KEPT` lists. The other person has all of theirs in the same places, and as many rows that point at their account.
+Of the removed person, it finds only what `KEPT` lists, and no row points at their account. The other person has all of theirs in the same places, and as many rows that point at their account.
 `personal-tables.ts` holds three lists, each with its reasons:
 
 - `KEPT`: what stays of a removed person.
@@ -232,7 +232,8 @@ Of the removed person, it finds only what `KEPT` lists. The other person has all
 - `UNREADABLE`: the columns of bytes in which the search finds nothing.
 
 For a new personal table, the test fails until the run makes a row of it or the list names it.
-Prefer a row: add the request to `traces.ts`.
+Prefer a row: add the request to `traces.ts`. If the run makes a row of a table on `WITHOUT_A_ROW`, the test fails until you take the table off the list.
+After the restore, GitLab sends the work and the membership of the removed person again, and they do not come back.
 The test does not cover the files of a server, or what a model writes, because no agent runs in this job.
 
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.

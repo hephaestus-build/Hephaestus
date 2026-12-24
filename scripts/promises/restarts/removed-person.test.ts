@@ -15,7 +15,7 @@ import { test } from "node:test";
 
 import { everyRecord } from "../every-record.ts";
 import { deleteAccount } from "../own-data.ts";
-import { eventually } from "../server.ts";
+import { eventually, marker } from "../server.ts";
 import {
 	accountOf,
 	columnsOfBytes,
@@ -28,7 +28,7 @@ import {
 	pointersTo,
 	writtenSince,
 } from "../state.ts";
-import { KEPT, personalTables, UNREADABLE, WITHOUT_A_ROW } from "./personal-tables.ts";
+import { KEPT, personalTables, SHORT_LIVED, UNREADABLE, WITHOUT_A_ROW } from "./personal-tables.ts";
 import { backUp, restore, startServer, stopServer } from "./server-process.ts";
 import { type Traces, twoPeople } from "./traces.ts";
 
@@ -42,14 +42,19 @@ async function everyTableIsLookedAt(start: string, found: Map<string, number>): 
 	const missing = tables.filter((table) => written.get(table) === false);
 	const reasons = listed(WITHOUT_A_ROW);
 	assert.deepEqual(
-		missing.filter((table) => !reasons.includes(table)),
+		missing.filter((table) => !reasons.includes(table) && !SHORT_LIVED.includes(table)),
 		[],
 		"make a row of the table, or list the reason why this run has none",
 	);
 	assert.deepEqual(
-		reasons.filter((table) => !tables.includes(table)),
+		[...reasons, ...SHORT_LIVED].filter((table) => !tables.includes(table)),
 		[],
 		"the list names a table that the personal data map does not have",
+	);
+	assert.deepEqual(
+		reasons.filter((table) => written.get(table) === true),
+		[],
+		"the run has a row of the table now, so take it off the list",
 	);
 	const read = new Set([...found.keys()].map((place) => place.split("public.")[1]));
 	const bytes = await columnsOfBytes();
@@ -60,11 +65,13 @@ async function everyTableIsLookedAt(start: string, found: Map<string, number>): 
 	);
 }
 
-/** Waits until nothing of the person is left except what `KEPT` lists. */
-async function isGone(person: Traces): Promise<void> {
+/** Waits until nothing of the person is left except what `KEPT` lists, and no row points at their account. */
+async function isGone(person: Traces, account: string): Promise<void> {
+	const kept = new Set(listed(KEPT));
 	const left = async () => {
 		const found = await places(person);
-		return [...found.keys()].filter((place) => !listed(KEPT).includes(place));
+		const pointers = await pointersTo(account);
+		return [...found.keys(), ...pointers.keys()].filter((place) => !kept.has(place));
 	};
 	await eventually("the end of the removal", async () => {
 		const { length } = await left();
@@ -107,10 +114,13 @@ void test("who is removed is gone, also after a stop and after a restore", async
 
 	const first = await nextTransaction();
 	const base = await everyRecord();
-	const { removed, other } = await twoPeople(base);
+	const { removed, other, sendAgain } = await twoPeople(base);
 	const { developer, colleague } = base.people;
 	const before = await places(removed);
 	const others = await places(other);
+	const removedAccount = await accountOf(developer);
+	const removedPointers = await pointersTo(removedAccount);
+	assert.ok(removedPointers.size > 0, "no row points at the account of the removed person");
 	const account = await accountOf(colleague);
 	const pointers = await pointersTo(account);
 	assert.deepEqual(names(before), new Set(Object.keys(removed)), "a search would not find all");
@@ -148,7 +158,7 @@ void test("who is removed is gone, also after a stop and after a restore", async
 		}
 		await endReservations();
 		await start();
-		await isGone(removed);
+		await isGone(removed, removedAccount);
 		await othersKeepAll();
 	});
 
@@ -171,7 +181,12 @@ void test("who is removed is gone, also after a stop and after a restore", async
 		});
 		await stop();
 		await start();
-		await isGone(removed);
+		await isGone(removed, removedAccount);
+		await othersKeepAll();
+
+		const again = marker("again");
+		await sendAgain(again);
+		await isGone({ ...removed, again }, removedAccount);
 		await othersKeepAll();
 	});
 });
