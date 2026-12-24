@@ -20,6 +20,7 @@ import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -291,7 +292,7 @@ class ApprovalRecordsMigrationTest {
     }
 
     /** The last digit of each {@link #timed} review whose first post the query counts. */
-    private static List<String> timedReviews(TestDatabase database, String query) {
+    private static List<@Nullable String> timedReviews(TestDatabase database, String query) {
         var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
         return JdbcClient.create(source)
                 .sql("SELECT right(id::text, 1) FROM (" + query + ") t WHERE firstPostedAt IS NOT NULL ORDER BY id")
