@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +20,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
 /** Real proxy routing and transport for a sandbox test; capacity, consent and payer caps have separate contracts. */
@@ -38,13 +36,7 @@ public final class SandboxModelProxy {
     }
 
     public static Object controller(ApplicationContext context, ExchangeFilterFunction filter) {
-        var permits = mock(LlmCallPermits.class);
-        when(permits.learning()).thenReturn(mock(LlmPoolLearning.class));
-        var permit = mock(LlmCallPermits.Permit.class);
-        when(permit.revoked()).thenReturn(Mono.never());
-        when(permits.acquire(anyLong(), any(), any(), any(), any())).thenReturn(permit);
-        when(permits.beforeRetry(any(), any(), any())).thenReturn(true);
-        return controller(context, permits, filter);
+        return controller(context, LlmCallPermitsTestFixtures.admitting(), filter);
     }
 
     /** The same gateway with the caller's call permits, so a test can see which calls took one. */

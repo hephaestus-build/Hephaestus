@@ -6,10 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueEventDTO;
@@ -34,16 +37,19 @@ public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssue
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubSubIssueSyncService subIssueSyncService;
     private final GitHubUserProcessor userProcessor;
+    private final GitHubWaitingEvents waitingEvents;
 
     public GitHubIssueEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubIssueProcessor issueProcessor,
             GitHubSubIssueSyncService subIssueSyncService,
-            GitHubUserProcessor userProcessor) {
+            GitHubUserProcessor userProcessor,
+            GitHubWaitingEvents waitingEvents) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.subIssueSyncService = subIssueSyncService;
         this.userProcessor = userProcessor;
+        this.waitingEvents = waitingEvents;
     }
 
     @Override
@@ -58,6 +64,10 @@ public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssue
 
     @Override
     public void handle(GitHubIssueEventDTO event, EventAttempt attempt) {
+        var issue = event.issue();
+        Long nativeId = issue == null ? null : issue.getDatabaseId();
+        if (event.actionType() == GitHubEventAction.Issue.DELETED && nativeId != null)
+            waitingEvents.end(GitHubEventHeaders.issue(nativeId), attempt);
         attempt.once(() -> handleEvent(event));
     }
 
@@ -80,12 +90,15 @@ public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssue
             return;
         }
 
-        Long actorId = null;
-        if (event.sender() != null && context.providerId() != null) {
-            var actor = userProcessor.findOrCreate(event.sender(), context.providerId());
-            actorId = actor != null ? actor.getId() : null;
+        User actor = null;
+        Long providerId = context.providerId();
+        if (event.sender() != null && providerId != null) {
+            // A deletion stores nobody.
+            actor = event.actionType() == GitHubEventAction.Issue.DELETED
+                    ? userProcessor.stored(event.sender(), providerId).orElse(null)
+                    : userProcessor.findOrCreate(event.sender(), providerId);
         }
-        routeToProcessor(event, issueDto, context.withActorUserId(actorId));
+        routeToProcessor(event, issueDto, context.withActorUserId(actor == null ? null : actor.getId()));
     }
 
     private void invalidateParentCompletion(@Nullable Issue issue) {

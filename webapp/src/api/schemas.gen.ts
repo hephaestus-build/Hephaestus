@@ -615,6 +615,10 @@ export const AdminWorkspaceLlmUsageSchema = {
 			description:
 				"Runs this month, either purse: job attempts and conversation turn attempts. A practice script call counts toward the run of its review.",
 		},
+		instanceBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description: "What the shared-model budget is: a limit, no limit, or no choice yet.",
+		},
 		instanceBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description:
@@ -624,7 +628,7 @@ export const AdminWorkspaceLlmUsageSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null = uncapped. Yours to set.",
+				"Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null when the budget has no amount, as instanceBudgetChoice says. Yours to set.",
 		},
 		instancePaused: {
 			type: "boolean",
@@ -641,6 +645,11 @@ export const AdminWorkspaceLlmUsageSchema = {
 			$ref: "#/components/schemas/LlmUnmeasuredUsage",
 			description: "Shared-model calls whose usage was not measured, and the most they can cost.",
 		},
+		ownProviderBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description:
+				"What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.",
+		},
 		ownProviderBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description: "The same verdict for the workspace's own-provider spend against its own cap.",
@@ -654,7 +663,7 @@ export const AdminWorkspaceLlmUsageSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"The workspace's own cap in USD on its own-provider spend; null = uncapped. Read-only here — it governs the workspace's money, so only its own admins may change it.",
+				"The workspace's own cap in USD on its own-provider spend; null when the budget has no amount, as ownProviderBudgetChoice says. Read-only here — it governs the workspace's money, so only its own admins may change it.",
 		},
 		ownProviderPaused: {
 			type: "boolean",
@@ -678,10 +687,12 @@ export const AdminWorkspaceLlmUsageSchema = {
 	required: [
 		"displayName",
 		"events",
+		"instanceBudgetChoice",
 		"instanceBudgetVerdict",
 		"instancePaused",
 		"instanceTotalCostUsd",
 		"instanceUnmeasured",
+		"ownProviderBudgetChoice",
 		"ownProviderBudgetVerdict",
 		"ownProviderInUse",
 		"ownProviderPaused",
@@ -7685,64 +7696,60 @@ export const ItemTraceSchema = {
 } as const;
 
 export const JudgedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				currentness: {
-					$ref: "#/components/schemas/Currentness",
-				},
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				outcome: {
-					$ref: "#/components/schemas/ResultOutcome",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				problemCount: {
-					type: "integer",
-					format: "int32",
-				},
-				recordedAt: {
-					type: "string",
-					format: "date-time",
-				},
-				resultId: {
-					type: "string",
-					format: "uuid",
-				},
-				severity: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/Severity",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				sourceReviewId: {
-					type: "string",
-					format: "uuid",
-				},
-				status: {
-					type: "string",
-					enum: ["JUDGED"],
-				},
-				summary: {
-					type: ["string", "null"],
-				},
-			},
+	type: "object",
+	properties: {
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
 		},
-	],
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			type: "string",
+			enum: ["JUDGED"],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
 	required: [
 		"currentness",
 		"item",
@@ -7926,42 +7933,38 @@ export const LinkedProviderSchema = {
 } as const;
 
 export const ListedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				lastResult: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/ResultList",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: ["string", "null"],
-				},
-				status: {
-					type: "string",
-					enum: ["LISTED"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		lastResult: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ResultList",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+		},
+		status: {
+			type: "string",
+			enum: ["LISTED"],
+		},
+	},
 	required: [
 		"item",
 		"itemVersion",
@@ -7981,6 +7984,13 @@ export const LlmApiProtocolSchema = {
 export const LlmAuthModeSchema = {
 	type: "string",
 	enum: ["BEARER", "API_KEY"],
+} as const;
+
+export const LlmBudgetChoiceSchema = {
+	type: "string",
+	description:
+		"What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.",
+	enum: ["NOT_CHOSEN", "LIMIT", "NO_LIMIT", "NO_LIMIT_NOT_CHOSEN_BY_PERSON"],
 } as const;
 
 export const LlmBudgetVerdictSchema = {
@@ -9177,6 +9187,25 @@ export const NarrowResearchReservedDaysSchema = {
 	required: ["keep", "reserved", "workspaceId"],
 } as const;
 
+export const NewWorkspaceBudgetSchema = {
+	type: "object",
+	description:
+		"The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.",
+	properties: {
+		choice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description:
+				"LIMIT: a new workspace starts with this amount. NO_LIMIT: it starts with no limit, as a person's choice. NOT_CHOSEN: no default is set, so nobody has chosen the budget of a new workspace yet. Never NO_LIMIT_NOT_CHOSEN_BY_PERSON.",
+		},
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description: "The monthly amount in USD; null when choice is not LIMIT",
+		},
+	},
+	required: ["choice"],
+} as const;
+
 export const NoCopyCardSchema = {
 	type: "object",
 	description: "The review put no copy on the work.",
@@ -9206,42 +9235,38 @@ export const NoCopyCardSchema = {
 } as const;
 
 export const NotReviewedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				lastResult: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/ResultList",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: ["string", "null"],
-				},
-				status: {
-					type: "string",
-					enum: ["NOT_REVIEWED"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		lastResult: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ResultList",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+		},
+		status: {
+			type: "string",
+			enum: ["NOT_REVIEWED"],
+		},
+	},
 	required: [
 		"item",
 		"itemVersion",
@@ -12987,6 +13012,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-changed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
+		"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
@@ -14739,24 +14765,20 @@ export const ReplaceConnectionTokenRequestSchema = {
 } as const;
 
 export const RepositoryCommitVersionSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				commit: {
-					type: "string",
-				},
-				kind: {
-					type: "string",
-					enum: ["REPOSITORY_COMMIT"],
-				},
-				ref: {
-					type: "string",
-				},
-			},
-		},
-	],
+	type: "object",
 	description: "A repository at the commit that the review pinned on its monitored default branch.",
+	properties: {
+		commit: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["REPOSITORY_COMMIT"],
+		},
+		ref: {
+			type: "string",
+		},
+	},
 	required: ["commit", "kind", "ref"],
 } as const;
 
@@ -15567,64 +15589,60 @@ export const ResultSortSchema = {
 } as const;
 
 export const ReusedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				currentness: {
-					$ref: "#/components/schemas/Currentness",
-				},
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				outcome: {
-					$ref: "#/components/schemas/ResultOutcome",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				problemCount: {
-					type: "integer",
-					format: "int32",
-				},
-				recordedAt: {
-					type: "string",
-					format: "date-time",
-				},
-				resultId: {
-					type: "string",
-					format: "uuid",
-				},
-				severity: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/Severity",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				sourceReviewId: {
-					type: "string",
-					format: "uuid",
-				},
-				status: {
-					type: "string",
-					enum: ["REUSED"],
-				},
-				summary: {
-					type: ["string", "null"],
-				},
-			},
+	type: "object",
+	properties: {
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
 		},
-	],
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			type: "string",
+			enum: ["REUSED"],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
 	required: [
 		"currentness",
 		"item",
@@ -20440,27 +20458,23 @@ export const StoppedPracticesEvidenceSchema = {
 } as const;
 
 export const SubmittedVersionSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				kind: {
-					type: "string",
-					enum: ["SUBMITTED_VERSION"],
-				},
-				number: {
-					type: "integer",
-					format: "int32",
-				},
-				versionId: {
-					type: "string",
-					format: "uuid",
-				},
-			},
-		},
-	],
+	type: "object",
 	description:
 		"The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["SUBMITTED_VERSION"],
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
 	required: ["kind", "number", "versionId"],
 } as const;
 
@@ -22139,14 +22153,20 @@ export const UpdateInstanceLlmSettingsRequestSchema = {
 
 export const UpdateLlmBudgetRequestSchema = {
 	type: "object",
-	description: "Set or clear a monthly LLM budget cap",
+	description:
+		"Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Both together, or neither, answers 422 budget-choice-required and changes nothing.",
 	properties: {
 		monthlyBudgetUsd: {
 			type: "number",
 			format: "decimal",
 			description:
-				"Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.",
+				"Limit in USD; 0 pauses the affected work immediately. Leave it out when unlimited is true. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider, and /admin/llm/new-workspace-budget sets the shared-model budget that each new workspace starts with. The two purses are never added together.",
 			minimum: 0,
+		},
+		unlimited: {
+			type: "boolean",
+			description:
+				"true chooses no limit, and then monthlyBudgetUsd must be absent. false or absent needs an amount.",
 		},
 	},
 } as const;
@@ -23379,32 +23399,28 @@ export const WithheldCardSchema = {
 } as const;
 
 export const WithheldScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: "string",
-				},
-				status: {
-					type: "string",
-					enum: ["WITHHELD"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: "string",
+		},
+		status: {
+			type: "string",
+			enum: ["WITHHELD"],
+		},
+	},
 	required: ["item", "itemVersion", "practiceName", "practiceSlug", "reason", "status"],
 } as const;
 
@@ -24154,6 +24170,10 @@ export const WorkspaceLlmUsageReportSchema = {
 			description:
 				"Display-only conversion when the instance has a display currency. Absent = show USD only.",
 		},
+		instanceBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description: "What the shared-model budget is: a limit, no limit, or no choice yet.",
+		},
 		instanceBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description:
@@ -24163,7 +24183,7 @@ export const WorkspaceLlmUsageReportSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on spend the host pays for (shared models); null = uncapped. Set by instance admins only — a workspace admin can see it but not change it.",
+				"Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace admin can see it but not change it.",
 		},
 		instancePaused: {
 			type: "boolean",
@@ -24186,6 +24206,11 @@ export const WorkspaceLlmUsageReportSchema = {
 			description: "Calendar month (UTC), ISO yyyy-MM",
 			example: "2026-07",
 		},
+		ownProviderBudgetChoice: {
+			$ref: "#/components/schemas/LlmBudgetChoice",
+			description:
+				"What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.",
+		},
 		ownProviderBudgetVerdict: {
 			$ref: "#/components/schemas/LlmBudgetVerdict",
 			description:
@@ -24200,7 +24225,7 @@ export const WorkspaceLlmUsageReportSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on spend this workspace pays for through its own connected provider; null = uncapped. Set by this workspace's own admins.",
+				"Monthly cap in USD on spend this workspace pays for through its own connected provider; null when the budget has no amount, as ownProviderBudgetChoice says. Set by this workspace's own admins.",
 		},
 		ownProviderPaused: {
 			type: "boolean",
@@ -24227,11 +24252,13 @@ export const WorkspaceLlmUsageReportSchema = {
 	required: [
 		"byDay",
 		"byJobType",
+		"instanceBudgetChoice",
 		"instanceBudgetVerdict",
 		"instancePaused",
 		"instanceTotalCostUsd",
 		"instanceUnmeasured",
 		"month",
+		"ownProviderBudgetChoice",
 		"ownProviderBudgetVerdict",
 		"ownProviderInUse",
 		"ownProviderPaused",

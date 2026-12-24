@@ -113,6 +113,8 @@ public class LlmUsageService {
                 month.toString(),
                 instanceBudget,
                 ownProviderBudget,
+                LlmBudgetChoice.of(instanceBudget, workspace.instanceUnlimitedOrigin()),
+                LlmBudgetChoice.of(ownProviderBudget, workspace.ownProviderUnlimitedOrigin()),
                 pricedTotal,
                 ownProviderTotal,
                 new LlmUnmeasuredUsageDTO(spend.getInstanceCalls(), spend.getInstanceUpperBoundUsd()),
@@ -130,18 +132,19 @@ public class LlmUsageService {
 
     /**
      * The mirror of {@code LlmUsageAdminService#updateBudget} for the purse the workspace itself pays:
-     * same instrument, same audit trail, and it cannot reach the host's cap.
+     * same instrument, same audit trail, and it cannot reach the host's cap. A null amount is no limit.
      */
     @Transactional
     public void updateOwnProviderBudget(Long workspaceId, @Nullable BigDecimal monthlyBudgetUsd) {
         var change = workspaceCommands.updateOwnProviderLlmBudget(workspaceId, monthlyBudgetUsd);
-        BigDecimal before = change.previousLimit();
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET,
                 workspaceId,
                 workspaceId,
-                new OwnProviderLlmBudgetSnapshot(before),
-                new OwnProviderLlmBudgetSnapshot(monthlyBudgetUsd)));
+                new OwnProviderLlmBudgetSnapshot(
+                        change.previousLimit(),
+                        LlmBudgetChoice.of(change.previousLimit(), change.previousUnlimitedOrigin())),
+                new OwnProviderLlmBudgetSnapshot(monthlyBudgetUsd, LlmBudgetChoice.chosen(monthlyBudgetUsd))));
         // A raised cap takes effect on the next claim rather than up to an hour later. A run released under a lowered
         // cap is held again at its next claim.
         runs.releaseHolds(workspaceId, AgentRunHold.BUDGET);
@@ -166,6 +169,7 @@ public class LlmUsageService {
         return isCurrentMonth(month) ? llmBudgetService.decide(workspaceId) : LlmBudgetDecision.ALLOWED;
     }
 
-    /** {@code null} = uncapped. */
-    public record OwnProviderLlmBudgetSnapshot(@Nullable BigDecimal monthlyBudgetUsd) implements ConfigAuditSnapshot {}
+    /** The amount, or {@code null} when the choice has none. */
+    public record OwnProviderLlmBudgetSnapshot(@Nullable BigDecimal monthlyBudgetUsd, LlmBudgetChoice choice)
+            implements ConfigAuditSnapshot {}
 }

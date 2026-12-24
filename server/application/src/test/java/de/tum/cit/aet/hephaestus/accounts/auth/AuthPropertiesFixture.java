@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Shared {@link AuthProperties} builder for unit tests, so the record construction lives in one place.
@@ -54,6 +55,17 @@ public final class AuthPropertiesFixture {
     /** Defaults that ask for a signing key created at or after {@code notBefore}. */
     public static AuthProperties withSigningKeyNotBefore(Instant notBefore) {
         AuthProperties d = defaults();
+        return with(d.bootstrapAdmins(), d.bootstrapToken(), notBefore);
+    }
+
+    /** Defaults with the operator's first {@code admins}, and the {@code token} that claims the first admin role. */
+    public static AuthProperties withBootstrap(List<String> admins, String token) {
+        return with(admins, token, null);
+    }
+
+    private static AuthProperties with(
+            List<String> bootstrapAdmins, String bootstrapToken, @Nullable Instant signingKeyNotBefore) {
+        AuthProperties d = defaults();
         return new AuthProperties(
                 d.issuer(),
                 d.audience(),
@@ -61,15 +73,15 @@ public final class AuthPropertiesFixture {
                 d.cookieName(),
                 d.stateCookieKey(),
                 d.loginProviders(),
-                d.bootstrapAdmins(),
-                d.bootstrapToken(),
+                bootstrapAdmins,
+                bootstrapToken,
                 d.sessionMaxLifetime(),
                 d.stepUpMaxAge(),
                 d.assuranceEnforced(),
                 d.devLoginEnabled(),
                 d.cookieSecure(),
                 d.browserExtensionIds(),
-                notBefore);
+                signingKeyNotBefore);
     }
 
     public static AuthProperties withoutAssurance() {

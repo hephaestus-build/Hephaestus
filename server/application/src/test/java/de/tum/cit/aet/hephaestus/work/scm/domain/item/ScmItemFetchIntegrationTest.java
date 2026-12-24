@@ -108,6 +108,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Path;
@@ -866,7 +867,16 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var mergeRequests = mock(GitLabMergeRequestSyncService.class);
         var handle = mock(SyncExecutionHandle.class);
         var repair = new GitLabHistoricalBackfillService(
-                targets, repositories, actors, null, mergeRequests, mock(), mock(), pulls, issues, admission);
+                targets,
+                repositories,
+                actors,
+                null,
+                mergeRequests,
+                new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, null),
+                mock(),
+                pulls,
+                issues,
+                admission);
         int total = mergeRequest ? 1 : 0;
         when(actors.connectedProviderId(workspaceId))
                 .thenReturn(Optional.of(project.connection().providerId()));

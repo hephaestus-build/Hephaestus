@@ -85,6 +85,7 @@ export { addLabelToTeamMutation } from "./react-query/addLabelToTeam.gen.js";
 export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMonitor.gen.js";
 export { addTeamProjectMemberMutation } from "./react-query/addTeamProjectMember.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
+export { adminClearNewWorkspaceLlmBudgetMutation } from "./react-query/adminClearNewWorkspaceLlmBudget.gen.js";
 export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen.js";
 export { adminConfirmPublicAddressMutation } from "./react-query/adminConfirmPublicAddress.gen.js";
 export {
@@ -128,6 +129,10 @@ export {
 	adminGetLlmUsageReportOptions,
 	adminGetLlmUsageReportQueryKey,
 } from "./react-query/adminGetLlmUsageReport.gen.js";
+export {
+	adminGetNewWorkspaceLlmBudgetOptions,
+	adminGetNewWorkspaceLlmBudgetQueryKey,
+} from "./react-query/adminGetNewWorkspaceLlmBudget.gen.js";
 export {
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
@@ -228,6 +233,7 @@ export { adminUpdateLlmModelPriceMutation } from "./react-query/adminUpdateLlmMo
 export { adminUpdateLlmModelSharingMutation } from "./react-query/adminUpdateLlmModelSharing.gen.js";
 export { adminUpdateLlmSettingsMutation } from "./react-query/adminUpdateLlmSettings.gen.js";
 export { adminUpdateLoginProviderMutation } from "./react-query/adminUpdateLoginProvider.gen.js";
+export { adminUpdateNewWorkspaceLlmBudgetMutation } from "./react-query/adminUpdateNewWorkspaceLlmBudget.gen.js";
 export { adminUpdateOperatorStatementMutation } from "./react-query/adminUpdateOperatorStatement.gen.js";
 export { adminUpdatePersonalAiSettingsMutation } from "./react-query/adminUpdatePersonalAiSettings.gen.js";
 export { adminUpdateSilentModeMutation } from "./react-query/adminUpdateSilentMode.gen.js";

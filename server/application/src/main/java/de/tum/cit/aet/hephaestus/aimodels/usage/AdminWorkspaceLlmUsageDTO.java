@@ -16,14 +16,25 @@ public record AdminWorkspaceLlmUsageDTO(
         @Nullable
         @Schema(
                 description = "Monthly cap in USD on this workspace's spend on shared (instance) models — the money "
-                        + "this instance pays for; null = uncapped. Yours to set.")
+                        + "this instance pays for; null when the budget has no amount, as instanceBudgetChoice says. "
+                        + "Yours to set.")
         BigDecimal instanceMonthlyBudgetUsd,
 
         @Nullable
         @Schema(
-                description = "The workspace's own cap in USD on its own-provider spend; null = uncapped. Read-only "
-                        + "here — it governs the workspace's money, so only its own admins may change it.")
+                description = "The workspace's own cap in USD on its own-provider spend; null when the budget has no "
+                        + "amount, as ownProviderBudgetChoice says. Read-only here — it governs the workspace's "
+                        + "money, so only its own admins may change it.")
         BigDecimal ownProviderMonthlyBudgetUsd,
+
+        @NonNull @Schema(description = "What the shared-model budget is: a limit, no limit, or no choice yet.")
+        LlmBudgetChoice instanceBudgetChoice,
+
+        @NonNull
+        @Schema(
+                description =
+                        "What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.")
+        LlmBudgetChoice ownProviderBudgetChoice,
 
         @NonNull
         @Schema(

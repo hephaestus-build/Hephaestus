@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -109,7 +110,7 @@ public class ConversationTurnStarter {
             llm = admission.admit(turn.getWorkspaceId(), accountId);
         } catch (ConversationRefusedException refused) {
             return decline(turn, refused.reason().userMessage());
-        } catch (LlmBudgetExhaustedException | LlmUnpricedUsageBlockedException blocked) {
+        } catch (LlmBudgetExhaustedException | LlmUnpricedUsageBlockedException | LlmBudgetNotChosenException blocked) {
             return decline(turn, Objects.requireNonNullElse(blocked.getMessage(), PERSON_DATA_HELD));
         }
         if (models.isPaused(llm.target())) {

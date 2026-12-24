@@ -8,6 +8,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/login-providers/{registrationId}",
 		"access": "internal"
 	},
@@ -312,6 +316,10 @@
 	},
 	{
 		"operation": "GET /admin/llm/models/{id}/prices/incomplete",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/llm/new-workspace-budget",
 		"access": "internal"
 	},
 	{
@@ -1913,6 +1921,10 @@
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/sharing",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/new-workspace-budget",
 		"access": "internal"
 	},
 	{
