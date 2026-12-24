@@ -5,7 +5,7 @@
 
 A workspace can no longer keep its practices in a practice repository.
 The migration makes each practice that a repository edited an ordinary practice. You run no SQL.
-Its text, versions, feedback mode, position and observations stay as they were after the last sync.
+Its text, versions, feedback mode, position and observations stay as they are.
 A practice that nobody reviews because its folder was removed stays that way.
 The configuration history of the workspace gets one entry for each of these practices.
 
@@ -14,7 +14,8 @@ Do not keep a server of the previous release running after the migration. It rea
 Tell the admins of a workspace that used a practice repository:
 
 - A later change in the repository changes no practice. Edit the practices in **Practice setup**, or use an [MCP client](https://docs.hephaestus.build/admin/mcp-clients) to change many at once.
-- If the workspace monitors the repository only for its practices, [stop monitoring it](https://docs.hephaestus.build/user/workspace#stop-monitoring-a-repository).
+- If a token-managed workspace monitors the repository only for its practices, [stop monitoring it](https://docs.hephaestus.build/user/workspace#stop-monitoring-a-repository).
+- If a GitHub App workspace monitors the repository only for its practices, remove the repository from the [app installation on GitHub](https://docs.hephaestus.build/user/workspace#repositories).
 
 Remove these calls from scripts and MCP clients. The routes answer 404, and the tools are unknown:
 
