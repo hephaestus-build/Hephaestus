@@ -1619,6 +1619,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         membership.saveAndFlush(member);
         var identities = List.of(new PersonIdentity(provider, "outline-person", null));
         signInProvider(provider, "OUTLINE", origin);
+        // The privacy journal looks for the provider among all of them.
+        when(people.providers()).thenReturn(List.of(new PersonIdentityResolver.Provider(provider, "OUTLINE", origin)));
         when(people.resolve(isNull(), anyList()))
                 .thenReturn(new PersonScope(null, identities, List.of(), List.of(), List.of(), List.of(), List.of()));
         var administrator = new Account("Upgrade erasure administrator");
