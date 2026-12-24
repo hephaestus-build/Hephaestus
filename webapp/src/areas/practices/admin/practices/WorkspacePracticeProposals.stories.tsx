@@ -164,6 +164,16 @@ export const Dismissing = meta.story({
 		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeDisabled();
 	},
 });
+export const ConfirmingDeletion = meta.story({
+	args: DeleteDraft.input.args,
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete draft" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Delete the draft “Keep the change reviewable”?",
+		});
+		within(dialog).getByText(/all its versions and trials/u);
+	},
+});
 export const DeletingDraft = meta.story({
 	args: { ...DeleteDraft.input.args, deleting: true },
 	play: async ({ canvas }) => {

@@ -46,7 +46,7 @@ public sealed interface ServingAnswer {
         PAUSED,
         /** The workspace is closing, which can still be taken back. */
         CLOSING,
-        /** Somebody changes the rights of a person now. Ask again in a second. */
+        /** Somebody changes the rights of a person now. Only {@link Members#mayServeHeld} says so. Ask again in a second. */
         BUSY
     }
 
@@ -65,7 +65,7 @@ public sealed interface ServingAnswer {
         NOT_IN_THE_TEAM,
         /** The person left the workspace or the project team after the request. They may have joined again. */
         LEFT_SINCE,
-        /** An admin hid the person, so nothing of theirs is reviewed. */
+        /** An admin hid the person, so no review of theirs starts. */
         NOT_REVIEWED
     }
 

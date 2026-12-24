@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -261,7 +263,8 @@ class ConnectionsStartsAloneIntegrationTest {
                 accountId,
                 Cause.byAccount("DISCONNECT", "ADMIN", accountId, "starts-alone", null),
                 strategies.require(TestTool.KIND),
-                locked -> {});
+                EntityTagPrecondition.parse(
+                        ConnectionSummaryDTO.from(connection).etag()));
 
         assertThat(stateOf(connection)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(erasures.calls())

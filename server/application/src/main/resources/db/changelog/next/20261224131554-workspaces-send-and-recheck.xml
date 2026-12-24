@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798076731021-1" author="hephaestus">
+        <comment>When the member last left. A new join empties left_at and keeps this column.</comment>
+        <addColumn tableName="membership">
+            <column name="last_left_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="membership" columnName="last_left_at"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798076731021-2" author="hephaestus">
+        <comment>The database writes the column for each writer of left_at. An end of a membership takes the clock when its write reaches the row, not the start of its transaction. The mark of a contributor who never joined is no end. The trigger comes before the correction, so no end is missed between them.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION membership_last_left() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.left_at IS NULL THEN
+        NEW.last_left_at := GREATEST(NEW.last_left_at, NEW.left_at, clock_timestamp());
+    ELSE
+        NEW.last_left_at := GREATEST(NEW.last_left_at, NEW.left_at);
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER membership_last_left BEFORE INSERT OR UPDATE OF left_at ON membership
+    FOR EACH ROW WHEN (NEW.left_at IS NOT NULL AND NOT NEW.never_joined)
+    EXECUTE FUNCTION membership_last_left();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER membership_last_left ON membership;
+DROP FUNCTION membership_last_left();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798076731021-3" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="membership" columnName="left_at"/>
+            <columnExists tableName="membership" columnName="last_left_at"/>
+            <columnExists tableName="membership" columnName="never_joined"/>
+        </preConditions>
+        <comment>An ended membership ended at left_at, so that is its last end. A current membership keeps no value, because an earlier end is not recorded. A row that never was a membership has no end. The upgrade stops if a row differs from this.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.membership SET last_left_at = left_at
+WHERE left_at IS NOT NULL AND NOT never_joined AND last_left_at IS NULL;
+DO $$
+DECLARE wrong bigint;
+BEGIN
+    SELECT count(*) INTO wrong FROM public.membership
+    WHERE CASE WHEN never_joined THEN last_left_at IS NOT NULL
+               WHEN left_at IS NOT NULL THEN last_left_at IS NULL OR last_left_at < left_at
+               ELSE false END;
+    IF wrong > 0 THEN
+        RAISE EXCEPTION 'The last end of % memberships is not stored as expected', wrong;
+    END IF;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql>UPDATE membership SET last_left_at = NULL WHERE last_left_at IS NOT NULL;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798076731021-4" author="hephaestus">
+        <comment>A review may record that practices were turned off while it ran.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review DROP CONSTRAINT ck_review_stop_reason;
+ALTER TABLE review ADD CONSTRAINT ck_review_stop_reason CHECK(stop_reason IS NULL OR stop_reason IN ('TIMED_OUT','EXECUTION_FAILED','PREPARATION_FAILED','PROCESSING_FAILED','PERSON_DATA_ERASED','STALE_ROLLOUT_REVISION','CANCELLED_BY_ADMIN','REPLACED','LEGACY_FAILURE','EXECUTION_INCOMPLETE','RESULT_WITHHELD','READINESS_REFUSED','SUSPECT_LISTING','BUDGET','USAGE_UNVERIFIABLE','DEADLINE','CANCELLED','ENUMERATION_FAILED','ENUMERATION_LIMIT','NO_SCAN_PRACTICES','MODEL_CHANGED','MODEL_UNAVAILABLE','ERROR','LEGACY_SCOPE_UNKNOWN','CONTRACT_CHANGED','NO_SANDBOX_ROOM','COMPOSITION_UNCONFIRMED','PROVIDER_UNAVAILABLE','EVIDENCE_TOO_LARGE','SOURCES_MOVED','NOT_RUN','AUTHORITY_CHANGED','TEAM_AI_NOT_PERMITTED','PERSON_ATTRIBUTION_UNKNOWN','PRACTICES_DISABLED')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review DROP CONSTRAINT ck_review_stop_reason;
+ALTER TABLE review ADD CONSTRAINT ck_review_stop_reason CHECK(stop_reason IS NULL OR stop_reason IN ('TIMED_OUT','EXECUTION_FAILED','PREPARATION_FAILED','PROCESSING_FAILED','PERSON_DATA_ERASED','STALE_ROLLOUT_REVISION','CANCELLED_BY_ADMIN','REPLACED','LEGACY_FAILURE','EXECUTION_INCOMPLETE','RESULT_WITHHELD','READINESS_REFUSED','SUSPECT_LISTING','BUDGET','USAGE_UNVERIFIABLE','DEADLINE','CANCELLED','ENUMERATION_FAILED','ENUMERATION_LIMIT','NO_SCAN_PRACTICES','MODEL_CHANGED','MODEL_UNAVAILABLE','ERROR','LEGACY_SCOPE_UNKNOWN','CONTRACT_CHANGED','NO_SANDBOX_ROOM','COMPOSITION_UNCONFIRMED','PROVIDER_UNAVAILABLE','EVIDENCE_TOO_LARGE','SOURCES_MOVED','NOT_RUN','AUTHORITY_CHANGED','TEAM_AI_NOT_PERMITTED','PERSON_ATTRIBUTION_UNKNOWN')) NOT VALID;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798076731021-5" author="hephaestus">
+        <comment>Validate the check while ordinary row writes can continue. A rollback starts here, so it refuses before it changes anything while a review records the new reason.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review VALIDATE CONSTRAINT ck_review_stop_reason;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM public.review WHERE stop_reason = 'PRACTICES_DISABLED') THEN
+  RAISE EXCEPTION 'Restore the verified pre-upgrade backup: reviews record that practices were turned off while they ran';
+ END IF;
+END $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

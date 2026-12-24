@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.platform.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.platform.security.PrivateHostAllowlist;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -103,6 +104,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new BearerToken("test-token", null)));
         return new GitLabResourceAdapter(
                 beans.getBeanProvider(GitLabWebhookClient.class),
+                beans.getBeanProvider(GitLabTokenRotationClient.class),
                 resources,
                 new InstanceWebhooksFixture(
                         new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example")))));

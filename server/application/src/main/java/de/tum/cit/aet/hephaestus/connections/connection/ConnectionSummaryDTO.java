@@ -33,7 +33,7 @@ public record ConnectionSummaryDTO(
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
         String etag) {
-    static ConnectionSummaryDTO from(SummaryRow row, @Nullable ConnectionProblemDTO problem) {
+    static ConnectionSummaryDTO from(SummaryRow row, boolean tokenEnds, @Nullable ConnectionProblemDTO problem) {
         return new ConnectionSummaryDTO(
                 row.id(),
                 row.kind(),
@@ -44,10 +44,13 @@ public record ConnectionSummaryDTO(
                 row.updatedAt(),
                 problem,
                 row.eraseAfter(),
-                EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
+                EntityTagPrecondition.format(EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds)));
     }
 
-    /** A connection that just became active: no earlier report about it is left. */
+    /**
+     * A connection that just became active: no earlier report about it is left, and nobody looked at its token yet, so
+     * its disconnect does not end the token.
+     */
     public static ConnectionSummaryDTO from(Connection c) {
         return new ConnectionSummaryDTO(
                 c.getId(),
@@ -59,6 +62,6 @@ public record ConnectionSummaryDTO(
                 c.getUpdatedAt(),
                 ConnectionProblemDTO.from(c.problem(), List.of()),
                 c.getEraseAfter(),
-                EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
+                EntityTagPrecondition.format(EndingTokens.disconnectTag(c.getLifecycleGeneration(), false)));
     }
 }

@@ -102,6 +102,15 @@ final class ReviewSandboxStub implements SandboxClaims {
         AFTER_FIRST_STAGE_AT_DEADLINE
     }
 
+    /** The server refused a call with a 409, because it ended the run. */
+    private static final class RunEnded extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        RunEnded(String message) {
+            super(message);
+        }
+    }
+
     private final AtomicReference<@Nullable Loss> loss = new AtomicReference<>();
     private volatile Consumer<String> afterLostAttempt = runId -> {};
     private volatile Runnable beforePartialUpload = () -> {};
@@ -253,7 +262,13 @@ final class ReviewSandboxStub implements SandboxClaims {
                 calls.add(new Call("context", 409, new String(context.body(), StandardCharsets.UTF_8)));
                 continue;
             }
-            Loss lost = measure(claim.name(), gateway + "/internal/llm", base + "/runtime", headers);
+            Loss lost;
+            try {
+                lost = measure(claim.name(), gateway + "/internal/llm", base + "/runtime", headers);
+            } catch (RunEnded ended) {
+                // The server ended the run. The runner stops on a 409, and nothing is left to upload or to end.
+                continue;
+            }
             if (lost != Loss.AFTER_FIRST_STAGE) {
                 var ended = send(
                         base + "/end",
@@ -546,6 +561,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         var response = send(url, token, mapper.writeValueAsBytes(body));
         String text = new String(response.body(), StandardCharsets.UTF_8);
         calls.add(new Call(url.substring(url.lastIndexOf('/') + 1), response.statusCode(), text));
+        if (response.statusCode() == 409) throw new RunEnded(url + " answered " + text);
         if (response.statusCode() != 200) throw new IllegalStateException(url + " answered " + response + ": " + text);
         return text;
     }

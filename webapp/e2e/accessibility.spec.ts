@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { JSHandle, Page } from "@playwright/test";
 
 import { expect, test as base } from "./fixtures";
 import { tabTo, walkTabOrder } from "./keyboard.ts";
@@ -185,6 +185,49 @@ async function axeViolations(page: Page, { overlay = false } = {}): Promise<stri
 	return violations.flatMap((violation) =>
 		violation.nodes.map((node) => `${violation.id}: ${node.target.join(" ")}`),
 	);
+}
+
+const LIVE_REGION =
+	'[role="status"], [role="alert"], [role="log"], [aria-live="polite"], [aria-live="assertive"]';
+
+/** The live regions on the page now. Call it before the action whose message they must announce. */
+async function liveRegions(page: Page) {
+	return page.evaluateHandle((selector) => [...document.querySelectorAll(selector)], LIVE_REGION);
+}
+
+/**
+ * One of the regions from before the action now holds the message. A screen reader can miss a region
+ * that mounts together with its text (ARIA22, SC 4.1.3), and the visible message does not show that.
+ */
+async function expectAnnounced(regions: JSHandle<Element[]>, message: string) {
+	await expect
+		.poll(
+			async () =>
+				regions.evaluate(
+					(elements, { selector, text }) =>
+						elements.some(
+							(region) =>
+								region.isConnected && region.matches(selector) && region.textContent.includes(text),
+						),
+					{ selector: LIVE_REGION, text: message },
+				),
+			{ message: `a live region from before the action announces "${message}"` },
+		)
+		.toBe(true);
+}
+
+/**
+ * The browser moves focus to the body when the focused control leaves the page or turns `disabled`.
+ * Then no control has focus, and the person cannot see where they are (SC 2.4.3, 2.4.7).
+ */
+async function expectFocusKept(page: Page) {
+	await settled(page);
+	expect(
+		await page.evaluate(
+			() => document.activeElement !== null && document.activeElement !== document.body,
+		),
+		"focus is on an element of the page after the action",
+	).toBe(true);
 }
 
 async function expectNoNarrowOverflow(page: Page) {
@@ -409,6 +452,14 @@ base.describe("keyboard", () => {
 	});
 });
 
+signedInTest("a lost connection is announced", async ({ context, page }) => {
+	await open(page, "/w/e2e/admin/integrations");
+	const regions = await liveRegions(page);
+
+	await context.setOffline(true);
+	await expectAnnounced(regions, "You’re offline");
+});
+
 base.describe("complete processes, keyboard only", () => {
 	publicTest("a new person signs in and accepts the terms", async ({ page }) => {
 		await open(page, "/login");
@@ -440,10 +491,13 @@ base.describe("complete processes, keyboard only", () => {
 		await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
 		await page.keyboard.type(name);
 		await tabTo(page, dialog.getByRole("button", { name: "Create group", exact: true }));
+		const beforeCreate = await liveRegions(page);
 		await page.keyboard.press("Enter");
 
+		await expectAnnounced(beforeCreate, "Group created");
 		await expect(dialog).toBeHidden();
 		await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+		await expectFocusKept(page);
 
 		await page.getByRole("button", { name: `More actions for ${name}` }).focus();
 		await page.keyboard.press("Enter");
@@ -452,11 +506,17 @@ base.describe("complete processes, keyboard only", () => {
 		const confirm = page.getByRole("alertdialog");
 		await expect(confirm).toBeVisible();
 		await tabTo(page, confirm.getByRole("button", { name: /^Delete/u }));
+		const beforeDelete = await liveRegions(page);
 		await page.keyboard.press("Enter");
+
+		await expectAnnounced(beforeDelete, "Group deleted");
 
 		// The confirmation's title names the group too, and it stays through its exit transition.
 		await expect(confirm).toBeHidden();
 		await expect(page.getByRole("heading", { level: 2, name })).toBeHidden();
+		const pageHeading = page.getByRole("heading", { level: 1, name: "Practice setup" });
+		await expect(pageHeading).toBeFocused();
+		await expect(pageHeading).toBeInViewport();
 	});
 
 	signedInTest("feedback is saved and reachable from the header", async ({ page }) => {
@@ -473,10 +533,13 @@ base.describe("complete processes, keyboard only", () => {
 		const message = `Let the keyboard reach every chart tooltip. ${randomUUID()}`;
 		await page.keyboard.type(message);
 		await tabTo(page, dialog.getByRole("button", { name: /^Send/u }));
+		const beforeSend = await liveRegions(page);
 		await page.keyboard.press("Enter");
 
+		await expectAnnounced(beforeSend, "Report sent");
 		await expect(dialog).toBeHidden();
 		await expect(page.getByText("Report sent", { exact: true })).toBeVisible();
+		await expectFocusKept(page);
 
 		await page
 			.getByRole("banner")

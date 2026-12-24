@@ -13,7 +13,7 @@ type Api = (path: string) => Promise<unknown>;
 export const maxAgeHours = 48;
 
 /** The nightly jobs that qualify the cluster; the sandbox footprint benchmark is not one.
- * The chart upgrade proves the rolling-upgrade rule: the previous release claims a review queued on the new schema. */
+ * The chart upgrade takes the previous release to this chart, stopped or rolling as `stopEveryRoleEntries` decides. */
 function isClusterJob(name: string): boolean {
 	return (
 		name === "Newest main build" ||

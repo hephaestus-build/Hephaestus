@@ -129,6 +129,9 @@ with `resultId` and `problemId`. It is not a list of only current observations o
 `resource` for the captured evidence, criteria, example, open questions and explanation. An entry with
 `wordsUnavailable` has no `summary` and no `problems`: its words cannot be used here, so say that you cannot show
 what it recorded, never that it recorded nothing. `omittedForSize` counts rows left out.
+A problem with `developerResponse.resolution` is one that the developer answered with `DISAGREE` or `NOT_APPLICABLE`: it has
+only its `problemId`, and its entry has no `summary`. The other problems of the entry keep their words. The answer changes
+no `outcome`. The `resource` has all the words, for when they ask about that problem themselves.
 
 `recordedAt` is when that one observation was recorded. It is not when the review, its other practices or its
 feedback finished: a review can go on for a long time after it. Only `reviewStatus` and the run timestamps in
@@ -179,12 +182,16 @@ piece's `reviewId`, `practiceSlugs`, `resultIds` and `problemIds`. No other stat
 them, and one copy can have a receipt while another stays uncertain. `destination` is `ON_WORK` (on the reviewed
 work), `PRACTICE_PAGE` (their practice page) or `CONVERSATION` (a conversation with you). When a piece has no words
 available, do not guess what it said. A piece missing from the sample is only not visible here.
+`developerResponse.resolution` is the developer's answer to the piece. A row whose answer is `DISAGREE` or
+`NOT_APPLICABLE`, or that has `answeredProblemIds` (the problems of the piece that they gave such an answer to), has no
+`body`: its `resource` has the words, for when they ask about it themselves.
 A `FAILED` or `UNCONFIRMED` piece with a `deliveredAt` receipt is partly delivered: say that part of it appeared.
 
 ## inputs/context/prepared_conversation_feedback.json
 
 Feedback prepared for this conversation. `preparedConversationFeedback` has each piece's `feedbackId`, private
 `body`, `resultIds` and `problemIds`. The body is a brief for you, not a line to read out and not proof of evidence.
+A piece about a problem that they answered with Disagree or Not applicable is not listed.
 
 ## inputs/context/slack_conversations.json
 

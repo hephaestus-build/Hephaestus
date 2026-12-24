@@ -150,6 +150,18 @@ class FeedbackOwnCopyEditorTest {
     }
 
     @Test
+    void shouldKeepBothNotesForLaterWhenSomebodyChangesTheDevelopersPlaceNow() {
+        when(transactions.fenceEdit(anyLong(), any(), any(), any(), any())).thenThrow(new FirstWrite.DeveloperBusy());
+
+        assertThat(edit()).isNull();
+
+        verify(transactions, times(FirstWrite.TRIES)).fenceEdit(anyLong(), any(), any(), eq(first.getId()), any());
+        verify(transactions, never()).fenceEdit(anyLong(), any(), any(), eq(second.getId()), any());
+        verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
+        verify(writer, never()).editOwn(any(), anyList());
+    }
+
+    @Test
     void shouldGoOnWithTheNoteThatWaited() {
         first = note(edit, 1, FeedbackCopyState.POSTED);
 

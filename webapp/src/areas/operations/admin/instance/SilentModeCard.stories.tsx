@@ -37,10 +37,8 @@ const meta = preview.meta({
 export const Released = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /turn on silent mode/iu }));
-		await userEvent.type(
-			await screen.findByLabelText(/why are you silencing/iu),
-			"Investigating incident #42",
-		);
+		await userEvent.click(await screen.findByLabelText(/why are you silencing/iu));
+		await userEvent.paste("Investigating incident #42");
 		await userEvent.click(screen.getByRole("button", { name: /^turn on silent mode$/iu }));
 		await expect(args.onEngage).toHaveBeenCalledWith(
 			"Investigating incident #42",

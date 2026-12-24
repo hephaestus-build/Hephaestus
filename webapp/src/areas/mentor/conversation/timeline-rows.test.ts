@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 
-import { dayLabel, timelineRows } from "./timeline-rows";
+import { dayLabel, linkedMessageSearch, timelineRows } from "./timeline-rows";
 
 const DAY = "2026-10-08";
 
@@ -269,6 +269,42 @@ describe("timelineRows", () => {
 			"e4",
 			"e5",
 		]);
+	});
+});
+
+describe("linkedMessageSearch", () => {
+	const onLoad = vi.fn();
+	const available = { status: "available" as const, onLoad };
+
+	it("reads the older page while the linked message is not there and older ones wait", () => {
+		expect(
+			linkedMessageSearch({ loaded: false, readCount: 249, earlier: available }),
+		).toStrictEqual({
+			loadEarlier: onLoad,
+		});
+	});
+
+	it("stops after 250 messages, and does not claim that the message is gone", () => {
+		expect(
+			linkedMessageSearch({ loaded: false, readCount: 250, earlier: available }),
+		).toStrictEqual({
+			notice: "That message is not among the latest 250 messages. Scroll up to look further back.",
+		});
+	});
+
+	it("says that the message may have been deleted once no older message waits", () => {
+		expect(
+			linkedMessageSearch({ loaded: false, readCount: 1, earlier: { status: "none" } }),
+		).toStrictEqual({ notice: "We could not find that message. It may have been deleted." });
+	});
+
+	it.each([
+		["the message is there", { loaded: true, readCount: 50, earlier: available }],
+		["the first page has not arrived", { loaded: false, readCount: 0, earlier: undefined }],
+		["an older page loads", { loaded: false, readCount: 50, earlier: { status: "loading" } }],
+		["an older page failed", { loaded: false, readCount: 50, earlier: { status: "error" } }],
+	] as const)("reads nothing and says nothing while %s", (_, search) => {
+		expect(linkedMessageSearch(search)).toStrictEqual({});
 	});
 });
 

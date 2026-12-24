@@ -38,7 +38,11 @@ public class FeedbackCopiedIdentities {
     /** @param complete whether these are all the people whose words the composition read */
     public record CopiedPeople(boolean complete, List<PersonCopyIdentity> people) {
         public CopiedPeople {
-            people = List.copyOf(people);
+            // Feedback records no maker of a change: its results do.
+            people = people.stream()
+                    .map(FeedbackCopiedIdentities::ofFeedback)
+                    .distinct()
+                    .toList();
         }
     }
 
@@ -83,6 +87,10 @@ public class FeedbackCopiedIdentities {
                         .map(PersonCopyIdentity::withWords)
                         .distinct()
                         .toList());
+    }
+
+    private static PersonCopyIdentity ofFeedback(PersonCopyIdentity person) {
+        return person.withMadeChange(null);
     }
 
     private static List<UUID> jobs(List<CopyAssignment> items) {
@@ -131,7 +139,9 @@ public class FeedbackCopiedIdentities {
         var corrected = rows.stream()
                 .filter(row -> row.getFeedbackId().equals(correctedId))
                 .map(FeedbackCopiedIdentity::identity);
-        copies.saveAllAndFlush(Stream.concat(corrected, read == null ? Stream.empty() : read.stream())
+        copies.saveAllAndFlush(Stream.concat(
+                        corrected,
+                        read == null ? Stream.empty() : read.stream().map(FeedbackCopiedIdentities::ofFeedback))
                 .distinct()
                 .filter(person -> !present.contains(person))
                 .map(person -> FeedbackCopiedIdentity.of(edit, person))
