@@ -1,0 +1,3 @@
+# #7703: The data export is a JSON file. The specification described it as a Base64 string,
+# but the server never encoded it. The bytes of the answer do not change.
+in API GET /user/exports/{id}/download the response's body `format` changed from `byte` to `binary` for status `200`
