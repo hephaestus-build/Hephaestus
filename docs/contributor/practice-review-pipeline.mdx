@@ -459,7 +459,10 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
 
 `AiModelScope` owns which kinds of model a person's choice allows in a workspace.
 `MemberAiRoutingAdapter` selects the model with it, and every later check of the frozen model uses the same rule.
-Mentor work for one person and every conversation keep the person's ceiling.
+The mentor's work on a review follows it too: it asks the same method, with the same people.
+Without a choice, a person gets the private result of a review of team work, and nothing else from the mentor.
+Every conversation keeps the person's ceiling.
+So does the call for the practice page when the review also has a result about somebody else.
 
 Admission tells two stops apart.
 
@@ -1588,7 +1591,7 @@ The seal writes no work-place handoff, so the runner makes no work call and the 
 The author qualifies when all of these are true at seal:
 
 - The author has a linked account that is active.
-- The account made an explicit AI choice: it is set, and it is not No AI.
+- The account did not choose No AI. A missing choice qualifies.
 - The person data write fence admits the account.
 - The account has a current, visible membership in the workspace.
 
@@ -1625,8 +1628,8 @@ At most one attempt of a work place holds a live lease.
 The review runner takes the work places' attempts in the slots that the accounts leave.
 Their decision is the same as a person's, with no personal context:
 
-- The route is the workspace's practice-review model, with no member's AI choice. The workspace's team AI rule still applies.
-- The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal, conversation or AI choice.
+- The route is the one of a review about the same people. See [§ A model for the people of a review](#a-model-for-the-people-of-a-review). The workspace's team AI rule still applies.
+- The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal or conversation.
 - It responds or stays silent. A response submits the checked feedback in the commit, through the feedback gate and its delivery. A silent decision records its reason, such as `NOTHING_TO_SAY` or `SUPERSEDED`, and writes nothing on the work.
   `SUPERSEDED` means that newer sealed reviews of the item measured each practice of this one. A practice that no newer review measured, or whose result a newer review only reused, keeps its feedback.
   The prompt and the check leave out each result that ended after the seal. One ended result in the basis withholds the whole comment.
@@ -2037,6 +2040,27 @@ If the command is internal, the sender sets `internal` to `true` for the summary
 It confirms that summary only if GitLab marks it as internal.
 Line notes stay public in both cases.
 If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
+
+If the review posts nothing on the work, `ReviewCommandListener` answers the comment once.
+It checks after each of these events:
+
+- The review ends.
+- Feedback of the review for the work is withheld, or the reason for that changes.
+- The mentor decides about the work.
+
+Each check runs after the commit of its event, so the last one sees the others.
+The listener answers only when the review has ended and all of its feedback for the work is withheld, or there is none.
+If the mentor decides about the review, the listener waits for that decision before it treats missing feedback as none.
+
+It does not answer while feedback is ready, unconfirmed, failed or replaced.
+It also does not answer when the removal of an incorrect mark can still post the feedback.
+
+The key of the reply is the comment, so a second check adds no second answer.
+The answer is public. Thus, a review with withheld feedback gets the same sentence as a review with nothing to say.
+
+The mentor reports its decision in the transaction that ends its request or stores the work's part.
+A refused request, an expired request and a refused review event are decisions too.
+The mentor takes a refused review event only after the review has ended, because an earlier report finds a review that still runs.
 
 If the review has only line notes, the reply directs the reader to those notes.
 It uses the same evidence as the notes and goes through the checks for feedback on the work.

@@ -168,8 +168,13 @@ public class JdbcPersonDataStore implements PersonDataContributor {
 
     /** Erases the selected rows that still match the person when the statement runs ({@link StillMatchingErasure}). */
     protected final long eraseSelectedStillMatching(PersonDataSelection selection, PersonScope scope) {
+        return eraseSelectedWhere(selection, scope, predicate);
+    }
+
+    /** Erases the selected rows for which {@code condition} holds when the statement runs. */
+    protected final long eraseSelectedWhere(PersonDataSelection selection, PersonScope scope, String condition) {
         if (selection.rows().isEmpty()) return 0;
-        return eraseWhere(selection, scope, "(" + selected() + ") AND (" + predicate + ")");
+        return eraseWhere(selection, scope, "(" + selected() + ") AND (" + condition + ")");
     }
 
     protected long eraseIncludingCurrentMatches(PersonDataSelection selection, PersonScope frozenScope) {

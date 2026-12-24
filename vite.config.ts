@@ -110,6 +110,8 @@ const docsLintInputs = [
 ];
 
 const gradlew = "node scripts/run-gradlew.ts";
+// server/gradle.properties allows two workers, for a contributor's machine. A GitHub runner has four cores.
+const serverGateWorkers = process.env.GITHUB_ACTIONS === "true" ? " --max-workers=4" : "";
 // CI splits the two longest native suites, `test:tooling` and `test:agents`, across jobs with Node's
 // own file sharding (ci-cd.mdx § Parallelism and concurrency). Unset, each suite runs whole.
 const nodeTestShard = process.env.HEPHAESTUS_NODE_TEST_SHARD ?? "";
@@ -315,7 +317,7 @@ export default defineConfig({
 				"node scripts/check-java-nullness.ts && node --test scripts/check-java-nullness.test.ts",
 			),
 			"gate:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue${serverGateWorkers}`,
 			),
 			// After `gate:server`: one Gradle build per checkout. `pmdTest` compiled the tests there, so
 			// this reports what that compile found.

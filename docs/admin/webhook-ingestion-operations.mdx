@@ -106,14 +106,15 @@ How a run redelivers:
 The job needs the GitHub App ID and private key.
 `github.webhook.unrecovered` counts an event that failed all six attempts, for 2 hours after its last attempt.
 Redeliver such an event in the GitHub App settings under **Advanced** → **Recent Deliveries**, within three days.
-After three days, only the reconciliation sync recovers its effect.
+After three days, GitHub cannot send it again.
+The reconciliation sync reads the current work from GitHub, not the lost event.
 An uninstall of the App is different: [a daily check](./github-integration#undo) finds it.
 
 ## Which providers deliver again
 
 | Provider | Repeats a failed delivery | What else recovers it |
 | --- | --- | --- |
-| GitHub | Hephaestus asks GitHub to redeliver, on the schedule above. | Manual redelivery for three days, then reconciliation. |
+| GitHub | Hephaestus asks GitHub to redeliver, on the schedule above. | Manual redelivery for three days. Reconciliation reads the current work, not the lost event. |
 | GitLab | No. GitLab does not retry a failed webhook. It disables a webhook after 4 failures in a row, for 1 minute up to 24 hours, and permanently after 40. See [GitLab webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/). | Reconciliation over `config.sync.timeframeDays` days. |
 | Slack | Yes. Slack retries 3 times: at once, after 1 minute and after 5 minutes. With [Delayed Events](https://docs.slack.dev/apis/events-api/) on in the Slack app, it also retries every hour for 24 hours. | Reconciliation of monitored channels. |
 | Outline | No. Outline waits 5 seconds and does not retry. It disables a subscription when 80 % of its deliveries in 24 hours fail. | Reconciliation of the Outline connection. |

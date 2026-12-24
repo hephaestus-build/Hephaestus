@@ -143,10 +143,13 @@ public class CommitMetadataEnrichmentService {
 
     /**
      * What enrichment learned about a commit's actors (#6189): whether its text must stay as stored, because an actor
-     * is erased or the actor list cannot rule one out, and the account ids of the actors it saw.
+     * is erased or the actor list cannot rule one out, which actors are erased, and the account ids of the others.
      */
     private static final class Actors {
         private boolean keepStoredText;
+        private boolean authorErased;
+        private boolean coAuthorErased;
+        private boolean committerErased;
         private final Set<Long> subjects = new HashSet<>();
 
         private void add(@Nullable Long subject) {
@@ -501,7 +504,7 @@ public class CommitMetadataEnrichmentService {
         Long commitId = commitOpt.get().getId();
         String context = "commit " + sha.substring(0, 7) + " in " + nameWithOwner;
 
-        // A commit that names an erased person stores no row for them and keeps the text the erasure cleared (#6189).
+        // A commit that names an erased person stores no row for them and loses their part of it (#6189, #6850).
         var actors = new Actors();
         CommitWithAuthorCursor authorOverflow = processAuthors(commitData, commitId, sha, context, actors);
         processCommitter(commitData, commitId, actors);
@@ -516,6 +519,8 @@ public class CommitMetadataEnrichmentService {
             text = null;
         }
         updateEnrichmentMetadata(commitData, commitId, text);
+        if (actors.authorErased || actors.coAuthorErased || actors.committerErased)
+            commitRepository.markErased(commitId, actors.authorErased, actors.coAuthorErased, actors.committerErased);
         return new StoredCommit(authorOverflow, prOverflow);
     }
 
@@ -561,6 +566,8 @@ public class CommitMetadataEnrichmentService {
             Long nativeUserId = extractNativeUserId(authorNode);
             if (erasedActors.erased(commitId, nativeUserId, email)) {
                 actors.keepStoredText = true;
+                if (ordinal == 0) actors.authorErased = true;
+                else actors.coAuthorErased = true;
                 continue;
             }
             actors.add(erasedActors.subject(nativeUserId, email));
@@ -604,6 +611,7 @@ public class CommitMetadataEnrichmentService {
         Long nativeUserId = extractNativeUserId(committerMap);
         if (erasedActors.erased(commitId, nativeUserId, email)) {
             actors.keepStoredText = true;
+            actors.committerErased = true;
             return;
         }
         actors.add(erasedActors.subject(nativeUserId, email));
@@ -731,6 +739,10 @@ public class CommitMetadataEnrichmentService {
                 Long nativeUserId = extractNativeUserId(authorNode);
                 if (erasedActors.erased(overflow.commitId(), nativeUserId, email)) {
                     keepStoredText = true;
+                    sourceWrites.write(grant, () -> {
+                        commitRepository.markErased(overflow.commitId(), false, true, false);
+                        return null;
+                    });
                     continue;
                 }
                 overflow.actors().add(erasedActors.subject(nativeUserId, email));

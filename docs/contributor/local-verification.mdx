@@ -309,6 +309,7 @@ commands `format:java:check` and `lint:java` use the same native tasks. Test exe
 
 `gate:server` runs Gradle with `--continue`.
 Thus, one run reports each failure that another failure does not block.
+In GitHub Actions, it uses four Gradle workers. Locally, `server/gradle.properties` allows two.
 PMD needs the compiled main and test code, so the run compiles it.
 
 Gradle reports individual deprecations through `org.gradle.warning.mode=all`. The pinned

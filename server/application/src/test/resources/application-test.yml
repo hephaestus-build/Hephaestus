@@ -21,6 +21,10 @@ spring:
             validation-timeout: 3000 # 3 seconds
             leak-detection-threshold: 5000 # 5 seconds for leak detection
             connection-test-query: SELECT 1
+            data-source-properties:
+                # The shipped bound is 10 s (DatabasePoolTest). Some tests hold a lock until the bound ends, so the
+                # bound is shorter here.
+                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s"
 
     # Liquibase owns the same native constraints and functions in tests and production.
     jpa:

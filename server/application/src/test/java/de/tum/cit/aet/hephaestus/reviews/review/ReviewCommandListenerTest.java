@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,8 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts.OnWork;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -27,10 +30,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -43,7 +49,9 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     private final ReviewCommandReplies sink = mock(ReviewCommandReplies.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewItemRepository memberships = mock(ReviewItemRepository.class);
-    private final ReviewCommandListener listener = new ReviewCommandListener(requests, sink, reviews, memberships);
+    private final ReviewFeedbackCounts feedback = mock(ReviewFeedbackCounts.class);
+    private final ReviewCommandListener listener =
+            new ReviewCommandListener(requests, sink, reviews, memberships, feedback);
 
     private static BotCommandReceivedEvent command(@Nullable String address) {
         return new BotCommandReceivedEvent(IntegrationKind.GITLAB, 11L, 22L, 1L, 33L, 44L, address);
@@ -317,11 +325,119 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         startsWith("Hephaestus could not review this merge request"));
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewStatus.class,
+            names = {"COMPLETE", "PARTIAL"})
+    void shouldGiveAReviewWithWithheldFeedbackTheAnswerOfOneWithNothingToSay(ReviewStatus status) {
+        for (var onWork : List.of(OnWork.NONE, OnWork.WITHHELD)) {
+            clearInvocations(sink);
+            var review = requested(true, status);
+            when(feedback.onWork(11L, review.getId())).thenReturn(onWork);
+
+            listener.on(ended(review, 1, 2, 0));
+
+            verify(sink)
+                    .reply(
+                            IntegrationKind.GITLAB,
+                            "44",
+                            11L,
+                            22L,
+                            ADDRESS,
+                            "Hephaestus reviewed this merge request and has no comment to post here.");
+        }
+    }
+
     @Test
-    void shouldNotAnswerAReviewThatMeasuredAnything() {
-        listener.on(ended(requested(true, ReviewStatus.COMPLETE), 1, 2, 0));
+    void shouldNotAnswerWhileFeedbackIsPostedOrCanStillBe() {
+        var review = requested(true, ReviewStatus.COMPLETE);
+        when(feedback.onWork(11L, review.getId())).thenReturn(OnWork.POSSIBLE);
+
+        listener.on(ended(review, 1, 2, 0));
 
         verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldAnswerWhenTheLastFeedbackIsWithheldAfterTheReviewEnded() {
+        var review = requested(true, ReviewStatus.COMPLETE);
+        when(feedback.onWork(11L, review.getId())).thenReturn(OnWork.WITHHELD);
+        ended(review, 1, 0, 0);
+
+        listener.on(new CommentedReviewWorkSettled(review.getId(), 11L));
+
+        verify(sink)
+                .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
+                        eq(11L),
+                        eq(22L),
+                        eq(ADDRESS),
+                        startsWith("Hephaestus reviewed this merge request"));
+    }
+
+    @Test
+    void shouldNotAnswerFeedbackThatIsWithheldWhileTheReviewRuns() {
+        var review = requested(true, ReviewStatus.RUNNING);
+        when(feedback.onWork(11L, review.getId())).thenReturn(OnWork.WITHHELD);
+        ended(review, 1, 0, 0);
+
+        listener.on(new CommentedReviewWorkSettled(review.getId(), 11L));
+
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    /** The mentor decides after the review has ended, so its review has no feedback at that moment. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackProducer.class,
+            names = {"MENTOR", "WORK_PLACE"})
+    void shouldAnswerForAMentorThatPostsNothingOnlyOnceItDecided(FeedbackProducer producer) {
+        var review = requested(true, ReviewStatus.COMPLETE, producer);
+        when(feedback.onWork(11L, review.getId())).thenReturn(OnWork.NONE);
+
+        listener.on(ended(review, 1, 0, 0));
+
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+
+        listener.on(new CommentedReviewWorkSettled(review.getId(), 11L));
+
+        verify(sink)
+                .reply(
+                        IntegrationKind.GITLAB,
+                        "44",
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus reviewed this merge request and has no comment to post here.");
+    }
+
+    @Test
+    void shouldNotAnswerWhenTheMentorDecidedToPostFeedback() {
+        var review = requested(true, ReviewStatus.COMPLETE, FeedbackProducer.MENTOR);
+        when(feedback.onWork(11L, review.getId())).thenReturn(OnWork.POSSIBLE);
+        ended(review, 1, 0, 0);
+
+        listener.on(new CommentedReviewWorkSettled(review.getId(), 11L));
+
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldSayItCouldNotReviewWhenTheReviewStoppedAfterItMeasuredSomething() {
+        var review = requested(true, ReviewStatus.FAILED);
+        when(feedback.onWork(11L, review.getId())).thenReturn(OnWork.NONE);
+
+        listener.on(ended(review, 1, 0, 0));
+
+        verify(sink)
+                .reply(
+                        eq(IntegrationKind.GITLAB),
+                        eq("44"),
+                        eq(11L),
+                        eq(22L),
+                        eq(ADDRESS),
+                        startsWith("Hephaestus could not review this merge request"));
     }
 
     @Test
@@ -342,6 +458,10 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     }
 
     private Review requested(boolean byComment, ReviewStatus status) {
+        return requested(byComment, status, FeedbackProducer.LEGACY);
+    }
+
+    private Review requested(boolean byComment, ReviewStatus status, FeedbackProducer producer) {
         var checks = new JsonMapper().createObjectNode();
         if (byComment)
             checks.putObject("commentAnswer")
@@ -355,6 +475,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .status(status)
+                .feedbackProducer(producer)
                 .checks(checks)
                 .build();
         when(reviews.findByIdAndWorkspaceId(review.getId(), 11L)).thenReturn(Optional.of(review));

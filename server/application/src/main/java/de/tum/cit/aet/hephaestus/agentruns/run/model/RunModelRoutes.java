@@ -25,12 +25,12 @@ public interface RunModelRoutes {
     boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
 
     /**
-     * Whether a call for {@code developerId} alone may go to {@code model}: their conversation, or mentor work for them.
-     * A null id is work of nobody in particular, which needs a model with a declared data-handling tier.
+     * Whether a call of a conversation for {@code developerId} may go to {@code model}. A null id is work of nobody in
+     * particular, which needs a model with a declared data-handling tier.
      */
     boolean allows(long workspaceId, @Nullable Long developerId, ModelTarget model);
 
-    /** Whether a review's call for {@code developerId} may go to {@code model}. */
+    /** Whether a call for {@code developerId} of a review, or of the mentor's work on it, may go to {@code model}. */
     boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model);
 
     /** Whether {@code model} is the workspace's model for team work. */

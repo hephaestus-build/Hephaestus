@@ -49,7 +49,7 @@ public interface SealedReviewHandoff {
         AUTHOR_INACTIVE,
         /** The account is no current, visible member of the workspace. */
         AUTHOR_NOT_MEMBER,
-        /** The account made no AI choice, or chose No AI. */
+        /** The account chose No AI. */
         AUTHOR_NOT_CONSENTING,
         /** The review's event exists for another owner, job or admission. */
         EVENT_MISMATCH

@@ -10,7 +10,10 @@ import {
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
-import { reviewDetailCompleted } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	reviewDetailCompleted,
+	reviewFeedback,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { server } from "@/mocks/server";
 
@@ -106,6 +109,54 @@ describe("a review whose results are still processed", () => {
 			unmount();
 			client.clear();
 			vi.useRealTimers();
+		}
+	});
+});
+
+describe("a review with withheld feedback", () => {
+	it("says why nothing was posted, from its feedback for the work alone", async () => {
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		let asked: URLSearchParams | undefined;
+		server.use(
+			http.get("*/workspaces/demo/practices/reviews/feedback", ({ request }) => {
+				asked = new URL(request.url).searchParams;
+				return HttpResponse.json({
+					content: [
+						{
+							...reviewFeedback[0],
+							destination: "ON_WORK",
+							state: "WITHHELD",
+							stopReason: "WORK_COPY_OFF",
+						},
+					],
+					page: 0,
+					size: 100,
+					totalElements: 1,
+					totalPages: 1,
+				});
+			}),
+			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
+				HttpResponse.json({
+					...reviewDetailCompleted,
+					feedback: { ...reviewDetailCompleted.feedback, withheld: 1 },
+				}),
+			),
+			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
+				HttpResponse.json([]),
+			),
+		);
+		const { result, unmount } = render(client);
+		try {
+			await waitFor(() =>
+				expect(result.current.nothingPosted).toBe(
+					"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
+				),
+			);
+			expect(asked?.get("reviewId")).toBe(reviewId);
+			expect(asked?.getAll("destination")).toStrictEqual(["ON_WORK"]);
+		} finally {
+			unmount();
+			client.clear();
 		}
 	});
 });

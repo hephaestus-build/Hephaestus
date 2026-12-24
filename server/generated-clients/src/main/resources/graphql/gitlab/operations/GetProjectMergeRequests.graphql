@@ -40,6 +40,10 @@ query GetProjectMergeRequests($fullPath: ID!, $first: Int!, $after: String, $upd
                 milestone {
                     id
                     iid
+                    title
+                    state
+                    webPath
+                    groupMilestone
                 }
                 userNotesCount
                 # What the pipeline said about the head, and for which head.

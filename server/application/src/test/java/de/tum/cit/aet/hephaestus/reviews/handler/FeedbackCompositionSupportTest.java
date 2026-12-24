@@ -3,20 +3,19 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -283,24 +284,35 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
     }
 
     /**
-     * ADR 0160 item 6: the mentor's practice-page call reads the earlier feedback on the page only. The review admits the
-     * practice to the conversation too, so the legacy read opens both destinations.
+     * ADR 0160 item 6: the newest pieces for the mentor's practice-page call are selected over both destinations, as for a
+     * composition of both, so a card that newer notes push out of that window is not read either. Only the copies of the
+     * cards count as read: the call leaves the notes out.
      */
     @Test
-    void shouldReadOnlyThePagesEarlierFeedbackForThePracticePage() {
-        composition.readForPracticePage(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), AT);
-        composition.read(job, admitted);
+    void shouldReadThePracticePagesCardsFromTheSharedWindow() {
+        var card = entry(FeedbackDestination.PRACTICE_PAGE);
+        var note = entry(FeedbackDestination.CONVERSATION);
+        when(copies.of(any())).thenReturn(new HistoryCopy(true, List.of(), List.of(), List.of()));
+        when(feedbackHistory.forPrivateComposition(eq(1L), eq(job.getReviewId()), eq(5L), any(), eq(30)))
+                .thenReturn(Optional.of(new PrivateFeedbackHistory(AT, 30, true, 0, List.of(note, card))));
 
+        var read = composition.readForPracticePage(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), AT);
+
+        assertThat(Objects.requireNonNull(read.privateHistory()).entries()).containsExactly(note, card);
+        verify(copies).of(any());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<PrivateFeedbackHistory.Route>> routes = ArgumentCaptor.forClass(Collection.class);
-        verify(feedbackHistory, times(2))
-                .forPrivateComposition(eq(1L), eq(job.getReviewId()), eq(5L), routes.capture(), anyInt());
-        assertThat(routes.getAllValues().getFirst())
-                .containsExactly(new PrivateFeedbackHistory.Route(11, FeedbackDestination.PRACTICE_PAGE));
-        assertThat(routes.getAllValues().getLast())
+        verify(feedbackHistory).forPrivateComposition(eq(1L), eq(job.getReviewId()), eq(5L), routes.capture(), eq(30));
+        assertThat(routes.getValue())
                 .containsExactly(
                         new PrivateFeedbackHistory.Route(11, FeedbackDestination.PRACTICE_PAGE),
                         new PrivateFeedbackHistory.Route(11, FeedbackDestination.CONVERSATION));
+    }
+
+    private static PrivateFeedbackHistory.Entry entry(FeedbackDestination destination) {
+        var row = mock(FeedbackHistoryEntry.class);
+        when(row.destination()).thenReturn(destination);
+        return new PrivateFeedbackHistory.Entry(row, List.of(), Currentness.CURRENT, false, null);
     }
 
     private static PracticePageSupport.Occurrence occurrence(ResultHistoryEntry row) {

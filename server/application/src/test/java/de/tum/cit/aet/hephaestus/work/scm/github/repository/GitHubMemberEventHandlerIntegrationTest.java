@@ -284,6 +284,28 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRemoveTheStoredCollaboratorWhoWasErasedWhenGitHubStillReportsTheirAccess() throws Exception {
+        handle(handler, loadPayload("member.added"));
+        assertThat(storedCollaborator()).isPresent();
+        databaseTestUtils.erase(gitProviderId(), "231938035", null);
+
+        handle(handler, loadPayload("member.added"));
+
+        assertThat(storedCollaborator()).isEmpty();
+    }
+
+    @Test
+    void shouldStoreNobodyWhenAnErasedPersonWhomTheMirrorNeverHeldGetsAccess() throws Exception {
+        databaseTestUtils.erase(gitProviderId(), "231938035", null);
+
+        handle(handler, loadPayload("member.added"));
+
+        assertThat(storedCollaborator()).isEmpty();
+        assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
+                .isEmpty();
+    }
+
+    @Test
     void shouldStoreNoCollaboratorWhenTheConnectionThatReadThemHasEnded() throws Exception {
         var ended = handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate));
         var added = loadPayload("member.added");

@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -162,6 +163,28 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
         assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L, 21L)))
                 .contains(inHouse);
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-23: a person who never chose gets the review of team work and its private result,
+     * and nothing else. A new purpose does not compile here until somebody decides it.
+     */
+    @ParameterizedTest
+    @EnumSource(ModelPurpose.class)
+    void shouldServeAPersonWithoutAChoiceOnlyTheReviewOfTeamWork(ModelPurpose purpose) {
+        choseNothing();
+        var ready = resolvedBinding(purpose, DataHandlingTier.IN_HOUSE, 8L);
+        var model = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
+        lenient().when(bindings.findByWorkspaceIdAndPurpose(1L, purpose)).thenReturn(List.of(ready));
+        boolean served = switch (purpose) {
+            case PRACTICE_REVIEW -> true;
+            case CONVERSATION -> false;
+        };
+
+        assertThat(routing.bindingForPeople(1L, purpose, List.of(20L)).isPresent())
+                .isEqualTo(served);
+        assertThat(routing.binding(1L, purpose, 20L)).as("their own scope").isEmpty();
+        assertThat(routing.allows(1L, 20L, model)).as("their own scope").isFalse();
     }
 
     @Test

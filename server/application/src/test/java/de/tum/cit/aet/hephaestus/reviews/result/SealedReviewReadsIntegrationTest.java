@@ -400,6 +400,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReturnOnlyTheOwnersResultWhenTheReviewAlsoHoldsAnotherPersons() {
         Result owned = owned(ResultOutcome.MET, "MENTOR");
+        assertThat(reads.onlyAbout(id(course), owned.getReviewId(), owner())).isTrue();
         UUID other = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
@@ -411,6 +412,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 .extracting(AdmittedResultSnapshot::id)
                 .containsExactly(owned.getId())
                 .doesNotContain(other);
+        assertThat(reads.onlyAbout(id(course), owned.getReviewId(), owner())).isFalse();
     }
 
     /** Canary: a result of the same review that names no person, such as a team's, never reaches the owner. */
@@ -428,6 +430,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 .extracting(AdmittedResultSnapshot::id)
                 .containsExactly(owned.getId())
                 .doesNotContain(nobodys);
+        assertThat(reads.onlyAbout(id(course), owned.getReviewId(), owner())).isFalse();
     }
 
     /** Canary: a person's result on a team review stays the team's content, so the person's page never reads it. */

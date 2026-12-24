@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -57,6 +58,11 @@ class ConnectionConfigSourceTest {
 
         var expected = new GitLabConfig(origin, 42L, null);
         assertThat(config.reconnected(new GitLabConfig(origin, 42L, null))).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldRefuseAGitLabConfigWithoutAnInstance() {
+        assertThatThrownBy(() -> new GitLabConfig(" ", 1L, null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
