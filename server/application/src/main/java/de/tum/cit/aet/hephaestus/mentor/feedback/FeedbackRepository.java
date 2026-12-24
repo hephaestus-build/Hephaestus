@@ -172,6 +172,18 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
 
+    /** The feedback that rests on any of {@code resultIds}, as a reader of {@code readableTeams} reads it. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId
+          AND f.id IN (SELECT b.feedback_id FROM feedback_basis b
+            WHERE b.workspace_id=:workspaceId AND b.result_id IN (:resultIds))
+          AND\s""" + TeamAudience.FEEDBACK_READABLE + " ORDER BY f.created_at, f.id", nativeQuery = true)
+    List<Feedback> findReadableByResults(
+            @Param("workspaceId") long workspaceId,
+            @Param("resultIds") Collection<UUID> resultIds,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
+
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Long> developerOf(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
