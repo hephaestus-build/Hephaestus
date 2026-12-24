@@ -51,7 +51,7 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         when(digests.of(originalTree)).thenReturn(OLD);
         when(digests.of(editedTree)).thenReturn(EDITED);
         var practice = practice();
-        var current = new PracticeVersion(practice, 1, originalTree, null, false, null, KEY, OLD);
+        var current = new PracticeVersion(practice, 1, originalTree, null, false, KEY, OLD);
         practice.setCurrentVersion(current);
         when(practices.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
         when(versions.findFirstByPracticeIdOrderByNumberDesc(practice.getId())).thenReturn(Optional.of(current));
@@ -77,12 +77,11 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         ((ObjectNode) stored.path("questions").get(0)).put("text", ask);
         when(digests.of(any(JsonNode.class))).thenReturn(OLD);
         var practice = practice();
-        practice.setCurrentVersion(new PracticeVersion(practice, 1, stored, null, false, null, KEY, OLD));
+        practice.setCurrentVersion(new PracticeVersion(practice, 1, stored, null, false, KEY, OLD));
         when(practices.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
         when(versions.saveAndFlush(any(PracticeVersion.class))).thenAnswer(call -> call.getArgument(0));
 
         assertThat(service.definitionOf(practice.getCurrentVersion())).isEqualTo(definition);
-        assertThat(service.isCurrent(practice, definition)).isFalse();
         var tried = service.tryOut(practice, definition, null);
         ReflectionTestUtils.setField(tried, "id", 9L);
         when(versions.findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(41L, practice.getId()))
@@ -91,7 +90,6 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
 
         var appended = service.append(practice, definition, null);
 
-        assertThat(service.isCurrent(practice, definition)).isTrue();
         assertThat(service.tryOut(practice, definition, null)).isSameAs(appended);
     }
 

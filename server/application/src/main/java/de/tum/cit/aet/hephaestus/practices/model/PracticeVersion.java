@@ -118,8 +118,11 @@ public class PracticeVersion {
     @Column(name = "dismissed_at", updatable = false)
     private @Nullable Instant dismissedAt;
 
-    /** The commit of the practice repository that the definition was read at; null for a version edited in Hephaestus. */
-    @Column(name = "source_commit", length = 64, updatable = false)
+    /**
+     * The commit that the definition was read at, when it came from a repository; null for every other version. No
+     * version gets one now (ADR 0199).
+     */
+    @Column(name = "source_commit", length = 64, insertable = false, updatable = false)
     private @Nullable String sourceCommit;
 
     /**
@@ -162,13 +165,11 @@ public class PracticeVersion {
             JsonNode definition,
             @Nullable Long createdByAccountId,
             boolean tried,
-            @Nullable String sourceCommit,
             String identityKey,
             String comparabilityClass) {
         this.identityKey = Objects.requireNonNull(identityKey);
         this.comparabilityClass = Objects.requireNonNull(comparabilityClass);
         this.tried = tried;
-        this.sourceCommit = sourceCommit;
         this.practice = Objects.requireNonNull(practice);
         this.workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
         if (number < 1 || !definition.isObject()) {

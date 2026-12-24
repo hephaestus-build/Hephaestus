@@ -275,7 +275,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 mapper.valueToTree(otherPin),
                 null,
                 true,
-                null,
                 Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
         var storedId = Objects.requireNonNull(stored.getId()).toString();
@@ -303,7 +302,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 spaced,
                 null,
                 false,
-                null,
                 Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
         practices.saveAndFlush(practice);
@@ -422,9 +420,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.content[0].practices[0].practiceName")
                 .isEqualTo(draft.name())
                 .jsonPath("$.content[0].practices[0].practiceVersionId")
-                .isEqualTo(draft.versionId())
-                .jsonPath("$.content[0].practices[0].editedIn")
-                .isEqualTo(practice.getEditedIn().name());
+                .isEqualTo(draft.versionId());
     }
 
     @Test

@@ -53,8 +53,7 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
         if (practiceIds.isEmpty()) return Map.of();
         return drafts.withDrafts(() -> practices.assignmentLabels(workspaceId, practiceIds).stream()
                 .collect(toUnmodifiableMap(
-                        PracticeRepository.AssignmentLabel::id,
-                        row -> new AssignedPractice(row.slug(), row.editedIn()))));
+                        PracticeRepository.AssignmentLabel::id, row -> new AssignedPractice(row.slug()))));
     }
 
     @Override

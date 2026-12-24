@@ -1,25 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, Inbox, Pencil, RotateCcw } from "lucide-react";
-import { useId } from "react";
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 
 import { cn } from "cn";
 import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
-import { LazyMoveToRepositoryDialog } from "@/areas/practices/admin/practices/LazyMoveToRepositoryDialog";
 import {
 	PRACTICE_SETUP_LEVEL_LABELS,
 	practiceFormLevel,
 } from "@/areas/practices/admin/practices/practice-search";
 import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { canResetToCatalog } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
-import {
-	type EditInHephaestusControl,
-	WorkspaceEditInHephaestusDialog,
-} from "@/areas/practices/admin/practices/WorkspaceEditInHephaestusDialog";
-import type { MoveToRepositoryControl } from "@/areas/practices/admin/practices/WorkspaceMoveToRepositoryDialog";
 import { WorkspacePracticeDefinition } from "@/areas/practices/admin/practices/WorkspacePracticeDefinition";
-import { WorkspacePracticeEditedInHephaestusNote } from "@/areas/practices/admin/practices/WorkspacePracticeEditedInHephaestusNote";
-import { WorkspacePracticeEditedInNote } from "@/areas/practices/admin/practices/WorkspacePracticeEditedInNote";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -44,10 +35,6 @@ export interface WorkspacePracticePanelProps {
 	/** Where the level sits, from the drawer. */
 	path: LevelPath;
 	onResetToCatalog: () => void;
-	/** Edit in Hephaestus, for a practice edited in the practice repository. */
-	editInHephaestus: EditInHephaestusControl;
-	/** Move to repository, for a practice edited in Hephaestus. */
-	moveToRepository: MoveToRepositoryControl;
 }
 
 export function WorkspacePracticePanel({
@@ -56,13 +43,7 @@ export function WorkspacePracticePanel({
 	nested,
 	path,
 	onResetToCatalog,
-	editInHephaestus,
-	moveToRepository,
 }: WorkspacePracticePanelProps) {
-	const editLinkId = useId();
-	const moveId = useId();
-	const editInHephaestusId = useId();
-
 	if (state.status !== "ready") {
 		return (
 			<>
@@ -90,11 +71,8 @@ export function WorkspacePracticePanel({
 
 	const { practice, definitionOptions, groupName } = state;
 	const definition = currentDefinition(practice);
-	// Its folder in the practice repository holds its definition and group, so nothing here may change
-	// them: the server refuses an edit, a reset and an accepted catalog update for it.
-	const editedInRepository = practice.editedIn === "REPOSITORY";
 	const updateWaiting = practice.catalogOrigin.state === "UPDATE_WAITING";
-	const resettable = !editedInRepository && canResetToCatalog(practice.catalogOrigin);
+	const resettable = canResetToCatalog(practice.catalogOrigin);
 
 	return (
 		<>
@@ -109,15 +87,6 @@ export function WorkspacePracticePanel({
 
 			<DrawerBody>
 				<div className="space-y-6">
-					{editedInRepository && (
-						<WorkspacePracticeEditedInNote
-							workspaceSlug={workspaceSlug}
-							editInHephaestusId={editInHephaestusId}
-							repositoryName={editInHephaestus.repositoryName}
-							sourceCommit={practice.currentVersion.sourceCommit}
-							onEditInHephaestus={() => editInHephaestus.onConfirmingChange(true)}
-						/>
-					)}
 					<WorkspacePracticeDefinition
 						practice={practice}
 						definitionOptions={definitionOptions}
@@ -148,15 +117,6 @@ export function WorkspacePracticePanel({
 							)
 						}
 					/>
-					{/* Absent while the practice repository is unknown: it offers nothing that may not be. */}
-					{!editedInRepository && moveToRepository.repository !== undefined && (
-						<WorkspacePracticeEditedInHephaestusNote
-							workspaceSlug={workspaceSlug}
-							repository={moveToRepository.repository}
-							moveId={moveId}
-							onMoveToRepository={moveToRepository.onOpen}
-						/>
-					)}
 				</div>
 			</DrawerBody>
 
@@ -169,42 +129,13 @@ export function WorkspacePracticePanel({
 				>
 					<ClipboardCheck /> See review outcomes
 				</Link>
-				{!editedInRepository && (
-					<DetailStackLink
-						id={editLinkId}
-						entry={practiceFormLevel(practice.slug)}
-						className={cn(buttonVariants(), "w-full sm:w-auto")}
-					>
-						<Pencil /> Edit practice
-					</DetailStackLink>
-				)}
+				<DetailStackLink
+					entry={practiceFormLevel(practice.slug)}
+					className={cn(buttonVariants(), "w-full sm:w-auto")}
+				>
+					<Pencil /> Edit practice
+				</DetailStackLink>
 			</DrawerFooter>
-
-			{/* Outside the notice, which leaves when the practice becomes editable: the request ends in
-			    the same render that shows Edit practice, so the dialog's final focus lands there. */}
-			<WorkspaceEditInHephaestusDialog
-				practiceName={definition.name}
-				// A practice that is editable never asks: the hook owns the request, and this only keeps a
-				// confirmation from showing over a practice that is no longer edited in the repository.
-				control={{
-					...editInHephaestus,
-					confirming: editInHephaestus.confirming && editedInRepository,
-				}}
-				finalFocus={() => document.getElementById(editLinkId)}
-			/>
-			{/* Outside the notes for the same reason: the move ends in the render that shows the practice
-			    read-only, so focus lands on Edit in Hephaestus, and a cancel on Move to repository. */}
-			<LazyMoveToRepositoryDialog
-				practiceName={definition.name}
-				practiceSlug={practice.slug}
-				// A practice edited in the repository never asks to move there.
-				control={
-					editedInRepository ? { ...moveToRepository, request: undefined } : moveToRepository
-				}
-				finalFocus={() =>
-					document.getElementById(editInHephaestusId) ?? document.getElementById(moveId)
-				}
-			/>
 		</>
 	);
 }

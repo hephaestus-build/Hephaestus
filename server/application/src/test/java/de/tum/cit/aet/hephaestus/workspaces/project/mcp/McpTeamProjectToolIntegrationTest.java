@@ -827,7 +827,6 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                         0,
                         s.account().getId(),
                         state,
-                        null,
                         null))
                 .getId()));
     }

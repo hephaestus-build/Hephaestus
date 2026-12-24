@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first.
+**Amended by:** [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md): the repository part ends. Decisions 2 to 5 no longer apply, and decision 1 and decisions 6 to 13 hold ([update of 2026-12-24](#update--2026-12-24-no-repository-edits-practices)). The [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -184,10 +184,7 @@ Not enforced. Each other rule gets its check in the pull request that ships it, 
 - decision 6: a standing test that skips an observation sealed in Off;
 - decision 7: `DraftPracticeFilterArchTest` fails on a native read of practices that names no state, and `PracticeDraftControllerIntegrationTest` fails when selection or the practice catalog sees a draft, or when a tried version becomes current or enters the history.
 
-Decisions 2–5 are enforced for Sync now:
-
-- `PracticeRepositorySyncTest` fails when an invalid or unreadable folder changes a practice, when a removed folder does not add Reviewed by Nobody, when a folder changes a practice edited in Hephaestus, when a second sync of the same commit writes, when a version that cannot be retired stops the other folders, or when a sync applies under a setting that changed or after another sync that finished while it read.
-- `PracticeRepositorySyncIntegrationTest` fails when a new or taken-over practice is not edited in the repository with feedback mode Off and the commit on its version, when a restored folder does not add a version, when a tried review digest is reported as untried, when a version on an older source contract stops the sync, or when a practice moved to the repository while the folders were read is retired.
+Decisions 2 to 5 ended on 2026-12-24, and their tests with them.
 
 Decisions 8 and 9 are enforced:
 
@@ -345,6 +342,24 @@ A mandatory trial invites empty runs.
 - Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
 
 `McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
+
+## Update — 2026-12-24: no repository edits practices
+
+[ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ends the repository part of this record.
+A practice is edited in Hephaestus only.
+
+| Part of this record | Now |
+|---|---|
+| Decision 1, the practice file | Holds. It is a format for download, for the check of a folder and for a draft from an MCP client. |
+| Decisions 2 to 5, the practice repository | End, with their confirmation and the [update of 2026-11-22](#update--2026-11-22-sync-now-its-report-and-its-tools). |
+| Decision 6, feedback mode Off | Holds. |
+| Decision 7, draft practices | Holds, except that no sync puts a draft practice in use. |
+| Decisions 8 to 12, trials and cases | Hold, with their updates and amendments. |
+| Decision 13, coding agents | Holds. An agent reads the files that `export_practice` gives. |
+| The amendment of 2026-12-07 | Holds for each change of a practice in Hephaestus. It names decision 5 only for the feedback mode, which a changed practice still keeps. |
+| The amendment of 2026-12-15 | Holds, except the sentence about a repository review and a sync. |
+
+The first revisit trigger, more than one repository, no longer applies.
 
 ## Revisit trigger
 

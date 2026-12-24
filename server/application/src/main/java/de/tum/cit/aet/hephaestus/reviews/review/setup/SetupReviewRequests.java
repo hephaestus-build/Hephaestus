@@ -113,10 +113,7 @@ public class SetupReviewRequests {
             refusal.getBody()
                     .setDetail("Hephaestus reviews none of the practices in this review setup now. People or nobody"
                             + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
-                            + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
-                            + " For a practice edited in the practice repository, change or restore its folder"
-                            + " there and sync the repository, or choose Edit in Hephaestus on the practice"
-                            + " first.");
+                            + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus.");
             throw refusal;
         }
         return switch (request.item()) {

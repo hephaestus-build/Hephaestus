@@ -291,7 +291,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                                 0,
                                 review.request().requestedById(),
                                 PracticeState.ACTIVE,
-                                null,
                                 null))
                         .getId()));
         var request = ReviewRequest.builder()

@@ -28,7 +28,8 @@ final class TableOwners {
             "account_public_activity_hidden_by_default", "accounts",
             "restore_barrier", "delivery",
             "reply_coverage", "mentor",
-            "support_share", "mentor");
+            "support_share", "mentor",
+            "workspace_practice_repository", "practices");
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

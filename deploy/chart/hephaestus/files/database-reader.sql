@@ -301,7 +301,7 @@ DECLARE
             "removed_at"],
         "review_setup_practice": ["setup_id", "practice_id", "workspace_id"],
         "practice": ["id", "workspace_id", "slug", "kind", "group_id", "state", "current_version_id", "feedback_mode",
-            "catalog_slug", "edited_in", "created_at", "updated_at"],
+            "catalog_slug", "created_at", "updated_at"],
         "result": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "tried", "source_commit",
             "identity_key", "comparability_class", "created_at"],
