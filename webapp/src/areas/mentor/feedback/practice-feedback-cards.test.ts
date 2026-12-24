@@ -226,15 +226,21 @@ describe("toFeedbackCard", () => {
 		expect(toFeedbackCard({ ...feedback, nextStep: null }, [group]).nextStep).toBe("");
 	});
 
-	it("leaves a card the reader disagreed with open, on the day it was written", () => {
-		// A disagreement is an answer, not a closure: the server closes nothing, so the card keeps
-		// the condition that would tick it.
-		const card = toFeedbackCard({ ...feedback, ...answered("DISAGREE") }, [group]);
-		expect(card).toMatchObject({ state: "open", timestamp: new Date("2026-08-20T10:05:00Z") });
+	it("closes a card the reader disagreed with, unresolved, and says how to open it again", () => {
+		const card = toFeedbackCard(
+			{
+				...feedback,
+				...answered("DISAGREE"),
+				closedAt: new Date("2026-09-09T14:10:00Z"),
+				closedBy: "DISAGREED",
+			},
+			[group],
+		);
+		expect(card).toMatchObject({ state: "closed", timestamp: new Date("2026-09-09T14:10:00Z") });
 		expect(card.condition).toStrictEqual([
 			{
 				type: "text",
-				text: "Resolves on its own once three pieces of work in a row come back clean",
+				text: "Closed on 9 September · you disagreed. Select Disagree again to open it.",
 			},
 		]);
 	});
@@ -297,7 +303,9 @@ describe("card copy", () => {
 				[group],
 			),
 			toFeedbackCard({ ...feedback, closedAt, closedBy: "PRACTICE_CHANGED" }, [group]),
-			toFeedbackCard({ ...feedback, ...answered("DISAGREE") }, [group]),
+			toFeedbackCard({ ...feedback, ...answered("DISAGREE"), closedAt, closedBy: "DISAGREED" }, [
+				group,
+			]),
 			toFeedbackCard({ ...feedback, withdrawn: true, body: null, nextStep: null }, [group]),
 		];
 		const copy = cards.flatMap((card) => wordsOf(card.condition));
