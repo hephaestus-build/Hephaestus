@@ -148,6 +148,24 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(ada))
                 .singleElement()
                 .satisfies(seen -> assertThat(seen.plan()).isEqualTo(PLAN));
+
+        // The names of both kinds of moment, as the generated clients send and read them.
+        var moments = List.of(
+                Map.of("type", "AROUND_MILESTONE", "key", "before-merged"), Map.of("type", "WEEKLY", "key", "monday"));
+        ask(
+                        HttpMethod.PUT,
+                        admin,
+                        at(published, "/draft"),
+                        Map.of("revision", published.revision(), "draft", Map.of("moments", moments)))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        ask(HttpMethod.GET, admin, at(published, ""), null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.draft.moments[*].type")
+                .isEqualTo(List.of("AROUND_MILESTONE", "WEEKLY"));
     }
 
     @Test

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.Valid;
@@ -97,7 +98,14 @@ record PlanDocument(
             implements KnownFieldsOnly {}
 
     /** A good time to help. The stored JSON holds the type names. */
-    @Schema(name = "PlanMoment")
+    // The mapping names the values that Jackson writes: without it OpenAPI takes the schema names as the values.
+    @Schema(
+            name = "PlanMoment",
+            discriminatorProperty = "type",
+            discriminatorMapping = {
+                @DiscriminatorMapping(value = "AROUND_MILESTONE", schema = AroundMilestone.class),
+                @DiscriminatorMapping(value = "WEEKLY", schema = Weekly.class),
+            })
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
     @JsonSubTypes({
         @JsonSubTypes.Type(value = AroundMilestone.class, name = "AROUND_MILESTONE"),
