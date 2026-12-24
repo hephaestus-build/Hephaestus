@@ -784,6 +784,10 @@ It uses none of the changed material.
 The record dates its read with `basis.captured_at`.
 This time is not the provider event time, the request time or a sync observation time.
 `basis.mirror_synced_at` dates the status fields separately.
+
+`additions`, `deletions` and `changed_files` are the provider's counts. The record leaves them out while they are not known.
+They do not come from the captured diff, because the freshness check reads this record without the diff and must get the same one.
+
 A current capture does not recover material of an earlier version.
 Records from earlier releases can name `admission_fields` and `admitted_at`.
 Readers keep those declarations as recorded.

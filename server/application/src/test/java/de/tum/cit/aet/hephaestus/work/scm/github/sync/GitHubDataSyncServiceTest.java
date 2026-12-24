@@ -666,6 +666,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         // The sub-syncs still run rather than being skipped as "repoUnchanged".
         verify(issueSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
+        verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
     }
@@ -791,6 +792,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         service.syncSyncTarget(target);
 
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), eq("cursor-1"), any());
+        verify(pullRequestSyncService, never()).readUnknownCounts(any(), any());
         verify(syncTargetProvider)
                 .updateRecentWindow(
                         SYNC_TARGET_ID,

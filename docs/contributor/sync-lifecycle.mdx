@@ -61,12 +61,33 @@ If the ID is absent or different, the sync stops for that repository. Earlier pa
 
 An update can omit counts and discussion-lock state. On an existing issue, pull request or merge
 request, an absent value preserves the stored value. An explicit zero count or unlocked state
-replaces it. Insert defaults apply only to new rows.
-A GitHub pull request payload without commits, such as in a review thread event, is read as one without counts.
+replaces it. Insert defaults apply only to new rows. The commit, line and file counts below have their own rule.
+
+The GitHub events of a review, a review comment and a review thread carry a pull request without its counts and without `merged`.
+A merge time is a merge, also when the flag is absent.
+The commit, line and file counts of a pull or merge request describe one diff:
+
+- A payload without the counts keeps the stored ones for the same head and target. With another head or target, the counts become unknown.
+- A new row has known counts only when its payload carries all four.
+- `read_whole_at` holds the time of the last read that carried all four for the stored head and target.
+  A row without this time and without commits has unknown counts. A row from before this column has known counts when it has commits.
+
+Reviews, conversations and practice scripts leave out a count that is not known.
+
+A GitHub sync first reads the changed pull requests of a repository.
+After a complete pass, it tries to read up to 20 live ones with unknown counts again by number.
+It does this also when no pull request changed since the last sync.
+It chooses them at random, so those whose read always fails do not keep the others out. A critical rate limit stops it.
+A GitLab merge request sync fills in the counts of each merge request that it reads.
+
+The repair of the activity ledger adds the merge of a pull request that has a merge time.
+It removes the entry that the same pull request was closed. An entry from before the merge stays, unless it has the closing time that is stored now.
 
 GitLab merge request sync treats an absent or failed count or lock field as unknown. Each field is
 checked at its own GraphQL error path, so an error in one field does not discard valid sibling
 values. An unknown note count cannot skip discussion sync.
+The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
+has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
 ### A provider limits requests
 
@@ -410,7 +431,7 @@ For these, the compare and the write are one step, also when a sync writes the s
   This rule applies to pull and merge requests, issues, milestones, comments, reviews, review comments, notes, diff notes and Outline documents.
 - An undated snapshot cannot replace a dated row.
 - Equal webhook versions keep the stored core fields, labels and assignees.
-  An authoritative issue, milestone or GitLab merge request sync can refresh an equal version.
+  An authoritative issue, milestone, pull request or merge request sync can refresh an equal version.
   A milestone sync needs this, because issue counts change without a new `updated_at`.
   Its request-start time must be later than `lastSyncAt`.
   A GitLab merge request read must also start after its stored readiness read.
@@ -424,6 +445,12 @@ For these, the compare and the write are one step, also when a sync writes the s
   The row keeps its earlier `updated_at`.
   A late event between the comment and the review can set an older head, text or state.
   The next event or sync corrects them.
+  A sync that fills in counts at the stored version reports no new head for them.
+  The read by number of a pull request with unknown counts records no occasion at the stored version.
+  This is also true when it finds a closing reference or other text.
+  If the provider has a newer version, that read is processed as any other sync change.
+- GitHub sends an empty pull request description as null in a webhook and as an empty text in a sync. Both are stored as null.
+  A row that already holds the empty text keeps it, because its reviewed version was calculated from it.
 - An Outline delete or archive of a document without a version reads current provider state before it changes the mirror.
 - An Outline delete of a document with a version clears only an older copy.
   The delete of a collection has no version. It clears only the documents that are older than its delivery.
