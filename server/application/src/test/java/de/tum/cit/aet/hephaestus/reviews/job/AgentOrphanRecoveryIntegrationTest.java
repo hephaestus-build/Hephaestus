@@ -655,18 +655,20 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
         UUID colleaguesJob = runningJobOwnedBy("narrowed-colleague", Instant.now(), 0);
         long reviewed = reviewedPerson(jobId);
-        reviewedPerson(colleaguesJob);
+        long colleague = reviewedPerson(colleaguesJob);
+        jdbc.update("UPDATE membership SET role = 'ADMIN' WHERE account_id = ?", colleague);
         AgentRunFence colleagues = RuntimeJobTestData.fence(
                 jdbc, jobRepository.findById(colleaguesJob).orElseThrow());
         assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
                 .doesNotThrowAnyException();
 
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", reviewed);
+        jdbc.update("UPDATE membership SET role = 'MEMBER' WHERE account_id = ?", colleague);
 
         assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(AuthorityRefusedException.class);
         assertThatCode(() -> authority.require(colleagues, AuthorityBoundary.CONTEXT_READ))
-                .as("the review of a colleague goes on")
+                .as("the review of a colleague goes on, also when they lose a role")
                 .doesNotThrowAnyException();
         // A second refusal of the same claim, as a parallel call of the runner makes, finds the job ended already.
         assertThatCode(() -> transactionTemplate.executeWithoutResult(

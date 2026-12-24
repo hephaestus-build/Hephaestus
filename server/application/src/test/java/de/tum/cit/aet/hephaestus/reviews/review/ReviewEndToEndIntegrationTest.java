@@ -1326,6 +1326,52 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .noneSatisfy(call -> assertThat(call.path()).isIn("completions", "stage-result", "admit-results"));
     }
 
+    /**
+     * An admin starts a trial and loses the role while it runs. The workspace asked for the trial, so it runs to its end.
+     * Only an admin can read what it found, at the time of the read, and a trial sends no feedback.
+     */
+    @Test
+    void shouldFinishATrialAndShowNothingOfItToItsRequesterWhoIsNoAdminAnyMore() {
+        var work = work(IdentityProviderType.GITHUB);
+        long workspace = work.workspace().getId();
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        var admin = persistUser("trial-admin-" + UUID.randomUUID());
+        ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
+        long account = accountId(admin);
+        UUID trial = reviews.request(ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(work.item().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(account)
+                .practiceIds(List.of(practice.getId()))
+                .build());
+        sandbox.prepare(() -> {
+            readTrial(work, trial, account).expectStatus().isOk().expectBody(Void.class);
+            jdbc.update(
+                    "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                    workspace,
+                    account);
+        });
+
+        runtime.settle(trial);
+
+        assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
+        readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
+        assertNoResultAndNoFeedback(work, trial);
+    }
+
+    private WebTestClient.ResponseSpec readTrial(Work work, UUID trial, long account) {
+        return client.get()
+                .uri(
+                        "/workspaces/{slug}/practice-trials/{trial}",
+                        work.workspace().getWorkspaceSlug(),
+                        trial)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account))
+                .exchange();
+    }
+
     private Map<String, @Nullable Object> reviewRow(UUID reviewId) {
         return jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id = ?", reviewId);
     }

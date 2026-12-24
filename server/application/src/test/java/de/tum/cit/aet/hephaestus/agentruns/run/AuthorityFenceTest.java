@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -54,6 +55,9 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private WebTestClient client;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -166,6 +170,35 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(AuthorityRefusedException.class);
         assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.FAILED);
+    }
+
+    /** No read of a running question rests on the asker's role, and each staff read asks for the role of now. */
+    @Test
+    void shouldLetTheQuestionOfAFormerAdminGoOnAndRefuseTheirNextStaffRead() {
+        User admin = persistUser("mentor");
+        ensureMembership(workspace, admin, Membership.WorkspaceRole.ADMIN);
+        long account = accountId(admin);
+        signInAndChooseCloud(account);
+        ConversationTurn turn = runningTurn(conversations.findOrCreateMain(workspace.getId(), account));
+        staffReadOfReviews().expectStatus().isOk().expectBody(Void.class);
+
+        jdbc.update(
+                "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
+
+        assertThatCode(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.RUNNING);
+        staffReadOfReviews().expectStatus().isForbidden().expectBody(Void.class);
+    }
+
+    /** Signs in as the user with the login {@code mentor}, who has no instance role. */
+    private WebTestClient.ResponseSpec staffReadOfReviews() {
+        return client.get()
+                .uri("/workspaces/{slug}/practices/reviews/results", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))
+                .exchange();
     }
 
     @Test

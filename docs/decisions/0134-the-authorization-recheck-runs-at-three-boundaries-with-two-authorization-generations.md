@@ -116,5 +116,6 @@ One rule now says if work for a person may go on (`ServingRequest`), so the rech
 - A send of feedback asks the same rule. It holds the rows behind the answer until the write is recorded as started.
 - A check during a pause of the workspace ends the run.
 - A run without a workspace keeps the account generation. The first claim of a run that the server holds still compares its stamp.
+- A lost workspace role ends no run, because no read of a running question or review depends on the role. Each route that needs a role asks for it at the request.
 
 The three boundaries, the order at a boundary and the rule for a write that may have started stay.
