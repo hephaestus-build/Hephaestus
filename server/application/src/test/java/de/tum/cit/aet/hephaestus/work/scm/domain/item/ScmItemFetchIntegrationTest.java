@@ -464,7 +464,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             assertThat(outcome.messagesAtLeast(Level.WARN))
                     .singleElement()
                     .asString()
-                    .contains("outcome=PROVIDER_ERROR")
+                    .contains("outcome=PROVIDER_ERROR", "reason=IllegalStateException")
                     .doesNotContain("private detail");
         }
         assertDiscussionOutcome("provider_error");
@@ -739,7 +739,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             when(clients.forScope(eq(item.workspaceId()), any()))
                     .thenAnswer(call -> application.forScope(item.workspaceId(), call.<Duration>getArgument(1)));
 
-            assertThat(discussionReader().read(item.workspaceId(), target))
+            assertThat(discussionReader().read(item.workspaceId(), target).outcome())
                     .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         }
 
@@ -818,7 +818,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 reading,
                 () -> assertThat(reading).as("the reader waits for the issue").isNotDone());
 
-        assertThat(reading.get(20, TimeUnit.SECONDS)).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+        assertThat(reading.get(20, TimeUnit.SECONDS).outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         assertThat(issueComments.countByIssueId(issueId)).isOne();
         var stored = issues.findById(issueId).orElseThrow();
         assertThat(stored.getTitle()).isEqualTo("Document the change again");

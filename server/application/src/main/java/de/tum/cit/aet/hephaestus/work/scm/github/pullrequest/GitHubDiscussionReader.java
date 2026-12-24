@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -53,14 +54,14 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public Outcome read(long workspaceId, Target target) {
-        if (clients.isRateLimitCritical(workspaceId)) return Outcome.RATE_LIMITED;
+    public ScmDiscussionRead read(long workspaceId, Target target) {
+        if (clients.isRateLimitCritical(workspaceId)) return ScmDiscussionRead.of(Outcome.RATE_LIMITED);
         String path = target.repositoryPath();
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
         // Neither webhook count includes a review with no inline comments.
         boolean pull = target.pullRequest();
         var grant = sourceWrites.find(workspaceId, IntegrationKind.GITHUB).orElse(null);
-        if (grant == null) return Outcome.NOT_ADMITTED;
+        if (grant == null) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         var response = clients.forScope(workspaceId, properties.graphqlTimeout())
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
@@ -69,15 +70,18 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 .variable("first", 50)
                 .execute()
                 .block();
-        if (response == null) return Outcome.PROVIDER_ERROR;
-        if (!response.isValid() || !response.getErrors().isEmpty())
-            return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;
+        if (response == null) return ScmDiscussionRead.providerError("no response");
+        String refusal = ScmGraphQlRead.refusal(response);
+        if (refusal != null)
+            return ScmGraphQlRead.rateLimited(response)
+                    ? ScmDiscussionRead.of(Outcome.RATE_LIMITED)
+                    : ScmDiscussionRead.providerError(refusal);
         String root = pull ? "repository.pullRequest" : "repository.issue";
         var conversation = response.field(root + ".comments");
-        var coverage = page(conversation.getValue());
-        if (coverage != Outcome.WHOLE) return coverage;
+        var coverage = page("comments", conversation.getValue());
+        if (coverage.outcome() != Outcome.WHOLE) return coverage;
         var messages = EmbeddedCommentsDTO.fromConnection(conversation.toEntity(GHIssueCommentConnection.class), path);
-        if (messages.comments().size() != messages.totalCount()) return Outcome.COUNT_MISMATCH;
+        if (messages.comments().size() != messages.totalCount()) return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
         if (!pull) {
             return store(grant, () -> {
                 var issue =
@@ -92,23 +96,24 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         }
         var decisions = response.field(root + ".reviews");
         var discussion = response.field(root + ".reviewThreads");
-        coverage = page(decisions.getValue());
-        if (coverage != Outcome.WHOLE) return coverage;
-        coverage = page(discussion.getValue());
-        if (coverage != Outcome.WHOLE) return coverage;
+        coverage = page("reviews", decisions.getValue());
+        if (coverage.outcome() != Outcome.WHOLE) return coverage;
+        coverage = page("reviewThreads", discussion.getValue());
+        if (coverage.outcome() != Outcome.WHOLE) return coverage;
         if (!(response.field(root + ".reviewThreads.nodes").getValue() instanceof List<?> nodes))
-            return Outcome.PROVIDER_ERROR;
+            return ScmDiscussionRead.providerError("unreadable reviewThreads.nodes");
         for (var node : nodes) {
-            if (!(node instanceof Map<?, ?> thread)) return Outcome.PROVIDER_ERROR;
-            coverage = page(thread.get("comments"));
-            if (coverage != Outcome.WHOLE) return coverage;
+            if (!(node instanceof Map<?, ?> thread))
+                return ScmDiscussionRead.providerError("unreadable node in reviewThreads.nodes");
+            coverage = page("reviewThreads.nodes.comments", thread.get("comments"));
+            if (coverage.outcome() != Outcome.WHOLE) return coverage;
         }
         var submitted =
                 EmbeddedReviewsDTO.fromConnection(decisions.toEntity(GHPullRequestReviewConnection.class), path);
         var inline = EmbeddedReviewThreadsDTO.fromConnection(
                 discussion.toEntity(GHPullRequestReviewThreadConnection.class), path);
         if (submitted.reviews().size() != submitted.totalCount()
-                || inline.threads().size() != inline.totalCount()) return Outcome.COUNT_MISMATCH;
+                || inline.threads().size() != inline.totalCount()) return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
         return store(grant, () -> {
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
             if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
@@ -120,11 +125,11 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         });
     }
 
-    private Outcome store(SourceGrant grant, Supplier<Outcome> write) {
+    private ScmDiscussionRead store(SourceGrant grant, Supplier<Outcome> write) {
         try {
-            return sourceWrites.write(grant, write);
+            return ScmDiscussionRead.of(sourceWrites.write(grant, write));
         } catch (ConnectionEndedException e) {
-            return Outcome.NOT_ADMITTED;
+            return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         }
     }
 
@@ -157,16 +162,19 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     // Missing fields can decode to zero or false. Require an explicit last page and every node it counts.
-    private static Outcome page(@Nullable Object value) {
-        if (!(value instanceof Map<?, ?> connection)
-                || !(connection.get("pageInfo") instanceof Map<?, ?> page)
-                || !(page.get("hasNextPage") instanceof Boolean more)) return Outcome.PROVIDER_ERROR;
-        if (more) return Outcome.PARTIAL_MORE_PAGES;
+    private static ScmDiscussionRead page(String list, @Nullable Object value) {
+        if (!(value instanceof Map<?, ?> connection)) return ScmDiscussionRead.providerError("unreadable " + list);
+        if (!(connection.get("pageInfo") instanceof Map<?, ?> page)
+                || !(page.get("hasNextPage") instanceof Boolean more))
+            return ScmDiscussionRead.providerError("unreadable " + list + ".pageInfo.hasNextPage");
+        if (more) return ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES);
+        if (!(connection.get("nodes") instanceof List<?> nodes))
+            return ScmDiscussionRead.providerError("unreadable " + list + ".nodes");
         long count = count(connection.get("totalCount"));
-        if (!(connection.get("nodes") instanceof List<?> nodes)
-                || count < 0
-                || nodes.stream().anyMatch(node -> !(node instanceof Map<?, ?>))) return Outcome.PROVIDER_ERROR;
-        return count == nodes.size() ? Outcome.WHOLE : Outcome.COUNT_MISMATCH;
+        if (count < 0) return ScmDiscussionRead.providerError("unreadable " + list + ".totalCount");
+        if (nodes.stream().anyMatch(node -> !(node instanceof Map<?, ?>)))
+            return ScmDiscussionRead.providerError("unreadable node in " + list + ".nodes");
+        return ScmDiscussionRead.of(count == nodes.size() ? Outcome.WHOLE : Outcome.COUNT_MISMATCH);
     }
 
     /** The count, or -1 without one. The mapper for GitHub reads each whole number of an untyped answer as a long. */

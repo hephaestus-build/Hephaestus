@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -432,15 +433,18 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         more.put("totalCount", 1);
         more.put("pageInfo", Map.of("hasNextPage", true));
         var unfinishedThread = pageOf(List.of(thread(more)));
+        var noCount = ScmDiscussionRead.providerError("unreadable reviewThreads.totalCount");
         for (var incomplete : List.of(
-                Map.entry(Outcome.PROVIDER_ERROR, Map.of("comments", empty, "reviewThreads", empty)),
-                Map.entry(Outcome.PARTIAL_MORE_PAGES, discussion(more, empty, empty)),
-                Map.entry(Outcome.PARTIAL_MORE_PAGES, discussion(empty, more, empty)),
-                Map.entry(Outcome.PARTIAL_MORE_PAGES, discussion(empty, empty, unfinishedThread)),
-                Map.entry(Outcome.COUNT_MISMATCH, discussion(empty, counted(1), empty)),
-                Map.entry(Outcome.PROVIDER_ERROR, discussion(empty, empty, counted(null))),
-                Map.entry(Outcome.PROVIDER_ERROR, discussion(empty, empty, counted(-1))),
-                Map.entry(Outcome.PROVIDER_ERROR, discussion(empty, empty, counted(0.5))))) {
+                Map.entry(
+                        ScmDiscussionRead.providerError("unreadable reviews"),
+                        Map.of("comments", empty, "reviewThreads", empty)),
+                Map.entry(ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES), discussion(more, empty, empty)),
+                Map.entry(ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES), discussion(empty, more, empty)),
+                Map.entry(ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES), discussion(empty, empty, unfinishedThread)),
+                Map.entry(ScmDiscussionRead.of(Outcome.COUNT_MISMATCH), discussion(empty, counted(1), empty)),
+                Map.entry(noCount, discussion(empty, empty, counted(null))),
+                Map.entry(noCount, discussion(empty, empty, counted(-1))),
+                Map.entry(noCount, discussion(empty, empty, counted(0.5))))) {
             answer("pullRequest", incomplete.getValue());
             assertThat(reader.read(workspaceId, target)).isEqualTo(incomplete.getKey());
             assertThat(jdbc.queryForObject(
@@ -450,7 +454,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
         answerDiscussion("GetPullRequestDiscussion", "pullRequest", discussion(empty, empty, empty));
 
-        assertThat(reader.read(workspaceId, target)).isEqualTo(Outcome.WHOLE);
+        assertThat(reader.read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForObject(
                         "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
                 .isTrue();
@@ -470,13 +474,13 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "GetPullRequestDiscussion",
                 "pullRequest",
                 discussion(none, none, pageOf(List.of(thread(pageOf(List.of(root)))))));
-        assertThat(discussionReader().read(workspaceId, target)).isEqualTo(Outcome.WHOLE);
+        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
         answerDiscussion(
                 "GetPullRequestDiscussion",
                 "pullRequest",
                 discussion(none, none, pageOf(List.of(thread(pageOf(List.of(root, inlineComment(4))))))));
 
-        assertThat(discussionReader().read(workspaceId, target)).isEqualTo(Outcome.WHOLE);
+        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
 
         assertThat(jdbc.queryForList(
                         "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
@@ -660,7 +664,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "pullRequest",
                 discussion(pageOf(List.of(message)), pageOf(List.of(review)), pageOf(List.of(thread(replies)))));
 
-        var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(pull));
+        var outcome = discussionReader()
+                .read(workspaceId, ScmDiscussionSource.Target.of(pull))
+                .outcome();
 
         assertThat(outcome).isEqualTo(expected);
         var storedPull = pullRequests.findById(id).orElseThrow();
@@ -748,7 +754,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         if (more || expected == Outcome.COUNT_MISMATCH) page.put("totalCount", 2);
         answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
 
-        var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(saved));
+        var outcome = discussionReader()
+                .read(workspaceId, ScmDiscussionSource.Target.of(saved))
+                .outcome();
 
         assertThat(outcome).isEqualTo(expected);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))

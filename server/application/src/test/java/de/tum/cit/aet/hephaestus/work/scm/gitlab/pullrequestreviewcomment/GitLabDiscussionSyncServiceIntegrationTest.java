@@ -924,9 +924,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));
-        when(responses.handle(eq(response), anyString(), any()))
-                .thenReturn(new GitLabGraphQlResponseHandler.HandleResult(
-                        GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE, null));
+        when(response.isValid()).thenReturn(true);
         when(responses.isWholePage(response, "project.mergeRequest.discussions"))
                 .thenReturn(true);
         var parentId = mock(ClientResponseField.class);
