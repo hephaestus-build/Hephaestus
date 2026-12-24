@@ -412,8 +412,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             ExchangeFunction answers, PersonProcessingSuppression suppression) {
         var gitlab = GitLabCallsFixture.over(
                 sourceCredentials, () -> applicationWebClients.clone().exchangeFunction(answers));
-        var properties = mock(GitLabSyncProperties.class);
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(10), Duration.ofSeconds(10), Duration.ZERO);
         return new GitLabCommitIdentityProvider(
                 new GitLabGraphQlClientProvider(gitlab),
                 properties,

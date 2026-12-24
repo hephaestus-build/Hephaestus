@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +54,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -127,9 +125,8 @@ public final class MentorModelProxy {
             MentorDispatchFence fence,
             RunModelRouteReader routes,
             Supplier<@Nullable ProxyRefusal> policy) {
-        // No pool slows down, so the gateway never waits out a provider's refusal: the caller hears it at once. An
-        // unanswered mock would say "wait no time", and the gateway would ask again.
-        var permits = permits(() -> true, null);
+        // No pool slows down, so the gateway never waits out a provider's refusal: the caller hears it at once.
+        var permits = LlmCallPermitsTestFixtures.admitting();
         var requestPolicy = mock(ProxyRequestPolicy.class);
         when(requestPolicy.refusal(any())).thenAnswer(call -> policy.get());
         var owners = CallOwnerFixtures.owners(
@@ -161,8 +158,8 @@ public final class MentorModelProxy {
     /**
      * A person's own questions on the real model gateway: the lease check over {@code leases}, the context's dispatch
      * grant, ledger and catalog, and {@code provider} in place of the model's host. The pool admits a call while {@code
-     * poolHasRoom} holds; otherwise the call's wait ends without a permit, as at its deadline. A throttled answer asks
-     * for a one millisecond wait, which a call that may ask again absorbs.
+     * poolHasRoom} holds; otherwise the call's wait ends without a permit, as at its deadline. A throttled answer pauses
+     * the pool as long as {@code provider} asks, and a call that may ask again absorbs a short pause.
      */
     public static PersonalModelCalls personal(
             ApplicationContext context,
@@ -181,9 +178,13 @@ public final class MentorModelProxy {
                 context.getBean(PersonalModelAdmission.class),
                 context.getBean(LlmModelPriceRepository.class),
                 context.getBean(PlatformTransactionManager.class));
+        var permits = LlmCallPermitsTestFixtures.admittingUntilRefused();
+        doAnswer(call -> poolHasRoom.getAsBoolean() ? LlmCallPermitsTestFixtures.permit() : null)
+                .when(permits)
+                .acquire(anyLong(), any(), any(), any(), any());
         var service = service(
                 context,
-                permits(poolHasRoom, Duration.ofMillis(1)),
+                permits,
                 requestPolicy,
                 CallOwnerFixtures.owners(context),
                 new ProxyBudgetGate(context.getBean(LlmBudgetService.class)),
@@ -194,20 +195,6 @@ public final class MentorModelProxy {
                         .build());
         return MentorCallFixtures.personalCalls(new RunModelCallsAdapter(
                 service, context.getBean(RunModelRouteReader.class), context.getBean(ObjectMapper.class)));
-    }
-
-    /** A pool that admits a call while {@code room} holds and asks a throttled call to wait {@code throttled}. */
-    private static LlmCallPermits permits(BooleanSupplier room, @Nullable Duration throttled) {
-        var permits = mock(LlmCallPermits.class);
-        var learning = mock(LlmPoolLearning.class);
-        when(learning.throttled(any(), anyInt(), any(), anyBoolean())).thenReturn(throttled);
-        when(permits.learning()).thenReturn(learning);
-        var permit = mock(LlmCallPermits.Permit.class);
-        when(permit.revoked()).thenReturn(Mono.never());
-        when(permits.acquire(anyLong(), any(), any(), any(), any()))
-                .thenAnswer(call -> room.getAsBoolean() ? permit : null);
-        when(permits.beforeRetry(any(), any(), any())).thenReturn(true);
-        return permits;
     }
 
     private static LlmProxyService service(

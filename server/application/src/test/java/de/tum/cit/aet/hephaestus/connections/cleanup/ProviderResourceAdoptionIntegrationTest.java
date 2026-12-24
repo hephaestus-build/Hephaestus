@@ -1441,7 +1441,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 inspect();
                 if (!live.contains(call.getArgument(0, Long.class).toString()))
                     throw new InstallationNotFoundException(call.getArgument(0, Long.class));
-                return mock(GitHubAppTokenService.AppInstallation.class);
+                return new GitHubAppTokenService.AppInstallation(
+                        call.getArgument(0, Long.class), "Organization", null, "selected", null);
             });
             doAnswer(call -> {
                         accept(call.getArgument(0, Long.class).toString());

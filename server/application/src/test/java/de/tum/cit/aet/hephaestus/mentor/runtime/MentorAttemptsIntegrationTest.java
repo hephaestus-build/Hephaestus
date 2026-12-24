@@ -2329,6 +2329,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             HttpStatus status = providerAnswer;
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    // The short wait of a provider that refuses the call.
+                    .header("retry-after-ms", "1")
                     .body(status.is2xxSuccessful() ? PROVIDER_ANSWER : "{\"error\":{\"message\":\"slow down\"}}")
                     .build());
         };
