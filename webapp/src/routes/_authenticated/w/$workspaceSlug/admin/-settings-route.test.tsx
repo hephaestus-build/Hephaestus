@@ -287,6 +287,7 @@ describe("a suspended workspace", () => {
 					workspaceListItem("acme", {
 						displayName: "Acme",
 						status: "SUSPENDED",
+						deletionRequestedAt: new Date("2026-12-01T00:00:00Z"),
 					}),
 				]),
 			),

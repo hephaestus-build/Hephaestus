@@ -11208,6 +11208,10 @@ export type Workspace = {
 	 */
 	createdAt: Date;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: Date;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11340,6 +11344,10 @@ export type WorkspaceListItem = {
 	 * Timestamp when the workspace was created
 	 */
 	createdAt: Date;
+	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: Date;
 	/**
 	 * Human-readable name of the workspace
 	 */
