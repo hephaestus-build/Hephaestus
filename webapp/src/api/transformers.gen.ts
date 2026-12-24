@@ -70,7 +70,9 @@ import type {
 	GetAccountAiChoiceResponse,
 	GetActivityPeopleResponse,
 	GetActivityPersonResponse,
+	GetActivityPersonWorkListResponse,
 	GetActivityPersonWorkResponse,
+	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
 	GetAllTeamsResponse,
 	GetCardCommandResponse,
@@ -92,6 +94,7 @@ import type {
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
+	GetOwnActivityWorkListResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
 	GetOwnFeedbackResponseResponse,
@@ -1572,6 +1575,21 @@ export const getOwnActivityWorkResponseTransformer = async (
 	return data;
 };
 
+const activityWorkListSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => activityWorkSchemaResponseTransformer(item));
+	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
+	data.from = new Date(data.from);
+	data.to = new Date(data.to);
+	return data;
+};
+
+export const getOwnActivityWorkListResponseTransformer = async (
+	data: any,
+): Promise<GetOwnActivityWorkListResponse> => {
+	data = activityWorkListSchemaResponseTransformer(data);
+	return data;
+};
+
 const workItemListSchemaResponseTransformer = (data: any) => {
 	data.content = data.content.map((item: any) => workItemSchemaResponseTransformer(item));
 	return data;
@@ -1630,10 +1648,24 @@ export const getActivityPersonWorkResponseTransformer = async (
 	return data;
 };
 
+export const getActivityPersonWorkListResponseTransformer = async (
+	data: any,
+): Promise<GetActivityPersonWorkListResponse> => {
+	data = activityWorkListSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getActivityWorkResponseTransformer = async (
 	data: any,
 ): Promise<GetActivityWorkResponse> => {
 	data = cursorPageDtoActivityWorkSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getActivityWorkListResponseTransformer = async (
+	data: any,
+): Promise<GetActivityWorkListResponse> => {
+	data = activityWorkListSchemaResponseTransformer(data);
 	return data;
 };
 

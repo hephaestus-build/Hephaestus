@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -167,6 +168,25 @@ public class ActivityController {
                 workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo, work));
     }
 
+    @GetMapping("/people/{userId}/work/list")
+    @Operation(
+            operationId = "getActivityPersonWorkList",
+            summary = "List all of a contributor's work in the range at once")
+    @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")
+    public ResponseEntity<ActivityWorkListDTO> getActivityPersonWorkList(
+            WorkspaceContext workspaceContext,
+            @PathVariable long userId,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(required = false) @Nullable String team,
+            @RequestParam(required = false) @Nullable Set<String> repo,
+            @Parameter(description = "Kinds of activity to list (repeatable); omit for every kind")
+                    @RequestParam(required = false)
+                    @Nullable
+                    Set<ActivityKind> kinds) {
+        return ResponseEntity.ok(activityService.personWorkList(
+                workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo, kinds));
+    }
+
     @GetMapping("/work")
     @Operation(
             operationId = "getActivityWork",
@@ -184,6 +204,24 @@ public class ActivityController {
             @Valid @ParameterObject ActivityWorkFilterParams work) {
         return ResponseEntity.ok(
                 activityService.work(workspaceContext.id(), login, team, repo == null ? Set.of() : repo, range, work));
+    }
+
+    @GetMapping("/work/list")
+    @Operation(
+            operationId = "getActivityWorkList",
+            summary = "List all activity of the workspace or a team in the range at once")
+    @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")
+    public ResponseEntity<ActivityWorkListDTO> getActivityWorkList(
+            WorkspaceContext workspaceContext,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(required = false) @Nullable String team,
+            @RequestParam(required = false) @Nullable Set<String> repo,
+            @Parameter(description = "Kinds of activity to list (repeatable); omit for every kind")
+                    @RequestParam(required = false)
+                    @Nullable
+                    Set<ActivityKind> kinds) {
+        return ResponseEntity.ok(
+                activityService.workList(workspaceContext.id(), team, repo == null ? Set.of() : repo, range, kinds));
     }
 
     @GetMapping("/me")
@@ -209,6 +247,22 @@ public class ActivityController {
             @Valid @ParameterObject ActivityWorkFilterParams work) {
         return ResponseEntity.ok(activityService.personWork(
                 workspaceContext.id(), currentActor(), range, team, repo == null ? Set.of() : repo, work));
+    }
+
+    @GetMapping("/me/work/list")
+    @Operation(operationId = "getOwnActivityWorkList", summary = "List all of your work in the range at once")
+    @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")
+    public ResponseEntity<ActivityWorkListDTO> getOwnActivityWorkList(
+            WorkspaceContext workspaceContext,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(required = false) @Nullable String team,
+            @RequestParam(required = false) @Nullable Set<String> repo,
+            @Parameter(description = "Kinds of activity to list (repeatable); omit for every kind")
+                    @RequestParam(required = false)
+                    @Nullable
+                    Set<ActivityKind> kinds) {
+        return ResponseEntity.ok(activityService.personWorkList(
+                workspaceContext.id(), currentActor(), range, team, repo == null ? Set.of() : repo, kinds));
     }
 
     private static long currentActor() {

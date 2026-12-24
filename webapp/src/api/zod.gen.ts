@@ -9279,6 +9279,17 @@ export const zActivityWork = z.object({
 });
 
 /**
+ * All activity in a time range, or none of it when the range holds too much to list at once
+ */
+export const zActivityWorkList = z.object({
+	content: z.array(zActivityWork),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tooLong: z.boolean(),
+});
+
+/**
  * One page of a list that a client reads forward with a cursor
  */
 export const zCursorPageDtoActivityWork = z.object({

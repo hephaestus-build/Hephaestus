@@ -210,6 +210,32 @@ export type ActivityWork = {
 	work?: WorkItem;
 };
 
+/**
+ * All activity in a time range, or none of it when the range holds too much to list at once
+ */
+export type ActivityWorkList = {
+	/**
+	 * Each pull request or issue once, by its latest activity in the range, newest first
+	 */
+	content: Array<ActivityWork>;
+	/**
+	 * How complete the history of the listed repositories is
+	 */
+	coverage: ActivityCoverage;
+	/**
+	 * First instant of the range
+	 */
+	from: string;
+	/**
+	 * End of the range, not included
+	 */
+	to: string;
+	/**
+	 * True when the range holds more than 1000 pull requests and issues; the content is then empty
+	 */
+	tooLong: boolean;
+};
+
 export type AdminAccountView = {
 	appRole: AccountAppRole;
 	displayName?: string;
@@ -19598,6 +19624,67 @@ export type GetOwnActivityWorkResponses = {
 export type GetOwnActivityWorkResponse =
 	GetOwnActivityWorkResponses[keyof GetOwnActivityWorkResponses];
 
+export type GetOwnActivityWorkListData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: string;
+		to?: string;
+		team?: string;
+		repo?: Array<string>;
+		/**
+		 * Kinds of activity to list (repeatable); omit for every kind
+		 */
+		kinds?: Array<ActivityKind>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/me/work/list";
+};
+
+export type GetOwnActivityWorkListErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnActivityWorkListError =
+	GetOwnActivityWorkListErrors[keyof GetOwnActivityWorkListErrors];
+
+export type GetOwnActivityWorkListResponses = {
+	/**
+	 * The complete list, or none of it when it is too long
+	 */
+	200: ActivityWorkList;
+};
+
+export type GetOwnActivityWorkListResponse =
+	GetOwnActivityWorkListResponses[keyof GetOwnActivityWorkListResponses];
+
 export type GetOpenWorkData = {
 	body?: never;
 	path: {
@@ -19933,6 +20020,68 @@ export type GetActivityPersonWorkResponses = {
 export type GetActivityPersonWorkResponse =
 	GetActivityPersonWorkResponses[keyof GetActivityPersonWorkResponses];
 
+export type GetActivityPersonWorkListData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		userId: number;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: string;
+		to?: string;
+		team?: string;
+		repo?: Array<string>;
+		/**
+		 * Kinds of activity to list (repeatable); omit for every kind
+		 */
+		kinds?: Array<ActivityKind>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work/list";
+};
+
+export type GetActivityPersonWorkListErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivityPersonWorkListError =
+	GetActivityPersonWorkListErrors[keyof GetActivityPersonWorkListErrors];
+
+export type GetActivityPersonWorkListResponses = {
+	/**
+	 * The complete list, or none of it when it is too long
+	 */
+	200: ActivityWorkList;
+};
+
+export type GetActivityPersonWorkListResponse =
+	GetActivityPersonWorkListResponses[keyof GetActivityPersonWorkListResponses];
+
 export type GetActivityWorkData = {
 	body?: never;
 	path: {
@@ -20000,6 +20149,66 @@ export type GetActivityWorkResponses = {
 };
 
 export type GetActivityWorkResponse = GetActivityWorkResponses[keyof GetActivityWorkResponses];
+
+export type GetActivityWorkListData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: string;
+		to?: string;
+		team?: string;
+		repo?: Array<string>;
+		/**
+		 * Kinds of activity to list (repeatable); omit for every kind
+		 */
+		kinds?: Array<ActivityKind>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/work/list";
+};
+
+export type GetActivityWorkListErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivityWorkListError = GetActivityWorkListErrors[keyof GetActivityWorkListErrors];
+
+export type GetActivityWorkListResponses = {
+	/**
+	 * The complete list, or none of it when it is too long
+	 */
+	200: ActivityWorkList;
+};
+
+export type GetActivityWorkListResponse =
+	GetActivityWorkListResponses[keyof GetActivityWorkListResponses];
 
 export type ListTeamProjectsData = {
 	body?: never;
