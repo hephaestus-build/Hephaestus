@@ -17,9 +17,9 @@ final class UpgradeFloor {
 
     private static final Logger log = LoggerFactory.getLogger(UpgradeFloor.class);
 
-    static final String RELEASE = "1.0.0-rc.26";
-    static final String FILE = "db/changelog/next/20261130075200-fix-team-message-source-team-work.xml";
-    static final String ID = "1795997700000-1";
+    static final String RELEASE = "1.0.0-rc.31";
+    static final String FILE = "db/changelog/next/20261218161002-fix-private-answer-fails-on-revoked-team-evidence.xml";
+    static final String ID = "1797610202665-2";
     private static final String AUTHOR = "hephaestus";
 
     private UpgradeFloor() {}

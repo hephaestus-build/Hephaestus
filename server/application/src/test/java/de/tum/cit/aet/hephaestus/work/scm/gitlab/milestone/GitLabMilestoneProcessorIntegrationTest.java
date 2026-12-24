@@ -613,6 +613,77 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** An issue or a merge request can name a milestone that no listing stored yet. */
+    @Nested
+    class FindOrCreateMethod {
+
+        @Test
+        void shouldStoreTheMilestoneOfAnItemOnceAndLetTheNextListingCompleteIt() {
+            Milestone stored =
+                    Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("closed", false), testRepository));
+            Milestone again =
+                    Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("closed", false), testRepository));
+
+            assertThat(again.getId()).isEqualTo(stored.getId());
+            assertThat(stored.getNativeId()).isEqualTo(18066L);
+            assertThat(stored.getTitle()).isEqualTo("v2.0.0");
+            assertThat(stored.getState()).isEqualTo(Milestone.State.CLOSED);
+            assertThat(stored.getHtmlUrl()).endsWith("/hephaestustest/demo-repository/-/milestones/4");
+
+            milestoneProcessor.process(
+                    new GitLabMilestoneDTO(
+                            18066L,
+                            4,
+                            "v2.0.0",
+                            "The second version",
+                            "closed",
+                            "2026-06-01",
+                            "/hephaestustest/demo-repository/-/milestones/4",
+                            null,
+                            false,
+                            2,
+                            5,
+                            "2026-01-01T00:00:00Z",
+                            "2026-02-01T00:00:00Z"),
+                    testRepository,
+                    testContext());
+
+            Milestone listed = milestoneRepository
+                    .findByNumberAndRepositoryId(4, testRepository.getId())
+                    .orElseThrow();
+            assertThat(listed.getId()).isEqualTo(stored.getId());
+            assertThat(listed.getDescription()).isEqualTo("The second version");
+            assertThat(listed.getUpdatedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+            assertThat(listed.getClosedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+            assertThat(listed.getOpenIssuesCount()).isEqualTo(3);
+        }
+
+        @Test
+        void shouldGiveAGroupMilestoneOfAnItemTheIdThatTheListingGivesIt() {
+            Milestone stored =
+                    Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("active", true), testRepository));
+
+            assertThat(stored.getNativeId()).isEqualTo(-((testRepository.getId() << 32) | 4));
+        }
+
+        private GitLabMilestoneDTO ofItem(String state, boolean groupMilestone) {
+            return new GitLabMilestoneDTO(
+                    18066L,
+                    4,
+                    "v2.0.0",
+                    null,
+                    state,
+                    null,
+                    "/hephaestustest/demo-repository/-/milestones/4",
+                    null,
+                    groupMilestone,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
+
     // Helpers
 
     private GitLabMilestoneDTO createDto(int iid, String state) {

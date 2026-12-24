@@ -116,10 +116,17 @@ public interface WorkPlaceCompositions {
          *
          * @param draftId names the draft for the commit: the same tool and arguments on the same prompt name the same
          *     draft
+         * @param advice what the composer may still improve, such as a note that repeats an earlier one; the answer
+         *     stands without it
          */
-        record Checked(String draftId, List<FeedbackDraft> drafts) implements Check {
+        record Checked(String draftId, List<FeedbackDraft> drafts, List<String> advice) implements Check {
             public Checked {
                 drafts = List.copyOf(drafts);
+                advice = List.copyOf(advice);
+            }
+
+            public Checked(String draftId, List<FeedbackDraft> drafts) {
+                this(draftId, drafts, List.of());
             }
         }
 
@@ -129,10 +136,15 @@ public interface WorkPlaceCompositions {
          * @param reason the step that refused it, a closed code that the request stores and the log names
          * @param errors what that step said, for the composer only: it can quote the model's answer, so it is never
          *     stored or logged
+         * @param correctable whether another answer to the same prompt can pass
          */
-        record Refused(CheckRefusal reason, List<String> errors) implements Check {
+        record Refused(CheckRefusal reason, List<String> errors, boolean correctable) implements Check {
             public Refused {
                 errors = List.copyOf(errors);
+            }
+
+            public Refused(CheckRefusal reason, List<String> errors) {
+                this(reason, errors, reason.isOfTheAnswer());
             }
         }
     }
@@ -156,6 +168,19 @@ public interface WorkPlaceCompositions {
         /** Another review communicated on the work after the prompt read its public history. */
         PUBLIC_HISTORY_CHANGED,
         /** A write on the work started without a known outcome, so its public history is not known. */
-        PUBLIC_DELIVERY_UNRESOLVED
+        PUBLIC_DELIVERY_UNRESOLVED;
+
+        /** Whether the answer itself was refused. Every other step refuses whatever the model answers. */
+        public boolean isOfTheAnswer() {
+            return switch (this) {
+                case NOT_JSON, DRAFT_INVALID, TEXT_REFUSED -> true;
+                case TOOL_NOT_BOUND,
+                        PLACE_GONE,
+                        ADMISSION_CONFLICT,
+                        COPY_UNAVAILABLE,
+                        PUBLIC_HISTORY_CHANGED,
+                        PUBLIC_DELIVERY_UNRESOLVED -> false;
+            };
+        }
     }
 }

@@ -4550,6 +4550,16 @@ export type LlmUsageByJobType = {
 	unpricedEventCount: number;
 };
 
+/**
+ * The accounts that depend on a login provider.
+ */
+export type LoginProviderDependentAccounts = {
+	/**
+	 * active accounts with no other sign-in; absent for 1 to 4
+	 */
+	count?: number;
+};
+
 export type LoginProviderProviderType =
 	| "GITHUB"
 	| "GITLAB"
@@ -6815,8 +6825,12 @@ export type PublicActivityPersonWeek = {
 	start: Date;
 };
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export type PublicActivityPolicy = {
 	allowed: boolean;
+	etag: string;
 };
 
 export type PublicActivityRepository = {
@@ -10648,6 +10662,10 @@ export type UpdateProductFeedbackSharing = {
 	mention: boolean;
 };
 
+export type UpdatePublicActivityPolicy = {
+	allowed: boolean;
+};
+
 export type UpdatePublicUsagePolicy = {
 	allowed: boolean;
 };
@@ -13510,6 +13528,39 @@ export type AdminUpdateLoginProviderResponses = {
 export type AdminUpdateLoginProviderResponse =
 	AdminUpdateLoginProviderResponses[keyof AdminUpdateLoginProviderResponses];
 
+export type AdminCountLoginProviderDependentAccountsData = {
+	body?: never;
+	path: {
+		registrationId: string;
+	};
+	query?: never;
+	url: "/admin/login-providers/{registrationId}/dependent-accounts";
+};
+
+export type AdminCountLoginProviderDependentAccountsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminCountLoginProviderDependentAccountsError =
+	AdminCountLoginProviderDependentAccountsErrors[keyof AdminCountLoginProviderDependentAccountsErrors];
+
+export type AdminCountLoginProviderDependentAccountsResponses = {
+	/**
+	 * OK
+	 */
+	200: LoginProviderDependentAccounts;
+};
+
+export type AdminCountLoginProviderDependentAccountsResponse =
+	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
+
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
 	path?: never;
@@ -15290,13 +15341,27 @@ export type GetPublicActivityPolicyResponse =
 	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
 
 export type UpdatePublicActivityPolicyData = {
-	body: PublicActivityPolicy;
+	body: UpdatePublicActivityPolicy;
+	headers?: {
+		/**
+		 * The ETag of the policy that the change starts from
+		 */
+		"If-Match"?: string;
+	};
 	path?: never;
 	query?: never;
 	url: "/admin/settings/public-activity";
 };
 
 export type UpdatePublicActivityPolicyErrors = {
+	/**
+	 * The instance settings changed after the policy was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -15312,7 +15377,7 @@ export type UpdatePublicActivityPolicyError =
 
 export type UpdatePublicActivityPolicyResponses = {
 	/**
-	 * OK
+	 * Policy saved
 	 */
 	200: PublicActivityPolicy;
 };
@@ -25198,7 +25263,7 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -26343,7 +26408,7 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
-	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**

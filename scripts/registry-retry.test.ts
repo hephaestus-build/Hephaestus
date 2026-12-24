@@ -18,9 +18,12 @@ const aborted = (reason: Error) =>
 		cause: reason,
 	});
 
-await test("a dropped connection, a 5xx and a hung read are transient", () => {
+await test("a dropped connection, a 5xx, a rate limit and a hung read are transient", () => {
 	for (const stderr of [
 		"502 Bad Gateway",
+		// Docker Hub's rate limit, as `docker buildx imagetools inspect` and Trivy report it.
+		"ERROR: unexpected status from HEAD request to https://registry-1.docker.io/v2/library/traefik/manifests/sha256:06: 429 Too Many Requests",
+		"GET https://index.docker.io/v2/library/traefik/manifests/sha256:06: TOOMANYREQUESTS: You have reached your unauthenticated pull rate limit.",
 		"read tcp: connection reset by peer",
 		"i/o timeout",
 		// The ghcr.io manifest read that a closed connection ends, as `docker run` reports it.
@@ -41,6 +44,9 @@ await test("a changed digest, a refused login or a cancelled read is not repeate
 		"ERROR: digest mismatch",
 		"failed commit on ref: unexpected digest sha256:1 not found, expected sha256:2",
 		"ERROR: unauthorized: authentication required",
+		// A tag and a timestamp with the number are no rate limit.
+		"ERROR: docker.io/o/app:429: unauthorized: authentication required",
+		"2026-12-19T08:07:13.429+0000 FATAL unauthorized",
 		// A count in a scanner's progress line is no HTTP 5xx.
 		"2026-12-19T08:07:13Z\tINFO\tNumber of language-specific files\tnum=512\nFATAL\tno space left on device",
 	]) {

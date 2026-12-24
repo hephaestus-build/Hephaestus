@@ -802,6 +802,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var replacement = admit(next, ResultOutcome.MET).resultIds().getFirst();
         assertThat(results.findById(current).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.REPLACED);
         assertThat(results.findById(replacement).orElseThrow().getEndedAt()).isNull();
+        assertThat(proof.ended(scenario.workspace().getId(), List.of(current, replacement)))
+                .containsExactly(current);
     }
 
     @Test

@@ -98,6 +98,8 @@ The item event records why an event waits or does not start a review:
 | `CONCURRENT_DUPLICATE` | An earlier event of the same kind already recorded this version of the work. |
 | `REVIEW_IN_PROGRESS` | An earlier review of the same work still measures a practice that the event selects. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
 | `NO_ACTIVE_PRACTICE` | No practice could review on the event, or Hephaestus may not read the work. The reason does not say which. For a Slack thread, check in the channel settings whether the channel is paused. After you resume the channel, the event can start its review until it expires, but only if the recorded version still matches. If the channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
+| `COMMIT_AUTHOR_UNKNOWN` | A commit names an author, a committer or a co-author whose email address leads to no user of the provider, or to more than one. If a sync links the address before the event expires, the review starts. [Practice feedback](/user/ai-code-review#an-email-address-in-the-commits) says what the person can do. |
+| `COMMITS_UNREADABLE` | The server could not fetch or read the commits of the pull request. The log line `Review waits for commits that cannot be read` names the workspace, the repository and the error type. Check the connection of the repository. The event tries again until it expires. |
 | `CHECKS_PENDING`, `CHECKS_AWAITING_APPROVAL`, `NO_CHECKS_REPORTED` | A practice needs the work's checks, and the checks have not finished. The next event on the work selects the practice again. |
 | `EVIDENCE_TOO_LARGE` | The evidence of the work is larger than a review holds. The event ends at once, and a newer version of the work starts a new event. |
 | `ALREADY_CURRENT` | Each practice that the event selects already has a current observation. |
@@ -119,6 +121,7 @@ A resume does not send that feedback and does not start those reviews. The next 
 
 Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/repository-reviews#review-repositories-on-a-schedule) in **Review settings**.
 Use the reason to check the workspace's practices or its review scope.
+A batch does not wait. It skips a pull request that must wait for a person in its commits, and a later batch can review it.
 
 ### Temporary evidence on the server [#temporary-evidence-and-restarts]
 
@@ -172,7 +175,7 @@ The server exports these meters.
 | `agent.job.composition.inputs.read` | The time to read a composition's retained inputs from the database. Each server that serves a composition reads them once for it. |
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
-| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |
+| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. The reason `EVENT_HEAD_NOT_STORED` counts GitLab webhooks of a new comment that starts a discussion on a diff line. It counts only those that name another commit than the stored merge request has. If such a webhook creates a review, the review gets no feedback. The reason `VERSION_UNAVAILABLE` counts that review too. |
 | `practice_review_items_ended_total{state="withheld",reason="evidence_too_large"}` | The evidence exceeded a capture or read limit. Check the script report for `too-large`. For a scoped diff, compare `scope_lines` with `diff_lines` and `call_budget` in `practice.scope`. Check the practice criteria if this recurs on small changes. The next readiness edge selects the practice again. |
 | `agent.review.practice_scripts` | One count for each practice that a sandbox received, by `status`: `ok`, `withheld`, `failed`, `too_large`, `not_reached` or `not_finished`. The counter separates `too-large` stops from failures. The status `not_finished` means that the review has no record of how the script ended. The server counts only when it [records the script's trace line](./practice-review-operations.mdx#the-trace-line). |
 

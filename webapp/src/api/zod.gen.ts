@@ -2691,6 +2691,17 @@ export const zLlmUsageByJobType = z.object({
 	unpricedEventCount: z.int(),
 });
 
+/**
+ * The accounts that depend on a login provider.
+ */
+export const zLoginProviderDependentAccounts = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
 export const zLoginProviderProviderType = z.enum([
 	"GITHUB",
 	"GITLAB",
@@ -4042,8 +4053,12 @@ export const zPublicActivityPersonIdentity = z.object({
 	name: z.string(),
 });
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
+	etag: z.string(),
 });
 
 export const zPublicActivityRepository = z.object({
@@ -8054,6 +8069,10 @@ export const zUpdateProductFeedbackDestinations = z.object({
 export const zUpdateProductFeedbackSharing = z.object({
 	allowPublic: z.boolean(),
 	mention: z.boolean(),
+});
+
+export const zUpdatePublicActivityPolicy = z.object({
+	allowed: z.boolean(),
 });
 
 export const zUpdatePublicUsagePolicy = z.object({

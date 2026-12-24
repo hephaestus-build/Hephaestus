@@ -8643,6 +8643,18 @@ export const LlmUsageByJobTypeSchema = {
 	],
 } as const;
 
+export const LoginProviderDependentAccountsSchema = {
+	type: "object",
+	description: "The accounts that depend on a login provider.",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+			description: "active accounts with no other sign-in; absent for 1 to 4",
+		},
+	},
+} as const;
+
 export const LoginProviderProviderTypeSchema = {
 	type: "string",
 	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC", "FIGMA"],
@@ -13830,12 +13842,16 @@ export const PublicActivityPersonWeekSchema = {
 
 export const PublicActivityPolicySchema = {
 	type: "object",
+	description: "The policy with the revision that a change must name in <code>If-Match</code>.",
 	properties: {
 		allowed: {
 			type: "boolean",
 		},
+		etag: {
+			type: "string",
+		},
 	},
-	required: ["allowed"],
+	required: ["allowed", "etag"],
 } as const;
 
 export const PublicActivityRepositorySchema = {
@@ -18081,6 +18097,8 @@ export const ReviewRequestReasonSchema = {
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
 		"CONSENT_WITHHELD",
+		"COMMIT_AUTHOR_UNKNOWN",
+		"COMMITS_UNREADABLE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
@@ -22818,6 +22836,16 @@ export const UpdateProductFeedbackSharingSchema = {
 		},
 	},
 	required: ["allowPublic", "mention"],
+} as const;
+
+export const UpdatePublicActivityPolicySchema = {
+	type: "object",
+	properties: {
+		allowed: {
+			type: "boolean",
+		},
+	},
+	required: ["allowed"],
 } as const;
 
 export const UpdatePublicUsagePolicySchema = {

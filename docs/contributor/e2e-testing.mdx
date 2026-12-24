@@ -152,6 +152,32 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
   It generates the signing secret for each run in the release's Secret.
   The fake issues a new bot token each time it starts.
 
+## Promises
+
+`scripts/promises/` proves from outside what Hephaestus promises to the people who use it.
+Except for `state.ts`, it knows only HTTP: the API, and one stand-in for GitLab and the model provider.
+Thus, a test stays valid when a module of the server is written again.
+
+| File         | What it holds                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `*.test.ts`  | One promise each. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
+| `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer.                                |
+| `stand-in.ts` | Answers as GitLab and as a model provider, and keeps each request that the server sends.                                                       |
+| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review. A rewrite of the server replaces only this file. |
+
+The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
+A test starts no server, no Spring context and no database.
+Keep the whole run below 30 seconds.
+
+`Private stays private` is the first promise.
+A developer asks a question, writes a goal and gets private feedback.
+A colleague, an owner, a workspace admin and an instance admin then ask these routes, and no answer holds one of the markers.
+An owner sends the public feedback again, and the comment that arrives at the stand-in holds none of them.
+
+To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN=http://127.0.0.1:8099`.
+Set the `PG*` variables for the database, then run the command of the job.
+Use a throwaway server: the setup releases Silent Mode for the instance.
+
 ## Caveats
 
 - `Plan & scope issues` is evaluated in PR context. Use a PR or MR.

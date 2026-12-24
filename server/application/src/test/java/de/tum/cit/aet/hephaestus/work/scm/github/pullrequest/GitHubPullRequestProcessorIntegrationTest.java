@@ -997,7 +997,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             synced.setNativeId(13459148L);
             synced.setName("Hephaetus");
             synced.setSlug("hephaetus");
-            synced.setOrganization(FIXTURE_ORG_LOGIN);
+            synced.setOrganization(testOrganization);
             synced.setHtmlUrl("https://github.com/orgs/" + FIXTURE_ORG_LOGIN + "/teams/hephaetus");
             synced.setPrivacy(Team.Privacy.VISIBLE);
             synced.setProviderId(Objects.requireNonNull(githubProvider.getId()));

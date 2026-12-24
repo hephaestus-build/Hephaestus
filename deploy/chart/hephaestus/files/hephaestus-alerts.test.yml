@@ -43,6 +43,60 @@ tests:
               summary: "Practice profile route /api/workspaces/{workspaceSlug}/practice-profile/reviews takes more than 2 seconds at p95"
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: sync errors in two daily runs fire, one bad run and missing repositories do not
+    interval: 1h
+    input_series:
+      - series: 'github_sync_errors_total{job="hephaestus",instance="server:9090",category="unavailable"}'
+        values: "0 0 25x23 50x23 75x23"
+      - series: 'gitlab_sync_errors_total{job="hephaestus",instance="server:9090",category="retryable"}'
+        values: "0 0 25x71"
+      - series: 'gitlab_sync_errors_total{job="hephaestus",instance="server:9090",category="not_found"}'
+        values: "0 0 25x23 50x23 75x23"
+    alert_rule_test:
+      - eval_time: 12h
+        alertname: HephaestusSyncErrors
+        exp_alerts: []
+      - eval_time: 40h
+        alertname: HephaestusSyncErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: The github sync keeps failing, so the stored work can be out of date
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: skips minutes apart in one run do not fire
+    interval: 1m
+    input_series:
+      - series: 'scm_deletion_sweep_skipped_total{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0x64 1x14 2x2400"
+    alert_rule_test:
+      - eval_time: 2230m
+        alertname: HephaestusDeletionSweepsSkipped
+        exp_alerts: []
+
+  - name: skipped deletion sweeps on two days fire, one bad run does not
+    interval: 1h
+    input_series:
+      - series: 'scm_deletion_sweep_skipped_total{job="hephaestus",instance="server:9090",provider="gitlab"}'
+        values: "0 0 1x35 2x35"
+      - series: 'scm_deletion_sweep_skipped_total{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0 0 4x71"
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: HephaestusDeletionSweepsSkipped
+        exp_alerts: []
+      - eval_time: 50h
+        alertname: HephaestusDeletionSweepsSkipped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: gitlab
+            exp_annotations:
+              summary: The gitlab deletion sweeps keep being skipped, so deleted items stay visible
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a refused credential fires after an hour and clears when it is replaced, an expiring one does not
     interval: 1m
     input_series:

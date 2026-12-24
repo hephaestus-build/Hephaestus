@@ -100,6 +100,7 @@ The code of one area is in `src/areas/<area>/`. An area imports only itself and 
 
 **A story renders with no network at all.** It proves what the component renders from its props.
 A wire contract, such as which search params a filter produces, belongs in a route test.
+Do not repeat a story in another test.
 
 ## Seeding a form from props
 

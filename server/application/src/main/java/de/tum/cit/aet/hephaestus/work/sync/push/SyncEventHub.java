@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
@@ -186,10 +188,13 @@ public class SyncEventHub implements SmartLifecycle {
     private void scheduleFlush(CoalesceKey key) {
         Executor afterWindow =
                 CompletableFuture.delayedExecutor(coalesceWindow.toMillis(), TimeUnit.MILLISECONDS, writerExecutor);
-        CompletableFuture.runAsync(() -> flush(key), afterWindow).exceptionally(failure -> {
-            log.warn("Sync SSE flush failed: {}", failure.toString());
-            return null;
-        });
+        CompletableFuture.runAsync(LoggingUtils.inWorkspace(key.workspaceId(), () -> flush(key)), afterWindow)
+                .exceptionally(failure -> {
+                    log.atWarn()
+                            .addKeyValue(StructuredLogKeys.WORKSPACE_ID, key.workspaceId())
+                            .log("Sync SSE flush failed: {}", failure.toString());
+                    return null;
+                });
     }
 
     private void flush(CoalesceKey key) {
@@ -233,7 +238,7 @@ public class SyncEventHub implements SmartLifecycle {
     private void scheduleDrain(Subscriber subscriber) {
         if (subscriber.draining.compareAndSet(false, true)) {
             try {
-                writerExecutor.execute(() -> drain(subscriber));
+                writerExecutor.execute(LoggingUtils.inWorkspace(subscriber.workspaceId, () -> drain(subscriber)));
             } catch (RejectedExecutionException e) {
                 subscriber.draining.set(false);
             }
@@ -311,7 +316,8 @@ public class SyncEventHub implements SmartLifecycle {
                 }
                 AccessRead access = readFor(subscriber, reads);
                 try {
-                    writerExecutor.execute(() -> sendPing(subscriber, access));
+                    writerExecutor.execute(
+                            LoggingUtils.inWorkspace(subscriber.workspaceId, () -> sendPing(subscriber, access)));
                 } catch (RejectedExecutionException ignored) {
                     subscriber.heartbeatPending.set(false);
                 }

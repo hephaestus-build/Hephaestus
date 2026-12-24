@@ -395,6 +395,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,
+                mock(CommitContributorRepository.class),
                 resolutions,
                 mock(CommitAuthorResolver.class),
                 clients,

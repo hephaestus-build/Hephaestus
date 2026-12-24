@@ -528,6 +528,12 @@ public class FeedbackSendTransactions {
             }
             return;
         }
+        if (reason == ActionStopReason.WORKSPACE_INACTIVE
+                && row.get().getState() == FeedbackState.READY
+                && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
+            store.withhold(row.get(), FeedbackStopReason.WORKSPACE_DISABLED);
+            return;
+        }
         if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)
                 && row.get().getState() == FeedbackState.READY
                 && children.stream().allMatch(c -> c.getWriteStartedAt() == null && c.getPostedAt() == null)) {

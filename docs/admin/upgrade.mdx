@@ -69,7 +69,7 @@ not your production data. They do not replace this update of the copy.
 
 ## Check that a recorded webhook can be read [#recorded-webhooks]
 
-This check applies once, when you upgrade from 1.0.0-rc.31 or earlier.
+This check applies once, when you upgrade from 1.0.0-rc.31.
 It does not block the upgrade.
 
 The release after 1.0.0-rc.31 stores the public address that the webhooks and tokens of the instance belong to.
@@ -123,7 +123,7 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
    For a stopped upgrade with bundled PostgreSQL and no backup repository, [prepare a logical restore point](#prepare-a-logical-restore-point).
    For other upgrades, take a verified [database backup](./backup-restore#back-up-the-database).
    Complete [Validate the actual production data](#validate-the-actual-production-data).
-   From 1.0.0-rc.31 or earlier, also [check that a recorded webhook can be read](./upgrade#recorded-webhooks).
+   From 1.0.0-rc.31, also [check that a recorded webhook can be read](./upgrade#recorded-webhooks).
 3. On the running instance, open **Instance administration → Instance settings**.
 4. Select **Turn on silent mode…**, enter the upgrade as the reason, and select **Turn on silent mode**.
 5. Read it back: the **Silent mode** card shows **On**.
@@ -1516,7 +1516,7 @@ Do the recovery even if you found no erasure, because it also holds the sends th
    Limit the public address of the instance to the recovery operators, as step 1 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
 2. If the chart supports PostgreSQL 19, keep `postgresql.majorVersion=18` in your site values.
    Add the values of [Deny external egress](./backup-restore#deny-external-egress), and apply them with `server.stopped=true`.
-3. If you returned to a release from `v1.0.0-rc.9` to `v1.0.0-rc.31`, it cannot run the recovery.
+3. If you returned to `v1.0.0-rc.31`, it cannot run the recovery.
    Upgrade to a release that is later than `v1.0.0-rc.31` and supports PostgreSQL 18.
    Add `postgresql.majorVersion=18` to your site values, and use `server.stopped=true` and `migration.enabled=true`.
    Wait until the migration Job is `Complete`.
@@ -1654,7 +1654,7 @@ Set `namespace` to its namespace.
 
    For a repository backup, use the previous chart, signed release lock, PostgreSQL image, extensions and encryption keys.
    Follow [Recover the live installation](./backup-restore#recover-the-live-installation).
-   If the previous release is `v1.0.0-rc.31` or earlier, follow [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
+   If the previous release is `v1.0.0-rc.31`, follow [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
 8. Report the actual recovery point and time, and any lost writes.
 9. Keep the failed database until the investigation and your retention rules permit its removal.
 10. On a pull-based one-host install: promote the recovered release, with **allow-rollback** if it is older than the failed upgrade.
@@ -1665,20 +1665,6 @@ Set `namespace` to its namespace.
 
 To rehearse this procedure, cause a controlled migration failure only in a disposable rehearsal.
 Restore the old backup and release, and prove the readiness and data integrity of the old release without a provider write.
-
-### A retried migration stops on an object that already exists
-
-Liquibase commits a changeset before it records the changeset in `databasechangelog`.
-If the migration stops between the two, the next migration runs that changeset again.
-The changesets that add the erasure check and its triggers to a GitHub or GitLab sync stop the second time.
-These are changesets `-1` to `-3` of `20261217133850-fix-sync-honours-erasure-restriction.xml`.
-Each of them starts with a function, so the Job log shows a PostgreSQL error that this function already exists.
-The function is `person_identity_erased`, `user_keeps_erasure_tombstone` or `roster_skips_erased_user`.
-
-Together, these changesets create three functions and four triggers, and they change no row.
-Follow the steps of [If migration fails](#if-migration-fails): keep the server stopped, save the evidence, and restore the final logical archive or the pre-upgrade backup.
-Then upgrade again.
-Do not drop the function or the triggers, and do not mark the changeset as run.
 
 ## Rollback
 

@@ -158,7 +158,7 @@ final class CompositionEvalCases {
             texts.put("notes[" + index + "]", composed.inline().get(index).body());
         var refused = FeedbackTextCheck.refusal(texts, quotes(scenario.response()), Set.of());
         if (refused == null) return new Checked(true, List.of(), null, null);
-        String reason = CompositionSessions.textRefusal(refused);
+        String reason = refused.correction();
         return new Checked(
                 false,
                 List.of("text: " + reason),
@@ -710,7 +710,7 @@ final class CompositionEvalCases {
             var verified = destination.equals("PRACTICE_PAGE") ? supportedItems(response) : Set.<String>of();
             var refused = FeedbackTextCheck.refusal(texts, quotes(response), verified);
             if (refused == null) return new Checked(true, List.of(), null, null);
-            String why = CompositionSessions.textRefusal(refused);
+            String why = refused.correction();
             return new Checked(false, List.of(why), why, refused.rule());
         }
     }

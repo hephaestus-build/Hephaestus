@@ -1,6 +1,5 @@
 import { appendFile } from "node:fs/promises";
 
-import { canonicalCiJobName } from "./lib/ci-job-name.ts";
 import { requiredEnv } from "./lib/env.ts";
 import { committedShards } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
@@ -138,9 +137,7 @@ async function* queueRuns(
 			!jobNames.every((name) =>
 				jobs.some(
 					(job) =>
-						typeof job.name === "string" &&
-						canonicalCiJobName(job.name) === name &&
-						job.conclusion === "success",
+						typeof job.name === "string" && job.name === name && job.conclusion === "success",
 				),
 			)
 		) {
@@ -172,10 +169,7 @@ export async function resolveQueueRun(
 /** The images whose index a run published: those its successful manifest job attested. */
 function publishedImages(jobs: readonly Record<string, unknown>[]): string[] {
 	const manifests = jobs.find(
-		(job) =>
-			typeof job.name === "string" &&
-			canonicalCiJobName(job.name) === imageManifestJob &&
-			job.conclusion === "success",
+		(job) => job.name === imageManifestJob && job.conclusion === "success",
 	);
 	const steps = manifests === undefined ? [] : asArray(manifests.steps, "manifest job steps");
 	return Object.entries(imageAttestations)

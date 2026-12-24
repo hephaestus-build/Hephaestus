@@ -90,6 +90,8 @@ export interface ReviewLevelProps {
 	review: PanelState<{ review: ReviewDetail }>;
 	eventLabel: (name: string) => string;
 	feedbackChecks?: PanelState<{ checks: FeedbackCheck[] }>;
+	/** Why the review posted nothing on the work, where all of its feedback for the work was withheld. */
+	nothingPosted?: string;
 	onCancel: () => void;
 	cancelPending: boolean;
 	/** Asks for a new review of the same work; omitted where the work cannot be reviewed on demand. */
@@ -150,6 +152,7 @@ export function ReviewLevel({
 	review: state,
 	eventLabel,
 	feedbackChecks,
+	nothingPosted,
 	onCancel,
 	cancelPending,
 	onRequestReview,
@@ -203,7 +206,12 @@ export function ReviewLevel({
 				{requestOutcome}
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
-						<ReviewWhat workspaceSlug={workspaceSlug} review={review} eventLabel={eventLabel} />
+						<ReviewWhat
+							workspaceSlug={workspaceSlug}
+							review={review}
+							eventLabel={eventLabel}
+							nothingPosted={nothingPosted}
+						/>
 					</SheetSection>
 					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
 						<ReviewHistory review={review} />
@@ -466,10 +474,12 @@ function ReviewWhat({
 	workspaceSlug,
 	review,
 	eventLabel,
+	nothingPosted,
 }: {
 	workspaceSlug: string;
 	review: ReviewDetail;
 	eventLabel: (name: string) => string;
+	nothingPosted: string | undefined;
 }) {
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
 	const event = review.startedBy;
@@ -507,7 +517,14 @@ function ReviewWhat({
 			</ReviewFact>
 			{review.kind !== "SCAN" && (
 				<ReviewFact label="Feedback">
-					<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
+					<span className="space-y-0.5">
+						<span className="block">
+							<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
+						</span>
+						{nothingPosted !== undefined && (
+							<span className="block text-muted-foreground">{nothingPosted}</span>
+						)}
+					</span>
 				</ReviewFact>
 			)}
 			{review.kind === "SCAN" && review.contentState === "SHOWN" && (

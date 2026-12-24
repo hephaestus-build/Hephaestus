@@ -111,7 +111,7 @@ if (import.meta.main) {
 					}
 				: undefined,
 			// The run of a commit publishes the images that its own inventory names. The checkout has the
-			// full history, so the commit's own file answers without a request.
+			// full history, so Git answers with the commit's own file.
 			inventory: aliases
 				? async (head): Promise<readonly string[]> =>
 						parseInventory(

@@ -25,7 +25,7 @@ Earlier versions of this page described the thread inbox of ADR 0120.
 ADR 0158 owns the records of the mentor runtime and the order of commitments.
 It also owns the event kinds, the check of each commit and the cutover from the current producer.
 [ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) owns how a sealed review reaches that runtime.
-The server holds part of the runtime, and it is turned off.
+The server holds part of the runtime, off unless an operator turns on mentor feedback for project teams (`config.mentorReviewEnabled`).
 
 ## Two rules
 
@@ -218,7 +218,7 @@ These rules always hold. Each one has the ADR decision that states it and the te
 
 | Invariant | Decision | Test |
 | --- | --- | --- |
-| A composer turn reads no private row, and a foreign ID resolves to nothing. | ADR 0121 decisions 4 and 5 | The composer isolation tests, `PackagedIsolationTest` |
+| A composer turn reads no private row, and a foreign ID resolves to nothing. | ADR 0121 decisions 4 and 5 | The composer isolation tests, and the suite on the packaged server ([#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550)) |
 | A stale or repeated confirmation writes nothing. | ADR 0121 decision 8 | `PreviewDriftTest`, `RepeatedConfirmationTest` |
 | At its deadline, the server withholds every unstaged `PENDING` copy and every Automatic `READY` copy whose write did not start. This also holds while the executor is stopped. | ADR 0122 decision 4 | `ExpiredReadyWithStoppedExecutorTest` |
 | A Slack turn never uses an app-only entry. At every level it reads language and answer length. It reads other personal records only under the Slack grant, from a closed list. | ADR 0123 decisions 4 and 5 | `AppCanaryNotInSlackTest`, `SlackGrantReadsTest` |

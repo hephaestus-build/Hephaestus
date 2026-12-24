@@ -15,6 +15,7 @@ import {
 	createContext,
 	lazy,
 	type ReactNode,
+	type Ref,
 	Suspense,
 	use,
 	useEffect,
@@ -36,6 +37,7 @@ import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-cre
 import { useGetStartedRecord } from "@/areas/workspaces/onboarding/get-started-record";
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { PageError } from "@/components/common/PageError";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import Footer from "@/components/layout/Footer";
 import Header, { HeaderButtonSlot } from "@/components/layout/Header";
 import { RouteAnnouncer } from "@/components/layout/RouteAnnouncer";
@@ -120,6 +122,8 @@ function setupOwed(context: unknown): boolean {
 
 function RootLayout() {
 	const { pathname } = useLocation();
+	// A step between a sign-in page and the app replaces the main content, which can hold focus.
+	const keepFocusInMain = useFocusOnLeave("main-content");
 	const surface = useMatches({
 		select: (matches) => {
 			for (let index = matches.length - 1; index >= 0; index -= 1) {
@@ -141,11 +145,11 @@ function RootLayout() {
 			<HeadContent />
 			<SkipToContent />
 			{surface === "auth" ? (
-				<main id="main-content" tabIndex={-1}>
+				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
 					<Outlet />
 				</main>
 			) : (
-				<AppLayout surface={surface} pathname={pathname} />
+				<AppLayout surface={surface} pathname={pathname} mainRef={keepFocusInMain} />
 			)}
 			<ToastHost />
 		</>
@@ -156,9 +160,11 @@ function RootLayout() {
 function AppLayout({
 	surface,
 	pathname,
+	mainRef,
 }: {
 	surface: "standard" | "bleed" | "fullscreen";
 	pathname: string;
+	mainRef: Ref<HTMLElement>;
 }) {
 	const getStarted = useGetStartedOffer(pathname);
 	const publicUsagePublished = usePublicUsagePublished();
@@ -186,7 +192,12 @@ function AppLayout({
 							)}
 						>
 							<HeaderContainer />
-							<main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
+							<main
+								ref={mainRef}
+								id="main-content"
+								tabIndex={-1}
+								className="flex min-h-0 flex-1 flex-col"
+							>
 								{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
 								{getStarted.mount?.variant === "entry" && (
 									// On a narrow window the offer is a line in the page's flow, never over it.

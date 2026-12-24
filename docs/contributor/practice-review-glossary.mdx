@@ -130,6 +130,7 @@ The **erased-text mark** (`authored_text_erased`) records that an erasure remove
 It is on issues, pull requests, milestones, comments, reviews and review comments.
 A trigger keeps a marked row without its author and its text, whatever a later write says, and the mark never clears.
 The title of a marked issue, pull request or milestone is “Erased work”.
+A commit has the same mark for its message, and one mark each for its author (`author_erased`) and its committer (`committer_erased`).
 [Person data requests](/admin/person-data-requests) states the effect for operators.
 
 **Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
@@ -276,7 +277,7 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | `PRACTICES_DISABLED` | The workspace has practice reviews off. |
 | `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
 | `REQUEST_CONFLICT` | A conflict stops the review request. |
-| `SOURCE_UNAVAILABLE` | The request could not read the scan source. |
+| `SOURCE_UNAVAILABLE` | The request could not read the scan source, or the commits of the pull request. |
 
 ## Readiness reasons
 
@@ -290,6 +291,8 @@ An item event that waits has one of these reasons:
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
 - `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
 - `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires. Staff read it as `NO_ACTIVE_PRACTICE`.
+- `COMMIT_AUTHOR_UNKNOWN`: a commit of the pinned range names a person who is no known user of the provider. It says nothing about any person's AI choice. The event keeps this reason if it expires.
+- `COMMITS_UNREADABLE`: the server could not read the commits of the pinned range. The event keeps this reason if it expires.
 
 A practice with the withheld membership reason `REPLACED` was in a review that a newer review of the item replaces.
 A queued review that a newer event stopped at claim writes it. A claim also writes it for each practice of a queued event review when a newer review takes over every practice. A practice start writes it only when a newer review of the item measured the practice or can still measure it.
@@ -583,11 +586,10 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Run fingerprint** | The configuration digest of one run, with its runtime fingerprint. The digest covers the practice versions, feedback modes, destinations, help defaults, model assignment and prompt digest. | ADR 0149 |
 | **Period lock** | A lock that freezes the settings behind the run fingerprint for one workspace, until an admin unlocks it | ADR 0149 |
 | **Experiment pseudonym** | One pseudonym for each person and delivery experiment. Its key is stored encrypted. Closing the experiment destroys the key for good. | ADR 0141 |
-| **Release evaluation cases** | 20 to 50 cases from real failures that run on the reference local model before each release, scored pass^k. | ADR 0142 |
-| **Contact simulation** | The offline run of simulated people over weeks that counts breaches of the contact rules. It checks timing and frequency only. | ADR 0142 |
+| **Release evaluation cases** | 20 to 50 cases from real failures that run before each release on the model that the release plan names, scored pass^k. | ADR 0142 |
 | **Release check** | The manual checklist that a maintainer runs and signs on the packaged artifact of a release candidate. | ADR 0142 |
 | **Scenario replay** | A research tool that replays a pseudonymized past project in time order, with recorded or frozen reactions and switches for goals, memory and history. It is not an evaluation layer and not a release gate. | ADR 0142 |
-| **Scenario** | The world and the timeline that Hephaestus holds inside an Ichnaea case, for the packaged server. The must-pass scenarios, the release cases, the contact simulation and scenario replay share its format. | ADR 0142 |
+| **Scenario** | The world and the timeline that Hephaestus holds inside an Ichnaea case, for the packaged server. The scenarios of the design, the release cases and scenario replay share its format. | ADR 0142 |
 | **Settle barrier** | The server's signal that a scenario step is done: no work of the scenario can run at the current virtual time. Every observation up to the step's watermark has arrived. Future due times and declared blocked states come back to the driver. Unexplained active work past a bound is a capture failure. | ADR 0142 |
 | **Observation stream** | The ordered events that the server emitted during a scenario, and what reached each fake. Scorers read only this stream. | ADR 0142 |
 | **Page tools** | The one UI SDK `createAgent` instance on the person's current page, with the allow list of ADR 0170. For a browser assistant, `browser-tools.ts` registers `snapshot`, `query` and `act` through `toolsOnPage`, plus `open_page`. They change values on the page and never press a control. The code keeps the name `agent`. | ADR 0170 |

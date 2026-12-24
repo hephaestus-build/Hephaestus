@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,6 +42,8 @@ public record GitLabNoteEventDTO(
             boolean system,
             boolean internal,
             @Nullable Object position,
+            // GitLab moves position with the diff. This one stays where the note was written.
+            @JsonProperty("original_position") @Nullable Object originalPosition,
             String action,
             String url,
             @JsonProperty("created_at") String createdAt,
@@ -82,7 +85,8 @@ public record GitLabNoteEventDTO(
             @JsonProperty("updated_at") String updatedAt,
             @Nullable @JsonProperty("detailed_merge_status") String detailedMergeStatus,
             @Nullable @JsonProperty("author_id") Long authorId,
-            @JsonProperty("target_project_id") @Nullable Long targetProjectId) {}
+            @JsonProperty("target_project_id") @Nullable Long targetProjectId,
+            @JsonProperty("last_commit") GitLabMergeRequestEventDTO.@Nullable LastCommit lastCommit) {}
 
     /** The note identifies its parent independently of the embedded issue or merge request. */
     public boolean namesParentIn(long admittedProjectId) {

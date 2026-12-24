@@ -267,7 +267,7 @@ Felix has not accepted the text himself.
 
 1. **Institutional reviews use the workspace's model.** In a team workspace, a practice review uses the workspace's review binding. Neither a person's ceiling (In-house only, Cloud) nor a missing AI choice filters that model. Erasure stops a review about that person. An explicit No AI choice also stops that review and all feedback about the person. This rule applies until a review can leave out the person's own words. Then the team review runs without those words and makes no claim about the person. This follows the intent of the amendment of 2026-12-07.
 2. **No latch.** The "choice required" setting is deleted, as R2 decides. Joining a workspace and getting its reviews need no AI choice.
-3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. Mentor work for one person also belongs to this scope. The person's AI choice limits the models for all three. Without a choice, none of these requests can use a model.
+3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. Mentor work for one person also belongs to this scope. The person's AI choice limits the models for all three. Without a choice, none of these requests can use a model. *The [ADR 0160 amendment of 2026-12-23](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) replaces this for mentor work on the review of a team workspace: it follows item 1.*
 4. **Retention terms are a setup field, never a runtime refusal.** The operator records a route's retention terms when they set up the provider. Setup refuses to save a route without them. The system never refuses a saved route at runtime because of its terms. This replaces the runtime refusal for unknown retention in item 6 and the corresponding confirmation check.
 5. **A sponsor sees its totals.** For each purpose and period, the sponsor sees how much it spent and how many calls it funded. This report has no figure for an individual. The proposed amendment of 2026-12-06 included dominance and open-row rules in R6. The coordinator did not adopt those rules.
 6. **The Slack DM grant is one toggle** ([ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md), amendment of 2026-12-09).
@@ -354,6 +354,33 @@ It applies to GitHub, GitLab and Slack. Outline documents keep the rules of 2026
 A review of the person's own item still does not run, because nothing is left of it without their words.
 
 **Confirmation of this update:** `ScmCaptureConsentTest`, `ScmItemSourceAccessTest`, `ScmItemSourceIntegrationTest`, `ThreadItemSourceIntegrationTest`, `ResultSourceAuthorizationTest` and `ReviewOutputServiceTest`.
+
+## Update — 2026-12-23: a review knows the people of its commits
+
+**Status of this update:** Accepted (coordinator, 2026-12-23). It completes "The change" in the update of 2026-12-22.
+
+A review of a pull request needs the AI choice of each author, committer and co-author of its commits.
+If Hephaestus does not know one of these people, nobody can say what that person chose. The review then waits.
+
+- **The range.** The server reads the commits between the pinned base and head from its mirror, before it records the review.
+  Database rows are not enough, because a sync can store the commits hours after the pull request.
+  A new push has a new head, so its request reads the commits again.
+- **Who is known.** A person is known when a commit's own row links them to a user of the provider.
+  Without that link, a person is known when exactly one user of the provider owns the email address.
+  A link on another stored commit and the address on a profile both show an owner. If they name two users, the person is not known.
+  A known user does not need a Hephaestus account.
+- **No new link.** The server does not store a person whom it finds only by an address. An author can type any address.
+- **Who is no person.** The web committer of GitHub or GitLab is the server. Coding tools are known by a short list of exact addresses in the code.
+  A GitHub App is known by the address that GitHub gives it, because GitHub reserves its `[bot]` ending for apps.
+  The server never infers a tool from a display name.
+  A co-author line without an email address names nobody, as on GitHub.
+- **What the reason says.** `COMMIT_AUTHOR_UNKNOWN` names no person and no address, and it is not a refusal of consent.
+  For a known person who chose No AI, the update of 2026-12-22 applies.
+- **A server without Git mirrors** reads no commit and no diff, so it checks nothing here.
+- **Rejected: a wait only for stored commits.** A review could start before the first sync of the commits.
+- **Rejected: a refusal that does not wait.** The author can link the address later, and the review must then start by itself.
+
+**Confirmation of this update:** `ScmRangeAuthorsTest`, `ScmItemSourceIntegrationTest`, `ScmItemFetchIntegrationTest` and `ScmEventReviewIntegrationTest`.
 
 ## Revisit trigger
 

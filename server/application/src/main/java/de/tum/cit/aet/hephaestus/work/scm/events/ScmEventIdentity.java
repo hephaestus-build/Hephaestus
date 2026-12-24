@@ -18,6 +18,11 @@ public final class ScmEventIdentity {
         return at == null ? null : itemId + ":" + name + ":" + at;
     }
 
+    /** The submission of a review that its provider submits once: every later report of the review is the same one. */
+    public static String submission(long reviewId) {
+        return reviewId + ":submitted";
+    }
+
     /**
      * A push: the move from one head commit to the next. A force-push back to an earlier head is a new move; a
      * redelivery of the same push is the same one.

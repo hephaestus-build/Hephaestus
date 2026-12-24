@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +23,9 @@ public interface WorkspaceProviderAccounts {
 
     /** The active workspaces other than {@code workspaceId} that bind the organization. */
     long otherActiveWorkspacesOfOrganization(long organizationId, long workspaceId);
+
+    /** When the workspace last finished a team sync that listed every team of its source account. */
+    Optional<Instant> teamsSyncedAt(long workspaceId);
 
     record ProviderAccount(String accountLogin, @Nullable RepositorySelection repositorySelection) {}
 }

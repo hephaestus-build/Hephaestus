@@ -1288,7 +1288,6 @@
 		"core.SnapshotMemoTest": "platform.cache",
 		"core.StorableTextTest": "platform.persistence",
 		"core.browserfaults.BrowserFaultRecorderTest": "platform.telemetry",
-		"core.privacy.ScmConnectionServerUrlBackfillIntegrationTest": "core.privacy",
 		"core.privacy.SlackReplyDeleteAdapterTest": "delivery.adapter",
 		"core.privacy.SlackReplyDeleteQueueIntegrationTest": "delivery.adapter",
 		"core.privacy.SlackReplyDeleteQueueTest": "delivery.adapter",

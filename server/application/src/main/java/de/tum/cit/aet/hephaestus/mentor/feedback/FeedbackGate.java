@@ -138,7 +138,7 @@ public class FeedbackGate {
                 .stream()
                 .collect(Collectors.toMap(Result::getId, Function.identity()));
         var incorrect = Set.copyOf(basis.incorrectFeedbackIds(workspaceId, ids));
-        var fenced = Set.copyOf(copies.writeFencedFeedbackIds(workspaceId, ids));
+        var fenced = Set.copyOf(copies.writeFencedFeedbackIds(workspaceId, ids.toArray(UUID[]::new)));
         var reads = new GateReads(workspaceId);
         reads.prefetch(owned, rowById.values());
         var sourceStates = freshness.states(workspaceId, rowById.values());

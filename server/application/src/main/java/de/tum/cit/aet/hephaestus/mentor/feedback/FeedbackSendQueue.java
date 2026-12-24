@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -49,6 +48,9 @@ public class FeedbackSendQueue {
     /** The attempts of one send. A send whose write may have reached the provider reads back on each. */
     public static final int MAX_ATTEMPTS = 8;
 
+    /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
+    public static final String COPY_LANE = "copyLane";
+
     private static final String PREFIX = "feedback:";
 
     private final AgentActions actions;
@@ -56,7 +58,6 @@ public class FeedbackSendQueue {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
-    private final ConfigAuditPort audit;
     private final Optional<WorkRestoreTarget> restoreTargets;
     private final WorkDeliveryTarget deliveryTargets;
     private final FeedbackBasisRepository basis;
@@ -239,7 +240,7 @@ public class FeedbackSendQueue {
             if (copy.getState() != FeedbackCopyState.PLANNED) continue;
             copy.setWriteMarker(DeliveryKeys.workMarker(copyLane, generation, key, WorkCopyDelivery.part(copy)));
         }
-        payload.put("copyLane", copyLane).put("copyGeneration", generation);
+        payload.put(COPY_LANE, copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(
                 kindOf(action),
                 workspaceId,
@@ -307,11 +308,12 @@ public class FeedbackSendQueue {
      * siblings are withheld as unconfirmed. The readback is a new send, with its own bounded attempts.
      * A withdrawal still needs that readback: a found copy can then be retracted, while absence releases its fence.
      * A settled retraction counts too: it corrects only posted copies and never reads a started one back.
-     * The caller holds the feedback row lock. The configuration audit trail records who asked for the readback,
-     * and when, in that same transaction.
+     * The caller holds the feedback row lock.
+     *
+     * @return the change for the configuration audit trail, which a person's request records in the same transaction
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recheck(Feedback row) {
+    public ConfigAuditEntry recheck(Feedback row) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         // A send that ended long ago may be gone (the outbox keeps ended actions for 30 days): the copies decide.
@@ -334,7 +336,7 @@ public class FeedbackSendQueue {
         int attempts = send.map(FeedbackSend::getAttempts).orElse(0);
         var action = posting(row, FeedbackSendAction.POST);
         enqueue(row, action, null);
-        audit.record(ConfigAuditEntry.updated(
+        return ConfigAuditEntry.updated(
                 ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
                 feedbackId,
                 workspaceId,
@@ -344,7 +346,7 @@ public class FeedbackSendQueue {
                         attempts,
                         unknown,
                         withdrawn),
-                new FeedbackDeliveryRecheckSnapshot(action, FeedbackSendState.PENDING, 0, unknown, withdrawn)));
+                new FeedbackDeliveryRecheckSnapshot(action, FeedbackSendState.PENDING, 0, unknown, withdrawn));
     }
 
     /** A pending correction can be replaced by a readback when its own write is uncertain. */

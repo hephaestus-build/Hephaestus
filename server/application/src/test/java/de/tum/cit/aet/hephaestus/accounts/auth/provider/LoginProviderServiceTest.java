@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -33,6 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -77,6 +79,12 @@ class LoginProviderServiceTest extends BaseUnitTest {
     private final AuthEventWriter authEventWriter = mock(AuthEventWriter.class);
 
     private final AuthEventLogger authEventLogger = new AuthEventLogger(authEventWriter);
+
+    /** Sign-in takes every stored provider, unless a test says otherwise. */
+    @BeforeEach
+    void approveStoredProviders() {
+        lenient().when(registrationCache.isApproved(any())).thenReturn(true);
+    }
 
     private LoginProviderService service(Map<String, AuthProperties.LoginProviderSeed> providers) {
         return new LoginProviderService(
@@ -707,7 +715,6 @@ class LoginProviderServiceTest extends BaseUnitTest {
         LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
         figma.setBaseUrl(FIGMA_URL);
         when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(figma));
-        when(registrationCache.isApproved(figma)).thenReturn(true);
         when(providerRegistry.findProviderId("FIGMA", FIGMA_URL)).thenReturn(Optional.of(7L));
         when(identities.existsActiveLinkOfActiveAccount(7L)).thenReturn(connectedAccountExists);
         return figma;
@@ -808,6 +815,23 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service(Map.of("figma", figmaSeed(true))).delete("github"))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void shouldRefuseToDeleteGitHubWhenSignInRefusesTheOtherProvider() {
+        LoginProvider github = enabledProvider("github", LoginProvider.ProviderType.GITHUB);
+        LoginProvider gitlab = gitlabProvider("gitlab", "sealed");
+        when(registrationCache.isApproved(gitlab)).thenReturn(false);
+        when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(github, gitlab));
+        var service = adminService();
+
+        assertThat(service.listEnabled()).containsExactly(github);
+        assertThatThrownBy(() -> service.delete("github"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(repository, never()).delete(any());
     }
 
     @Test

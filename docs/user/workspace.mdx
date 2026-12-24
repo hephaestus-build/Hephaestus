@@ -169,7 +169,7 @@ Members also leave when GitHub or GitLab no longer lists them, and they return w
 
 If the workspace uses a GitHub token of someone who is not in the organization, GitHub does not list all members.
 Then nobody leaves the workspace through a sync, admins included.
-Such a sync also changes no role and brings nobody back.
+Such a sync also changes no role. A person whom GitHub lists again returns as a member.
 Use the token of a member of the organization, or remove people who left by hand.
 
 A member who left in **User settings** stays out at every sync, until an admin selects **Add back to workspace** in their row under **Members**.
@@ -307,14 +307,16 @@ If the workspace does not need the repository, remove it as [Repositories](#repo
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
 In Slack, Hephaestus sends nothing for it, except to confirm that someone stopped the use of their messages.
-An answer that was still waiting is not sent after the workspace resumes.
+Feedback and answers that were still waiting are not sent after the workspace resumes.
+The removal of feedback from your work waits, and continues after the resume.
 
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
 An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
 It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
 
-If someone deletes a message or a channel in Slack, Hephaestus still erases what it stored of it.
+If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
+If someone deletes a channel in Slack, it erases what it stored of the channel.
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
@@ -591,7 +592,8 @@ public class GitLabMergeRequestSyncService {
                 extractApprovers(response, nodePath, node, scopeId, projectPath, fields.iid(), mrContext);
         List<GitLabMergeRequestProcessor.SyncUserData> syncParticipants = extractParticipants(node, mrContext);
 
-        Integer milestoneIid = extractMilestoneIid(node);
+        @SuppressWarnings("unchecked")
+        GitLabMilestoneDTO milestone = GitLabMilestoneDTO.fromGraphQlNode((Map<String, Object>) node.get("milestone"));
         GitLabHeadPipeline headPipeline = GitLabMergeRequestFields.headPipeline(response, nodePath, node);
 
         // One REST request per merge request that moved: the closes-issues route is the only place
@@ -654,7 +656,7 @@ public class GitLabMergeRequestSyncService {
                 syncReviewers,
                 syncApprovers,
                 syncParticipants,
-                milestoneIid,
+                milestone,
                 headPipeline,
                 closingIssueNumbers,
                 approvalRows);
@@ -788,24 +790,6 @@ public class GitLabMergeRequestSyncService {
         Integer deletions = GitLabMergeRequestFields.count(response, path, diffStats, "deletions");
         Integer fileCount = GitLabMergeRequestFields.count(response, path, diffStats, "fileCount");
         return new DiffStats(additions, deletions, fileCount);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private static Integer extractMilestoneIid(Map<String, Object> node) {
-        Map<String, Object> milestone = (Map<String, Object>) node.get("milestone");
-        if (milestone == null) {
-            return null;
-        }
-        Object iid = milestone.get("iid");
-        if (iid == null) {
-            return null;
-        }
-        try {
-            return Integer.parseInt(iid.toString());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     // User field extraction (reusable for author, mergeUser)

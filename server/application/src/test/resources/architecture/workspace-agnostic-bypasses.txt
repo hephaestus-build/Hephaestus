@@ -177,7 +177,7 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.beginWrite(java.
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.blockedWorkLanes()
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.claim(int, long, java.util.Collection, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.claimById(java.util.UUID, long, java.lang.String)
-de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.defer(java.util.UUID, long, long)
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.defer(java.util.UUID, long, long, boolean)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.deleteEndedBefore(int, java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.end(java.util.UUID, long, java.lang.String, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.endExpired(java.util.UUID, java.lang.String)
@@ -419,6 +419,7 @@ de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.fi
 de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.findFileChangesOfPullRequest(java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.findThreadCommentsUnresolvedFirst(java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.backfillUserIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.findUnlinkedCoAuthors(java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.upsertContributorByNativeUserId(java.lang.Long, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuthorIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
@@ -426,8 +427,10 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuth
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateCommitterIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateCommitterIdFromStoredEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.deleteFileChanges(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.findMergeRequestsWithUnlinkedAuthors(java.lang.Long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkCommitToPullRequests(java.lang.Long, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkPullRequestToCommits(java.lang.Long, long, java.util.List)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.markErased(long, boolean, boolean, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.nativeUserErased(long, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.providerIdOfCommit(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.updateEnrichmentMetadata(java.lang.Long, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.time.Instant, java.time.Instant, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Boolean, java.lang.Integer, java.lang.String, java.lang.Boolean, java.lang.String, java.lang.String, java.lang.String, java.lang.String)
@@ -471,6 +474,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.fi
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentChunk(long, long, long, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.moveToCanonicalPullRequest(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.withhold(long)
+de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.addressOwners(long, [Ljava.lang.String;)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.closingIssues(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listReviews(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listWork(long, java.lang.String)
@@ -507,6 +511,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestRev
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeRootComment(long, de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment)
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.ReviewThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
@@ -520,10 +525,12 @@ de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.update
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(java.lang.String, long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findAllByOrganizationMissingSinceBefore(java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findIdsWithoutOrganizationLinkedTo(long, [Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findWorkspaceIdsWithSettings(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService
@@ -562,8 +569,6 @@ de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.findIdsSubmi
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
-de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
-de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
@@ -591,7 +596,6 @@ de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository
 de.tum.cit.aet.hephaestus.practices.PracticeRepository
 de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository
 de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
-de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForRepository(long, long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.page(java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
@@ -611,7 +615,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findReceived(
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findResponses(long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.issueReceipts(long, java.lang.String, java.lang.String, java.util.List)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.orderedPackageDigest(java.lang.String)
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.repositoryReceipts(long, long, java.lang.String, java.lang.String, java.util.List)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.absorbDeveloper(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.countAwaitingMarkRestoration(java.lang.String)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)

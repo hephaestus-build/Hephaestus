@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { adminListLoginProvidersQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { LoginProviderView } from "@/api/types.gen";
@@ -12,6 +12,24 @@ import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin/login-providers"), ROUTE_RENDER_WAIT.timeout);
+
+const NO_ACCOUNT = "No account signs in only with this provider.";
+
+/** Answers the count that each confirmation asks for, and records the providers that it was asked for. */
+function serveDependentAccounts(answer: () => Response | Promise<Response>) {
+	const counted: unknown[] = [];
+	server.use(
+		http.get("*/admin/login-providers/:registrationId/dependent-accounts", async ({ params }) => {
+			counted.push(params.registrationId);
+			return answer();
+		}),
+	);
+	return counted;
+}
+
+beforeEach(() => {
+	serveDependentAccounts(() => HttpResponse.json({ count: 0 }));
+});
 
 function provider(registrationId: string, displayName: string): LoginProviderView {
 	return {
@@ -29,6 +47,20 @@ function provider(registrationId: string, displayName: string): LoginProviderVie
 
 function renderLoginProvidersRoute() {
 	renderRouteAt("/admin/login-providers");
+}
+
+async function openDisable(name: string) {
+	fireEvent.click(
+		await screen.findByRole("switch", { name: `Disable ${name}` }, ROUTE_RENDER_WAIT),
+	);
+	return screen.findByRole("alertdialog", { name: `Disable login provider “${name}”?` });
+}
+
+async function disable(name: string) {
+	const confirm = await openDisable(name);
+	await within(confirm).findByText(NO_ACCOUNT);
+	fireEvent.click(within(confirm).getByRole("button", { name: "Disable provider" }));
+	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
 
 describe("instance login providers route", () => {
@@ -50,11 +82,9 @@ describe("instance login providers route", () => {
 
 		renderLoginProvidersRoute();
 
-		fireEvent.click(
-			await screen.findByRole("switch", { name: "Disable GitHub" }, ROUTE_RENDER_WAIT),
-		);
+		await disable("GitHub");
 		await waitFor(() => expect(slowToggleCalls).toBe(1));
-		fireEvent.click(screen.getByRole("switch", { name: "Disable GitLab" }));
+		await disable("GitLab");
 		await waitFor(() =>
 			expect(screen.getByRole("switch", { name: "Disable GitLab" }).getAttribute("aria-busy")).toBe(
 				"false",
@@ -97,9 +127,7 @@ describe("instance login providers route", () => {
 		);
 
 		renderLoginProvidersRoute();
-		fireEvent.click(
-			await screen.findByRole("switch", { name: "Disable Team GitLab" }, ROUTE_RENDER_WAIT),
-		);
+		await disable("Team GitLab");
 
 		const confirm = await screen.findByRole("dialog", { name: "Confirm access" });
 		const alert = await within(confirm).findByRole("alert");
@@ -244,6 +272,111 @@ async function dismissForm(form: HTMLElement, name: string) {
 
 const answerBothProviders = () => HttpResponse.json([github, acmeGitLab]);
 
+describe("the accounts that sign in only with a login provider", () => {
+	it("are counted again for each confirmation, before a disable and before a delete", async () => {
+		let count: number | undefined = 12;
+		const writes: ProviderWrite[] = [];
+		serveProviderList(answerBothProviders);
+		const counted = serveDependentAccounts(() => HttpResponse.json({ count }));
+		server.use(
+			http.all("*/admin/login-providers/:registrationId", async ({ request }) => {
+				await recordWrite(writes, request);
+				return HttpResponse.json({ ...github, enabled: false });
+			}),
+		);
+
+		renderLoginProvidersRoute();
+		const first = await openDisable("GitHub");
+		await within(first).findByText("12 accounts sign in only with this provider");
+		fireEvent.click(within(first).getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+		count = 5;
+		const second = await openDisable("GitHub");
+		await within(second).findByText("5 accounts sign in only with this provider");
+		expect(writes, "Nothing is written before the admin confirms").toStrictEqual([]);
+		fireEvent.click(within(second).getByRole("button", { name: "Disable provider" }));
+		await waitFor(() => expect(writes).toHaveLength(1));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+		// The server leaves out a count of 1 to 4.
+		count = undefined;
+		fireEvent.click(await screen.findByRole("button", { name: "Delete ACME GitLab" }));
+		const third = await screen.findByRole("alertdialog", {
+			name: "Delete login provider “ACME GitLab”?",
+		});
+		await within(third).findByText("1 to 4 accounts sign in only with this provider");
+		expect(counted).toStrictEqual(["github", "github", "gitlab-acme"]);
+		expect(writes).toStrictEqual([
+			{ method: "PATCH", path: "/admin/login-providers/github", body: { enabled: false } },
+		]);
+	});
+
+	it("stay on screen while the confirmation closes", async () => {
+		serveProviderList(answerBothProviders);
+		serveDependentAccounts(() => HttpResponse.json({ count: 12 }));
+		renderLoginProvidersRoute();
+		const confirm = await openDisable("GitHub");
+		await within(confirm).findByText("12 accounts sign in only with this provider");
+
+		const added: (string | null)[] = [];
+		const observer = new MutationObserver((records) => {
+			added.push(
+				...records.flatMap(({ addedNodes }) => [...addedNodes].map((node) => node.textContent)),
+			);
+		});
+		observer.observe(confirm, { childList: true, subtree: true });
+		fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		observer.disconnect();
+		expect(added.filter((text) => text?.startsWith("Counting") === true)).toStrictEqual([]);
+	});
+
+	it("hold the confirm while they are counted, and a failed count never reads as none", async () => {
+		const answer = deferred<Response>();
+		serveProviderList(answerBothProviders);
+		serveDependentAccounts(async () => answer.promise);
+
+		renderLoginProvidersRoute();
+		const confirm = await openDisable("GitHub");
+		const action = within(confirm).getByRole("button", { name: "Disable provider" });
+		within(confirm).getByText(/^Counting the accounts/u);
+		expect(action.getAttribute("aria-disabled")).toBe("true");
+		expect(within(confirm).queryByText(NO_ACCOUNT)).toBeNull();
+
+		answer.resolve(HttpResponse.json({ status: 400 }, { status: 400 }));
+		await within(confirm).findByText(
+			"We could not count the accounts that sign in only with this provider",
+		);
+		expect(within(confirm).queryByText(NO_ACCOUNT)).toBeNull();
+		expect(action.getAttribute("aria-disabled")).not.toBe("true");
+	});
+
+	it("are not asked about when a provider is enabled again", async () => {
+		const writes: ProviderWrite[] = [];
+		serveProviderList(() => HttpResponse.json([{ ...github, enabled: false }, acmeGitLab]));
+		const counted = serveDependentAccounts(() => HttpResponse.json({ count: 6 }));
+		server.use(
+			http.patch("*/admin/login-providers/github", async ({ request }) => {
+				await recordWrite(writes, request);
+				return HttpResponse.json(github);
+			}),
+		);
+
+		renderLoginProvidersRoute();
+		fireEvent.click(
+			await screen.findByRole("switch", { name: "Enable GitHub" }, ROUTE_RENDER_WAIT),
+		);
+		await waitFor(() =>
+			expect(writes).toStrictEqual([
+				{ method: "PATCH", path: "/admin/login-providers/github", body: { enabled: true } },
+			]),
+		);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(counted).toStrictEqual([]);
+	});
+});
+
 describe("instance login provider dialogs", () => {
 	it("keeps another provider's open edit when a row toggle settles, and closes it on its own save", async () => {
 		let githubRow: Wire<LoginProviderView> = github;
@@ -266,9 +399,7 @@ describe("instance login provider dialogs", () => {
 		);
 
 		renderLoginProvidersRoute();
-		fireEvent.click(
-			await screen.findByRole("switch", { name: "Disable GitHub" }, ROUTE_RENDER_WAIT),
-		);
+		await disable("GitHub");
 		await waitFor(() => expect(writes).toHaveLength(1));
 		fireEvent.click(screen.getByRole("button", { name: "Edit ACME GitLab" }));
 		const form = await screen.findByRole("dialog", { name: "Edit login provider" });

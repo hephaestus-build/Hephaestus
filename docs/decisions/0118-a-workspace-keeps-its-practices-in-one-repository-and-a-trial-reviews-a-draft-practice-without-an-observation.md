@@ -304,7 +304,7 @@ When the version ends, the trial shows nothing that it found, as with the result
 The cleanup of ended versions then clears the trial report, because the report can quote the version.
 
 Not enforced yet. The pull request that runs a case as a trial adds these checks:
-the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
+the CHECK row tests, EnumColumnConstraintIntegrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
 It also adds a refusal test for each write on a `CASE` review, and a test that a case trial never seals.
 
 ## Amendment of 2026-12-15: an MCP client proposes changes to review criteria

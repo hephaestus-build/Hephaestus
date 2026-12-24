@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class FeedbackReviewsService implements FeedbackReviews {
     private final ReviewRepository reviews;
+    private final ApplicationEventPublisher events;
 
     @Override
     public Optional<Timing> timing(long workspaceId, UUID reviewId) {
@@ -44,6 +46,13 @@ class FeedbackReviewsService implements FeedbackReviews {
         return reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds).stream()
                 .map(FeedbackReviewsService::trace)
                 .toList();
+    }
+
+    @Override
+    public void settledOnWork(long workspaceId, UUID reviewId) {
+        reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(review -> review.getChecks().has(Review.COMMENT_ANSWER))
+                .ifPresent(review -> events.publishEvent(new CommentedReviewWorkSettled(reviewId, workspaceId)));
     }
 
     @Override

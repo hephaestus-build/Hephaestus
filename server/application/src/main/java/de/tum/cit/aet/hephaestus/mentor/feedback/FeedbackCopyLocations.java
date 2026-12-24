@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -28,10 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackCopyLocations {
     private final FeedbackCopyLocationRepository rows;
     private final PersonConversationReplies replies;
+    private final FeedbackCopyCleanupCustody custody;
     private final Clock clock;
 
     /**
-     * @param provider the provider's link or reference of the copy
+     * @param provider the provider's link or reference of the copy, or the work of a copy that no readback could settle
      * @param settledAnswer whether a receipt settled this conversation copy, so nothing writes it any more
      * @param slackReply the Slack reply that may hold the words of a settled conversation copy
      */
@@ -63,14 +65,34 @@ public class FeedbackCopyLocations {
         var located = claims.isEmpty()
                 ? Map.<PersonConversationReplies.Claim, String>of()
                 : replies.slackReplies(workspaceId, claims.values());
+        var unchecked = unchecked(workspaceId, found);
         var places = new LinkedHashMap<UUID, Place>();
         for (var place : found) {
             var claim = claims.get(place.getId());
-            places.put(
-                    place.getId(),
-                    new Place(place.getLocator(), claim != null, claim == null ? null : located.get(claim)));
+            String locator = place.getLocator() != null ? place.getLocator() : unchecked.get(place.getId());
+            places.put(place.getId(), new Place(locator, claim != null, claim == null ? null : located.get(claim)));
         }
         return places;
+    }
+
+    /** The copies that no readback could settle, so they may be on their work. */
+    private Map<UUID, String> unchecked(long workspaceId, List<FeedbackCopyLocationRepository.Place> found) {
+        var uncertain = found.stream()
+                .filter(place -> place.getUncertain() && place.getLocator() == null)
+                .toList();
+        if (uncertain.isEmpty()) return Map.of();
+        var work = custody.unansweredWork(
+                workspaceId,
+                uncertain.stream()
+                        .map(FeedbackCopyLocationRepository.Place::getFeedbackId)
+                        .collect(Collectors.toSet()));
+        var locators = new LinkedHashMap<UUID, String>();
+        for (var place : uncertain) {
+            String address = work.get(place.getFeedbackId());
+            if (address != null)
+                locators.put(place.getId(), FeedbackCopyCleanupCustody.unansweredLocator(place.getId(), address));
+        }
+        return locators;
     }
 
     /**

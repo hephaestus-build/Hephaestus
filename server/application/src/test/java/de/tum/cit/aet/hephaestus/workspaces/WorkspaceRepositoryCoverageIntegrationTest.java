@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -698,7 +699,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void pathMirroredForAnotherRepositoryIsNeitherTakenOverNorMonitored() {
+    void shouldMonitorAListedRepositoryAtThePathOfAnOlderCopy() {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
         Repository holder = persistGitHubRepository(85L, "HephaestusTest/taken");
         repositoryEnumerator.returns(List.of(
@@ -708,11 +709,14 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
-                .containsExactly(87L);
+                .extracting(RepositoryToMonitor::getNativeId, RepositoryToMonitor::getNameWithOwner)
+                .containsExactlyInAnyOrder(tuple(86L, "HephaestusTest/taken"), tuple(87L, "HephaestusTest/free"));
+        assertThat(repositoryRepository.findByNameWithOwner("HephaestusTest/taken"))
+                .hasValueSatisfying(
+                        repository -> assertThat(repository.getNativeId()).isEqualTo(86L));
         assertThat(repositoryRepository.findById(holder.getId())).hasValueSatisfying(repository -> {
             assertThat(repository.getNativeId()).isEqualTo(85L);
-            assertThat(repository.getNameWithOwner()).isEqualTo("HephaestusTest/taken");
+            assertThat(repository.getNameWithOwner()).isEqualTo("HephaestusTest/taken~85");
         });
     }
 

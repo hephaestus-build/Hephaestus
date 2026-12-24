@@ -89,13 +89,14 @@ function filterOutputs(files: readonly string[]): Record<string, string> {
 }
 
 // A server change with its unit test, a web app change that also changes the Storybook setup, an
-// extension change and a release note. None of them reaches the chart, the sandbox or the drills.
+// extension change, a patched package and a release note. None of them reaches the chart, the sandbox or the drills.
 const CHANGE = filterOutputs([
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeService.java",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/PracticeServiceTest.java",
 	"webapp/src/components/practice/PracticeCard.tsx",
 	"webapp/.storybook/preview.tsx",
 	"extension/src/background/index.ts",
+	"patches/example.patch",
 	".changeset/draft-tier.md",
 ]);
 
@@ -421,8 +422,7 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 
 // What every one of these pull requests runs: Changes, the cheap quality legs and their own tests, the
 // affected unit and route tests, the server package and its unit and architecture tests, the
-// generated-artifact check, Security, Release notes and the Visual review, which is evidence for a
-// reviewer and no gate. Workflow lint runs for a workflow change.
+// generated-artifact check, Security and Release notes. Workflow lint runs for a workflow change.
 const DRAFT_TIER = [
 	"Build / Generated API",
 	"Changes",
@@ -443,7 +443,6 @@ const DRAFT_TIER = [
 	"Server package",
 	"Server tests / Architecture",
 	"Server tests / Unit",
-	"Visual-review",
 ].toSorted();
 
 /** What a layer of a stack leaves to its merge group, of the legs that a draft runs. */
@@ -728,7 +727,6 @@ void describe("ci-contract: draft tier", () => {
 				"Release notes",
 				"Security",
 				"Server package",
-				"Visual-review",
 				...READY_ONLY,
 			].toSorted(),
 		);

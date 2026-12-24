@@ -137,7 +137,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "team",
                         "team",
                         "FALSE",
-                        "id,name,created_at,description,html_url,last_sync_at,organization,parent_id,privacy,updated_at,native_id,provider_id,slug",
+                        "id,name,created_at,description,html_url,last_sync_at,organization_id,parent_id,privacy,updated_at,native_id,provider_id,slug",
                         "id",
                         "",
                         0),
@@ -236,16 +236,22 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "resolved_by_id=NULL",
                         200),
-                new JdbcPersonDataStore(
+                // A commit has a mark for its message, its author and its committer. The marks keep what each redaction
+                // removed out of every later write (#6850). So an author or committer who is another person by now gets
+                // none.
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "git_commit",
                         "git_commit",
-                        "t.author_id = ANY(:users)",
+                        "t.author_id = ANY(:users) OR (t.author_id IS NULL AND "
+                                + contributorRow("AUTHOR", "author_email") + ")",
                         GIT_COMMIT_COLUMNS,
                         "id",
-                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL",
-                        250) {
+                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL,"
+                                + "author_erased=TRUE",
+                        250,
+                        unlinkedOrTheirs("t.author_id")) {
                     // The signer of a commit that the person authored can be another person, such as the committer.
                     // A person export shows the signer only when it is one of the person's logins on that provider.
                     @Override
@@ -267,7 +273,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                                 .toList();
                     }
                 },
-                new JdbcPersonDataStore(
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "commit_contributor",
@@ -276,7 +282,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,commit_id,user_id,role,name,email,ordinal",
                         "id",
                         "",
-                        200),
+                        200,
+                        unlinkedOrTheirs("t.user_id")),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -287,7 +294,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         195),
-                new JdbcPersonDataStore(
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "commit_file_change",
@@ -296,8 +303,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,filename,change_type,additions,deletions,changes,previous_filename,commit_id",
                         "id",
                         "",
-                        190),
-                new JdbcPersonDataStore(
+                        190,
+                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE " + stillTheirText("c") + ")"),
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "git_commit_authored_content",
@@ -305,8 +313,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.author_id = ANY(:users) OR t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
                         "id,sha,repository_id,message,message_body,authored_at,committed_at",
                         "id",
-                        "message='',message_body=NULL",
-                        180) {
+                        "message='',message_body=NULL,authored_text_erased=TRUE",
+                        180,
+                        stillTheirText("t")) {
                     // The message of a commit that the person only co-authored is its author's text: a person export
                     // names that commit without it.
                     @Override
@@ -325,17 +334,19 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                                 .toList();
                     }
                 },
-                new JdbcPersonDataStore(
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "git_commit_committer",
                         "git_commit",
-                        "t.committer_id = ANY(:users)",
+                        "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND "
+                                + contributorRow("COMMITTER", "committer_email") + ")",
                         "id,sha,repository_id,committer_id,committer_email,signature_signer_login,committed_at",
                         "id",
                         // The signer is the committer when the committer signed someone else's commit.
-                        "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL",
-                        250),
+                        "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL,committer_erased=TRUE",
+                        250,
+                        unlinkedOrTheirs("t.committer_id")),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -348,8 +359,68 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         250));
     }
 
+    /**
+     * The person's contributor row in {@code role} with the commit's own email. GitLab matches an email there without
+     * case, but not on the commit, so it can link only that row. Another email on the commit is another person's.
+     */
+    private static String contributorRow(String role, String commitEmail) {
+        return "EXISTS (SELECT 1 FROM commit_contributor actor WHERE actor.commit_id = t.id"
+                + " AND actor.user_id = ANY(:users) AND actor.role = '" + role + "'"
+                + " AND (t." + commitEmail + " IS NULL OR lower(actor.email) = lower(t." + commitEmail + ")))";
+    }
+
     /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */
     private static String userIds(PersonScope scope) {
         return scope.userIds().stream().map(String::valueOf).collect(Collectors.joining(",", "ARRAY[", "]::bigint[]"));
+    }
+
+    /** The linked person, or nobody: a link that was cleared since the selection can still be the erased person's. */
+    private static String unlinkedOrTheirs(String link) {
+        return "(" + link + " IS NULL OR " + link + " = ANY(:users))";
+    }
+
+    /** Whether the person can still be the author or a co-author of the commit with this alias. */
+    private static String stillTheirText(String commit) {
+        return "(" + unlinkedOrTheirs(commit + ".author_id")
+                + " OR EXISTS (SELECT 1 FROM commit_contributor writer WHERE writer.commit_id = " + commit + ".id"
+                + " AND writer.role IN ('AUTHOR','CO_AUTHOR') AND " + unlinkedOrTheirs("writer.user_id") + "))";
+    }
+
+    /**
+     * A store of commit data. An erasure can wait between its selection and its steps, and a corrected link can give a
+     * selected row to another person in that time. That row stays. The selection predicate cannot decide this, because
+     * an earlier step deletes the contributor rows that it reads.
+     */
+    private static class CommitPersonDataStore extends JdbcPersonDataStore {
+        private final String table;
+        private final boolean deletes;
+        private final String stillTheirs;
+
+        CommitPersonDataStore(
+                NamedParameterJdbcTemplate jdbc,
+                ObjectMapper mapper,
+                String store,
+                String table,
+                String predicate,
+                String columns,
+                String keys,
+                String redaction,
+                int order,
+                String stillTheirs) {
+            super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            this.table = table;
+            this.deletes = redaction.isEmpty();
+            this.stillTheirs = stillTheirs;
+        }
+
+        /** The mark of a commit can remove a selected row before its own step does, and the receipt counts that row. */
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
+            return deletes
+                    ? selection.rows().size()
+                            - querySelected("'1'", table + " t", selection).size()
+                    : erased;
+        }
     }
 }

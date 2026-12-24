@@ -32,7 +32,7 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
         var violations = new ArrayList<String>();
         for (var module : modules) {
             String source = module.getIdentifier().toString();
-            module.getDirectDependencies(modules).stream().forEach(dependency -> {
+            ModulithVerificationTest.dependencies(source).forEach(dependency -> {
                 String target = dependency.getTargetModule().getIdentifier().toString();
                 // A DTO named Repository is not a Spring Data repository.
                 if (!source.equals(target) && dependency.getTargetType().isAssignableTo(Repository.class)) {

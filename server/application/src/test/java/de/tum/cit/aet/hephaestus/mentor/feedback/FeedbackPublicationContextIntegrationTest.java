@@ -962,6 +962,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             }
 
             @Override
+            public boolean repeatsLastSummary(long workspaceId, long item, long developer, String summary) {
+                return history.repeatsLastSummary(workspaceId, item, developer, summary);
+            }
+
+            @Override
             public String publicationContext(long workspaceId, long item, UUID review, Collection<Long> developerIds) {
                 String context = history.publicationContext(workspaceId, item, review, developerIds);
                 issued.countDown();

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionPropertie
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -57,6 +58,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private static final String QUOTED = "4242";
     private static final String STRANGER = "4343";
     private static final String COMMENT = "https://copied-places.example/group/project/-/merge_requests/7#note_11";
+    private static final String PULL_REQUEST = "https://copied-places.example/group/project/-/merge_requests/7";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -188,6 +190,35 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(listed(quoted(STRANGER)))
                 .extracting(ExternalDelivery::locator)
                 .containsExactly(COMMENT);
+    }
+
+    /** Nobody could check whether the comment is on the work, so the others whom it can quote must look there too. */
+    @Test
+    void shouldKeepTheWorkOfACopyForTheOthersWhenItsCheckGotNoAnswer() {
+        UUID feedback = deliveredLongAgo(QUOTED);
+        UUID copy = writeStarted(feedback);
+        checkedWithoutAnswer(feedback);
+        onPullRequest();
+
+        erase(quoted(QUOTED));
+
+        assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(listed(quoted(QUOTED))).isEmpty();
+        assertThat(listed(developer()))
+                .extracting(ExternalDelivery::locator)
+                .containsExactly("feedback-copy:" + copy + "?on=" + PULL_REQUEST);
+    }
+
+    /** As when a check starts after the preparation of the erasure: it can still find the comment. */
+    @Test
+    void shouldNotDeleteACopyWhoseWriteIsUnresolved() {
+        UUID copy = writeStarted(deliveredLongAgo(QUOTED));
+
+        assertThatThrownBy(() -> erase(quoted(QUOTED))).isInstanceOf(PersonDataCopyUnresolved.class);
+
+        assertThat(count("SELECT count(*) FROM feedback")).isOne();
+        assertThat(jdbc.queryForList("SELECT id FROM feedback_copy", UUID.class))
+                .containsExactly(copy);
     }
 
     @Test
@@ -483,6 +514,44 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 posted,
                 posted,
                 url);
+    }
+
+    private UUID writeStarted(UUID feedback) {
+        UUID copy = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,'WRITE_STARTED',?)",
+                copy,
+                result.getWorkspaceId(),
+                feedback,
+                Timestamp.from(cutoff().minus(Duration.ofDays(1))));
+        return copy;
+    }
+
+    /** Gives the reviewed item its pull request, so its address is known. */
+    private void onPullRequest() {
+        Long repository = jdbc.queryForObject("""
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                  html_url,pushed_at,visibility)
+                VALUES (1,?,'repo','places/repo',false,false,false,'https://copied-places.example/places/repo',now(),
+                  'PUBLIC') RETURNING id
+                """, Long.class, provider.getId());
+        jdbc.update("""
+                INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
+                  comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits,html_url)
+                SELECT source_id,'PULL_REQUEST',7,?,?,7,now(),'OPEN',0,false,false,'Work',false,0,0,0,0,?
+                FROM item WHERE id=?
+                """, provider.getId(), repository, PULL_REQUEST, result.getItemId());
+    }
+
+    /** The ended readback of a copy that the provider did not answer. */
+    private void checkedWithoutAnswer(UUID feedback) {
+        jdbc.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                  stop_reason, subject_account_id, attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
+                VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', 'feedback:' || ?, 'feedback:' || ? || ':' || gen_random_uuid() || ':POST',
+                  'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now())
+                """, result.getWorkspaceId(), feedback.toString(), feedback.toString(), developer);
     }
 
     private long expireUntil(String cutoff) {

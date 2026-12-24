@@ -1,0 +1,9 @@
+# debt: shrink-only
+Work CapturedSource x1
+Work EvidenceDirectory x2
+Work JobFolderIndex x1
+Work PreparedEvidence x1
+Work SourceCapture x1
+Work SourceCaptureState x1
+Work SourceFingerprint x1
+Work SourceKind x1

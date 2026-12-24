@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -51,6 +52,16 @@ class ModulithVerificationTest {
                     && VENDOR_MODELS.stream().noneMatch(location::contains)
                     && FROZEN_MIGRATIONS.stream().noneMatch(location::contains));
 
+    /** Modulith reads every class of a module again for each question about its dependencies. */
+    private static final Map<String, List<ApplicationModuleDependency>> DEPENDENCIES = new ConcurrentHashMap<>();
+
+    /** What verification found: the most expensive reading, and two test classes check it. */
+    private static final class Verdict {
+        private static final Set<HiddenType> HIDDEN = hiddenTypes();
+        private static final List<String> VIOLATIONS =
+                MODULES.detectViolations().getMessages();
+    }
+
     @Test
     void modulesAreCycleFreeAndRespectNamedInterfaces() {
         verify();
@@ -72,11 +83,11 @@ class ModulithVerificationTest {
     }
 
     static void verify() {
-        var hidden = hiddenTypes();
+        var hidden = Verdict.HIDDEN;
         LegacyBoundaryBaseline.assertMatches(
                 "hidden-types", hidden.stream().map(HiddenType::line).collect(Collectors.toSet()));
         var listed = hidden.stream().map(HiddenType::message).collect(Collectors.toSet());
-        assertThat(MODULES.detectViolations().getMessages())
+        assertThat(Verdict.VIOLATIONS)
                 .as("Only a type in hidden-types.txt may stay outside the interfaces of its closed module")
                 .allMatch(message -> listed.contains(message.lines().findFirst().orElse("")));
     }
@@ -98,9 +109,9 @@ class ModulithVerificationTest {
         for (var module : MODULES) {
             String name = module.getIdentifier().toString();
             dependencies(name)
-                    .filter(dependency -> module.contains(dependency.getSourceType()))
                     .filter(dependency -> !dependency.getTargetModule().isOpen()
                             && !dependency.getTargetModule().isExposed(dependency.getTargetType()))
+                    .filter(dependency -> module.contains(dependency.getSourceType()))
                     .forEach(dependency -> hidden.add(new HiddenType(
                             name,
                             LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType()),
@@ -167,7 +178,12 @@ class ModulithVerificationTest {
     }
 
     static Stream<ApplicationModuleDependency> dependencies(String module) {
-        return MODULES.getModuleByName(module).orElseThrow().getDirectDependencies(MODULES).stream();
+        return DEPENDENCIES
+                .computeIfAbsent(
+                        module,
+                        name -> MODULES.getModuleByName(name).orElseThrow().getDirectDependencies(MODULES).stream()
+                                .toList())
+                .stream();
     }
 
     /** Each module's declared dependencies, as {@code module} or {@code module::interface}. */

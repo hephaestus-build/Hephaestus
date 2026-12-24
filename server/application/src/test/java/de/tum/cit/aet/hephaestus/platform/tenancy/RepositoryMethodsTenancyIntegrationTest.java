@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
@@ -170,7 +170,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type.isEnum()) return type.getEnumConstants()[0];
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         if (type == Review.class) return review();
-        if (type == Team.class) return team();
+        if (type == Organization.class) return organization();
         // A route names its payer's terms only for its own payer, so a component-wise placeholder breaks its rule.
         if (type == FrozenRoute.class) return FrozenRoute.workspace(0L, ModelCatalog.WORKSPACE, 0L, 0L);
         if (type == TeamContent.class) return TeamContent.NONE;
@@ -191,12 +191,13 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         return review;
     }
 
-    /** A move reads the team before it looks for the slug, so a reference would stop it there. */
-    private static Team team() {
-        var team = new Team();
-        team.setId(0L);
-        team.setNativeId(0L);
-        return team;
+    /** The write of a team reads its organization before its first statement, so a reference would stop it there. */
+    private static Organization organization() {
+        var organization = new Organization();
+        organization.setId(0L);
+        organization.setNativeId(0L);
+        organization.setProviderId(0L);
+        return organization;
     }
 
     private Object reference(Class<?> type) {
