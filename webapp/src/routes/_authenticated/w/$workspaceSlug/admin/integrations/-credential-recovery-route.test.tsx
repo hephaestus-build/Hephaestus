@@ -850,7 +850,9 @@ describe("GitHub disconnect", () => {
 		);
 		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
 		dialog.getByText(/removes its app installation from GitHub/u);
-		expect(dialog.queryByText("Revoke the access token yourself.")).toBeNull();
+		expect(
+			dialog.queryByText("Revoke the access token yourself if nothing else uses it."),
+		).toBeNull();
 		await user.click(dialog.getByRole("button", { name: "Disconnect GitHub" }));
 
 		const reconnect = await screen.findByRole(
@@ -900,7 +902,7 @@ describe("GitHub disconnect", () => {
 			await screen.findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT),
 		);
 		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
-		dialog.getByText("Revoke the access token yourself.");
+		dialog.getByText("Revoke the access token yourself if nothing else uses it.");
 		dialog.getByText(/Enter a new token and add each repository again/u);
 		expect(dialog.queryByText(/removes its app installation from GitHub/u)).toBeNull();
 		await user.click(dialog.getByRole("button", { name: "Disconnect GitHub" }));

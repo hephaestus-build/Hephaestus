@@ -126,7 +126,7 @@ const KEPT: Words<KeptCategory> = {
 };
 
 const AT_PROVIDER: Words<ProviderStep> = {
-	REVOKE_ACCESS_TOKEN: () => "Revoke the access token yourself.",
+	REVOKE_ACCESS_TOKEN: () => "Revoke the access token yourself if nothing else uses it.",
 	REVOKE_API_KEY: () => "Revoke the API key yourself.",
 	REMOVE_APP: () => "Remove the Hephaestus app if no other workspace uses it.",
 };

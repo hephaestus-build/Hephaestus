@@ -72,7 +72,9 @@ export const GitHubToken = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText("Revoke the access token yourself.")).toBeVisible();
+		await expect(
+			within(dialog).getByText("Revoke the access token yourself if nothing else uses it."),
+		).toBeVisible();
 	},
 });
 
