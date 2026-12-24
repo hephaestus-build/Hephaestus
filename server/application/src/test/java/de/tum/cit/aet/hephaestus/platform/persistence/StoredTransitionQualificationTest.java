@@ -320,19 +320,20 @@ class StoredTransitionQualificationTest {
                         VALUES('00000000-0000-0000-0000-000000978031',978001,'Weekly review','scm.pull_request','PERSONAL',
                             '[]',true,now());
                     INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,
-                            audience,setup_id)
+                            audience,setup_id,lineage_setup_id)
                         SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,
-                            ordered_at,version_kind,audience,'00000000-0000-0000-0000-000000978031'
+                            ordered_at,version_kind,audience,'00000000-0000-0000-0000-000000978031',
+                            '00000000-0000-0000-0000-000000978031'
                         FROM review WHERE id = '00000000-0000-0000-0000-000000978011';
                     INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
                         VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
                     INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
                         VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'native-v1');
                     INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
-                            person_account_id,outcome,summary,coverage,recorded_at)
+                            person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
                         SELECT '00000000-0000-0000-0000-000000978022',workspace_id,
                             '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_version,
-                            person_account_id,outcome,summary,coverage,recorded_at
+                            person_account_id,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
                         FROM result WHERE id = '00000000-0000-0000-0000-000000978021'""",
                     "DELETE FROM review_setup WHERE id = '00000000-0000-0000-0000-000000978031'",
                     """

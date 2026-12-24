@@ -233,10 +233,10 @@ class StoredRefusalDatabaseTest {
                     "a second action with the delivery key of the first",
                     UNCERTAIN_ACTION,
                     """
-                    INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,payload,max_attempts,
-                        created_at,updated_at,next_attempt_at)
-                    VALUES(gen_random_uuid(),'EMAIL','new','new','work:v1:proof-action','ADMITTED','{}',3,now(),now(),
-                        now())""",
+                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
+                        max_attempts,created_at,updated_at,next_attempt_at)
+                    VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','new','new','work:v1:proof-action','ADMITTED','{}',
+                           3,now(),now(),now())""",
                     "uk_agent_action_delivery_key"),
             new Refusal(
                     "a catalog key in the domain of the workspace's own practices",
@@ -244,10 +244,10 @@ class StoredRefusalDatabaseTest {
                     practiceVersion("local/verify"),
                     "ck_practice_version_identity"),
             new Refusal(
-                    "a local key that names another workspace and practice",
+                    "another identity for a stored practice version",
                     "",
-                    practiceVersion("local/1/2"),
-                    "ck_practice_version_identity"),
+                    "UPDATE practice_version SET identity_key='local/1/2' WHERE id=978005",
+                    "practice versions are immutable"),
             new Refusal(
                     "a review that changes its lineage",
                     REVIEW_SETUP,
