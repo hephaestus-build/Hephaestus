@@ -1196,9 +1196,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * GitHub reports an installation on the person's account while their request is stopped. The sweep removed the login
-     * from their row before, so a Resume cannot find the workspace by it. The purge takes the login, whether or not
-     * someone resumes the request.
+     * GitHub reports an installation on the person's account while their request is stopped. The pass removed the login
+     * from their row before it stopped, so a Resume cannot find the workspace by it. The purge takes the login, whether
+     * or not someone resumes the request.
      */
     @Test
     void shouldEraseTheLoginOfAnInstallationReportedWhileTheRequestWasStopped() {
@@ -1206,7 +1206,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID requestId = previewErasure();
         personData.requestErasure(requestId, erasingAdministrator, false, false);
         runStoppingAtTheAccountStep(requestId, erasedAccount);
-        beans.getBean(ScmRestrictedIdentitySweep.class).repairAll();
 
         long connection = reportedInstallation(4948L, "installed-meanwhile");
         workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
@@ -1438,9 +1437,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // The user step runs after the installation step and erases the provider login. It fails once, so the first
         // pass stops after the rename, and the Resume still finds a workspace installed on the login. The trigger
         // matches the row, not a changed login: the step writes 'erased-' || user id, which is the login itself
-        // when the user id equals the workspace id (#6688). It stays until the Resume selected the person's rows,
-        // because the
-        // sweep, which can run at any time, would remove the login that finds the added workspace.
+        // when the user id equals the workspace id (#6688). It stays until the Resume selected the person's rows. The
+        // sweep can run at any time, and it would remove the login that finds the added workspace.
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
