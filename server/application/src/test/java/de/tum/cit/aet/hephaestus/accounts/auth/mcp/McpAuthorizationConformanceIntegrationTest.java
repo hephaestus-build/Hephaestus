@@ -574,6 +574,21 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         flow.approve(cookie, requestId, "practices:read");
     }
 
+    @Test
+    void shouldApproveNothingWhenTheListIsMissingOrHasANullEntry() {
+        UUID requestId = requestFor("practices:read practices:write", McpAuthorizationFlow.newPkce());
+
+        for (String body : List.of("{}", "{\"scopes\": [\"practices:read\", null]}")) {
+            flow.approvalOf(cookie, requestId, body)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+
+            assertThat(grantStatusById(requestId)).as(body).isEqualTo("PENDING");
+            assertThat(scopesOf(requestId)).as(body).isEqualTo("practices:read practices:write");
+        }
+    }
+
     /** No tool reads or drafts plans yet, so no client is offered a permission that gives nothing. */
     @Test
     void shouldRefuseAScopeThatNoToolNeeds() {

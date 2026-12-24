@@ -163,13 +163,18 @@ public final class McpAuthorizationFlow {
 
     /** Allows only these scopes. */
     public WebTestClient.ResponseSpec approval(String cookie, UUID requestId, String... scopes) {
+        return approvalOf(cookie, requestId, Map.of("scopes", scopes));
+    }
+
+    /** Sends this body, also one that the consent page never sends; a string goes out as the JSON that it is. */
+    public WebTestClient.ResponseSpec approvalOf(String cookie, UUID requestId, Object body) {
         String csrf = TestAuthUtils.fetchCsrfToken(client);
         return client.put()
                 .uri("/mcp/oauth/requests/{id}/approval", requestId)
                 .header(HttpHeaders.COOKIE, cookieName + "=" + cookie, "__Host-XSRF-TOKEN=" + csrf)
                 .header("X-XSRF-TOKEN", csrf)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("scopes", scopes))
+                .bodyValue(body)
                 .exchange();
     }
 
