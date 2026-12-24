@@ -3402,7 +3402,7 @@ void test("only a person starts the feedback eval panel: a manual run or the eva
 });
 
 void test(
-	"a retarget re-runs only the head it was told about, so a push right after it keeps its own CI/CD run",
+	"a retarget re-runs only the head it was told about, and only without a queue-tier run of that head",
 	runnerStepsOnly,
 	async () => {
 		const retarget = parseDocument(await readFile(".github/workflows/retarget.yml", "utf8"));
@@ -3421,6 +3421,9 @@ void test(
 				'"pr view") [ -n "$STUB_PR_FAILS" ] && exit 1; [ -n "$STUB_PR_EMPTY" ] && exit 0',
 				`  if [ -e "${directory}/pushed" ] || [ -n "$STUB_PUSHED_FIRST" ]; then echo new; else echo old; fi ;;`,
 				'"run list") echo "$STUB_RUN" ;;',
+				// The workflow's own filter reads the run, so a renamed step or job fails here.
+				'"run view") [ -n "$STUB_VIEW_FAILS" ] && exit 1',
+				'  while [ "$1" != --jq ]; do shift; done; printf %s "$STUB_JOBS" | jq -r "$2" ;;',
 				`"run watch") [ -n "$STUB_PUSH_DURING_CANCEL" ] && touch "${directory}/pushed" ;;`,
 				"esac",
 				"exit 0",
@@ -3445,6 +3448,37 @@ void test(
 		assert.equal(unchanged.failed, false, unchanged.diagnosis);
 		assert.match(unchanged.calls, /^gh pr view 7 --repo hephaestus-build\/Hephaestus /mu);
 		assert.match(unchanged.calls, /^gh run rerun 101 /mu);
+
+		// `Changes` is the job that the tier step belongs to in CI/CD.
+		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const changes = String(cicd.getIn(["jobs", "detect-changes", "name"]));
+		namedStep(cicd, ["jobs", "detect-changes"], QUEUE_TIER_STEP);
+		const jobs = (conclusion: string) =>
+			JSON.stringify({
+				jobs: [
+					{ name: "Quality", steps: [{ name: "Set up job", conclusion: "success" }] },
+					{ name: changes, steps: [{ name: QUEUE_TIER_STEP, conclusion }] },
+				],
+			});
+		// A run that verifies the queue tier is there already, or goes on: nothing starts and nothing stops.
+		for (const run of ["completed success", "completed failure", "in_progress ", "queued "]) {
+			const full = await attempt({ STUB_RUN: `101 ${run}`, STUB_JOBS: jobs("success") });
+			assert.equal(full.failed, false, full.diagnosis);
+			assert.match(full.calls, /^gh run view 101 /mu);
+			assert.doesNotMatch(full.calls, /^gh run (?:cancel|rerun) /mu, run);
+		}
+		// A light run, a cancelled one, one that has not read its tier and an unreadable one are run again.
+		const runAgain: Record<string, string>[] = [
+			{ STUB_RUN: "101 completed success", STUB_JOBS: jobs("skipped") },
+			{ STUB_RUN: "101 completed cancelled", STUB_JOBS: jobs("success") },
+			{ STUB_RUN: "101 queued ", STUB_JOBS: '{"jobs":[]}' },
+			{ STUB_RUN: "101 completed success", STUB_JOBS: jobs("success"), STUB_VIEW_FAILS: "1" },
+		];
+		for (const stub of runAgain) {
+			const again = await attempt(stub);
+			assert.equal(again.failed, false, again.diagnosis);
+			assert.match(again.calls, /^gh run rerun 101 /mu, JSON.stringify(stub));
+		}
 
 		const pushedFirst = await attempt({ STUB_RUN: "101 completed", STUB_PUSHED_FIRST: "1" });
 		assert.equal(pushedFirst.failed, false, pushedFirst.diagnosis);
