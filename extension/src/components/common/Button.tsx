@@ -23,7 +23,7 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 /** The button look, for a link that acts as a button (`ExternalLink`). */
 export function buttonClasses(variant: ButtonVariant = "default", size: ButtonSize = "default") {
 	return cn(
-		"inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent font-medium whitespace-nowrap outline-none select-none focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+		"inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent font-medium whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
 		VARIANT_CLASSES[variant],
 		SIZE_CLASSES[size],
 	);

@@ -37,13 +37,13 @@
 	--muted-foreground: oklch(0.505 0.013 50);
 	--accent: oklch(0.965 0.004 60);
 	--accent-foreground: oklch(0.2 0.008 50);
-	/* The three status tones keep a hue and a lightness of their own beside ember, so they stay apart
-	   for a reader who does not see red and green alike. */
-	--destructive: oklch(0.5 0.2 16);
+	/* Each status tone has a hue and a lightness of its own beside ember. For a reader who does not see
+	   red and green alike they come close, so a status always has its icon and its words. */
+	--destructive: oklch(0.45 0.18 14);
 	--destructive-foreground: oklch(0.99 0 0);
-	--success: oklch(0.49 0.115 162);
+	--success: oklch(0.505 0.108 156);
 	--success-foreground: oklch(0.99 0 0);
-	--warning: oklch(0.465 0.098 84);
+	--warning: oklch(0.41 0.087 82);
 	--warning-foreground: oklch(0.99 0 0);
 	--border: oklch(0.912 0.005 60);
 	--input: oklch(0.88 0.007 60);
@@ -51,6 +51,8 @@
 	/* Ink, not ember: focus must stay visible on a surface that ember already marks as selected, and
 	   must not read as an error or a warning on a field. */
 	--ring: oklch(0.32 0.012 50);
+	/* The halo alone shows focus on a control without an edge, so it has the contrast of an edge. */
+	--focus-halo: color-mix(in oklab, var(--ring) 60%, transparent);
 	--chart-1: oklch(0.665 0.195 43);
 	--chart-2: oklch(0.52 0.09 195);
 	--chart-3: oklch(0.36 0.02 50);
@@ -161,7 +163,7 @@
 	--muted-foreground: oklch(0.72 0.012 60);
 	--accent: oklch(0.275 0.004 50);
 	--accent-foreground: oklch(0.97 0.004 70);
-	--destructive: oklch(0.7 0.18 15);
+	--destructive: oklch(0.71 0.175 15);
 	--destructive-foreground: oklch(0.17 0.008 50);
 	--success: oklch(0.78 0.14 165);
 	--success-foreground: oklch(0.17 0.008 50);
@@ -171,6 +173,7 @@
 	--input: oklch(0.34 0.005 50);
 	--control-edge: oklch(0.56 0.013 50);
 	--ring: oklch(0.87 0.008 60);
+	--focus-halo: color-mix(in oklab, var(--ring) 45%, transparent);
 	--chart-1: oklch(0.72 0.17 47);
 	--chart-2: oklch(0.72 0.1 195);
 	--chart-3: oklch(0.82 0.015 60);
@@ -285,8 +288,7 @@
 	--color-input: var(--input);
 	--color-control-edge: var(--control-edge);
 	--color-ring: var(--ring);
-	/* Resolved where it is used: the halo follows the ring of the element. */
-	--color-focus-halo: color-mix(in oklab, var(--ring) 35%, transparent);
+	--color-focus-halo: var(--focus-halo);
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
 	--color-chart-3: var(--chart-3);

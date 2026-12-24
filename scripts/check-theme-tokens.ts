@@ -3,8 +3,8 @@
  * app and the extension share the file, so a token that fails here fails on every surface that uses it.
  *
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
- * on the grounds it sits on. The ring and the edge of a control need 3:1 against those grounds
- * (SC 1.4.11). The ratio is WCAG's relative luminance, from the OKLCH values through linear sRGB,
+ * on the grounds it sits on and, for a status, on the badge that it tints. The ring, its halo and the
+ * edge of a control need 3:1 against those grounds (SC 1.4.11). The ratio is WCAG's relative luminance, from the OKLCH values through linear sRGB,
  * clipped to the sRGB gamut as a browser draws it. Tints are measured over their grounds.
  * Other values with alpha are skipped, because their contrast depends on what is under them.
  * Any other value that the check cannot read, such as a hex color or a missing token, fails it.
@@ -39,6 +39,9 @@ const TINT_TEXT = {
 const TINT_SURFACES = Object.entries(TINT_TEXT).flatMap(([tint, tones]) =>
 	GROUNDS.map((ground) => ({ tint, ground, tones })),
 );
+/** A status badge is the text tone on its own tint, with this opacity (`ui/badge.tsx`). */
+const BADGE_TONES = ["destructive", "success", "warning"] as const;
+const BADGE_OPACITY = { light: 10, dark: 20 } as const;
 /** Lines that identify a control or show focus. */
 const EDGES = ["ring", "control-edge"] as const;
 
@@ -198,17 +201,36 @@ export function measure(css: string): Measurement {
 				pairs.push({ theme, foreground, ground, minimum, ratio });
 			}
 		}
+		const luminanceOf = (name: string) => {
+			const color = linearSrgb(resolve(tokens, name) ?? "");
+			return color === undefined ? undefined : luminance(color);
+		};
+		const add = (
+			pair: Omit<Pair, "theme" | "ratio">,
+			first: number | undefined,
+			second: number | undefined,
+		) => {
+			if (first === undefined || second === undefined) {
+				unmeasured.push(label({ theme, ...pair }));
+			} else {
+				pairs.push({ theme, ...pair, ratio: contrastRatio(first, second) });
+			}
+		};
 		for (const { tint, ground, tones } of TINT_SURFACES) {
 			const surface = tintLuminance(tokens, themeTokens.get(tint) ?? "", ground);
 			for (const foreground of tones) {
-				const pair = { theme, foreground, ground: `${tint} over ${ground}`, minimum: TEXT };
-				const text = linearSrgb(resolve(tokens, foreground) ?? "");
-				if (surface === undefined || text === undefined) {
-					unmeasured.push(label(pair));
-				} else {
-					pairs.push({ ...pair, ratio: contrastRatio(luminance(text), surface) });
-				}
+				const pair = { foreground, ground: `${tint} over ${ground}`, minimum: TEXT };
+				add(pair, luminanceOf(foreground), surface);
 			}
+		}
+		for (const ground of GROUNDS) {
+			for (const tone of BADGE_TONES) {
+				const tint = `color-mix(in oklab, var(--${tone}) ${BADGE_OPACITY[theme]}%, transparent)`;
+				const pair = { foreground: tone, ground: `its badge over ${ground}`, minimum: TEXT };
+				add(pair, luminanceOf(tone), tintLuminance(tokens, tint, ground));
+			}
+			const halo = tintLuminance(tokens, themeTokens.get("focus-halo") ?? "", ground);
+			add({ foreground: "focus-halo", ground, minimum: NON_TEXT }, halo, luminanceOf(ground));
 		}
 	}
 	const failing = pairs.filter((pair) => pair.ratio < pair.minimum);

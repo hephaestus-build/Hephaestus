@@ -9,12 +9,12 @@ const PRACTICE_SVG_THEME = [
 	"[&_.pv-fill-ink]:fill-foreground",
 	"[&_.pv-fill-muted]:fill-muted-foreground",
 	"[&_.pv-fill-surface]:fill-card",
-	"[&_.pv-fill-accent]:fill-brand",
-	"[&_.pv-fill-accent-soft]:fill-warm",
+	"[&_.pv-fill-accent]:fill-highlight",
+	"[&_.pv-fill-accent-soft]:fill-highlight-wash",
 	"[&_.pv-stroke-ink]:stroke-foreground",
 	"[&_.pv-stroke-muted]:stroke-muted-foreground",
 	"[&_.pv-stroke-line]:stroke-border",
-	"[&_.pv-stroke-accent]:stroke-brand",
+	"[&_.pv-stroke-accent]:stroke-highlight",
 ];
 
 /**

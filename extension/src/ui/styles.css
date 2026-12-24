@@ -100,18 +100,16 @@ html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] 
 	--ring: #316dca;
 }
 
-/* Dimmed's lighter ground: its own accent (#478be6) and the shared outcome colours fall just under
-   4.5:1 for 12px text there, so both dimmed palettes raise them: Primer's earlier dimmed accent, and
-   the same hues a step lighter. */
+/* Dimmed's lighter ground: its own accent (#478be6) and the shared error colour fall just under 4.5:1
+   for 12px text there, so both are raised: Primer's earlier dimmed accent, and the same hue a step
+   lighter. */
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] {
 	--link: #539bf5;
 }
 
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"],
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed_high_contrast"] {
-	--success: oklch(0.78 0.152 163.225);
-	--warning: oklch(0.81 0.153 70.08);
-	--destructive: oklch(0.8 0.14 22.216);
+	--destructive: oklch(0.75 0.15 15);
 }
 
 html[data-surface="inline"][data-provider="github"][data-palette="light_high_contrast"] {

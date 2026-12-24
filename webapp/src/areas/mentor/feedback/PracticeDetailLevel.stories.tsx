@@ -225,12 +225,9 @@ const newestSummary = detailResult.summary ?? "";
 export const Default = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
-		// The heading names the practice as its group's table does: the gray pill with the group's
-		// icon inside it, only larger.
+		// The heading names the practice with its group's icon.
 		const heading = screen.getByRole("heading", { name: focusedChanges.name });
-		const pill = heading.querySelector("svg")?.parentElement;
-		await expect(pill).not.toBe(heading);
-		await expect(getComputedStyle(pill ?? heading).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+		await expect(heading.querySelector("svg")).toBeVisible();
 		const [first, second, third] = screen.getAllByRole("tab");
 		// The header's trend says in its sentence what a trend compares; no "Trend:" before it.
 		const trend = screen.getByRole("button", {

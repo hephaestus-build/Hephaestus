@@ -99,18 +99,18 @@ Ember is rare, and it means one of three things: Hephaestus speaks, this is what
 | --- | --- | --- |
 | Ground | `background`, `card`, `popover`, `sidebar` | Each surface. A dark layer is lighter than the layer below it. |
 | Ink | `foreground`, `primary`, `ring` | Text, the main button, a checked control, and the focus ring. |
-| Ember, no words | `brand` | An edge, a dot, a bar. Never text. |
+| Ember, no words | `brand` | An edge, a dot, or a bar, such as the bar of the selected row. Never text. |
 | Ember, words | `highlight` | A link on hover or focus, a count badge, a small icon. |
-| Warm paper | `warm`, `highlight-wash` | The one surface where Hephaestus speaks, or the next step. |
-| Marked | `marked` | The selected or just-arrived row, the active step, and selected text. |
+| Warm paper | `warm`, `highlight-wash` | The next step, the active step, and the row of the latest review. |
+| Marked | `marked` | The card that a link opened, for a moment, and selected text. |
 | Status | `success`, `warning`, `destructive` | A state, always with its icon and its words. |
 
 - **The main button is ink:** black, and near-white in dark mode. An ember button beside a status or a figure asks for attention twice.
 - **Focus is ink.** Thus, it stays visible on a marked surface and does not look like an error.
-- **Ember is never a status.** The status tones differ from it in hue and in lightness, so a color-blind person can tell them apart.
-- **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-sm`. A menu, a dialog and a toast take `shadow-lg`.
+- **Ember is never a status.** The status tones differ from it in hue and in lightness. For a color-blind person some of them stay close. Thus, a status always has its icon and its words.
+- **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-sm`. A menu, a popover, a docked panel and a toast take `shadow-lg`. A centered dialog has a scrim and no shadow.
 
-Check: `gate:components` measures the contrast of each pair in both color modes.
+Check: `gate:components` measures text, status badges, the control edge and the focus ring on each ground, in both color modes.
 
 ### Large headings
 
@@ -315,12 +315,12 @@ They reach a surface only through the registries.
 This includes their badges and icons, and the rings, meters, and pressed responses drawn from them.
 Never use them as colored prose.
 
-A card's own ground has a wash in exactly two states: new, in the accent, and resolved by the work, in `success`.
-A card that the reader marked as addressed or not applicable closes on the neutral ground.
+A card has the same ground in each state. A new card has an edge in `brand`.
+A card that the work resolved has an edge in `success`.
 `success` is the only status color that paints a surface.
 
 The next step band inside a card is the card's call to action while the reader can still act on it.
-On open feedback (`isOpenFeedback`: new and open), the band takes `highlight-wash`, an edge in `brand`, and an icon in `highlight`.
+On open feedback (`isOpenFeedback`: new and open), the band takes `highlight-wash` and an icon in `highlight`.
 On a card that the work resolved, it takes the `success` wash.
 On a marked or closed card, it keeps the neutral `bg-sidebar` ground and a muted icon.
 The loading card does not know its state yet, so its band keeps the neutral ground.

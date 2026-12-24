@@ -96,7 +96,7 @@ export function ProblemCard({ problem, evidence, open, number, raised = false }:
 	);
 }
 
-/** The feedback card's edge: a stronger outline and a faint shadow, so the card stands off its ground. */
+/** The feedback card's faint shadow, so the card stands off its ground. */
 const RAISED_CARD = "shadow-sm";
 
 // The review writes a problem's explanation and next step in Markdown.

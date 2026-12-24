@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { contrast, measure } from "./check-theme-tokens.ts";
 
 const TINTS = `
+	--focus-halo: color-mix(in oklab, var(--ring) 90%, transparent);
 	--highlight-wash: color-mix(in oklab, var(--highlight) 5%, transparent);
 	--success-wash: color-mix(in oklab, var(--success) 10%, transparent);
 	--success-pressed: color-mix(in oklab, var(--success) 10%, transparent);
@@ -80,6 +81,28 @@ void test("an edge needs 3:1, not 4.5:1", () => {
 			["dark", "control-edge", "card", 3],
 			["dark", "control-edge", "popover", 3],
 		],
+	);
+});
+
+void test("the focus halo needs 3:1 against each ground", () => {
+	const { failing } = measure(
+		css(GROUNDS, "", TINTS.replace("var(--ring) 90%", "var(--ring) 35%")),
+	);
+	assert.deepEqual(
+		failing.map(({ theme, foreground, ground, minimum }) => [theme, foreground, ground, minimum]),
+		["background", "card", "popover"].map((ground) => ["dark", "focus-halo", ground, 3]),
+	);
+});
+
+void test("a status needs 4.5:1 on its own badge", () => {
+	const { failing } = measure(css(GROUNDS, "\t--warning: oklch(0.55 0 0);"));
+	assert.deepEqual(
+		failing.map(({ theme, foreground, ground }) => [theme, foreground, ground]),
+		["background", "card", "popover"].map((ground) => [
+			"dark",
+			"warning",
+			`its badge over ${ground}`,
+		]),
 	);
 });
 

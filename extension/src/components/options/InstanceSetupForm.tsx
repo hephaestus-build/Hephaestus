@@ -19,7 +19,7 @@ export interface InstanceSetupFormProps {
 }
 
 const INPUT_CLASSES =
-	"h-9 w-full rounded-lg border border-control-edge bg-background px-3 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
+	"h-9 w-full rounded-lg border border-control-edge bg-background px-3 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo aria-invalid:border-destructive";
 
 /**
  * The address of a self-hosted instance. The typed text never leaves the form until it is

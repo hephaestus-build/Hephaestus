@@ -890,7 +890,7 @@ function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string
 		<div
 			data-next-step={tone}
 			className={cn(
-				"mx-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 rounded-lg px-4 py-3",
+				"mx-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 rounded-lg border border-transparent px-4 py-3",
 				tone === "open" && "bg-highlight-wash",
 				tone === "resolved" && "bg-success-wash",
 				tone === "closed" && "bg-sidebar",
@@ -1116,8 +1116,7 @@ function Reaction({
 }
 
 /**
- * The hover and focus tint: a layer under the card's content and over its ground, so the wash of a
- * new or resolved card shows through. The card isolates its stacking, so the layer sits
+ * The hover and focus tint: a layer under the card's content and over its ground. The card isolates its stacking, so the layer sits
  * above the card's own ground and never takes a press.
  */
 function CardTint() {

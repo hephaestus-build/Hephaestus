@@ -49,7 +49,7 @@ export interface PracticeDetailLevelProps {
 	markedFeedbackId?: string;
 	/** Called as soon as that card arrives, so the address lets go of it and nothing replays it. */
 	onFeedbackArrivalShown?: () => void;
-	/** The practice's group, whose icon leads the heading inside its pill; without it the pill holds the name alone. */
+	/** The practice's group, whose icon leads the heading; without it the heading is the name alone. */
 	group?: GroupRef;
 	/**
 	 * The practice, as the standings carry it: the catalog's words and where the reader stands.
@@ -279,8 +279,7 @@ export function PracticeDetailLevel({
 				nested={nested}
 				path={path}
 				current="Practice"
-				// As the practice is named in its group's table: the gray pill with the group's icon
-				// inside, at the heading's size.
+				// The group's icon and the name, as in the group's table, without that table's gray pill.
 				title={
 					<PracticeTitle
 						name={practice?.name ?? described?.name ?? "Practice"}
