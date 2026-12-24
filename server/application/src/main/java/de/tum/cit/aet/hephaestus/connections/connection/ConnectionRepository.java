@@ -40,18 +40,22 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Nullable String providerAccountId,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
-    /** Of the connections of these kinds: the active ones of a workspace, or the named one in any state. */
+    /**
+     * Of the source connections: the active ones of a workspace, or the named one in any state. It names the kinds
+     * ({@link SourceConnectionReader#SOURCE_KINDS}), because Hibernate keeps no plan of a query with a list parameter.
+     */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
                 c.providerAccountId, c.problems)
             FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
+            WHERE c.workspaceId = :workspaceId
+              AND c.kind IN (de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB,
+                de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITLAB)
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
                 OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE))
             """)
-    List<SourceConnectionRow> findSourceConnections(
-            long workspaceId, @Nullable Long connectionId, Collection<IntegrationKind> kinds);
+    List<SourceConnectionRow> findSourceConnections(long workspaceId, @Nullable Long connectionId);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(

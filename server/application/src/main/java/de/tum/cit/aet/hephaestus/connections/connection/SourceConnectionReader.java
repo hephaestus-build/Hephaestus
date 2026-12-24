@@ -39,7 +39,7 @@ class SourceConnectionReader implements SourceConnections {
 
     @Override
     public Optional<SourceConnection> findActive(long workspaceId) {
-        return onlyActive(connections.findSourceConnections(workspaceId, null, SOURCE_KINDS))
+        return onlyActive(connections.findSourceConnections(workspaceId, null))
                 .flatMap(SourceConnectionReader::toSource);
     }
 
@@ -69,7 +69,7 @@ class SourceConnectionReader implements SourceConnections {
 
     @Override
     public Optional<SourceConnection> find(long workspaceId, long connectionId) {
-        return connections.findSourceConnections(workspaceId, connectionId, SOURCE_KINDS).stream()
+        return connections.findSourceConnections(workspaceId, connectionId).stream()
                 .findFirst()
                 .flatMap(SourceConnectionReader::toSource);
     }
