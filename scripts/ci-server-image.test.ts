@@ -7,6 +7,7 @@ import { parse } from "yaml";
 
 import { pathFilters } from "./check-affected.ts";
 import { evaluateTierOutput, type TierRun } from "./ci-contract-support.ts";
+import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { isRecord } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 
@@ -24,7 +25,7 @@ const matches = (name: string, file: string) => {
 		!globs.some((glob) => glob.startsWith("!") && minimatch(file, glob.slice(1), { dot: true }))
 	);
 };
-const listed = await output("git", ["ls-files"]);
+const listed = await output("git", ["ls-files"], { env: environmentWithoutGitRepository() });
 const tracked = listed.split("\n");
 
 void test("a merge group that changes the server image starts that image and its own PostgreSQL image", () => {
