@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionF
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -16,20 +15,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
@@ -78,30 +72,6 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.activeInstance(WORKSPACE))
                 .contains(new SourceInstance(IntegrationKind.GITHUB, "https://github.com"));
         assertThat(adapter.appInstallationId(WORKSPACE)).contains(7L);
-    }
-
-    @Test
-    void shouldNameTheSourceOfEachWorkspaceAndOmitSettingsOfAnotherProvider() {
-        when(connections.findActiveWorkspaceConfigs(List.of(5L, 6L, 7L), SourceConnectionReader.SOURCE_KINDS))
-                .thenReturn(List.of(gitLabRow(5L, IntegrationKind.GITLAB), gitLabRow(6L, IntegrationKind.GITHUB)));
-
-        assertThat(adapter.activeKinds(List.of(5L, 6L, 7L))).isEqualTo(Map.of(5L, IntegrationKind.GITLAB));
-    }
-
-    /** Settings of another provider name no source, but the row still counts as a second active connection. */
-    @ParameterizedTest
-    @EnumSource(names = {"GITHUB", "GITLAB"})
-    void shouldChooseNoneOfTwoActiveSourcesOfOneWorkspace(IntegrationKind second) {
-        when(connections.findActiveWorkspaceConfigs(List.of(5L), SourceConnectionReader.SOURCE_KINDS))
-                .thenReturn(List.of(gitLabRow(5L, IntegrationKind.GITLAB), gitLabRow(5L, second)));
-
-        assertThatThrownBy(() -> adapter.activeKinds(List.of(5L)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(SourceConnectionReader.TWO_ACTIVE);
-    }
-
-    private static WorkspaceConfigRow gitLabRow(long workspaceId, IntegrationKind kind) {
-        return new WorkspaceConfigRow(11L, workspaceId, kind, new GitLabConfig(SELF_HOSTED_GITLAB, 42L, null));
     }
 
     @Test

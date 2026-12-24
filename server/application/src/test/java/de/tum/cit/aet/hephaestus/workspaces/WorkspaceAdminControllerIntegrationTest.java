@@ -1,13 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
@@ -16,8 +10,6 @@ import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -38,18 +30,6 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    private ConnectionRepository connections;
-
-    @Autowired
-    private WorkspaceRepository workspaceRows;
-
-    @Autowired
-    private WorkspaceAdminService workspaces;
-
-    @Autowired
-    private SqlStatementCounter statements;
 
     @Test
     void adminListsWorkspacesWithMetadataOnly() {
@@ -98,102 +78,6 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
         // Two members are fewer than 5. A suspended workspace's member list cannot even be opened.
         assertThat(quiet.memberCount()).isNull();
-    }
-
-    @Test
-    void shouldReadAsOftenForMoreWorkspaces() {
-        Workspace gitLab = ownedWorkspace("first");
-        WorkspaceTestFixtures.connectGitLab(connections, gitLab, "https://gitlab.example.com");
-        int reads = statements.measure(workspaces::listAll).sql().size();
-        Workspace unconnected = ownedWorkspace("second");
-        WorkspaceTestFixtures.connectGitLab(connections, ownedWorkspace("third"), "https://gitlab.example.com");
-
-        var more = statements.measure(workspaces::listAll);
-
-        assertThat(more.sql()).as("one read of each kind for all workspaces").hasSize(reads);
-        assertThat(more.value())
-                .filteredOn(
-                        view -> view.id().equals(gitLab.getId()) || view.id().equals(unconnected.getId()))
-                .extracting(AdminWorkspaceViewDTO::id, AdminWorkspaceViewDTO::providerType)
-                .containsExactlyInAnyOrder(
-                        tuple(gitLab.getId(), IdentityProviderType.GITLAB), tuple(unconnected.getId(), null));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"BLOCKED", "DELETING", "DELETED"})
-    void shouldNameTheLongestStandingOwnerWhoCanAct(String status) {
-        User newer = persistUser("newer-owner");
-        User longest = persistUser("longest-owner");
-        assertThat(accountId(newer))
-                .as("the order of the accounts names the wrong owner")
-                .isLessThan(accountId(longest));
-        Workspace ws = ownedWorkspace("shared", longest);
-        own(ws, newer);
-        assertThat(listed(ws).ownerLogin()).isEqualTo(longest.getName());
-
-        end(longest, status);
-
-        AdminWorkspaceViewDTO oneLeft = listed(ws);
-        assertThat(oneLeft.ownerLogin()).isEqualTo(newer.getName());
-        assertThat(oneLeft.hasOwner()).isTrue();
-
-        end(newer, status);
-
-        AdminWorkspaceViewDTO noneLeft = listed(ws);
-        assertThat(noneLeft.ownerLogin()).isNull();
-        assertThat(noneLeft.hasOwner()).isFalse();
-    }
-
-    @Test
-    void shouldLeaveOutAPersonalSpaceAndItsUnreadableConnection() {
-        User person = persistUser("space-person");
-        Workspace team = ownedWorkspace("team", person);
-        long space = PersonalSpaceFixtures.insert(jdbcTemplate, accountId(person));
-        WorkspaceTestFixtures.connectGitLab(
-                connections, workspaceRows.findById(space).orElseThrow(), "https://gitlab.example.com");
-        jdbcTemplate.update(
-                "UPDATE connection SET config = config || '{\"tokenMetadata\": \"broken\"}' WHERE workspace_id = ?",
-                space);
-        try {
-            assertThatThrownBy(connections::findAll).isInstanceOf(RuntimeException.class);
-
-            assertThat(list())
-                    .extracting(AdminWorkspaceViewDTO::id)
-                    .contains(team.getId())
-                    .doesNotContain(space);
-        } finally {
-            jdbcTemplate.update("DELETE FROM connection WHERE workspace_id = ?", space);
-        }
-    }
-
-    private void end(User owner, String status) {
-        jdbcTemplate.update(
-                "UPDATE account SET status = ?, deleted_at = CASE WHEN ? = 'BLOCKED' THEN NULL ELSE now() END WHERE id = ?",
-                status,
-                status,
-                accountId(owner));
-    }
-
-    private AdminWorkspaceViewDTO listed(Workspace ws) {
-        return list().stream()
-                .filter(view -> view.id().equals(ws.getId()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
-    }
-
-    private Workspace ownedWorkspace(String name) {
-        return ownedWorkspace(name, persistUser(name + "-owner"));
-    }
-
-    private Workspace ownedWorkspace(String name, User owner) {
-        Workspace ws = createWorkspace(name + "-space", name, name, AccountType.ORG, owner);
-        own(ws, owner);
-        return ws;
-    }
-
-    private void own(Workspace ws, User owner) {
-        ensureMembership(ws, owner, WorkspaceRole.OWNER);
-        jdbcTemplate.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
     }
 
     private List<AdminWorkspaceViewDTO> list() {

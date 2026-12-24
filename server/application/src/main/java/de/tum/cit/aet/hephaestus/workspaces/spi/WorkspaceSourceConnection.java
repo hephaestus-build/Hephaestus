@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -17,13 +15,6 @@ public interface WorkspaceSourceConnection {
      * @throws IllegalStateException when the workspace has more than one active source connection
      */
     Optional<IntegrationKind> activeKind(long workspaceId);
-
-    /**
-     * {@link #activeKind} of each of these workspaces, by workspace ID. A workspace without one is absent.
-     *
-     * @throws IllegalStateException when one of them has more than one active source connection
-     */
-    Map<Long, IntegrationKind> activeKinds(Collection<Long> workspaceIds);
 
     /** Whether a provider refused the credential of an active GitHub or GitLab connection of the workspace. */
     boolean credentialRefused(long workspaceId);

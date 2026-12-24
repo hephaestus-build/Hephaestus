@@ -58,11 +58,6 @@ src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository
 # MonitoredRepositoryScope.NATIVE_RTM_R binds the provider in the same condition.
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 0fcf45bdbfabc717714e88bb273b18716cb7a467ff175958c4cb478947fa924a
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:189 m.nativeid =
-# A monitor names no provider, and a disconnected workspace has none to bind. The only caller asks each workspace again
-# under its lock: WorkspaceRepositoryMonitorService.isExcludedAtSource compares the provider and its server.
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | m.nativeid = | ff2967f89873b4d961014b7a10da1b68f72b44647d069a267d4c4fa535ec65cb
-
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:195 WorkspaceIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 299e5913537cce401d8bef386c145a3dea64989f63c7c3a322f038a1afdea9a4
 

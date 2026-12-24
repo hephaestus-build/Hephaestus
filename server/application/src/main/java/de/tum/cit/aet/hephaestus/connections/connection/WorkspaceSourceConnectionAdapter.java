@@ -3,15 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -35,18 +30,6 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     @Override
     public Optional<IntegrationKind> activeKind(long workspaceId) {
         return sources.findActive(workspaceId).map(SourceConnection::kind);
-    }
-
-    @Override
-    public Map<Long, IntegrationKind> activeKinds(Collection<Long> workspaceIds) {
-        var active = connections.findActiveWorkspaceConfigs(workspaceIds, SourceConnectionReader.SOURCE_KINDS).stream()
-                .collect(Collectors.groupingBy(WorkspaceConfigRow::workspaceId));
-        var kinds = new HashMap<Long, IntegrationKind>();
-        active.forEach((workspaceId, rows) -> SourceConnectionReader.onlyActive(rows)
-                .filter(row ->
-                        SourceConnectionReader.access(row.kind(), row.config()).isPresent())
-                .ifPresent(row -> kinds.put(workspaceId, row.kind())));
-        return kinds;
     }
 
     @Override
