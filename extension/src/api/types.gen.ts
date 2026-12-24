@@ -16486,13 +16486,6 @@ export type AuthorizeMcpClientErrors = {
 
 export type AuthorizeMcpClientError = AuthorizeMcpClientErrors[keyof AuthorizeMcpClientErrors];
 
-export type AuthorizeMcpClientResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
 export type RefuseMcpConsentRequestData = {
 	body?: never;
 	path: {
@@ -17699,9 +17692,9 @@ export type DownloadDataExportError = DownloadDataExportErrors[keyof DownloadDat
 
 export type DownloadDataExportResponses = {
 	/**
-	 * OK
+	 * The data export as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadDataExportResponse =
@@ -18410,9 +18403,9 @@ export type DownloadPersonDataDeliveryError =
 
 export type DownloadPersonDataDeliveryResponses = {
 	/**
-	 * OK
+	 * The delivered records as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadPersonDataDeliveryResponse =
@@ -23046,10 +23039,13 @@ export type RevokeMcpClientGrantError =
 
 export type RevokeMcpClientGrantResponses = {
 	/**
-	 * OK
+	 * The client is disconnected
 	 */
-	200: unknown;
+	204: void;
 };
+
+export type RevokeMcpClientGrantResponse =
+	RevokeMcpClientGrantResponses[keyof RevokeMcpClientGrantResponses];
 
 export type ListMembershipsData = {
 	body?: never;
