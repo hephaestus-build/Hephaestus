@@ -671,7 +671,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 lease.workClass(),
                 lease.leaseEpoch(),
                 lease.leaseToken(),
-                lease.leasedUntil());
+                lease.leasedUntil(),
+                lease.last());
 
         assertThat(prepare(wrong)).isEqualTo(new PrepareResult.Lost());
         assertThat(commit(wrong, SILENT)).isEqualTo(new CommitResult.Lost());
@@ -1395,7 +1396,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                                 late.requestVersion(),
                                 late.leaseEpoch() - 1,
                                 late.leaseToken(),
-                                late.leasedUntil()),
+                                late.leasedUntil(),
+                                late.last()),
                         11L,
                         12L))
                 .as("an earlier epoch")
@@ -1484,6 +1486,53 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                         sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(0);
+    }
+
+    /** A work place has no private feedback, so its review still opens nothing two hours after the seal. */
+    @Test
+    void shouldOpenNothingForAWorkPlacesReviewAfterTheCopyDeadline() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        var place = seeds.placeEvent(sealed);
+        owner.update(
+                "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id = ?",
+                sealed.review());
+
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        assertThat(owner.queryForList(
+                        "SELECT disposition || ' ' || reason FROM mentor_event WHERE review_id = ?",
+                        String.class,
+                        sealed.review()))
+                .containsExactly("RECORDED EXPIRED");
+    }
+
+    /** An outage spends no claim of a work place either: each returned claim keeps its lease until it lapses. */
+    @Test
+    void shouldClaimAWorkPlacesReviewAgainAfterMoreOutagesThanItHasClaims() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        for (int outage = 0; outage <= MentorAttempt.MAX_CLAIMS; outage++) {
+            WorkPlaceAttemptLease lease = placeClaim(place);
+            new TransactionTemplate(transactions).executeWithoutResult(status -> places.returnClaim(lease));
+
+            assertThat(attemptRow(lease.attemptId()))
+                    .containsEntry("state", "LEASED")
+                    .containsEntry("claims", 0);
+            assertThat(inTransaction(() -> places.claim(place, LEASE))).isEmpty();
+            lapse(lease.attemptId());
+            assertThat(inTransaction(() -> places.control(place, 20))).isZero();
+        }
+
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+            var lease = placeClaim(place);
+            assertThat(attemptRow(lease.attemptId())).containsEntry("claims", claim);
+            assertThat(lease.last()).as("claim " + claim).isEqualTo(claim == MentorAttempt.MAX_CLAIMS);
+            lapse(lease.attemptId());
+        }
     }
 
     /**

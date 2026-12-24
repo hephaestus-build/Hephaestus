@@ -66,6 +66,27 @@ export const CurrentMembersOnly = meta.story({
 	},
 });
 
+/** Nobody can join while the team mentor is off, so the link can be revoked but not copied. */
+export const MentorOff = meta.story({
+	args: { mentorOff: true },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText(/before 18 January 2027, the link works again/u)).toBeVisible();
+		await expect(canvas.queryByRole("textbox")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Copy link/u })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Revoke link of Team Wayfinding" }));
+		await expect(args.onRevoke).toHaveBeenCalledOnce();
+	},
+});
+
+/** Without a link there is nothing to revoke, and no link to create while the team mentor is off. */
+export const MentorOffWithoutLink = meta.story({
+	args: { mentorOff: true, state: { status: "none" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No join link.")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
 /** The team has no working link: none was made, or it ended or was revoked. */
 export const Empty = meta.story({
 	args: { state: { status: "none" } },

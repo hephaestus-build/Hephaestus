@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -92,8 +91,8 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID + 1, false));
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, "course/other", PROVIDER_ID, false));
 
-        verify(membershipService, never()).ensureMemberships(any(), any());
-        verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong(), anyBoolean());
+        verify(membershipService, never()).ensureMemberships(any(), any(), any());
+        verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong());
     }
 
     @Test
@@ -102,8 +101,8 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID, false));
 
-        verify(membershipService).ensureMemberships(sync, Set.of(7L));
-        verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong(), anyBoolean());
+        verify(membershipService).ensureMemberships(sync, Set.of(7L), Set.of());
+        verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong());
     }
 
     @Test
@@ -112,8 +111,8 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID, true));
 
-        verify(organizationAdapter).reconcileWorkspaceMembers(sync, 5L, true);
-        verify(membershipService, never()).ensureMemberships(any(), any());
+        verify(organizationAdapter).reconcileWorkspaceMembers(sync, 5L);
+        verify(membershipService, never()).ensureMemberships(any(), any(), any());
     }
 
     /** The workspace may take members from the teams of its own root group on its connected instance. */

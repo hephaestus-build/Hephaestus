@@ -169,12 +169,10 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         }
         if (status == ProviderStatus.SUSPENDED) {
             log.info(
-                    "Installation created event received but installation is currently suspended, marking suspended:"
-                            + " installationId={}",
+                    "Installation created event received but installation is currently suspended: installationId={}",
                     installationId);
-            gitHubAppTokenService.markInstallationSuspended(installationId);
-            // The mark keeps the installation from a workspace. The workspace that it already has pauses.
-            binding.report(installationData, RepositorySelection.SELECTED);
+            // It gets no workspace. The workspace that it already has pauses.
+            binding.reportSuspended(installationData);
             workspaceSetup.update(installationData, repositorySelection);
             binding.reportSuspension(installationId, true);
             return;
@@ -196,7 +194,6 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
     private void unsuspended(InstallationData installation, String repositorySelection) {
         long installationId = installation.installationId();
         log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
-        gitHubAppTokenService.markInstallationActive(installationId);
         // The report holds the installation before the workspace.
         binding.report(installation, null);
         binding.reportSuspension(installationId, false);
@@ -208,13 +205,10 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         switch (status) {
             case SUSPENDED -> {
                 log.info("Verified installation status via API: installationId={}, status=SUSPENDED", installationId);
-                // Mark in-memory FIRST to immediately block all running threads from minting tokens
-                gitHubAppTokenService.markInstallationSuspended(installationId);
                 binding.reportSuspension(installationId, true);
             }
             case ACTIVE -> {
                 log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
-                gitHubAppTokenService.markInstallationActive(installationId);
                 binding.reportSuspension(installationId, false);
             }
             case GONE ->

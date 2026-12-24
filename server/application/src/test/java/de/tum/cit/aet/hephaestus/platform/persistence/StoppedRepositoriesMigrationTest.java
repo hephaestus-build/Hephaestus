@@ -68,7 +68,7 @@ class StoppedRepositoriesMigrationTest {
         return database;
     }
 
-    /** The conversion seed runs on each release an upgrade can start from: the 1.0 baseline, the last one, and this one. */
+    /** The conversion seed runs on each release an upgrade can start from: the starting schema, the last one, and this one. */
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before", "after"})
     void shouldMoveEachSeededStopIntoItsOwnRow(String release) throws Exception {

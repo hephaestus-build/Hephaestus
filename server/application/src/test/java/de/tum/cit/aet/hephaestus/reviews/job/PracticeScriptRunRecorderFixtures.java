@@ -20,6 +20,6 @@ public final class PracticeScriptRunRecorderFixtures {
             byte[] report,
             Instant finishedAt) {
         new PracticeScriptRunRecorder(parser, runs, meterRegistry, objectMapper, assignments)
-                .record(job, report, finishedAt);
+                .record(job, report, finishedAt, finishedAt);
     }
 }

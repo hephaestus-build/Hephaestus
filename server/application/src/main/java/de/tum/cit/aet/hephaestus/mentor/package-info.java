@@ -58,6 +58,7 @@
             "platform::tenancy",
             "platform::web",
             "practices",
+            "practices::contract",
             "practices::model",
             "practices::spi",
             "reviews::admission",

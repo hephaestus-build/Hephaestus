@@ -168,7 +168,15 @@ public class PostgresPersonDataCopyFence implements PersonDataCopyFence {
         requireNotCompleting();
         if (reuse(true)) return;
         // Queue an exclusive request so later captures cannot starve an erasure.
-        jdbc.execute("SET LOCAL lock_timeout = '2s'");
+        // Two people can delete their accounts at the same time: the second one waits here for the first erasure.
+        // If only captures hold the fence, the wait stays short, because no new capture starts while this request
+        // waits.
+        jdbc.queryForObject("""
+                SELECT set_config('lock_timeout', CASE WHEN EXISTS (SELECT 1 FROM pg_locks l
+                  JOIN pg_database d ON d.oid=l.database AND d.datname=current_database()
+                  WHERE l.locktype='advisory' AND l.classid=2165 AND l.objid=1 AND l.objsubid=2
+                    AND l.mode='ExclusiveLock' AND l.granted) THEN '30s' ELSE '2s' END, true)
+                """, String.class);
         try {
             jdbc.query("SELECT pg_advisory_xact_lock(2165,1)", rs -> {});
         } catch (UncategorizedSQLException failure) {

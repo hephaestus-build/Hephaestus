@@ -24,6 +24,12 @@ public interface ActionAdapter {
     ActionResult execute(ActionAttempt attempt);
 
     /**
+     * What happens to an action while its workspace is not active. The executor asks before {@link #execute}, again in
+     * the write fence, and after an attempt that wrote nothing.
+     */
+    InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload);
+
+    /**
      * Whether the source still permits the write that starts now. It runs in the transaction that records the start,
      * after the action is locked, so it reads what is current at that moment. It locks the domain row until that
      * transaction commits, where the domain has one. Returning false withdraws the action.

@@ -49,6 +49,14 @@ final class ProxyStallErrors {
         }
     }
 
+    /** Marks the failure of a call that left and got no answer. */
+    static ResponseEntity<String> unanswered(ResponseEntity<String> failure) {
+        return ResponseEntity.status(failure.getStatusCode())
+                .headers(failure.getHeaders())
+                .header(LlmProxyService.UNANSWERED_HEADER, "true")
+                .body(failure.getBody());
+    }
+
     /** Pi only exposes the message for a rejected HTTP request. Give the draft loop a stable cause to read. */
     ResponseEntity<?> draftResponse(ResponseEntity<?> result, @Nullable ModelCallFailure failure) {
         var status = result.getStatusCode();

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { ListChecks } from "lucide-react";
-import { lazy, Suspense, type ReactNode, useState } from "react";
+import { lazy, Suspense, type ReactNode, useId, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
@@ -223,6 +223,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 });
 
 function PracticeCatalogRoute() {
+	const reviewDraftsId = useId();
 	const { workspaceSlug } = Route.useParams();
 	const { focus, library, detail } = Route.useSearch();
 	const setSearch = useSearchState();
@@ -907,10 +908,12 @@ function PracticeCatalogRoute() {
 				}
 			/>
 			<Collapsible key={workspaceSlug}>
-				<CollapsibleTrigger render={<Button variant="outline" />}>Review drafts</CollapsibleTrigger>
+				<CollapsibleTrigger id={reviewDraftsId} render={<Button variant="outline" />}>
+					Review drafts
+				</CollapsibleTrigger>
 				<CollapsibleContent className="mt-3">
 					<Suspense fallback={<Skeleton className="h-16 w-full" />}>
-						<PracticeProposals workspaceSlug={workspaceSlug} />
+						<PracticeProposals deletedFocusId={reviewDraftsId} workspaceSlug={workspaceSlug} />
 					</Suspense>
 				</CollapsibleContent>
 			</Collapsible>

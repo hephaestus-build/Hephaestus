@@ -34,7 +34,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDepe
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
@@ -63,6 +65,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 
 class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
@@ -74,6 +77,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
     @Mock
     private SyncContextProvider syncContextProvider;
+
+    @Mock
+    private WorkspaceRepositoryMonitorService repositoryMonitors;
 
     @Mock
     private GitHubDataSyncService dataSyncService;
@@ -116,6 +122,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
     void setUp() {
         // The fan-out starts no workspace sync once the job service is stopping.
         lenient().when(syncJobService.isRunning()).thenReturn(true);
+        lenient()
+                .when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                .thenReturn(true);
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
                 true,
                 7,
@@ -127,6 +136,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
         scopeSync = new GitHubScopeSync(
                 syncTargetProvider,
                 syncContextProvider,
+                repositoryMonitors,
                 dataSyncService,
                 deletionSweepService,
                 subIssueSyncService,
@@ -350,6 +360,52 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                     .scopeId(WORKSPACE_ID)
                     .repositoryNameWithOwner(repositoryNameWithOwner)
                     .build();
+        }
+
+        @Test
+        void shouldSyncTheRepositoriesThatTheInstallationHasAfterTheComparison() {
+            SyncTarget lost = target(1L, "acme/lost");
+            SyncTarget added = target(2L, "acme/added");
+            stubSession("", List.of(lost));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenAnswer(ignored -> {
+                        stubSession("", List.of(added));
+                        return true;
+                    });
+            when(dataSyncService.syncSyncTarget(added)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(dataSyncService).syncSyncTarget(added);
+            verify(dataSyncService, never()).syncSyncTarget(lost);
+        }
+
+        @Test
+        void shouldSyncTheKnownRepositoriesWithAWarningWhenTheComparisonDidNotFinish() {
+            SyncTarget known = target(1L, "acme/known");
+            stubSession("", List.of(known));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenReturn(false);
+            when(dataSyncService.syncSyncTarget(known)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportWarnings(any(SyncProgress.class));
+            verify(dataSyncService).syncSyncTarget(known);
+        }
+
+        @Test
+        void shouldSyncTheKnownRepositoriesWithAWarningWhenTheComparisonFails() {
+            SyncTarget known = target(1L, "acme/known");
+            stubSession("", List.of(known));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenThrow(new CannotAcquireLockException("workspace"));
+            when(dataSyncService.syncSyncTarget(known)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportWarnings(any(SyncProgress.class));
+            verify(dataSyncService).syncSyncTarget(known);
         }
 
         @Test

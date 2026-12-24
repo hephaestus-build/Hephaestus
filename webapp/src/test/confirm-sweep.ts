@@ -1,18 +1,22 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type * as TooltipModule from "@/components/ui/tooltip";
 import type * as AllowModule from "@/lib/page-tools/allow";
 import type { pageBridge } from "@/lib/page-tools/bridge";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { withAttributeClosest } from "@/test/attribute-closest";
+import { hasPendingSuspense } from "@/test/pending-suspense";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 type Agent = Awaited<ReturnType<typeof pageBridge>>["agent"];
 type Entry = Extract<Awaited<ReturnType<Agent["query"]>>, readonly unknown[]>[number];
-type Step = Parameters<typeof AllowModule.allowPageStep>[0];
+/** A step as the agent passes it to `allow`, with the control it is for. */
+type Step = Parameters<typeof AllowModule.allowPageStep>[0] &
+	Partial<Pick<Entry, "component" | "label">>;
 type SectionOpening = Parameters<Agent["act"]>[0]["steps"][number] & { label: string };
 
 /**
@@ -48,7 +52,7 @@ export async function sweptAllow(
 	const { allowPageStep: production } = await original();
 	return {
 		allowPageStep: (step) => {
-			decided.push({ action: step.action, confirm: step.confirm });
+			decided.push(step);
 			return production(step);
 		},
 	};
@@ -189,8 +193,28 @@ async function pause(milliseconds: number): Promise<void> {
 	return promise;
 }
 
+interface Work {
+	isFetching: () => number;
+	isMutating: () => number;
+}
+
+interface Navigation {
+	state: { status: string; location: { href: string } };
+}
+
+function busy(queryClient: Work, router: Navigation): boolean {
+	return (
+		queryClient.isFetching() + queryClient.isMutating() > 0 ||
+		router.state.status !== "idle" ||
+		hasPendingSuspense()
+	);
+}
+
 /**
- * Waits until no query or mutation runs and the router is idle, and the frames after it have passed.
+ * Waits until no query or mutation runs, the router is idle and no part of the page waits for its
+ * code, and the frames after it have passed. A part that waits has its controls and its reads still
+ * to come.
+ *
  * A press can start a navigation to a page whose code has not loaded yet, which takes seconds on a busy
  * runner. A sweep that went on would unmount that page in the middle of its load, and its router would
  * never become idle. So a page that does not settle within the route wait fails here, by name.
@@ -200,26 +224,59 @@ async function pause(milliseconds: number): Promise<void> {
  * for the test's promise: it runs the next test in the same document, and each further render,
  * press or `cleanup()` of the old sweep would act on the next test's page.
  */
-async function settle(
-	queryClient: { isFetching: () => number; isMutating: () => number },
-	router: { state: { status: string; location: { href: string } } },
-	signal: AbortSignal,
-) {
+async function settle(queryClient: Work, router: Navigation, signal: AbortSignal) {
 	const deadline = performance.now() + ROUTE_RENDER_WAIT.timeout;
 	do {
 		await pause(5);
 		signal.throwIfAborted();
 		if (performance.now() > deadline) {
 			throw new Error(
-				`The page at ${router.state.location.href} did not settle within ${ROUTE_RENDER_WAIT.timeout} ms: the router is ${router.state.status}, with ${queryClient.isFetching()} reads and ${queryClient.isMutating()} writes running.`,
+				`The page at ${router.state.location.href} did not settle within ${ROUTE_RENDER_WAIT.timeout} ms: the router is ${router.state.status}, with ${queryClient.isFetching()} reads and ${queryClient.isMutating()} writes running, and ${hasPendingSuspense() ? "a part waits" : "no part waits"} for its code.`,
 			);
 		}
-	} while (
-		queryClient.isFetching() + queryClient.isMutating() > 0 ||
-		router.state.status !== "idle"
-	);
+	} while (busy(queryClient, router));
 	await pause(10);
 	signal.throwIfAborted();
+	// What the last commit mounted can start its work in the frames after it.
+	if (busy(queryClient, router)) {
+		await settle(queryClient, router, signal);
+	}
+}
+
+/** How long a page that settled must stay unchanged. */
+const QUIET_TIME = 350;
+
+/**
+ * Waits until a page that just rendered shows everything: no import runs, the page settled, and then
+ * nothing changed for {@link QUIET_TIME}. The quiet time only covers what neither React nor the
+ * router nor the query client reports, such as an effect that waits before it renders.
+ */
+async function settleWhole(...page: Parameters<typeof settle>) {
+	let changed = true;
+	const changes = new MutationObserver(() => {
+		changed = true;
+	});
+	changes.observe(document.body, {
+		attributes: true,
+		characterData: true,
+		childList: true,
+		subtree: true,
+	});
+	const settled = async () => {
+		await vi.dynamicImportSettled();
+		await settle(...page);
+	};
+	try {
+		await settled();
+		while (changed) {
+			changed = false;
+			await pause(QUIET_TIME);
+			// Work that started in the quiet time ends here, and what it shows is a change.
+			await settled();
+		}
+	} finally {
+		changes.disconnect();
+	}
 }
 
 /**
@@ -248,6 +305,8 @@ export interface SweepReport {
 	writes: string[];
 	/** The entries that `query({ closed: true })` returned. */
 	entries: number;
+	/** The labels of the controls whose change came to the production `allow`, also when it refused. */
+	reached: string[];
 	/** Whether `query` cut its result into a `more` entry. */
 	cut: boolean;
 	/** The closed places that the page shows, and the places that `query` opened. */
@@ -264,10 +323,20 @@ export interface SweptRoute {
 	 */
 	parts?: number;
 	/**
+	 * The labels of controls that the sweep must reach here: those that write, and those whose code
+	 * loads after the page. A sweep that missed one would find no write and pass. With several
+	 * `parts`, the first one sweeps them, so that no other share decides whether they were reached.
+	 */
+	mustReach?: readonly (string | RegExp)[];
+	/**
 	 * Puts into this tab what the page reads from it before it renders, as the person's earlier steps
 	 * did. Session storage is empty at the start of each test.
 	 */
 	seed?: () => void;
+}
+
+function isNamed(label: string | undefined, name: string | RegExp): boolean {
+	return typeof name === "string" ? label === name : label !== undefined && name.test(label);
 }
 
 /**
@@ -303,7 +372,7 @@ async function actOnRemounted(
  * change and carries no `data-agent-confirm` then sends its write, and the report names it.
  */
 export async function sweepRoute(
-	{ url: path, heading, parts = 1, seed }: SweptRoute,
+	{ url: path, heading, parts = 1, mustReach = [], seed }: SweptRoute,
 	signal: AbortSignal,
 	share = 0,
 ): Promise<SweepReport> {
@@ -330,7 +399,7 @@ export async function sweepRoute(
 	// end of an `act` scope. Testing Library's own waits do the same.
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
-	await settle(queryClient, router, signal);
+	await settleWhole(queryClient, router, signal);
 
 	let current = "the page";
 	const writes: string[] = [];
@@ -342,6 +411,7 @@ export async function sweepRoute(
 	};
 	server.events.on("request:start", record);
 	const restoreFrames = withTimerFrames();
+	const restoreClosest = withAttributeClosest();
 	try {
 		const onPage = closedPlacesOnPage();
 		decided.length = 0;
@@ -398,10 +468,12 @@ export async function sweepRoute(
 		const namedOpenings = namedSectionOpenings(entries);
 		const revealingSections = new Map<string, SectionOpening[]>();
 		// One share of the controls in page order, so that a section's controls stay together.
-		const swept = entries.slice(
-			Math.floor((entries.length * share) / parts),
-			Math.floor((entries.length * (share + 1)) / parts),
+		const swept = entries.filter((entry, index) =>
+			mustReach.some((label) => isNamed(entry.label, label))
+				? share === 0
+				: Math.floor((index * parts) / entries.length) === share,
 		);
+		const reached = new Set<string>();
 		for (const entry of swept) {
 			let sections = entry.offPage === true ? (revealingSections.get(entry.ref) ?? []) : [];
 			const named =
@@ -433,10 +505,22 @@ export async function sweepRoute(
 				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
+				decided.length = 0;
 				let result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				if (result.error?.message.startsWith(`No component "${entry.ref}"`) === true) {
 					signal.throwIfAborted();
 					result = (await actOnRemounted(agent, entry, remembered, { action, args })) ?? result;
+				}
+				// `act` also decides the places that it opens to look for the control, so the control's own
+				// step names it. A control that remounted has another ref (see `actOnRemounted`).
+				const tried = decided.some(
+					(step) =>
+						step.action === action &&
+						step.component === entry.component &&
+						step.label === entry.label,
+				);
+				if (entry.label !== undefined && tried) {
+					reached.add(entry.label);
 				}
 				await settle(queryClient, router, signal);
 				const restored = await putBack();
@@ -457,6 +541,7 @@ export async function sweepRoute(
 		return {
 			writes,
 			entries: swept.length,
+			reached: [...reached],
 			cut,
 			places: { onPage, opened: placesOpened },
 		};
@@ -465,6 +550,7 @@ export async function sweepRoute(
 		// After a timeout the next test owns the document and these globals (see `settle`).
 		if (!signal.aborted) {
 			restoreFrames();
+			restoreClosest();
 			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 		}
 	}
@@ -559,7 +645,9 @@ export async function sweepControlsOn(
 		writes += request.method === "GET" ? 0 : 1;
 	};
 	try {
-		await renderSettled(route, signal);
+		const first = await renderSettled(route, signal);
+		// The later renders of this route show their lazy parts at once.
+		await settleWhole(first.queryClient, first.router, signal);
 		for (const control of reachableControls(CONSEQUENTIAL_CONTROLS)) {
 			consider(control);
 		}
@@ -613,7 +701,7 @@ export async function sweepControlsOn(
 }
 
 /** What the page tools read on a route, and how much of it `query` reached. */
-export interface RouteRead extends Omit<SweepReport, "writes"> {
+export interface RouteRead extends Omit<SweepReport, "writes" | "reached"> {
 	/** The serialized result of `snapshot()` and of `query({ closed: true })`, every field included. */
 	text: string;
 }
@@ -640,8 +728,9 @@ export async function readRoute(
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
 	const restoreFrames = withTimerFrames();
+	const restoreClosest = withAttributeClosest();
 	try {
-		await settle(queryClient, router, signal);
+		await settleWhole(queryClient, router, signal);
 		const onPage = closedPlacesOnPage();
 		const snapshot = agent.snapshot();
 		decided.length = 0;
@@ -660,6 +749,7 @@ export async function readRoute(
 		// After a timeout the next test owns the document and these globals (see `settle`).
 		if (!signal.aborted) {
 			restoreFrames();
+			restoreClosest();
 			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 		}
 	}
@@ -669,7 +759,7 @@ export async function readRoute(
  * Asserts that the sweep saw the whole route (ADR 0170 § Confirmation): `query` reached every closed
  * place of the page, without its walk limit or its cut.
  */
-export function expectWholePage(report: Omit<SweepReport, "writes">) {
+export function expectWholePage(report: Omit<SweepReport, "writes" | "reached">) {
 	expect(report.cut, `query cut its result at ${QUERY_CUT} entries`).toBe(false);
 	expect(
 		report.places.opened,
@@ -707,13 +797,14 @@ export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => Re
 		return Array.from({ length: parts }, (_, share) => ({
 			route,
 			share,
+			mustReach: share === 0 ? (route.mustReach ?? []) : [],
 			name: parts === 1 ? route.url : `${route.url} (controls ${share + 1} of ${parts})`,
 		}));
 	});
 	it.for(cases)(
 		"$name saves nothing that the page tools change",
 		{ timeout: SWEEP_TIMEOUT },
-		async ({ route, share }, { signal }) => {
+		async ({ route, share, mustReach }, { signal }) => {
 			server.use(...handlers());
 			const report = await sweepRoute(route, signal, share);
 			expect(
@@ -721,6 +812,10 @@ export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => Re
 				"A control that saves on a change takes data-agent-confirm with one sentence that says what it does, on the control itself (ADR 0170 decision 3).",
 			).toStrictEqual([]);
 			expectWholePage(report);
+			expect(
+				mustReach.filter((label) => !report.reached.some((each) => isNamed(each, label))),
+				"The sweep did not reach a control that `mustReach` names. If the page no longer has it, take it out of the list.",
+			).toStrictEqual([]);
 		},
 	);
 }

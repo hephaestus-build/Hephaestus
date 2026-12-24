@@ -324,7 +324,7 @@ public class GitLabGroupMemberSyncService {
             // should not run on partial data to avoid incorrect member removal.
             if (complete && organizationMembershipListener != null) {
                 organizationMembershipListener.onOrganizationMembershipsSynced(
-                        new OrganizationSyncedEvent(organization.getId(), organization.getLogin(), true));
+                        OrganizationSyncedEvent.complete(organization.getId(), organization.getLogin()));
             }
 
             log.info(

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -528,7 +529,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
         try {
             return findPosted(
-                    target, publication, gitlab.ofWorkspace(target.item().workspaceId()));
+                    target,
+                    publication,
+                    gitlab.ofWorkspace(target.item().workspaceId(), ConnectionPurpose.STARTED_WRITE));
         } catch (RuntimeException unknown) {
             return null;
         }

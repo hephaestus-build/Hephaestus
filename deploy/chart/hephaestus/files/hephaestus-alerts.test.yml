@@ -4172,29 +4172,29 @@ tests:
               summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: one mentor request that ended because the provider was unavailable fires for its owner, and clears after 15 minutes
+  - name: the provider's third failed call of one mentor request fires for its owner, and clears after 45 minutes
     interval: 1m
     input_series:
       - series: 'mentor_request_provider_unavailable_total{job="hephaestus",instance="server:9090",owner="person"}'
-        values: "0x40"
+        values: "0x5 1x10 2x10 3x62"
       - series: 'mentor_request_provider_unavailable_total{job="hephaestus",instance="server:9090",owner="team"}'
-        values: "0x5 1x34"
+        values: "0x5 2x84"
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="passing"}'
-        values: "0+5x40"
+        values: "0+5x90"
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 25m
         alertname: HephaestusMentorProviderUnavailable
         exp_alerts: []
-      - eval_time: 10m
+      - eval_time: 30m
         alertname: HephaestusMentorProviderUnavailable
         exp_alerts:
           - exp_labels:
               severity: warning
-              owner: team
+              owner: person
             exp_annotations:
-              summary: The AI provider was unavailable for the last try of at least one mentor request in 15 minutes
+              summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 30m
+      - eval_time: 80m
         alertname: HephaestusMentorProviderUnavailable
         exp_alerts: []
 

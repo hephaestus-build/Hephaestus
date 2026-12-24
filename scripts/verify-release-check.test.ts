@@ -105,9 +105,9 @@ void test(
 		await assert.rejects(verify(), /signed lock digest/u);
 		await writeFile(lock, lockBytes);
 
-		await writeFile(planFile, JSON.stringify({ ...plan, checks: { ...checks, speech: "Edited" } }));
+		await writeFile(planFile, JSON.stringify({ ...plan, checks: { ...checks, freeze: "Edited" } }));
 		await assert.rejects(verify(), /ssh-keygen/u);
-		for (const id of ["packaged-isolation", "rubric-judge"]) {
+		for (const id of ["packaged-isolation", "red-team"]) {
 			await writeFile(planFile, JSON.stringify({ ...plan, checks: { ...checks, [id]: " " } }));
 			await sign(key);
 			await assert.rejects(verify(), { message: `The release plan has no result for ${id}` });

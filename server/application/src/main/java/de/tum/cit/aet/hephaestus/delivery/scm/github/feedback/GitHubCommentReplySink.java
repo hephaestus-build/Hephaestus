@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
@@ -67,10 +68,10 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
             """;
 
     @Override
-    public Target read(long workspaceId, String address, String command, String marker) {
+    public Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker) {
         var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
-        String subject = pullRequestNodes.resolve(workspaceId, pr.owner(), pr.name(), pr.number());
-        var client = gitHub.ofWorkspace(workspaceId).graphQl(READ_TIMEOUT);
+        String subject = pullRequestNodes.resolve(workspaceId, purpose, pr.owner(), pr.name(), pr.number());
+        var client = gitHub.ofWorkspace(workspaceId, purpose).graphQl(READ_TIMEOUT);
         var read = new ReplyRead(marker);
         WorkMarkerPages.pages(
                 after -> {

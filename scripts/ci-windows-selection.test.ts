@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
@@ -19,11 +20,21 @@ const filter = steps.items.find((step) => isMap(step) && step.get("id") === "fil
 assert.ok(isMap(filter));
 assert.equal(filter.getIn(["with", "predicate-quantifier"]), "some-with-excludes");
 const filters = parseDocument(asString(filter.getIn(["with", "filters"]), "path filters"));
-const windowsFilter = filters.get("windows", true);
-assert.ok(isSeq(windowsFilter));
-const patterns = asArray(windowsFilter.toJSON(), "Windows paths").map((pattern) =>
-	asString(pattern, "Windows path"),
-);
+// paths-filter uses picomatch; these paths, braces and ** globs share minimatch's dotfile semantics.
+const matchesAny = (file: string, globs: string[]) =>
+	globs.some((glob) => minimatch(file, glob, { dot: true }));
+
+/** Whether the named path filter selects any of the paths. */
+function selects(name: string, paths: string[]): boolean {
+	const listed = filters.get(name, true);
+	assert.ok(isSeq(listed), name);
+	const patterns = asArray(listed.toJSON(), name).map((pattern) => asString(pattern, name));
+	const excluded = patterns
+		.filter((pattern) => pattern.startsWith("!"))
+		.map((pattern) => pattern.slice(1));
+	const included = patterns.filter((pattern) => !pattern.startsWith("!"));
+	return paths.some((file) => matchesAny(file, included) && !matchesAny(file, excluded));
+}
 
 function evaluate(expression: unknown, context: unknown): string {
 	const source = asString(expression, "selection expression").replaceAll(
@@ -40,63 +51,106 @@ function evaluate(expression: unknown, context: unknown): string {
 	return new Evaluator(parsed, dictionary).evaluate().coerceString();
 }
 
-function windows(paths: string[], event = "pull_request", queueTier = "false", selection?: string) {
-	// paths-filter uses picomatch; these literal paths and ** globs share minimatch's dotfile semantics.
-	const matches =
-		selection ??
-		String(
-			paths.some(
-				(path) =>
-					patterns
-						.filter((pattern) => !pattern.startsWith("!"))
-						.some((pattern) => minimatch(path, pattern, { dot: true })) &&
-					!patterns
-						.filter((pattern) => pattern.startsWith("!"))
-						.some((pattern) => minimatch(path, pattern.slice(1), { dot: true })),
-			),
-		);
-	const output = evaluate(cicd.getIn(["jobs", "detect-changes", "outputs", "windows"]), {
-		steps: { filter: { outputs: { windows: matches } } },
-	});
-	const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "windows_changed"]), {
-		needs: { "detect-changes": { outputs: { windows: output, "queue-tier": queueTier } } },
-	});
+/** What the change detection gives a job's selection for the paths. */
+function detected(
+	name: "windows" | "clean-install" | "tooling",
+	paths: string[],
+	selection?: string,
+) {
+	return {
+		[name]: evaluate(cicd.getIn(["jobs", "detect-changes", "outputs", name]), {
+			steps: {
+				filter: {
+					outputs: {
+						"windows-scripts": String(selects("windows-scripts", paths)),
+						[name]: selection ?? String(selects(name, paths)),
+					},
+				},
+			},
+		}),
+		"quality-config": String(selects("quality-config", paths)),
+		unfiltered: "false",
+	};
+}
+
+function windows(paths: string[], outputs: Record<string, string> = {}, selection?: string) {
 	return evaluate(quality.getIn(["jobs", "windows", "if"]), {
-		github: { event_name: event },
-		inputs: { should_skip: "false", tooling_changed: "true", windows_changed: changed },
+		inputs: {
+			should_skip: "false",
+			tooling_changed: evaluate(cicd.getIn(["jobs", "Quality", "with", "tooling_changed"]), {
+				needs: {
+					"detect-changes": {
+						outputs: { ...detected("tooling", paths), ...outputs },
+					},
+				},
+			}),
+			windows_changed: evaluate(cicd.getIn(["jobs", "Quality", "with", "windows_changed"]), {
+				needs: {
+					"detect-changes": { outputs: { ...detected("windows", paths, selection), ...outputs } },
+				},
+			}),
+		},
 	});
 }
 
-void test("server, documentation, release notes and instructions keep Windows verification in the queue", () => {
+function cleanInstall(paths: string[], outputs: Record<string, string> = {}, selection?: string) {
+	return evaluate(quality.getIn(["jobs", "clean-install", "if"]), {
+		inputs: {
+			should_skip: "false",
+			tooling_changed: evaluate(cicd.getIn(["jobs", "Quality", "with", "tooling_changed"]), {
+				needs: {
+					"detect-changes": {
+						outputs: { ...detected("tooling", paths), ...outputs },
+					},
+				},
+			}),
+			verified_legs: "[]",
+			clean_install_changed: evaluate(
+				cicd.getIn(["jobs", "Quality", "with", "clean_install_changed"]),
+				{
+					needs: {
+						"detect-changes": {
+							outputs: { ...detected("clean-install", paths, selection), ...outputs },
+						},
+					},
+				},
+			),
+		},
+	});
+}
+
+const jobInput = (name: string) =>
+	quality.getIn(["on", "workflow_call", "inputs", name, "default"]);
+
+void test("a change that behaves the same on every system does not start the Windows leg", () => {
 	const paths = [
 		"server/application/src/main/java/Example.java",
 		"server/application/src/test/resources/fixture.json",
-		"docs/contributor/ci-cd.mdx",
-		".changeset/example.md",
-		"AGENTS.md",
-		"webapp/AGENTS.md",
-		"server/CLAUDE.md",
-	];
-	assert.equal(windows(paths), "false");
-	for (const event of ["merge_group", "push", "workflow_dispatch"]) {
-		assert.equal(windows(paths, event), "true", event);
-	}
-	assert.equal(windows(paths, "pull_request", "true"), "true");
-	assert.equal(windows(paths, "pull_request", ""), "true");
-	assert.equal(windows(paths, "pull_request", "false", ""), "true");
-	assert.equal(
-		quality.getIn(["on", "workflow_call", "inputs", "windows_changed", "default"]),
-		"true",
-	);
-});
-
-void test("Windows inputs and unknown paths also select the PR leg in a mixed change", () => {
-	for (const path of [
-		"scripts/check-toolchain.ts",
-		"docker/agents/pi/tools.ts",
 		"webapp/src/component.tsx",
 		"extension/src/component.tsx",
 		"deploy/chart/hephaestus/values.yaml",
+		".github/workflows/release.yml",
+		"docs/contributor/ci-cd.mdx",
+		".changeset/example.md",
+		"README.md",
+		"AGENTS.md",
+		"webapp/AGENTS.md",
+	];
+	assert.equal(windows(paths), "false");
+	// No clause reads the event, so a merge group selects the leg as its pull requests did.
+	assert.ok(!String(quality.getIn(["jobs", "windows", "if"])).includes("event_name"));
+	assert.equal(windows(paths, { unfiltered: "true" }), "true", "a whole run or an unnamed path");
+	assert.equal(windows(paths, {}, ""), "true", "a missing selection");
+	assert.equal(jobInput("windows_changed"), "true");
+});
+
+void test("scripts, tool settings, packages and unknown paths start the Windows leg in a mixed change", () => {
+	for (const file of [
+		"scripts/check-toolchain.ts",
+		"figma-plugin/build.ts",
+		"webapp/package.json",
+		"webapp/vite.config.ts",
+		"webapp/tools/oxlint/index.ts",
 		".github/workflows/ci-quality-gates.yml",
 		".github/actions/setup-toolchain/action.yml",
 		".vite-hooks/pre-push",
@@ -106,9 +160,58 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 		"pnpm-workspace.yaml",
 		"vite.config.ts",
 		"new-tool.config.ts",
+		"new-folder/tool.ts",
+		// These trees are left out, but the leg runs their scripts and suites.
+		"docs/src/lib/migration-entries.test.ts",
+		"docs/package.json",
+		"server/application/src/test/resources/integration/scm/sarif/schema.test.ts",
+		"docker/agents/pi/tools.ts",
 	]) {
-		assert.equal(windows(["docs/contributor/ci-cd.mdx", path]), "true", path);
+		assert.equal(windows(["docs/contributor/ci-cd.mdx", file]), "true", file);
+		assert.equal(windows([file], { "light-tier": "true" }), "false", `${file}: light tier`);
+		assert.equal(windows([file], { "draft-tier": "true" }), "false", `${file}: draft tier`);
 	}
+});
+
+void test("each package, patch and script of a first install starts the clean install", async () => {
+	const workspace: unknown = parseDocument(await readFile("pnpm-workspace.yaml", "utf8")).toJS();
+	const packages = asArray(asRecord(workspace, "workspace").packages, "workspace packages").map(
+		(folder) => path.posix.join(asString(folder, "workspace package"), "package.json"),
+	);
+	assert.ok(packages.includes("package.json") && packages.includes("webapp/package.json"));
+	const { prepare } = asRecord(
+		asRecord(JSON.parse(await readFile("package.json", "utf8")), "package.json").scripts,
+		"scripts",
+	);
+	assert.equal(prepare, "node scripts/enable-hooks.ts");
+	const inputs = [
+		...packages,
+		"pnpm-lock.yaml",
+		"pnpm-workspace.yaml",
+		".npmrc",
+		".pnpmfile.cjs",
+		"patches/example.patch",
+		"vite.config.ts",
+		".vite-hooks/pre-push",
+		".github/workflows/ci-quality-gates.yml",
+		...(await importClosure("scripts/enable-hooks.ts")),
+		...(await importClosure("scripts/check-toolchain.ts")),
+		// check-toolchain.ts loads this file at run time, so its own imports do not name it.
+		...(await importClosure("vite.config.ts")),
+		".oxfmtrc.json",
+	];
+	for (const file of inputs) {
+		assert.equal(cleanInstall([file]), "true", file);
+	}
+	const others = [
+		"scripts/check-prose.ts",
+		"docs/contributor/ci-cd.mdx",
+		"webapp/src/component.tsx",
+	];
+	assert.equal(cleanInstall(others), "false");
+	assert.equal(cleanInstall(others, { unfiltered: "true" }), "true");
+	assert.equal(cleanInstall(others, {}, ""), "true", "a missing selection");
+	assert.equal(jobInput("clean_install_changed"), "true");
 });
 
 // The Windows leg uses the tooling scope, so a file of an app must match that filter to start it.

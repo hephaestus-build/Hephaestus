@@ -43,6 +43,16 @@ export const Failed = meta.story({
 	},
 });
 
+/** A workspace that was connected before takes the app only on the account that it used then. */
+export const OtherAccount = meta.story({
+	args: { status: "error", reason: "other_account" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/could not confirm .* that this workspace used before/u),
+		).toBeVisible();
+	},
+});
+
 /** Workspaces cannot see each other, so the text does not say which one holds the connection. */
 export const ConnectedElsewhere = meta.story({
 	args: { status: "error", reason: "connected_elsewhere" },

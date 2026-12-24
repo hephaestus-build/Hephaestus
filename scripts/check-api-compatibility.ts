@@ -1,12 +1,13 @@
 /**
- * Fails when `server/openapi.yaml` breaks a client of the previous stable release.
+ * Fails when `server/openapi.yaml` breaks a client of the previous stable release, from 1.0.0 on.
  *
  * A browser tab keeps the SPA of one release while the server runs the next, and the extension can
  * lag further, so the spec must stay compatible with the latest published release. oasdiff decides
  * what breaks, applies the accepted breaks and reports; this script resolves the base and names the
- * entries that accept nothing. docs/contributor/ci-cd.mdx § API compatibility owns the rules.
+ * entries that accept nothing. Before 1.0.0 it compares only the operations of the extension, with the
+ * newest release candidate. docs/contributor/ci-cd.mdx § API compatibility owns the rules.
  *
- * Usage: vp run gate:api-compatibility [--base vX.Y.Z]
+ * Usage: vp run gate:api-compatibility [--base vX.Y.Z[-rc.N]]
  */
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -15,12 +16,13 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import { readChangesets } from "@changesets/read";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
 import {
 	API_OPERATION_REGISTRY,
 	HTTP_METHODS,
 	apiOperationClassifications,
+	importedOperationIds,
 } from "./lib/api-operation-classification.ts";
 import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { asArray, asRecord, asString, parseJson, readJsonFile } from "./lib/json.ts";
@@ -35,7 +37,7 @@ export const PUBLIC_OPERATIONS = API_OPERATION_REGISTRY;
 
 /**
  * oasdiff rule levels that differ from its defaults. Response enums are open, so a new value is no
- * break. From 1.0, a client also keeps every response property and media type that it can read.
+ * break. From 1.0.0, a client also keeps every response property and media type that it can read.
  */
 const OPEN_RESPONSE_ENUMS = [
 	"response-property-enum-value-added info",
@@ -44,6 +46,17 @@ const OPEN_RESPONSE_ENUMS = [
 const STABLE_RESPONSES = [
 	"response-optional-property-removed err",
 	"response-media-type-name-changed err",
+];
+/**
+ * A removal that breaks the extension, also after a deprecation. From 1.0.0, these levels do not apply:
+ * `removedFromContract` finds a removed operation or parameter, and the gate only warns for a request property.
+ */
+const EXTENSION_REMOVALS = [
+	"api-path-removed-with-deprecation err",
+	"api-removed-with-deprecation err",
+	"request-parameter-removed err",
+	"request-parameter-removed-with-deprecation err",
+	"request-property-removed err",
 ];
 
 const OASDIFF_PIN = await ciToolPin("oasdiff");
@@ -113,8 +126,8 @@ export async function readAcceptedBreaks(directory: string): Promise<string> {
 	return contents.join("\n");
 }
 
-/** The newest stable `vX.Y.Z` tag in `git ls-remote --tags --refs` output. */
-export function latestStableTag(listing: string): string {
+/** The newest release tag in `git ls-remote --tags --refs` output, `vX.Y.Z` or with candidates also `vX.Y.Z-rc.N`. */
+function newestTag(listing: string, candidates: boolean): string {
 	let latest: { tag: string; version: NonNullable<ReturnType<typeof parseVersion>> } | undefined;
 	for (const line of listing.split("\n")) {
 		const tag = /\trefs\/tags\/(?<tag>v\S+)$/u.exec(line.trim())?.groups?.tag;
@@ -122,7 +135,7 @@ export function latestStableTag(listing: string): string {
 		if (
 			tag !== undefined &&
 			version !== undefined &&
-			version.rc === undefined &&
+			(candidates || version.rc === undefined) &&
 			(latest === undefined || compareVersions(version, latest.version) > 0)
 		) {
 			latest = { tag, version };
@@ -134,6 +147,51 @@ export function latestStableTag(listing: string): string {
 	return latest.tag;
 }
 
+export const latestStableTag = (listing: string): string => newestTag(listing, false);
+
+/** What the gate compares: the release, and whether only the operations that the extension calls. */
+export interface Comparison {
+	readonly base: string;
+	readonly extensionOnly: boolean;
+}
+
+/**
+ * The API contract starts at 1.0.0. Before it, the gate protects only the extension: each release
+ * ships its package, and an installed one does not update itself. An open tab of the web app also
+ * meets a newer server, but a reload updates it.
+ */
+export function comparisonFor(listing: string): Comparison {
+	const stable = latestStableTag(listing);
+	return majorOf(stable) < 1
+		? { base: newestTag(listing, true), extensionOnly: true }
+		: { base: stable, extensionOnly: false };
+}
+
+/** The spec with only the operations of `ids`. */
+export function specOf(spec: string, ids: ReadonlySet<string>): string {
+	const root = asRecord(parse(spec), "spec");
+	const missing = new Set(ids);
+	const paths = Object.entries(asRecord(root.paths, "spec paths")).flatMap(([template, item]) => {
+		const kept = Object.entries(asRecord(item, template)).filter(([key, value]) => {
+			if (!HTTP_METHODS.has(key)) {
+				return true;
+			}
+			const id = asString(asRecord(value, template).operationId, `${key} ${template} operationId`);
+			missing.delete(id);
+			return ids.has(id);
+		});
+		return kept.some(([key]) => HTTP_METHODS.has(key))
+			? [[template, Object.fromEntries(kept)] as const]
+			: [];
+	});
+	if (ids.size === 0 || missing.size > 0) {
+		throw new Error(
+			`The spec lacks operations of the extension: ${[...missing].join(", ") || "all"}`,
+		);
+	}
+	return stringify({ ...root, paths: Object.fromEntries(paths) });
+}
+
 export interface Compatibility {
 	/** Whether every ERR-level change is accepted. */
 	readonly compatible: boolean;
@@ -141,7 +199,7 @@ export interface Compatibility {
 	readonly report: string;
 	/** Entries that are not the line of a break of this comparison. */
 	readonly obsolete: string[];
-	/** Faults of the accepted-break files, each of which fails the gate. */
+	/** Faults that oasdiff does not report, each of which fails the gate. */
 	readonly problems: string[];
 }
 
@@ -175,7 +233,7 @@ export async function headsForMajorRelease(rootDir: string, baseTag: string): Pr
 }
 
 /**
- * From 1.0 a break needs a major release, so outside one no entry may accept a break. An obsolete
+ * A break needs a major release, so outside one no entry may accept a break. An obsolete
  * entry accepts nothing, so it does not count. A comment that contains a break's line accepts it
  * too, because oasdiff reads every line, so the file must not hide one there.
  */
@@ -187,9 +245,9 @@ function acceptedBreaksProblems(
 ) {
 	const problems: string[] = [];
 	const accepting = acceptedEntries(file).filter((entry) => breaks.has(entry));
-	if (majorOf(baseTag) >= 1 && !majorRelease && accepting.length > 0) {
+	if (!majorRelease && accepting.length > 0) {
 		problems.push(
-			`From 1.0 a break needs a major release. ${accepting.length} entries in ${ACCEPTED_BREAKS} accept a break of ${baseTag}. Add a major changeset, or make the change compatible.`,
+			`A break needs a major release. ${accepting.length} entries in ${ACCEPTED_BREAKS} accept a break of ${baseTag}. Add a major changeset, or make the change compatible.`,
 		);
 	}
 	const lines = [...breaks].map((line) => line.toLowerCase());
@@ -235,7 +293,7 @@ function contractLines(spec: unknown): Set<string> {
 
 /**
  * What the base offers and the revision lacks. oasdiff lets an operation or parameter go once the
- * base marks it deprecated, and warns only for a parameter. From 1.0, either one needs a major release.
+ * base marks it deprecated, and warns only for a parameter. Here, either one needs a major release.
  */
 export function removedFromContract(base: string, revision: string): string[] {
 	const kept = contractLines(parse(revision));
@@ -303,7 +361,7 @@ export function walkPublicResponses(
 	}
 }
 
-/** Each schema node that a public response reaches and that admits `null`. */
+/** Each schema node that a public response reaches and that admits `null` (ADR 0103 rule 2). */
 export function nullTypes(spec: unknown, operations: ReadonlySet<string>): string[] {
 	const found: string[] = [];
 	walkPublicResponses(spec, operations, (node, where) => {
@@ -407,6 +465,8 @@ export async function compareSpecs(options: {
 	baseTag: string;
 	/** Whether the change heads for a major release after `baseTag`, which may break it. */
 	majorRelease: boolean;
+	/** Whether the contract of 1.0.0 does not hold yet. An optional response property may then go. */
+	extensionOnly?: boolean;
 	revision: string;
 	/** The directory of independent accepted-break files. */
 	acceptedBreaks: string;
@@ -420,19 +480,19 @@ export async function compareSpecs(options: {
 		base,
 		baseTag,
 		majorRelease,
+		extensionOnly = false,
 		revision,
 		acceptedBreaks,
 		publicOperations,
 		format,
 		cwd,
 	} = options;
-	const stable = majorOf(baseTag) >= 1;
 	const directory = await mkdtemp(path.join(tmpdir(), "api-compatibility-levels-"));
 	try {
 		const levels = path.join(directory, "levels.txt");
 		await writeFile(
 			levels,
-			`${[...OPEN_RESPONSE_ENUMS, ...(stable ? STABLE_RESPONSES : [])].join("\n")}\n`,
+			`${[...OPEN_RESPONSE_ENUMS, ...(extensionOnly ? EXTENSION_REMOVALS : STABLE_RESPONSES)].join("\n")}\n`,
 		);
 		const severity = ["--severity-levels", levels];
 		const all = oasdiffBreaking(oasdiff, [base, revision, ...severity, "--format", "json"], cwd);
@@ -463,34 +523,22 @@ export async function compareSpecs(options: {
 				`oasdiff exited with ${exitStatus(gate.status, gate.signal)}:\n${gate.stderr}`,
 			);
 		}
-		const revisionSpec: unknown = parse(await readFile(path.resolve(cwd, revision), "utf8"));
-		const nulls = nullTypes(revisionSpec, publicOperations);
-		const baseSpec: unknown = parse(await readFile(path.resolve(cwd, base), "utf8"));
-		const enums =
-			stable && !majorRelease ? enumChanges(baseSpec, revisionSpec, publicOperations) : [];
-		const removed =
-			stable && !majorRelease
-				? removedFromContract(
-						await readFile(path.resolve(cwd, base), "utf8"),
-						await readFile(path.resolve(cwd, revision), "utf8"),
-					)
-				: [];
+		const changes: string[] = [];
+		if (!majorRelease) {
+			const before = await readFile(path.resolve(cwd, base), "utf8");
+			const after = await readFile(path.resolve(cwd, revision), "utf8");
+			changes.push(
+				...removedFromContract(before, after).map(
+					(line) => `A removal needs a major release, also after a deprecation. Keep it: ${line}`,
+				),
+				...enumChanges(parse(before), parse(after), publicOperations),
+			);
+		}
 		return {
 			compatible: gate.status === 0,
 			report: `${gate.stdout}${gate.stderr}`,
 			obsolete: acceptedEntries(file).filter((entry) => !breaks.has(entry)),
-			problems: [
-				...acceptedBreaksProblems(file, baseTag, breaks, majorRelease),
-				...removed.map(
-					(line) =>
-						`From 1.0 a removal needs a major release, also after a deprecation. Keep it: ${line}`,
-				),
-				...enums,
-				...nulls.map(
-					(where) =>
-						`A public response leaves out a missing value instead of sending null (ADR 0103 rule 2): ${where}`,
-				),
-			],
+			problems: [...acceptedBreaksProblems(file, baseTag, breaks, majorRelease), ...changes],
 		};
 	} finally {
 		await rm(directory, { recursive: true, force: true });
@@ -518,23 +566,54 @@ export async function fileAt(tag: string, file: string): Promise<string> {
 	return output("git", ["show", object], { cwd: ROOT });
 }
 
-async function main(): Promise<void> {
-	const { values } = parseArgs({ options: { base: { type: "string" } } });
-	if (values.base !== undefined && !/^v\d+\.\d+\.\d+$/u.test(values.base)) {
-		throw new Error("Usage: vp run gate:api-compatibility [--base vX.Y.Z]");
+/** The operations that the extension of a release calls, from its code. `fileAt` has fetched the tag. */
+async function extensionOperations(tag: string): Promise<ReadonlySet<string>> {
+	const listing = await output(
+		"git",
+		[
+			"grep",
+			"--name-only",
+			"--fixed-strings",
+			"sdk.gen",
+			tag,
+			"--",
+			"extension/src",
+			":!extension/src/api",
+			":!extension/src/testing",
+			":!*.test.ts",
+			":!*.test.tsx",
+		],
+		{ cwd: ROOT },
+	);
+	const ids = new Set<string>();
+	for (const object of listing.split("\n").filter(Boolean)) {
+		const source = await output("git", ["show", object], { cwd: ROOT });
+		for (const id of importedOperationIds(object, source)) {
+			ids.add(id);
+		}
 	}
-	const base =
-		values.base ??
-		latestStableTag(
-			await output("git", ["ls-remote", "--tags", "--refs", "origin", "v*"], { cwd: ROOT }),
-		);
+	return ids;
+}
+
+/** Whether the checkout keeps what the release offers. It prints what breaks. */
+async function keepsRelease(
+	{ base, extensionOnly }: Comparison,
+	publicOperations: ReadonlySet<string>,
+): Promise<boolean> {
 	const directory = await mkdtemp(path.join(tmpdir(), "api-compatibility-base-"));
 	try {
 		const baseSpec = path.join(directory, `openapi-${base}.yaml`);
-		await writeFile(baseSpec, await fileAt(base, SPEC));
-		console.log(`Comparing ${SPEC} with ${base} (oasdiff ${OASDIFF_VERSION}).`);
-		const majorRelease = majorOf(base) >= 1 && (await headsForMajorRelease(ROOT, base));
-		if (majorRelease) {
+		const released = await fileAt(base, SPEC);
+		await writeFile(
+			baseSpec,
+			extensionOnly ? specOf(released, await extensionOperations(base)) : released,
+		);
+		console.log(
+			`Comparing ${extensionOnly ? "the operations of the extension" : "every operation"} in ${SPEC} with ${base} (oasdiff ${OASDIFF_VERSION}).`,
+		);
+		// Before 1.0.0, a deliberate break needs an accepted entry and no major release.
+		const majorRelease = extensionOnly || (await headsForMajorRelease(ROOT, base));
+		if (majorRelease && !extensionOnly) {
 			console.log(`The change heads for a major release after ${base}, so it can break it.`);
 		}
 		const { compatible, report, obsolete, problems } = await compareSpecs({
@@ -542,10 +621,11 @@ async function main(): Promise<void> {
 			base: baseSpec,
 			baseTag: base,
 			majorRelease,
+			extensionOnly,
 			// Relative, so that each annotation names the file in the checkout.
 			revision: SPEC,
 			acceptedBreaks: ACCEPTED_BREAKS,
-			publicOperations: await readPublicOperations(path.join(ROOT, PUBLIC_OPERATIONS)),
+			publicOperations,
 			format: process.env.GITHUB_ACTIONS === "true" ? "githubactions" : "text",
 			cwd: ROOT,
 		});
@@ -557,16 +637,43 @@ async function main(): Promise<void> {
 			console.log(obsolete.map((entry) => `  ${entry}`).join("\n"));
 		}
 		for (const problem of problems) {
-			console.log(`::error title=Accepted breaks::${problem}`);
+			console.log(`::error title=API contract::${problem}`);
 		}
-		if (!compatible || problems.length > 0) {
+		const kept = compatible && problems.length === 0;
+		if (!kept) {
 			console.log(
 				`::error title=Breaking API change::${SPEC} can break a client of ${base}. Make the change compatible, or accept a deliberate break in ${ACCEPTED_BREAKS}. See docs/contributor/ci-cd.mdx § API compatibility.`,
 			);
-			process.exitCode = 1;
 		}
+		return kept;
 	} finally {
 		await rm(directory, { recursive: true, force: true });
+	}
+}
+
+async function main(): Promise<void> {
+	const { values } = parseArgs({ options: { base: { type: "string" } } });
+	if (
+		values.base !== undefined &&
+		(!values.base.startsWith("v") || parseVersion(values.base.slice(1)) === undefined)
+	) {
+		throw new Error("Usage: vp run gate:api-compatibility [--base vX.Y.Z[-rc.N]]");
+	}
+	const publicOperations = await readPublicOperations(path.join(ROOT, PUBLIC_OPERATIONS));
+	const nulls = nullTypes(parse(await readFile(path.join(ROOT, SPEC), "utf8")), publicOperations);
+	for (const where of nulls) {
+		console.log(
+			`::error title=API contract::A public response leaves out a missing value instead of sending null (ADR 0103 rule 2): ${where}`,
+		);
+	}
+	const comparison =
+		values.base === undefined
+			? comparisonFor(
+					await output("git", ["ls-remote", "--tags", "--refs", "origin", "v*"], { cwd: ROOT }),
+				)
+			: { base: values.base, extensionOnly: false };
+	if (!(await keepsRelease(comparison, publicOperations)) || nulls.length > 0) {
+		process.exitCode = 1;
 	}
 }
 

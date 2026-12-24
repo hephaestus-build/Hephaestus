@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
@@ -125,6 +126,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -1723,9 +1725,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .hasSize(1);
     }
 
-    /** The composer's page of the private history can end before an older queued piece, so it cannot name that piece. */
-    @Test
-    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName() {
+    /**
+     * The composer's page of the private history can end before an older queued piece, so it cannot name that piece. The
+     * mentor's note after the seal never names one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName(boolean mentor) {
         UUID earlier = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
@@ -1738,7 +1744,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
         var next = conversationAboutThePractice(null);
 
-        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(next));
+        if (mentor) sealForMentor("MENTOR");
+        Supplier<PreparedPackage> prepare = () -> mentor
+                ? inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(next)))
+                : store.prepareAll(workspace.getId(), reviewId, List.of(next));
+
+        var receipt = prepare.get();
 
         assertThat(feedback.findById(queued).orElseThrow().getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(feedback.findById(next.id()).orElseThrow())
@@ -1746,7 +1757,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(queued, Feedback::getReplacesId);
         assertThat(feedback.findById(ofAnotherPractice).orElseThrow().getState())
                 .isEqualTo(FeedbackState.READY);
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next))).isEqualTo(receipt);
+        assertThat(prepare.get()).isEqualTo(receipt);
     }
 
     @Test
