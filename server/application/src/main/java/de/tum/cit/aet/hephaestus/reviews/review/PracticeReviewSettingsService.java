@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsEx
 import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
+import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -104,11 +105,11 @@ public class PracticeReviewSettingsService {
         var afterScope = coverageService.scope(workspace);
         PracticeReviewSnapshot after =
                 PracticeReviewSnapshot.of(settings, afterScope, coverageService.generatedPaths(workspace));
-        boolean rolloutChanged = !before.sameRolloutPolicyAs(after);
-        settings = workspaceCommands.saveReviewPolicy(workspace.id(), settings, rolloutChanged);
+        boolean paused = !before.deliveryStatus().equals(after.deliveryStatus())
+                && settings.deliveryStatus() == PracticeDeliveryStatus.PAUSED;
+        settings = workspaceCommands.saveReviewPolicy(workspace.id(), settings, paused);
         workspace = workspace.withReviewSettings(settings);
-        if (rolloutChanged)
-            after = PracticeReviewSnapshot.of(settings, afterScope, coverageService.generatedPaths(workspace));
+        if (paused) after = PracticeReviewSnapshot.of(settings, afterScope, coverageService.generatedPaths(workspace));
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS,
                 workspaceContext.id(),
@@ -140,7 +141,6 @@ public class PracticeReviewSettingsService {
         int recentVolume = recentVolume(workspace);
         return new PracticeReviewSettingsDTO(
                 EntityTagPrecondition.format(Long.toString(s.configVersion())),
-                Long.toString(s.rolloutRevision()),
                 s.resolveDeliverToMerged(reviewProperties.deliverToMerged()),
                 s.resolveCooldownMinutes(reviewProperties.cooldownMinutes()),
                 s.deliverToMerged(),

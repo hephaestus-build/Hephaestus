@@ -24,8 +24,18 @@ import org.springframework.jdbc.support.SqlArrayValue;
  * account ends only with its own erasure.
  */
 final class TeamPersonAddresses {
+    /**
+     * Whether someone signed in to the account or linked an identity to it. A restore recovery can block an account that
+     * nobody claimed, so the status alone does not say it ({@code AccountRepository#neverClaimed}).
+     */
+    private static final String CLAIMED = "EXISTS (SELECT 1 FROM identity proof WHERE proof.account_id = a.id"
+            + " AND (proof.last_login_at IS NOT NULL OR proof.linked_via <> 'ROSTER'))";
+
     /** An account that someone signed in to and that no erasure ends yet. */
-    private static final String SIGNED_IN = "a.status IN ('ACTIVE','BLOCKED')";
+    private static final String SIGNED_IN = "(a.status = 'ACTIVE' OR (a.status = 'BLOCKED' AND " + CLAIMED + "))";
+
+    private static final String NEVER_SIGNED_IN =
+            "(a.status = 'UNCLAIMED' OR (a.status = 'BLOCKED' AND NOT " + CLAIMED + "))";
 
     /**
      * The links of the person at the address of the provider row {@code there}. One address can have several rows, because
@@ -120,14 +130,16 @@ final class TeamPersonAddresses {
     static List<Long> unclaimedAccounts(JdbcOperations jdbc, PersonScope person) {
         return person.identities().stream()
                 .flatMap(identity -> others(jdbc, identity, person.accountId()).stream())
-                .flatMap(
-                        other -> jdbc
-                                .queryForList(
-                                        """
+                .flatMap(other -> jdbc
+                        .queryForList(
+                                """
                         SELECT a.id FROM identity i JOIN account a ON a.id = i.account_id
-                        WHERE i.provider_id = ? AND i.provider_user_key = ? AND i.provider_team_id = ? AND a.status = 'UNCLAIMED'
-                        """, Long.class, other.providerId(), other.subject(), other.providerTeamId())
-                                .stream())
+                        WHERE i.provider_id = ? AND i.provider_user_key = ? AND i.provider_team_id = ? AND\s""" + NEVER_SIGNED_IN,
+                                Long.class,
+                                other.providerId(),
+                                other.subject(),
+                                other.providerTeamId())
+                        .stream())
                 .map(Objects::requireNonNull)
                 .filter(account -> !account.equals(person.accountId()))
                 .distinct()

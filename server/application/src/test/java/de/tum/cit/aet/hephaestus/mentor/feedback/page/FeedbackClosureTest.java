@@ -25,6 +25,14 @@ class FeedbackClosureTest {
     }
 
     @Test
+    void shouldCloseOnTheOwnPageWhenTheDeveloperDisagreesUnlessSomethingElseClosedItFirst() {
+        assertThat(FeedbackClosure.onOwnPage(null, null, null, LATER))
+                .isEqualTo(new FeedbackClosure(LATER, FeedbackClosedBy.DISAGREED));
+        assertThat(FeedbackClosure.onOwnPage(EARLIER, null, null, LATER))
+                .isEqualTo(new FeedbackClosure(EARLIER, FeedbackClosedBy.WORK));
+    }
+
+    @Test
     void shouldGiveATieToTheWorkThenTheDeveloperWhenTheyHappenedAtOnce() {
         assertThat(FeedbackClosure.of(EARLIER, EARLIER, EARLIER))
                 .isEqualTo(new FeedbackClosure(EARLIER, FeedbackClosedBy.WORK));

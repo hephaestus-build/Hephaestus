@@ -749,6 +749,49 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(texts(path)).contains(READ_NOTE);
     }
 
+    /** ADR 0154: a summary that the attempt wrote after its question can quote the output that the ledger does not hold. */
+    @Test
+    void shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead() {
+        ask(main, "Who reviews this?");
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        String question = ConversationLedgerFixtures.piId();
+        String call = ConversationLedgerFixtures.piId();
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.user(question, "rendered prompt"),
+                                ConversationLedgerFixtures.toolCall(
+                                        call,
+                                        "read-1",
+                                        "read",
+                                        JsonNodeFactory.instance.objectNode().put("path", "team/alex.md")),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(),
+                                        "read-1",
+                                        "read",
+                                        "Alex is on leave until May.",
+                                        false),
+                                ConversationLedgerFixtures.compaction(
+                                        ConversationLedgerFixtures.piId(), "Alex is on leave until May.", call),
+                                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Sam does.")),
+                        null,
+                        null));
+
+        List<ObjectNode> path = mainPath();
+
+        assertThat(texts(path)).containsExactly("rendered prompt", "", READ_NOTE, "Sam does.");
+        assertThat(path.getFirst().path("id").asString()).isEqualTo(question);
+        for (int i = 1; i < path.size(); i++) {
+            assertThat(path.get(i).path("parentId").asString())
+                    .isEqualTo(path.get(i - 1).path("id").asString());
+        }
+    }
+
     /** A row that a server stored before ADR 0154 holds the output; no model reads that output again. */
     @Test
     void shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote() {

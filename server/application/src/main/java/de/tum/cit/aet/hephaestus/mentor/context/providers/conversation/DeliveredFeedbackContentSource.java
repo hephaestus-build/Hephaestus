@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -40,6 +42,7 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     static final int MAX_BODY_CHARS = 2_000;
 
     private final FeedbackHistoryQuery feedback;
+    private final ProblemAnswers answers;
     private final HistoryCopies copies;
     private final ConversationConsentGate consentGate;
     private final SurfaceRemovals removals;
@@ -68,9 +71,17 @@ public class DeliveredFeedbackContentSource implements ContentSource {
         root.putObject("coverage").put("lookbackDays", 90).put("maxEntries", 30).put("hasMore", selected.size() > 30);
         consentGate.writeUntrustedEnvelope(root);
         var removedAt = removals.removedAt(workspaceId).orElse(null);
+        var listed = selected.stream().limit(30).toList();
+        var answered = answers.answeredNow(
+                workspaceId,
+                developerId,
+                listed.stream()
+                        .flatMap(entry -> entry.problemIds().stream())
+                        .distinct()
+                        .toList());
         var states = root.putArray("feedbackStates");
         var delivered = root.putArray("deliveredFeedback");
-        for (var entry : selected.stream().limit(30).toList()) {
+        for (var entry : listed) {
             // The practices and results behind the piece; each result's detail names its review and problems.
             var state = states.addObject()
                     .put("feedbackId", entry.feedbackId().toString())
@@ -82,7 +93,7 @@ public class DeliveredFeedbackContentSource implements ContentSource {
             var results = state.putArray("resultIds");
             entry.resultIds().forEach(id -> results.add(id.toString()));
             if (!shown(entry, everySurface, removedAt) || !readable(entry)) continue;
-            // Joined to its state entry by feedbackId; the words are cut here and whole in the detail.
+            // Joined to its state entry by feedbackId; the detail has more of the words.
             var row = delivered
                     .addObject()
                     .put("feedbackId", entry.feedbackId().toString())
@@ -90,9 +101,18 @@ public class DeliveredFeedbackContentSource implements ContentSource {
                             "deliveredAt",
                             Objects.requireNonNull(entry.deliveredAt()).toString())
                     .put("destination", entry.destination().name());
+            response(row, entry);
+            var answeredHere =
+                    entry.problemIds().stream().filter(answered::containsKey).toList();
+            if (setsAside(entry.resolution()) || !answeredHere.isEmpty()) {
+                // Hephaestus does not raise what the developer disagreed with. The words stay in the detail, for a
+                // question about them.
+                if (!answeredHere.isEmpty()) row.set("answeredProblemIds", objectMapper.valueToTree(answeredHere));
+                row.put("resource", resourceOf(entry.feedbackId()));
+                continue;
+            }
             putBody(row, Objects.requireNonNull(entry.body()), LISTED_BODY_CHARS);
             if (row.path("bodyTruncated").asBoolean(false)) row.put("resource", resourceOf(entry.feedbackId()));
-            response(row, entry);
         }
         return root;
     }
@@ -159,6 +179,10 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     /** Whether the piece's delivered words may be shown here, which also records their copy. */
     private boolean readable(FeedbackHistoryEntry entry) {
         return entry.deliveredAt() != null && entry.body() != null && copies.record(copies.of(entry.custody()));
+    }
+
+    private static boolean setsAside(@Nullable FeedbackResolution resolution) {
+        return resolution == FeedbackResolution.DISAGREE || resolution == FeedbackResolution.NOT_APPLICABLE;
     }
 
     private static void response(ObjectNode row, FeedbackHistoryEntry entry) {

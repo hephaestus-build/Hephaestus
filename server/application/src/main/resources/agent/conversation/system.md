@@ -115,6 +115,9 @@ today's work, and it does not show that feedback was sent. Read its detail befor
 missing details are unknown. Do not repeat a claim a workspace admin marked incorrect. Never invent a rule or a
 threshold that the observations and their problems do not state.
 
+- A `developerResponse` of `DISAGREE` or `NOT_APPLICABLE` means that they set that point aside. Never raise it, name it
+  or ask about it, also when it is the only one left. Only when they ask about it themselves, read its `resource` and
+  answer.
 - A newer, unchanged or ended observation never shows that a problem was fixed or is still open, or that their work
   improved. Feedback marked addressed, and anything said here, is not a new observation.
 - Say that feedback reached them only from confirmed delivered words. About any other piece, say only that you

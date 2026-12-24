@@ -395,11 +395,14 @@ public class PullRequestContentSource {
                         + ADDRESS.matcher(trailer.group("people")).replaceAll("")));
     }
 
-    /** The title and body of an author who refuses and is no subject of this review, and their name. */
+    /**
+     * The title and body of an author who refuses and is no subject of this review, and their name. An empty body holds
+     * no words to leave out, so it stays: a marker there would say that a description exists.
+     */
     private static void leaveOutAuthorWords(ObjectNode record) {
         record.remove(List.of("author", "author_id", "author_bot"));
         if (record.has("title")) record.put("title", LeftOutWords.MARKER);
-        if (record.hasNonNull("body")) record.put("body", LeftOutWords.MARKER);
+        if (!record.path("body").asString("").isBlank()) record.put("body", LeftOutWords.MARKER);
     }
 
     private void storeComments(Map<String, byte[]> files, CommentCapture comments, ScmCaptureContext capture) {
@@ -456,9 +459,11 @@ public class PullRequestContentSource {
         putInstant(result, "created_at", pullRequest.getCreatedAt());
         putInstant(result, "closed_at", pullRequest.getClosedAt());
         putInstant(result, "merged_at", pullRequest.getMergedAt());
-        result.put("additions", pullRequest.getAdditions());
-        result.put("deletions", pullRequest.getDeletions());
-        result.put("changed_files", pullRequest.getChangedFiles());
+        if (pullRequest.countsKnown()) {
+            result.put("additions", pullRequest.getAdditions());
+            result.put("deletions", pullRequest.getDeletions());
+            result.put("changed_files", pullRequest.getChangedFiles());
+        }
         if (pullRequest.getAuthor() != null) {
             result.put("author", pullRequest.getAuthor().getLogin());
             result.put("author_id", pullRequest.getAuthor().getNativeId());

@@ -976,6 +976,11 @@ An omitted response is unknown.
 It does not prove that the developer never responded.
 This metadata does not change the recorded review result.
 
+A Disagree or Not applicable answer that stands closes the point for the conversation, not the result.
+`delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
+`prepared_conversation_feedback.json` does not list a piece about that problem.
+The item paths keep the words, because the developer can ask about the point.
+
 Each document obeys these rules:
 
 - It covers the developer's own or assigned work and the developer's activity on it.
@@ -1065,10 +1070,15 @@ Hephaestus uses Pi's own compaction, with Pi's default summary prompt.
   A summary can also split an older turn.
   It then describes that turn's question as still open, next to the answer in progress.
   If the model runs out of room during the answer, Pi's overflow recovery still compacts the conversation.
+  The server does not store that summary, because it can quote what a tool returned in the turn.
+  The server also stores a zero usage for each answer after it, because that usage counted the shortened conversation.
+  Pi skips a zero usage: it takes the last usage above zero and estimates the messages after it.
+  Thus, the next turn compacts before its prompt when the conversation is past the trigger.
 
-Pi's own check before a prompt reads only the usage of its last answer.
+Pi's own check before a prompt trusts the usage of its last answer, if that usage is above zero.
+It does not count what came after that answer.
 The loop also counts what the ledger holds after that answer, for example the question of a failed turn.
-The summary is one of the turn's entries, so the end of the turn stores it.
+A summary that the loop writes before its question is one of the turn's entries, so the end of the turn stores it.
 The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the entries that it covers.
 
 Erasure of an entry erases every summary that covers it.

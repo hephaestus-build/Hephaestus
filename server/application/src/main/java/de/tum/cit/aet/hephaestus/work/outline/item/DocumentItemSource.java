@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
@@ -22,9 +23,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -47,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class DocumentItemSource implements ItemSource, ItemSourceAccess {
+public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private final OutlineDocumentRepository documents;
     private final OutlineDocumentProjector projection;
     private final DocumentContentSource content;
@@ -134,19 +135,26 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
      */
     private ItemSnapshot currentSnapshot(ItemRef item) {
         Long sourceId = item.sourceId();
-        if (!supports(item) || sourceId == null)
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
+        if (!supports(item) || sourceId == null) throw notAvailable();
         if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId)) {
             if (documents.existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(item.workspaceId(), sourceId))
                 throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Document was removed");
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is no longer stored");
         }
-        if (!permission.permits(item.workspaceId(), sourceId))
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
+        if (!permission.permits(item.workspaceId(), sourceId)) throw notAvailable();
         return readable(item.workspaceId(), sourceId)
                 .map(doc -> snapshot(item, doc))
-                .orElseThrow(
-                        () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available"));
+                .orElseThrow(DocumentItemSource::notAvailable);
+    }
+
+    /** A document has one writer: the person who created it. It is not available, as when that person chose No AI. */
+    @Override
+    public boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers) {
+        throw notAvailable();
+    }
+
+    private static ItemCaptureException notAvailable() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
     }
 
     private Optional<OutlineDocument> readable(long workspaceId, long documentId) {

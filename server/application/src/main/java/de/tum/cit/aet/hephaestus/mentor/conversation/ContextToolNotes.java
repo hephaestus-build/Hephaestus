@@ -39,16 +39,31 @@ final class ContextToolNotes {
      * The entries that an attempt appended, as the ledger stores them. Each context-tool result keeps only its call,
      * its time and whether it failed, with its note as the content. Each replacement that a {@code context_edit} holds
      * keeps no text of the agent's: a replacement can stand in for a result. A null replacement stays null.
+     *
+     * <p>A summary after the question can quote what a tool returned in this turn, so it is left out. A summary before
+     * the question read only stored entries, and stays. The usage of an answer after a summary that is left out counted
+     * the shortened conversation. Pi would trust that count and not shorten the longer path that the next turn
+     * replays, so it is stored as zero.
      */
     static List<JsonNode> stored(List<JsonNode> appended) {
         List<JsonNode> stored = new ArrayList<>(appended.size());
         Map<String, JsonNode> calls = Map.of();
+        boolean asked = false;
+        boolean shortened = false;
         for (JsonNode entry : appended) {
+            ConversationEntry.Kind kind = ConversationPiEntries.kind(entry);
+            if (kind == ConversationEntry.Kind.USER) asked = true;
+            if (asked && kind == ConversationEntry.Kind.SUMMARY) {
+                shortened = true;
+                continue;
+            }
             if (isAssistant(entry)) calls = callsOf(entry);
             if (isContextResult(entry)) {
                 stored.add(withNote(entry, calls));
             } else if (isReplacingEdit(entry)) {
                 stored.add(withReplacement(entry, STORED_REPLACEMENT));
+            } else if (shortened && isAssistant(entry) && entry.path("message").has("usage")) {
+                stored.add(withoutUsage((ObjectNode) entry));
             } else {
                 stored.add(entry);
             }
@@ -93,10 +108,11 @@ final class ContextToolNotes {
     }
 
     /**
-     * The message with each count of its usage set to zero. Its usage counted the outputs that the path now shows as
-     * notes, and Pi would trust that count: it would compact a short path, find nothing to compact, and fail the
-     * turn. Pi skips a zero usage and estimates the path instead. A model provider never reads the usage. An answer
-     * that stopped at the output limit replays as stopped, so Pi keeps it in the path.
+     * The message with each count of its usage set to zero, because its usage counted another path than the next turn
+     * replays. Where the path now shows notes for the outputs that it counted, Pi would trust that count: it would
+     * compact a short path, find nothing to compact, and fail the turn. Pi skips a zero usage and estimates the path
+     * instead. A model provider never reads the usage. An answer that stopped at the output limit replays as stopped,
+     * so Pi keeps it in the path.
      */
     private static ObjectNode withoutUsage(ObjectNode entry) {
         ObjectNode rebuilt = entry.deepCopy();

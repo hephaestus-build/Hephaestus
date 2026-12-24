@@ -82,7 +82,13 @@ public enum ActionKind {
      * {@code message_not_found} for a reply that an earlier attempt deleted, so an attempt deletes again rather than
      * reading back. The reply and its outcome live on the erasure's request, not in the payload.
      */
-    SLACK_REPLY_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED);
+    SLACK_REPLY_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
+
+    /**
+     * Deletes the Slack answer to a question that its author deleted (#5244). It repeats as {@link #SLACK_REPLY_DELETE}
+     * does. No erasure waits for it, so the payload holds the locator, and only the action records the outcome.
+     */
+    SLACK_ANSWER_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED);
 
     private static final List<String> NAMES =
             Arrays.stream(values()).map(ActionKind::name).toList();

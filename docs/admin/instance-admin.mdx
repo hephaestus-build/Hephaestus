@@ -111,13 +111,16 @@ Each writes an **Account blocked or unblocked** audit record with the admin and 
 ```mermaid
 stateDiagram-v2
     accTitle: Account access states
-    accDescr: An instance admin can block an active account or unblock a blocked account. Other account states cannot use these transitions.
+    accDescr: An instance admin can block an active account or unblock a blocked account. An erasure recovery can also block an unclaimed account, and unblocking it makes it unclaimed again.
     ACTIVE --> BLOCKED: Block account
     BLOCKED --> ACTIVE: Unblock account
+    UNCLAIMED --> BLOCKED: Erasure recovery
+    BLOCKED --> UNCLAIMED: Unblock account that nobody signed in to
 ```
 
-Only active or blocked accounts can change between these states.
-Unclaimed accounts and accounts whose deletion has started cannot be blocked or unblocked.
+An instance admin can block only an active account, and unblock only a blocked one.
+After a restore, an [erasure recovery](./erasure-recovery) can also block an unclaimed account of a person who was blocked.
+If you unblock it, it becomes unclaimed again, and the person can sign in or connect it to their account.
 
 A block applies to the account and its linked identities.
 A provider login that is not linked to the account creates a new account at sign-in.
@@ -280,7 +283,8 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
    To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
-   If your account must verify with a passkey, Hephaestus can ask for the passkey in both cases.
+   If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
+   Turning it on accepts a verification from the last 6 hours, or from the time in [`adminMaxAge`](./passkeys).
 
 ## Public address
 

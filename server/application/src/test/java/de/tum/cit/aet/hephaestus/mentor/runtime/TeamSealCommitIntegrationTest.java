@@ -315,7 +315,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A team that is gone, an event whose job holds another admission, and one that reaches the pass too late get no
-     * request: the event says why, and nothing records the review as done or says anything about the work.
+     * request: the event and the team's feedback record say why, and nothing says anything about the work.
      */
     @ParameterizedTest
     @CsvSource({
@@ -333,7 +333,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                         "SELECT count(*) FROM mentor_request WHERE team_id = ?", Integer.class, team.teamId()))
                 .isZero();
         assertThat(attemptsOfTheTeam()).isEmpty();
-        assertThat(feedback()).isEmpty();
+        assertThat(feedback()).containsExactly("SILENT:" + reason);
         assertThat(messages()).isEmpty();
         assertThat(attempts.teams(null, 10)).isEmpty();
     }
@@ -372,7 +372,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED")
                 .containsEntry("post_outcome", "NOT_RUN");
         assertThat(attemptsOfTheTeam()).containsExactly("ENDED:BACKGROUND");
-        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(feedback()).containsExactly("SILENT:TEAM_AI_NOT_PERMITTED");
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
     }
 
@@ -411,7 +411,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "REVIEWED")
                 .containsEntry("post_outcome", "WRITTEN")
                 .containsEntry("advice_outcome", "NOTHING_TO_SAY");
-        assertThat(feedback()).containsExactly("DELIVERED:null");
+        assertThat(feedback()).containsExactly("FEEDBACK:null");
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
     }
 
@@ -565,7 +565,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_request", request()))
                 .containsEntry("end_reason", "BASIS_CHANGED")
                 .containsEntry("post_outcome", "NOT_RUN");
-        assertThat(feedback()).containsExactly("WITHHELD:BASIS_CHANGED");
+        assertThat(feedback()).containsExactly("SILENT:BASIS_CHANGED");
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
     }
 
@@ -770,7 +770,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_request", request()))
                 .containsEntry("end_reason", "BASIS_CHANGED")
                 .containsEntry("post_outcome", "NOT_RUN");
-        assertThat(feedback()).containsExactly("WITHHELD:BASIS_CHANGED");
+        assertThat(feedback()).containsExactly("SILENT:BASIS_CHANGED");
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
     }
 
@@ -1139,7 +1139,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> feedback() {
         return owner.queryForList(
-                "SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = ?",
+                "SELECT state || ':' || coalesce(reason, 'null') FROM review_feedback WHERE review_id = ?",
                 String.class,
                 review);
     }

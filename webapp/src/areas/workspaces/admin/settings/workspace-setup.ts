@@ -202,7 +202,7 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 				"reviewModel",
 				title,
 				"done",
-				"Ready. It reviews every member’s work, except for members who chose No AI.",
+				"Ready. Members who chose No AI get no review. Members who chose In-house get one only from an In-house model.",
 			)
 		: row("reviewModel", title, "to-do", "No review model is ready, so no review can start.");
 }

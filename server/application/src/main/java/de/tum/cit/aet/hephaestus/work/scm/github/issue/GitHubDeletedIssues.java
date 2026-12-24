@@ -46,7 +46,7 @@ public class GitHubDeletedIssues {
                 properties.graphqlTimeout(),
                 name,
                 repository.getNativeId());
-        var found = deletedIssues.find(repository.getId(), listed, tool, stops);
+        var found = deletedIssues.findIssues(repository.getId(), listed, tool, stops);
         if (!found.issues().isEmpty())
             writes.write(grant, () -> {
                 deletedIssues.erase(grant.workspaceId(), repository, IdentityProviderType.GITHUB, found);

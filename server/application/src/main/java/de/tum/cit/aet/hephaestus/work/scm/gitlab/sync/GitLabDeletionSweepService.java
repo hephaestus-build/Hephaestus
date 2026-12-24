@@ -103,11 +103,10 @@ import org.springframework.stereotype.Service;
  *       reports degraded rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *
- * <p>The cost of both guards is bounded and known: a project whose merge requests really are all gone keeps
- * its phantom rows until a human notices. That is the cheaper failure. An issue is first asked for itself
- * ({@code DeletedIssues}), also after an empty listing.
+ * <p>Both guards only stop the inference from the listing. {@code DeletedIssues} first asks for missing issues and merge
+ * requests themselves, also after an empty listing. It asks for a limited number in one pass.
  *
- * <p>Only an issue of which GitLab itself says that it does not exist is erased ({@link GitLabDeletedIssues}). For all
+ * <p>Only an item of which GitLab itself says that it does not exist is erased ({@link GitLabDeletedIssues}). For all
  * else it is a tombstone rather than row deletion: see {@code Issue#deletedAt}.
  * {@code IssueRepository.upsertCore} / {@code PullRequestRepository.upsertCore} clear the tombstone
  * ({@code deleted_at = NULL}) when a sync writes the item again. An incremental sync reads only changed items, so the
@@ -250,8 +249,8 @@ public class GitLabDeletionSweepService {
     /**
      * Outcome of sweeping one project.
      *
-     * @param issuesTombstoned        issues newly tombstoned
-     * @param mergeRequestsTombstoned merge requests newly tombstoned
+     * @param issuesTombstoned        issues erased or newly tombstoned
+     * @param mergeRequestsTombstoned merge requests erased or newly tombstoned
      * @param skipped                 true when at least one entity class could not be swept because its
      *                                upstream listing was incomplete — the job should report warnings
      * @param featureOff              projects not swept for an entity class whose feature the owner switched
@@ -451,14 +450,18 @@ public class GitLabDeletionSweepService {
 
             UpstreamListing listing = listUpstreamNumbers(read, fullPath, entity, safeProjectPath, cancellation);
             if (!admission.current(read)) return SweepOutcome.NOTHING;
-            // First the issues of which GitLab itself says that they do not exist. The others can only get a mark.
-            if (entity == SweptEntity.ISSUE && listing.complete()) {
-                var found = deletedIssues.erase(read, repository, listing.numbers(), cancellation::stopsHere);
+            // First the items of which GitLab itself says that they do not exist. The others can only get a mark.
+            if (listing.complete()) {
+                var found = entity == SweptEntity.ISSUE
+                        ? deletedIssues.eraseIssues(read, repository, listing.numbers(), cancellation::stopsHere)
+                        : deletedIssues.eraseMergeRequests(
+                                read, repository, listing.numbers(), cancellation::stopsHere);
                 Set<Integer> numbers = found.numbers();
                 storedBeforeListing = storedBeforeListing.stream()
                         .filter(item -> !numbers.contains(item.number()))
                         .toList();
-                issuesTombstoned = numbers.size();
+                if (entity == SweptEntity.ISSUE) issuesTombstoned = numbers.size();
+                else mergeRequestsTombstoned = numbers.size();
                 skipped = skipped || !found.complete();
             }
             // The count cross-check inside the listing cannot see this one: an empty listing reconciles
@@ -529,7 +532,7 @@ public class GitLabDeletionSweepService {
             if (entity == SweptEntity.ISSUE) {
                 issuesTombstoned += tombstoned;
             } else {
-                mergeRequestsTombstoned = tombstoned;
+                mergeRequestsTombstoned += tombstoned;
             }
         }
 

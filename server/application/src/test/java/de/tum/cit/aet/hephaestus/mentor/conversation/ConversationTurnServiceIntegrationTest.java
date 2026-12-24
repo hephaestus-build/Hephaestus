@@ -21,6 +21,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -628,6 +630,39 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 .extracting(ConversationEntry::getKind)
                 .containsExactly(ConversationEntry.Kind.USER, ConversationEntry.Kind.SUMMARY);
         assertThat(stored).extracting(ConversationEntry::getText).doesNotContain("PARTIAL-ANSWER-NOT-STORED");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ConversationTurn.Status.class,
+            names = {"DONE", "STOPPED", "FAILED"})
+    void shouldStoreTheSummaryBeforeTheQuestionAndNoneAfterItWhateverTheOutcome(ConversationTurn.Status outcome) {
+        ConversationTurnService.Submission submission = ask(main, "Question");
+        ConversationTurn running = claims.claimNext().orElseThrow();
+        String kept = ConversationLedgerFixtures.piIdOf(submission.question());
+
+        turns.end(
+                running.getWorkspaceId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnService.Ending(
+                        outcome,
+                        List.of(
+                                ConversationLedgerFixtures.compaction(
+                                        ConversationLedgerFixtures.piId(), "Before the question.", kept),
+                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "rendered prompt"),
+                                ConversationLedgerFixtures.compaction(
+                                        ConversationLedgerFixtures.piId(), "After the question.", kept),
+                                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer")),
+                        null,
+                        null));
+
+        assertThat(stored(running).getStatus()).isEqualTo(outcome);
+        assertThat(storedFor(running))
+                .filteredOn(entry -> entry.getKind() == ConversationEntry.Kind.SUMMARY)
+                .extracting(ConversationEntry::getText)
+                .containsExactly("Before the question.");
     }
 
     @Test
