@@ -76,13 +76,14 @@ public interface FeedbackOfResults {
 
     @NamedInterface(name = "review", propagate = false)
     enum State {
-        /** History only, as {@link #REJECTED}: an admin approved feedback first. */
+        /** History only: the feedback waited for an admin, before Approve first ended. */
         AWAITING_APPROVAL,
         READY,
         DELIVERED,
         /** Sent, and nothing proves whether it arrived. */
         UNCONFIRMED,
         WITHHELD,
+        /** History only: an admin rejected the draft, before Approve first ended. */
         REJECTED,
         REPLACED,
         FAILED
