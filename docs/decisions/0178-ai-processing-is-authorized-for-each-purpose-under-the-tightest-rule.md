@@ -447,7 +447,8 @@ The work of a team project and its reviews keep the course rule of [ADR 0165](01
 
 **Status of this update:** Accepted (coordinator, 2026-12-24). It completes "The change" in the update of 2026-12-22.
 
-A stored result follows the later choice, block or erasure of the people who made the change that it read.
+A stored result follows the later **No AI** choice, block or erasure of the people who made the change that it read.
+A later In-house choice does not close it.
 Two sources name them: the copy record of the result, and the commits that are stored at the time of the read.
 
 - **The mark.** The record tells for each copied person if they made the change of the pull request.

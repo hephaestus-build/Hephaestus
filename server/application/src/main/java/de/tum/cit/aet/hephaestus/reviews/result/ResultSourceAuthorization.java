@@ -57,9 +57,9 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>An AI choice governs processing of a person's own work and the feedback about them (ADR 0178, amendment of
  * 2026-12-10). The developer whom the result is about refuses it with <b>No AI</b>, for a read by or for AI, or while
  * their account is blocked ({@link ResultWorkRefusals#developerPermits}). A person whom the capture only quotes has no
- * such say: their later choice or account block does not refuse another developer's result. A person who made the change
- * that the result could read does. An erasure refuses for both: a
- * copied person whose account is being erased or was erased, or whom a suppression covers, refuses it. The work item's
+ * such say: their later No AI choice or account block does not refuse another developer's result. A person who made the
+ * change that the result could read does. An erasure refuses for both: a copied person whose account is being erased or
+ * was erased, or whom a suppression covers, refuses it. The work item's
  * source owner applies its own rules to the people on that item ({@link ItemSourceAccess}). A person who keeps a part of
  * the work from AI refuses each result that could read that part ({@link ResultWorkRefusals#readsWithheldPart}).
  */
