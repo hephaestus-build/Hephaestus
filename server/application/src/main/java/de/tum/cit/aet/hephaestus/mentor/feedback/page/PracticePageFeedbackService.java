@@ -237,10 +237,11 @@ public class PracticePageFeedbackService {
                     var closureAnswer = piece.getState() == FeedbackState.REPLACED
                             ? answersAtReplacement.get(piece.getId())
                             : answer;
-                    FeedbackClosure closure = FeedbackClosure.of(
+                    FeedbackClosure closure = FeedbackClosure.onOwnPage(
                             resolution.resolvedAt(),
                             PracticePageFeedbackBasis.resolvedByDeveloperAt(closureAnswer),
-                            changed.get(piece.getId()));
+                            changed.get(piece.getId()),
+                            PracticePageFeedbackBasis.disagreedAt(closureAnswer));
                     if (!hidden
                             && !stays.contains(piece.getId())
                             && closure != null

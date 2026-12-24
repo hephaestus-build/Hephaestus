@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
 import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
+import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -38,6 +40,54 @@ import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultHistoryContentSourceTest extends BaseUnitTest {
+    private final AnsweredProblems answers = mock(AnsweredProblems.class);
+
+    @Test
+    void shouldNameAnAnsweredProblemWithoutItsWordsAndKeepTheOutcomeAndTheOtherProblems() {
+        var results = mock(ResultHistoryQuery.class);
+        UUID id = UUID.randomUUID();
+        UUID answered = UUID.randomUUID();
+        UUID open = UUID.randomUUID();
+        var entry = notMet(
+                id,
+                new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null),
+                Instant.parse("2026-11-01T22:30:48Z"),
+                "v1");
+        when(entry.problems())
+                .thenReturn(List.of(
+                        new ProblemHistoryEntry(answered, Severity.MAJOR, "The answered point.", "src/app.ts", 53),
+                        new ProblemHistoryEntry(open, Severity.MINOR, "The open point.", "src/app.ts", 80)));
+        when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(entry));
+        when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(entry));
+        when(answers.answeredNow(1L, 2L, List.of(answered, open)))
+                .thenReturn(Map.of(answered, FeedbackResolution.NOT_APPLICABLE));
+        var source = source(results, mock(RegisteredItemLabels.class));
+
+        var row = source.buildPayload(1L, 2L).path("results").get(0);
+
+        assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
+        assertThat(row.has("summary"))
+                .as("the words of the result can state the answered problem")
+                .isFalse();
+        assertThat(row.path("problems").get(0))
+                .isEqualTo(new JsonMapper()
+                        .readTree("{\"problemId\":\"" + answered
+                                + "\",\"developerResponse\":{\"resolution\":\"NOT_APPLICABLE\"}}"));
+        assertThat(row.path("problems").get(1).path("summary").asString()).isEqualTo("The open point.");
+        assertThat(row.path("problems").get(1).has("developerResponse")).isFalse();
+
+        var detail = source.inspect(1, 2, id).path("result");
+
+        assertThat(detail.path("summary").asString()).isEqualTo("The description omits why.");
+        assertThat(detail.path("problems").get(0).path("summary").asString()).isEqualTo("The answered point.");
+        assertThat(detail.path("problems")
+                        .get(0)
+                        .path("developerResponse")
+                        .path("resolution")
+                        .asString())
+                .isEqualTo("NOT_APPLICABLE");
+    }
+
     @Test
     void shouldListEachResultWithItsIdAndThePracticePageWordsWhenTheWordsMayBeCopied() {
         var results = mock(ResultHistoryQuery.class);
@@ -230,9 +280,10 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         }
     }
 
-    private static ResultHistoryContentSource source(ResultHistoryQuery results, RegisteredItemLabels labels) {
+    private ResultHistoryContentSource source(ResultHistoryQuery results, RegisteredItemLabels labels) {
         return new ResultHistoryContentSource(
                 assessments(results, labels),
+                answers,
                 new JsonMapper(),
                 new HistoryCopies(mock(PersonDataCopyRecorder.class)),
                 mock(ConversationConsentGate.class));

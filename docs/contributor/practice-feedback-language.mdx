@@ -403,8 +403,12 @@ Unknown visibility never permits an automatic repeat write.
 
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
+
 A disagreement does not change an observation or a standing by itself.
-No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
+It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again.
+The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
+
+No staff surface shows a disagreement, its note or its existence (ADR 0164, amendment of 2026-12-05).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces

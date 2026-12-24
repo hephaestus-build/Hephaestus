@@ -172,6 +172,14 @@ public class PracticePageFeedbackBasis {
                 : null;
     }
 
+    /**
+     * When the developer disagreed, if that answer stands. It is apart from {@link #resolvedByDeveloperAt}, which also
+     * decides what a later review may send.
+     */
+    static @Nullable Instant disagreedAt(@Nullable FeedbackResponseDTO response) {
+        return response != null && response.resolution() == FeedbackResolution.DISAGREE ? response.createdAt() : null;
+    }
+
     public Map<UUID, WorkResolution> workResolutions(
             long workspaceId,
             Collection<Feedback> feedback,

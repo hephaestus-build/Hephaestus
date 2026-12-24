@@ -78,6 +78,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
@@ -191,6 +192,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     PreviousPracticePageFeedback previousCard;
+
+    @Autowired
+    DeveloperPracticeStandings standings;
 
     @Autowired
     PracticeVersionService practiceVersions;
@@ -844,6 +848,64 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         .extracting(ItemRefDTO::id)
                         .containsExactlyInAnyOrder(
                                 String.valueOf(newest.getItemId()), String.valueOf(kept.getItemId())));
+    }
+
+    @Test
+    void shouldCloseTheCardOnlyOnTheOwnPageWhenTheDeveloperDisagreesAndOpenItAgainOnUndo() {
+        var now = Instant.now().minusSeconds(5);
+        var result = reviewData.result(
+                reviewData.onOtherWork(pageScenario()), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        var all = Set.of(result.getId(), supportingResult.getId());
+        long ws = workspace.getId();
+        configureCardReads(now, all);
+        when(resultVisibility.permitsStandingAt(eq(ws), anyCollection(), any())).thenReturn(all);
+        var card = draftFor(result, FeedbackPackageFixtures.pageCard(result.getId()));
+        store.prepareAll(ws, result.getReviewId(), List.of(card), new PageAnswerWindow(now, all));
+        assertThat(ownCardIds()).contains(card.id());
+        int open =
+                Objects.requireNonNull(page.countOpen(ws, Set.of(developerId)).get(developerId));
+        var before = whatTheAnswerMustNotChange(result, card.id());
+
+        var answer = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+
+        assertThat(cardOf(card.id()).closedBy()).isEqualTo(FeedbackClosedBy.DISAGREED);
+        assertThat(cardOf(card.id()).closedAt()).isEqualTo(answer.createdAt());
+        assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open - 1);
+        assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
+
+        responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), card.id());
+
+        assertThat(cardOf(card.id()).closedBy()).isNull();
+        assertThat(cardOf(card.id()).closedAt()).isNull();
+        assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open);
+        assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
+    }
+
+    /** The stored result and feedback, the standings, the profile changes, and the card that the next review reads. */
+    private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
+        long ws = workspace.getId();
+        var until = Instant.now().plusSeconds(120);
+        String slug = pageScenario().practice().getSlug();
+        var standing = standings.standings(ws, developerId);
+        assertThat(standing).isNotEmpty();
+        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        assertThat(previous.id()).isEqualTo(cardId);
+        assertThat(previous.isOpen()).isTrue();
+        var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
+        assertThat(changes).extracting(change -> change.feedbackId()).contains(cardId);
+        return List.of(
+                jdbc.queryForList("SELECT to_jsonb(r)::text FROM result r WHERE r.id=?", String.class, result.getId()),
+                jdbc.queryForList("SELECT to_jsonb(f)::text FROM feedback f WHERE f.id=?", String.class, cardId),
+                standing,
+                previous,
+                changes);
+    }
+
+    private PracticePageFeedbackDTO cardOf(UUID id) {
+        return pageCards(workspace.getId()).stream()
+                .filter(card -> card.id().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     private ReviewIntegrationData.Scenario pageScenario() {
