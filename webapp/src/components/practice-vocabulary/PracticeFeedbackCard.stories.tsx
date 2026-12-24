@@ -726,7 +726,7 @@ export const Disagreed = meta.story({
 			state: "closed",
 			timestamp: inStoryYear("09-12T10:20"),
 			condition: [
-				text("Closed on 12 September · you disagreed. Select Disagree again to open it."),
+				text("Closed on 12 September · you disagreed. Select Disagree again to take it back."),
 			],
 		},
 		resolution: "DISAGREE",
@@ -734,7 +734,9 @@ export const Disagreed = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Closed")).toBeVisible();
 		await expect(
-			canvas.getByText("Closed on 12 September · you disagreed. Select Disagree again to open it."),
+			canvas.getByText(
+				"Closed on 12 September · you disagreed. Select Disagree again to take it back.",
+			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
 		const disagree = canvas.getByRole("button", { name: "Disagree" });

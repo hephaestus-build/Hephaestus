@@ -226,7 +226,7 @@ describe("toFeedbackCard", () => {
 		expect(toFeedbackCard({ ...feedback, nextStep: null }, [group]).nextStep).toBe("");
 	});
 
-	it("closes a card the reader disagreed with, unresolved, and says how to open it again", () => {
+	it("closes a card the reader disagreed with, unresolved, and says how to take the answer back", () => {
 		const card = toFeedbackCard(
 			{
 				...feedback,
@@ -240,7 +240,7 @@ describe("toFeedbackCard", () => {
 		expect(card.condition).toStrictEqual([
 			{
 				type: "text",
-				text: "Closed on 9 September · you disagreed. Select Disagree again to open it.",
+				text: "Closed on 9 September · you disagreed. Select Disagree again to take it back.",
 			},
 		]);
 	});
