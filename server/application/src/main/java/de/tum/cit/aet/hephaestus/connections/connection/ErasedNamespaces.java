@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ErasedNamespaceRemedyAudit;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
@@ -10,6 +12,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.UUID;
@@ -45,6 +48,7 @@ class ErasedNamespaces {
     private final List<GroupConnections> groups;
     private final WorkspaceSlugService slugs;
     private final ErasedNamespaceRemedyAudit audit;
+    private final PrivacyJournal journal;
 
     /** Locks the workspace rows that {@link #eraseSelected} locks, in id order, without erasing anything. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -94,7 +98,7 @@ class ErasedNamespaces {
      * the namespace of this purged personal workspace and the given connections. Under the workspace lock it checks
      * again that the workspace is purged, personal, not erased yet and no group's, and that every id is a source-control
      * connection of it. A failed check changes nothing, and neither does an erasure that cannot be audited
-     * (#6172).
+     * (#6172). The journal fact lets a recovery repeat it ({@link NamespaceErasureRecoveryAdapter}).
      */
     @Transactional
     public int eraseConfirmed(long actingAccountId, long workspaceId, Collection<Long> connectionIds) {
@@ -119,6 +123,8 @@ class ErasedNamespaces {
         if (!audit.remedied(actingAccountId, workspaceId, erased)) {
             throw new IllegalStateException("The audit event of a namespace remedy could not be recorded");
         }
+        journal.record(
+                PrivacyJournalKind.NAMESPACE_ERASED, Map.of("workspaceId", workspaceId, "connectionIds", confirmed));
         return erased;
     }
 

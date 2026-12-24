@@ -87,6 +87,11 @@ class RecoverySteps {
                     "DELETED".equals(fact.refs().get("change")));
     }
 
+    /** Whether anybody can sign in after the recovery: it turns off a deleted login provider, also the last one. */
+    boolean hasSignInProvider() {
+        return accounts.hasSignInProvider();
+    }
+
     /** After the people: a block, a revocation, a withdrawal or an AI choice changes nothing for an account that is gone. */
     void reapplyAccountFacts(List<Replay> replays, Instant restorePoint) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
@@ -106,6 +111,12 @@ class RecoverySteps {
                     },
                     (UUID) fact.refs().get("keepTokenId"),
                     (UUID) fact.refs().get("keepSessionId"));
+        }
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.LOGIN_PROVIDER_DELETED)) {
+            Instant recordedAt = fact.recordedAt();
+            accounts.turnOffLoginProviderAgain(
+                    RecoveryOrder.id(fact, "loginProviderId"),
+                    recordedAt == null || recordedAt.isBefore(restorePoint) ? restorePoint : recordedAt);
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONSENT_WITHDRAWN)) {
             Instant recordedAt = fact.recordedAt();

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInHandoff
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSessionRevocationContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,7 +21,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The writes of a block, a session revocation, a consent withdrawal and an AI choice, without their journal facts. */
+/**
+ * The writes of a block, a session revocation, a deleted login provider, a consent withdrawal and an AI choice, without
+ * their journal facts.
+ */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -35,6 +39,7 @@ class AccountRecoveryAdapter implements RestoredAccounts {
     private final ClientSignInHandoffRepository handoffs;
     private final McpClientGrantRepository grants;
     private final List<AccountSessionRevocationContributor> contributors;
+    private final LoginProviderService loginProviders;
 
     @Override
     @Transactional
@@ -113,6 +118,20 @@ class AccountRecoveryAdapter implements RestoredAccounts {
         sessions.end(session, through, REASON);
         tokens.revokeSession(session, through, REASON);
         grants.revokeBySession(session, through);
+    }
+
+    @Override
+    @Transactional
+    public void turnOffLoginProviderAgain(long loginProviderId, Instant through) {
+        for (long accountId : loginProviders.turnOffAgain(loginProviderId)) {
+            revokeAccount(accountId, through, null, null);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasSignInProvider() {
+        return loginProviders.canSignSomeoneIn();
     }
 
     @Override
