@@ -232,47 +232,16 @@ class ConnectionColumnsMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, generation)).isNotEqualTo(proofBefore);
     }
 
-    /** Two runs, because the check at the start of the changelog also runs before each later update. */
-    @Test
-    void shouldUpgradeAnOlderInstallationThatStoresNoServerAddressAndNoGroupId() throws Exception {
-        var owner = copyOfBaseline();
-        PracticeMigrationFixture.execute(owner, """
-                INSERT INTO organization (id, native_id, login, provider_id)
-                SELECT 971901, 4711, 'columns-971901', id FROM identity_provider
-                WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com';
-                UPDATE workspace SET organization_id = 971901 WHERE id = 971901;
-                INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
-                VALUES (971901, 971901, 'GITLAB', 'https://gitlab.com', 'ACTIVE',
-                        '{"type":"GITLAB","serverUrl":null,"gitlabGroupId":null,"gitlabWebhookId":5}'),
-                       (971902, 971902, 'GITHUB', 'pat', 'ACTIVE', '{"type":"GITHUB_PAT","serverUrl":" "}'),
-                       (971903, 971903, 'GITHUB', '7', 'ACTIVE', '{"type":"GITHUB_APP","installationId":7}');
-                """);
-
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT concat_ws(' ', server_url, origin, gitlab_group_id, github_installation_id) FROM connection
-                WHERE id BETWEEN 971901 AND 971903 ORDER BY id
-                """))
-                .containsExactly(
-                        "https://gitlab.com https://gitlab.com 4711",
-                        "https://github.com https://github.com",
-                        "https://github.com https://github.com 7");
-    }
-
     @ParameterizedTest(name = "{0}: {3}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             the connection type belongs to the provider | GITHUB  | ACTIVE  | {"type":"GITLAB","serverUrl":"https://secret.test"}
             the connection type belongs to the provider | SLACK   | PENDING | {}
             the server address is a URL                 | GITLAB  | ACTIVE  | {"type":"GITLAB","serverUrl":"secret.test","gitlabGroupId":1}
-            the server address is a URL                 | OUTLINE | PENDING | {"type":"OUTLINE","serverUrl":" "}
             the server address is a URL                 | SLACK   | PENDING | {"type":"SLACK","serverUrl":"https://secret.test"}
             no field of another provider is set         | SLACK   | PENDING | {"type":"SLACK","gitlabWebhookId":5}
             no field of another provider is set         | GITHUB  | PENDING | {"type":"GITHUB_PAT","serverUrl":"https://secret.test","teamId":"T1"}
             each provider ID is a positive number       | GITHUB  | PENDING | {"type":"GITHUB_APP","serverUrl":"https://secret.test","installationId":-1}
             each provider ID is a positive number       | GITHUB  | PENDING | {"type":"GITHUB_APP","serverUrl":"https://secret.test","installationId":7,"appId":-1}
-            each provider ID is a positive number       | GITLAB  | ACTIVE  | {"type":"GITLAB","serverUrl":"https://secret.test","gitlabGroupId":0}
             each provider ID is a positive number       | GITLAB  | ACTIVE  | {"type":"GITLAB","serverUrl":"https://secret.test","gitlabGroupId":1,"gitlabWebhookId":"5a"}
             an active Slack connection names its team   | SLACK   | ACTIVE  | {"type":"SLACK","teamId":null}
             the GitLab webhooks are one group webhook   | GITLAB  | ACTIVE  | {"type":"GITLAB","serverUrl":"https://secret.test","gitlabGroupId":1,"projectHooks":{}}

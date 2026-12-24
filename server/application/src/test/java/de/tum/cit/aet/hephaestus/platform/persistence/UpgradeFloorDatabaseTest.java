@@ -41,12 +41,12 @@ class UpgradeFloorDatabaseTest {
     void shouldUpgradeWhenTheDatabaseIsOnTheFloorRelease() throws Exception {
         TestDatabase database = emptyDatabase();
         installStartingSchema(database);
-        // Such a database ran the change sets that the starting schema replaces, so it holds their checksums.
+        // Such a database ran the change set whose identity the starting schema carries, so it holds that checksum.
         assertThat(jdbc(database)
                         .update(
-                                "UPDATE databasechangelog SET md5sum = '9:00000000000000000000000000000000' WHERE id IN (?, '1.0.0-audit')",
+                                "UPDATE databasechangelog SET md5sum = '9:00000000000000000000000000000000' WHERE id = ?",
                                 UpgradeFloor.ID))
-                .isEqualTo(2);
+                .isEqualTo(1);
         List<@Nullable String> history = jdbc(database).queryForList(HISTORY, String.class);
         assertThat(history).contains(floorRow());
 
