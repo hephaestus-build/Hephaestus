@@ -92,7 +92,6 @@ team_advice_source
 team_context
 team_decision
 team_element
-team_feedback
 team_item
 team_item_version
 team_join_block

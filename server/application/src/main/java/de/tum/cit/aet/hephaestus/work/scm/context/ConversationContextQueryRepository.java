@@ -73,7 +73,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtm2.workspace.id = :workspaceId
                   AND p2.repository.providerId = :providerId
         """ + NOT_HIDDEN + "p2.repository)" + """
-                  AND p2.isMerged = true
                   AND p2.mergedAt > :#{#weeks.weekAgo()}
                   AND p2.mergedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT p3)
@@ -86,7 +85,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND p3.repository.providerId = :providerId
         """ + NOT_HIDDEN
             + "p3.repository)" + """
-                  AND p3.isMerged = true
                   AND p3.mergedAt > :#{#weeks.twoWeeksAgo()}
                   AND p3.mergedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT i)

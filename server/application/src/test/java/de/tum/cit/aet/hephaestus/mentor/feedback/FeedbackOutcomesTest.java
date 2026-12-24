@@ -218,6 +218,24 @@ class FeedbackOutcomesTest {
                 .isEqualTo(1);
     }
 
+    /** A failed text for one person says that there was something private to say, so only a number remains of it. */
+    @Test
+    void shouldCountFeedbackThatCouldNotBeWrittenAndLogNothing() {
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
+                        .tags("state", "withheld", "reason", "not_written")
+                        .counters())
+                .as("each destination starts at zero, so an alert sees the first failure")
+                .hasSize(FeedbackDestination.values().length)
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+
+        try (var logs = new LogCapture(FeedbackOutcomes.class)) {
+            outcomes.notWritten(FeedbackDestination.ON_WORK);
+            assertThat(logs.events("feedback.copy.settled")).isEmpty();
+        }
+
+        assertThat(settled("withheld", "not_written")).isEqualTo(1);
+    }
+
     @Test
     void shouldDeliverPracticePageFeedbackAtItsFirstReadWithoutAPostedCopy() {
         var row = Feedback.builder()

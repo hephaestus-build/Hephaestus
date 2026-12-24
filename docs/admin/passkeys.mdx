@@ -58,6 +58,7 @@ The confirmation never covers instance administration, and an account in passkey
 
 After `adminMaxAge`, the admin verifies a passkey again, and the session continues.
 High-risk admin operations need a verification within the last five minutes, except under an MCP client grant as described above.
+Turning silent mode on is also an exception: a verification inside `adminMaxAge` is enough. Turning it off needs one from the last five minutes.
 The chart has no value that changes these five minutes.
 
 ## Test instances without additional confirmation

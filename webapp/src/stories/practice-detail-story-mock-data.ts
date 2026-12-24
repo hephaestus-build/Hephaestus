@@ -61,11 +61,6 @@ export const detailPractices: PracticeStanding[] = packagingPractices.map((pract
 
 export const focusedChanges: PracticeStanding = detailPractice("scope-one-reviewable-change");
 
-/** The group's practice no feedback card names: a level with nothing to list. */
-export const unwrittenAbout: PracticeStanding = detailPractice(
-	"commit-subjects-explain-each-change",
-);
-
 function detailPractice(slug: string): PracticeStanding {
 	const practice = detailPractices.find((candidate) => candidate.slug === slug);
 	if (practice === undefined) {

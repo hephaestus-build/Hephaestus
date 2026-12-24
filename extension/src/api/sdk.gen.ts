@@ -261,7 +261,6 @@ import type {
 	AssignModelResponses,
 	AuthorizeMcpClientData,
 	AuthorizeMcpClientErrors,
-	AuthorizeMcpClientResponses,
 	BindPracticeGroupData,
 	BindPracticeGroupErrors,
 	BindPracticeGroupResponses,
@@ -455,9 +454,15 @@ import type {
 	GetActivityPersonResponses,
 	GetActivityPersonWorkData,
 	GetActivityPersonWorkErrors,
+	GetActivityPersonWorkListData,
+	GetActivityPersonWorkListErrors,
+	GetActivityPersonWorkListResponses,
 	GetActivityPersonWorkResponses,
 	GetActivityWorkData,
 	GetActivityWorkErrors,
+	GetActivityWorkListData,
+	GetActivityWorkListErrors,
+	GetActivityWorkListResponses,
 	GetActivityWorkResponses,
 	GetAllTeamsData,
 	GetAllTeamsErrors,
@@ -578,6 +583,9 @@ import type {
 	GetOwnActivityResponses,
 	GetOwnActivityWorkData,
 	GetOwnActivityWorkErrors,
+	GetOwnActivityWorkListData,
+	GetOwnActivityWorkListErrors,
+	GetOwnActivityWorkListResponses,
 	GetOwnActivityWorkResponses,
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
@@ -735,6 +743,9 @@ import type {
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
+	GetReviewTraceData,
+	GetReviewTraceErrors,
+	GetReviewTraceResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
@@ -4561,12 +4572,8 @@ export const listIdentityProviders = <ThrowOnError extends boolean = false>(
  */
 export const authorizeMcpClient = <ThrowOnError extends boolean = false>(
 	options?: Options<AuthorizeMcpClientData, ThrowOnError>,
-): RequestResult<AuthorizeMcpClientResponses, AuthorizeMcpClientErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AuthorizeMcpClientResponses,
-		AuthorizeMcpClientErrors,
-		ThrowOnError
-	>({
+): RequestResult<unknown, AuthorizeMcpClientErrors, ThrowOnError> =>
+	(options?.client ?? client).get<unknown, AuthorizeMcpClientErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -4642,6 +4649,10 @@ export const approveMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		],
 		url: "/mcp/oauth/requests/{requestId}/approval",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -6557,6 +6568,28 @@ export const getOwnActivityWork = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List all of your work in the range at once
+ */
+export const getOwnActivityWorkList = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnActivityWorkListData, ThrowOnError>,
+): RequestResult<GetOwnActivityWorkListResponses, GetOwnActivityWorkListErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnActivityWorkListResponses,
+		GetOwnActivityWorkListErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/me/work/list",
+		...options,
+	});
+
+/**
  * List what is open for a member
  *
  * Review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
@@ -6687,6 +6720,32 @@ export const getActivityPersonWork = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List all of a contributor's work in the range at once
+ */
+export const getActivityPersonWorkList = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityPersonWorkListData, ThrowOnError>,
+): RequestResult<
+	GetActivityPersonWorkListResponses,
+	GetActivityPersonWorkListErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetActivityPersonWorkListResponses,
+		GetActivityPersonWorkListErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work/list",
+		...options,
+	});
+
+/**
  * List activity by the pull request or issue it happened on, one page at a time
  *
  * One member's activity when login is given, otherwise everyone's in the workspace or the team. With both, the member's activity within the team's scope. Each pull request or issue is listed once, by its latest activity in the range, newest first.
@@ -6703,6 +6762,28 @@ export const getActivityWork = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/work",
+		...options,
+	});
+
+/**
+ * List all activity of the workspace or a team in the range at once
+ */
+export const getActivityWorkList = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityWorkListData, ThrowOnError>,
+): RequestResult<GetActivityWorkListResponses, GetActivityWorkListErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivityWorkListResponses,
+		GetActivityWorkListErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/work/list",
 		...options,
 	});
 
@@ -7478,7 +7559,7 @@ export const read = <ThrowOnError extends boolean = false>(
 /**
  * Delete the developer's whole conversation in this workspace
  *
- * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
+ * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. The developer's messages stay in Slack. An answer that Hephaestus posted there less than 24 hours ago is deleted. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
  */
 export const deleteConversation = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationData, ThrowOnError>,
@@ -7542,7 +7623,7 @@ export const listConversationEntries = <ThrowOnError extends boolean = false>(
 /**
  * Delete a message the developer wrote
  *
- * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered.
+ * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered. A question asked in Slack stays there. Its answer is deleted from Slack when Hephaestus posted it less than 24 hours ago.
  */
 export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationEntryData, ThrowOnError>,
@@ -11077,6 +11158,26 @@ export const exportReviewSarif = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Follow a review from its event to the comments on the work
+ *
+ * Each planned practice with its result or the reason why it has none, and the feedback that rests on the results. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ */
+export const getReviewTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewTraceData, ThrowOnError>,
+): RequestResult<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
+		...options,
+	});
 
 /**
  * List the current developer's practice standings

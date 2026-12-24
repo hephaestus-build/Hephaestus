@@ -1183,13 +1183,56 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findQuestionsWithEveryAnswerRedacted(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** Whether a confirmed Slack answer preceded this question in the conversation. */
+    /**
+     * An erased question whose Slack reply goes too.
+     *
+     * @param deletedAt when the question was erased
+     * @param answerTs the Slack timestamp of its answer, which outlives the outbox row; null when only that row knows it
+     */
+    record DeletedQuestion(
+            UUID id,
+            long accountId,
+            String teamId,
+            String channelId,
+            Instant deletedAt,
+            @Nullable String answerTs) {}
+
+    /**
+     * The erased questions among these whose Slack reply goes too: no answer of the turn is left, and the conversation
+     * still knows its Slack DM, which a disconnect clears. The DM is the one that the send of the reply recorded.
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DeletedQuestion(
+                q.id, q.accountId, q.slackPostTeamId, q.slackPostChannelId, q.redactedAt,
+                (SELECT MAX(p.slackTs) FROM ConversationEntry p
+                 WHERE p.workspaceId = q.workspaceId AND p.turnId = q.turnId
+                   AND p.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER))
+            FROM ConversationEntry q, Conversation c, Conversation m
+            WHERE q.workspaceId = :workspaceId AND q.id IN :ids
+              AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
+              AND q.redactedAt IS NOT NULL
+              AND q.slackPostTeamId IS NOT NULL AND q.slackPostChannelId IS NOT NULL
+              AND c.id = q.conversationId AND c.workspaceId = q.workspaceId
+              AND m.id = COALESCE(c.parentConversationId, c.id) AND m.workspaceId = c.workspaceId
+              AND m.slackChannelId IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM ConversationEntry a
+                  WHERE a.workspaceId = q.workspaceId AND a.turnId = q.turnId AND a.redactedAt IS NULL
+                    AND a.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
+            """)
+    List<DeletedQuestion> findDeletedSlackQuestions(
+            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    /**
+     * Whether a confirmed Slack answer preceded this question in the conversation. A turn whose question or answer was
+     * erased does not count: its timestamp can be of a note without the AI line, or of a message that left Slack.
+     */
     @Query("""
         SELECT COUNT(e) > 0 FROM ConversationEntry e
         WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId
           AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER AND e.slackTs IS NOT NULL
+          AND e.redactedAt IS NULL
           AND EXISTS (SELECT q.id FROM ConversationEntry q WHERE q.workspaceId = e.workspaceId
-              AND q.turnId = e.turnId AND q.seq < :seq
+              AND q.turnId = e.turnId AND q.seq < :seq AND q.redactedAt IS NULL
               AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
               AND q.surface = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SLACK)
         """)

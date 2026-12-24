@@ -2216,8 +2216,11 @@ function completionChunk(
 	return `data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 }
 
-/** What the stand-in streams: an answer's text, or thinking that the output limit cuts off before any words. */
-type ProxyReply = string | { thinkingCutOff: string };
+/**
+ * What the stand-in answers: an answer's text, thinking that the output limit cuts off before any words, or a 400 with
+ * the provider's reason.
+ */
+type ProxyReply = string | { thinkingCutOff: string } | { refused: string };
 
 /** An OpenAI-compatible endpoint standing in for the worker's LLM proxy. */
 async function fakeProxy(answer: (request: IncomingMessage, body: string) => Promise<ProxyReply>) {
@@ -2234,6 +2237,11 @@ async function fakeProxy(answer: (request: IncomingMessage, body: string) => Pro
 		request.on("end", () => {
 			void (async () => {
 				const reply = await answer(request, body);
+				if (typeof reply !== "string" && "refused" in reply) {
+					response.writeHead(400, { "content-type": "application/json" });
+					response.end(JSON.stringify({ error: { message: reply.refused } }));
+					return;
+				}
 				response.writeHead(200, { "content-type": "text/event-stream" });
 				if (typeof reply === "string") {
 					response.write(completionChunk({ role: "assistant", content: reply }, null));
@@ -2312,6 +2320,72 @@ function parsedBody(body: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(body);
 	return isRecord(parsed) ? parsed : {};
 }
+
+void test("a turn asks its model for temperature 0, its summary included", async () => {
+	const temperatures: { summary: unknown[]; answer: unknown[] } = { summary: [], answer: [] };
+	const proxy = await fakeProxy(async (_request, body) => {
+		const summary = body.includes("<conversation>") || body.includes("# Conversation");
+		(summary ? temperatures.summary : temperatures.answer).push(parsedBody(body).temperature);
+		return summary ? "## Goal\nthe summary" : "the answer";
+	});
+	try {
+		const worker = fakeWorker(contextOf(pastTheTrigger(), "the question"));
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "DONE");
+		assert.ok(temperatures.summary.length > 0, "the conversation was summarised");
+		assert.deepEqual(new Set(temperatures.summary), new Set([0]));
+		assert.deepEqual(temperatures.answer, [0]);
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("a model that refuses a temperature still summarises and answers, and is asked for one only once in the turn", async () => {
+	const temperatures: unknown[] = [];
+	const proxy = await fakeProxy(async (_request, body) => {
+		const request = parsedBody(body);
+		temperatures.push(request.temperature);
+		if ("temperature" in request) {
+			return { refused: "Unsupported parameter: 'temperature' is not supported with this model." };
+		}
+		return body.includes("<conversation>") || body.includes("# Conversation")
+			? "## Goal\nthe summary"
+			: "the answer";
+	});
+	try {
+		const worker = fakeWorker(contextOf(pastTheTrigger(), "the question"));
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "DONE");
+		assert.equal(textOf(messages(worker.appended, "assistant").at(-1)?.message), "the answer");
+		assert.ok(
+			worker.appended.some((entry) => entry.type === "compaction"),
+			"the summary was written",
+		);
+		// One refused call, its repeat, then the rest of the summary and the answer.
+		assert.deepEqual(temperatures, [0, undefined, undefined, undefined]);
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("a call refused for another reason is not repeated and fails the turn", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { refused: "This model's maximum output is lower." };
+	});
+	try {
+		const worker = fakeWorker(contextOf([], "the question"));
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(calls, 1);
+	} finally {
+		proxy.close();
+	}
+});
 
 void test("an answer cut off before any words gets one more call with thinking stopped, and only its answer is stored", async () => {
 	const bodies: Record<string, unknown>[] = [];
@@ -2875,4 +2949,74 @@ void test("an answer that the output limit cut after a read stays in the convers
 		).length,
 		0,
 	);
+});
+
+/**
+ * What the server stores of an attempt that Pi's overflow recovery shortened (`ContextToolNotes.stored`), linked as its
+ * path is: no summary after the question, and a zero usage for each answer after one.
+ */
+function asTheServerStores(earlier: readonly unknown[], appended: readonly unknown[]): unknown[] {
+	const stored: unknown[] = [];
+	let asked = false;
+	let shortened = false;
+	for (const entry of appended) {
+		assert.ok(isRecord(entry));
+		const message = isRecord(entry.message) ? entry.message : {};
+		asked ||= message.role === "user";
+		if (asked && entry.type === "compaction") {
+			shortened = true;
+			continue;
+		}
+		const parentId = idOf(stored.at(-1) ?? earlier.at(-1)) || null;
+		const { usage } = message;
+		stored.push(
+			shortened && message.role === "assistant" && isRecord(usage)
+				? { ...entry, parentId, message: { ...message, usage: zeroed(usage) } }
+				: { ...entry, parentId },
+		);
+	}
+	assert.ok(shortened, "Pi summarised the conversation after the question");
+	return [...earlier, ...stored];
+}
+
+void test("a turn whose request overflowed is answered, and the next turn compacts before its prompt although that summary is not stored", async () => {
+	const limits = { contextWindow: 32_768, maxTokens: 8192 };
+	const earlier: unknown[] = [];
+	// About 20,000 tokens: below the trigger of 24,576 without the question, past it with the question.
+	for (let index = 0; index < 9; index += 1) {
+		const parent = idOf(earlier.at(-1));
+		earlier.push(...storedExchange(index, parent === "" ? null : parent));
+	}
+	let overflows = true;
+	const step: FauxStep = (request) => {
+		if (asksForSummary(request)) {
+			return faux.fauxAssistantMessage("## Goal\nthe summary");
+		}
+		if (overflows) {
+			overflows = false;
+			return faux.fauxAssistantMessage("", {
+				stopReason: "error",
+				errorMessage: "Your input exceeds the context window of this model",
+			});
+		}
+		return faux.fauxAssistantMessage("the answer");
+	};
+	const models = () => fauxModels([step, step, step, step, step], 1_000_000, false, limits);
+	const first = fakeWorker(contextOf(earlier, `the question ${"w".repeat(32_000)}`));
+
+	const firstEnd = await runTurn(first, models());
+
+	assert.equal(firstEnd.outcome, "DONE", firstEnd.detail ?? "");
+	assert.equal(overflows, false);
+
+	const next = fakeWorker(contextOf(asTheServerStores(earlier, first.appended), "and the tests?"));
+	const end = await runTurn(next, models());
+
+	assert.equal(end.outcome, "DONE", end.detail ?? "");
+	const summary = next.appended.findIndex((entry) => entry.type === "compaction");
+	const question = next.appended.findIndex(
+		(entry) => entry.type === "message" && entry.message.role === "user",
+	);
+	assert.notEqual(summary, -1, "the next turn compacts the conversation again");
+	assert.ok(summary < question, "it compacts before its prompt, so the summary is stored");
 });

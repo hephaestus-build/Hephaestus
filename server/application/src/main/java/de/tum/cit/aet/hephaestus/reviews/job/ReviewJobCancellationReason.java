@@ -29,7 +29,7 @@ public enum ReviewJobCancellationReason {
     REPLACED,
     /** The job's review is team work, and no team AI rule lets a model read it. */
     TEAM_AI_NOT_PERMITTED,
-    /** The workspace's review settings changed while the review waited. */
+    /** The review scope changed while the review waited, and no longer covers it. Old rows: any review setting changed. */
     STALE_ROLLOUT_REVISION,
     /** A newer occasion replaced the review, and every practice of it waits for a milestone that the occasion is not. */
     SOURCES_MOVED,

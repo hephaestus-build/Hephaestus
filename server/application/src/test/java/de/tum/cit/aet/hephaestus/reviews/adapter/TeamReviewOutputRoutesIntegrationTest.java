@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -70,7 +71,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             "feedback_response",
             "agent_action",
             "feedback_thread_resolution",
-            "team_feedback",
+            "review_feedback",
             "result_mark",
             "config_audit_event",
             "auth_event");
@@ -549,8 +550,10 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     private List<String> reviewReadState() {
         var state = new ArrayList<String>();
+        // The application's role does not see the rows of an owner that is not bound.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
         for (var table : REVIEW_READ_STATE) {
-            state.addAll(jdbc.queryForList(
+            state.addAll(owner.queryForList(
                     "SELECT '" + table + " ' || to_jsonb(t)::text FROM " + table
                             + " t WHERE workspace_id = ? ORDER BY 1",
                     String.class,

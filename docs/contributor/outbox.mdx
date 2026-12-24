@@ -41,6 +41,8 @@ Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
 Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
+The answer to a question that its author deleted uses `SLACK_ANSWER_DELETE`, if Slack posted it less than 24 hours before the delete.
+Its payload holds the locator of the answer and the time of the delete, and only the action records the outcome.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.
@@ -97,9 +99,9 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 | --- | --- | --- |
 | `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | An action that is due ends `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send it. If its write may have started, it runs, because only a readback can settle it. |
 | `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it returns `Unreadable`: it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
-| `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, an email, and a private report | The action runs. |
+| `ADAPTER_DECIDES` | A deletion for an erasure or for a deleted question, an effect of a conversation, an email, and a private report | The action runs. |
 
-A deletion for an erasure, the confirmation of a consent withdrawal, and a restore check still reach Slack.
+A deletion for an erasure or for a deleted question, the confirmation of a consent withdrawal, and a restore check still reach Slack.
 The readback of a started write on the work still reaches GitHub and GitLab (`ConnectionPurpose.STARTED_WRITE`).
 Slack has no such purpose, so a started Slack post or notice of a suspended workspace is not read back and ends `UNCERTAIN`.
 An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
@@ -152,6 +154,7 @@ The check locks the row that can withdraw the write, where the table names one, 
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
 | `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
+| `SLACK_ANSWER_DELETE` | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.

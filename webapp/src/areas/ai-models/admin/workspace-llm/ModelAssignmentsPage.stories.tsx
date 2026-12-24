@@ -196,18 +196,15 @@ export const Quiet = meta.story({
 	},
 });
 
-/** One review assignment serves every member, so a cloud model covers In-house members too. */
-export const OneReviewModelForEveryMember = meta.story({
+/** A cloud review model reviews no member who chose In-house, so the row names that gap. */
+export const CloudReviewModelOnly = meta.story({
 	args: { bindings: [binding("CLOUD", cloudModel)] },
 	play: async ({ canvas }) => {
 		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
 			expect.stringContaining(
-				`In-house: ${cloudModel.displayName} Cloud Cloud: ${cloudModel.displayName}`,
+				`In-house: none Cloud: ${cloudModel.displayName} ${statusLabel("PARTLY_SET")}`,
 			),
 		);
-		await expect(
-			within(trigger(canvas, "Practice reviews")).queryByText(statusLabel("PARTLY_SET")),
-		).toBeNull();
 	},
 });
 

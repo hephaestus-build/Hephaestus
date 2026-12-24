@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -66,6 +68,7 @@ public class FeedbackGate {
     private final PracticeVersionRepository versions;
     private final ResultFreshness freshness;
     private final ReviewRepository reviews;
+    private final FeedbackReviews reviewScope;
     private final FeedbackModeQuery feedbackModes;
     private final EvidenceAuthorization evidence;
     private final PersonProcessingSuppression suppression;
@@ -202,7 +205,10 @@ public class FeedbackGate {
         boolean inScope = policy.isPresent()
                 && policy.get().getLeftAt() == null
                 && WorkspaceReviewScope.admitsPerson(
-                        policy.get().getPeopleScope(), policy.get().getSelected());
+                        policy.get().getPeopleScope(), policy.get().getSelected())
+                // The usual scope covers every repository, so it needs no read of the work.
+                && (policy.get().getRepositoryScope() == ReviewScopeMode.ALL
+                        || reads.admitsWork(feedback.getReviewId()));
         boolean authorized = !support.isEmpty()
                 && support.stream()
                         .allMatch(result -> Objects.equals(result.getDeveloperId(), feedback.getDeveloperId()))
@@ -220,6 +226,7 @@ public class FeedbackGate {
                 && (feedback.getDestination() != FeedbackDestination.ON_WORK
                         || policy.get().getDeliveryEnabled())
                 && !reads.accountSuppressed(feedback.getDeveloperId());
+        // The revision rises only when an admin pauses sending, so a resume releases no feedback from before the pause.
         long admitted = review.map(row -> row.getRolloutRevision()).orElse(0L);
         long evaluated = policy.map(FeedbackBasisRepository.PolicyRow::getRolloutRevision)
                 .orElse(0L);
@@ -245,7 +252,7 @@ public class FeedbackGate {
                 || !policy.get().getEnabled()
                 || policy.get().getWorkspaceStatus() != WorkspaceStatus.ACTIVE)
             refusal = FeedbackStopReason.WORKSPACE_DISABLED;
-        else if (admitted != evaluated) refusal = FeedbackStopReason.STALE_ROLLOUT_REVISION;
+        else if (admitted != evaluated) refusal = FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
         else if (!inScope) refusal = FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
         else if (reads.accountSuppressed(feedback.getDeveloperId())) refusal = FeedbackStopReason.PERSON_SUPPRESSED;
         else if (!modelAllowed) refusal = FeedbackStopReason.NO_AI;
@@ -427,6 +434,7 @@ public class FeedbackGate {
         private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
         private final Map<Long, Boolean> refusals = new HashMap<>();
+        private final Map<UUID, Boolean> scoped = new HashMap<>();
         private final Map<Long, FeedbackPlaces> placesByPractice = new HashMap<>();
         // Filled by prefetch for a batch; a single evaluation asks the evidence check for its own support.
         private @Nullable Set<UUID> deliverable;
@@ -481,6 +489,10 @@ public class FeedbackGate {
 
         boolean refusedForNow(long itemId) {
             return refusals.computeIfAbsent(itemId, key -> FeedbackGate.this.refusedForNow(workspaceId, key));
+        }
+
+        boolean admitsWork(UUID reviewId) {
+            return scoped.computeIfAbsent(reviewId, key -> reviewScope.admitsWork(workspaceId, key));
         }
 
         boolean current(Result result) {

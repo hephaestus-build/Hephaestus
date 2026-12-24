@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -19,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code preview_catalog_group}: what adopting a catalog group would add and move, as {@code CatalogAdoptionController.previewGroup} reads it. */
 @Component
-@McpToolFor(controller = CatalogAdoptionController.class, method = "previewGroup")
+@McpToolFor(controller = CatalogAdoptionController.class, method = "previewGroup", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class PreviewCatalogGroupTool implements McpTool {

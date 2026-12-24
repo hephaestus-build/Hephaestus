@@ -62,8 +62,11 @@ export const Default = meta.story({
 		// An answer to private feedback holds back only private feedback, so the promise names both places.
 		await expect(
 			canvas.getByText(
-				/later private feedback does not raise the same point again\. If you answered a comment on the work, a later comment on the work does not raise it either\./u,
+				/later private feedback does not raise the same point again\. If you answered a comment on the work, a later comment on the work does not raise it either\. A conversation raises it only when you ask about it\./u,
 			),
+		).toBeVisible();
+		await expect(
+			canvas.getByText(/A card on your Practice profile closes when you disagree with it/u),
 		).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
 		await expect(

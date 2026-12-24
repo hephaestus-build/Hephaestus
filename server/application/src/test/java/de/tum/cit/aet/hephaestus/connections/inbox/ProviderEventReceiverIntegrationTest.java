@@ -355,6 +355,30 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldLeaveOutAWorkspaceThatLosesTheRepositoryAndResumesWhileItsConnectionsAreRead() throws Exception {
+        Workspace source = workspace("resume-source", 20013L);
+        Workspace resumed = patWorkspace("resumed-recipient", 20014L, "https://github.com");
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", resumed.getId());
+        // The receiver reads the followers first and the connections next, so this lock holds it between the two.
+        HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.execute("LOCK TABLE connection IN ACCESS EXCLUSIVE MODE");
+            jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", resumed.getId());
+            jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", resumed.getId());
+        });
+        var receiving = CompletableFuture.supplyAsync(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20013"), "resumed-recipient", BODY));
+        changing.commitAfter(
+                receiving, () -> assertThat(receiving).as("held by the lock").isNotDone());
+
+        assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(1));
+        assertThat(jdbc.queryForList(
+                        "SELECT workspace_id FROM provider_event WHERE delivery_key = ?",
+                        Long.class,
+                        "resumed-recipient"))
+                .containsExactly(source.getId());
+    }
+
     /** An event of the repository that the workspaces monitor, from one installation of our app. */
     private static VerifiedEvent issue(String installation) {
         return new VerifiedEvent(

@@ -1,5 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, screen } from "@testing-library/react";
 import type { RequestHandler } from "msw";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
@@ -32,8 +31,7 @@ const QUERY_CUT = 100;
  * A page with many controls behind closed sections takes a few seconds per step there: each step opens
  * the places in front of its control, frame by frame. The review settings page has the most such
  * controls, and a CI runner on a shared host runs it a few times slower than a developer machine, so
- * the timeout only catches a sweep that hangs. The sweep over the pages that open_page opens takes it
- * too: it renders a page again for each pressable button.
+ * the timeout only catches a sweep that hangs.
  */
 export const SWEEP_TIMEOUT = 300_000;
 
@@ -215,14 +213,13 @@ function busy(queryClient: Work, router: Navigation): boolean {
  * code, and the frames after it have passed. A part that waits has its controls and its reads still
  * to come.
  *
- * A press can start a navigation to a page whose code has not loaded yet, which takes seconds on a busy
- * runner. A sweep that went on would unmount that page in the middle of its load, and its router would
- * never become idle. So a page that does not settle within the route wait fails here, by name.
+ * The code of a page or of a part can take seconds to load on a busy runner. A sweep that went on would
+ * miss what comes with it. So a page that does not settle within the route wait fails here, by name.
  *
  * Every step of a sweep ends here, and the few places that act before their wait check the signal
  * themselves. So a sweep whose test timed out stops at its next wait or check. Vitest does not wait
- * for the test's promise: it runs the next test in the same document, and each further render,
- * press or `cleanup()` of the old sweep would act on the next test's page.
+ * for the test's promise: it runs the next test in the same document, and each further render or
+ * step of the old sweep would act on the next test's page.
  */
 async function settle(queryClient: Work, router: Navigation, signal: AbortSignal) {
 	const deadline = performance.now() + ROUTE_RENDER_WAIT.timeout;
@@ -243,7 +240,10 @@ async function settle(queryClient: Work, router: Navigation, signal: AbortSignal
 	}
 }
 
-/** How long a page that settled must stay unchanged. */
+/**
+ * How long a page that settled must stay unchanged. It is longer than the 300 ms by which a page
+ * collects sync events before it reads again (`HINT_DEBOUNCE_MS`). A later change goes unseen.
+ */
 const QUIET_TIME = 350;
 
 /**
@@ -467,7 +467,8 @@ export async function sweepRoute(
 
 		const namedOpenings = namedSectionOpenings(entries);
 		const revealingSections = new Map<string, SectionOpening[]>();
-		// One share of the controls in page order, so that a section's controls stay together.
+		// One share of the controls in page order, so that a section's controls stay together. The first
+		// share also takes each control of `mustReach`, wherever it is.
 		const swept = entries.filter((entry, index) =>
 			mustReach.some((label) => isNamed(entry.label, label))
 				? share === 0
@@ -556,145 +557,52 @@ export async function sweepRoute(
 	}
 }
 
-/**
- * Controls whose press writes by their kind: a submit button and a button of a destructive variant.
- * The press sweep also finds the buttons that write by what they do, so this is only a fast first pass
- * that needs no press (it also names a submit that is disabled until the person edits).
- */
-const CONSEQUENTIAL_CONTROLS = 'button[type="submit"], button[data-variant^="destructive"]';
+/** Controls whose press writes by their kind: a submit button and a button of a destructive variant. */
+const CONSEQUENTIAL_BUTTONS = 'button[type="submit"], button[data-variant^="destructive"]';
 
 /** A search box submits a query, not a change. Page tools cannot reach `data-agent-hidden`. */
 const NOT_CONSEQUENTIAL_HERE = '[role="search"], [data-agent-hidden]';
 
-/** A button that only opens a closed place. The change sweep opens these and puts them back. */
-const PLACE_OPENERS =
-	'[role="tab"], [data-slot$="accordion-trigger"], [data-slot$="collapsible-trigger"]';
-
-/** What a person presses: a button with no other role, such as a switch or a combobox, or a `role="button"`. */
-const BUTTONS = 'button:not([role]), [role="button"]';
-
-function accessibleNameOf(control: HTMLElement): string {
-	const text = (control.getAttribute("aria-label") ?? control.textContent).trim();
-	return text || control.title || "(no name)";
+function nameOf(button: HTMLElement): string {
+	return (button.getAttribute("aria-label") ?? button.textContent).trim() || "(no name)";
 }
 
-function reachableControls(selector: string): HTMLElement[] {
-	return [...document.querySelectorAll<HTMLElement>(selector)].filter(
-		(control) => control.closest(NOT_CONSEQUENTIAL_HERE) === null,
-	);
-}
-
-/** The buttons that the press sweep presses, in page order: not disabled, not already named by kind. */
-function pressableButtons(): HTMLElement[] {
-	return reachableControls(BUTTONS).filter(
-		(button) =>
-			!button.matches(
-				`${CONSEQUENTIAL_CONTROLS}, ${PLACE_OPENERS}, :disabled, [aria-disabled="true"]`,
-			),
-	);
-}
-
-/** The same button in a fresh render of the page; a page that renders differently each time is a broken fixture. */
-function pressableAt(index: number): HTMLElement {
-	const button = pressableButtons()[index];
-	if (button === undefined) {
-		throw new Error(`A fresh render of the page has no pressable button at position ${index}.`);
-	}
-	return button;
-}
-
-/** The consequential controls that page tools can reach on a route, and those of them without a mark. */
-export interface ControlSweep {
-	/** Each consequential control that page tools can reach, by `<path>: "<name>"`. */
+/** The submit and destructive buttons that page tools can reach on a route. */
+interface ConsequentialButtons {
+	/** Each of them, by its name. */
 	checked: string[];
-	/** Those of them with no `data-agent-confirm` on themselves or on an ancestor. */
+	/** Those with no `data-agent-confirm` on themselves or on an ancestor. */
 	unmarked: string[];
 }
 
-/** A page that has rendered and has no query or navigation left to wait for. */
-async function renderSettled({ url: path, heading, seed }: SweptRoute, signal: AbortSignal) {
-	seed?.();
-	const rendered = renderRouteAtWithRouter(path);
-	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
-	await settle(rendered.queryClient, rendered.router, signal);
-	return rendered;
-}
-
 /**
- * Names each consequential control that page tools can reach on a route, and each of them that
- * carries no `data-agent-confirm` on itself or on an ancestor (ADR 0170 decision 3). A control is
- * consequential when it is a submit or destructive button, or when a press of it, in a fresh render of
- * the page, sends a request other than `GET` or opens a confirmation (`role="alertdialog"`) whose
- * confirm writes. A press that opens a plain dialog counts only through the submit and destructive
- * buttons in it. The sweep over a change never finds these, since a press is refused before it reaches
- * the control.
+ * Names the submit and destructive buttons of a route, and those without `data-agent-confirm` (ADR
+ * 0170 decision 3). The page tools refuse every press, so an unmarked button saves nothing: the mark
+ * tells an assistant what the button does, so that it hands the button to the person.
  */
-export async function sweepControlsOn(
-	route: SweptRoute,
+export async function consequentialButtonsOn(
+	{ url: path, heading, seed }: SweptRoute,
 	signal: AbortSignal,
-): Promise<ControlSweep> {
-	const { url: path } = route;
+): Promise<ConsequentialButtons> {
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
-	const consequential: { name: string; marked: boolean }[] = [];
-	const named = (control: HTMLElement) => `${path}: "${accessibleNameOf(control)}"`;
-	const consider = (control: HTMLElement, name = named(control)) =>
-		consequential.push({ name, marked: control.closest("[data-agent-confirm]") !== null });
-	let writes = 0;
-	const record = ({ request }: { request: Request }) => {
-		writes += request.method === "GET" ? 0 : 1;
-	};
 	try {
-		const first = await renderSettled(route, signal);
-		// The later renders of this route show their lazy parts at once.
-		await settleWhole(first.queryClient, first.router, signal);
-		for (const control of reachableControls(CONSEQUENTIAL_CONTROLS)) {
-			consider(control);
-		}
-		const pressable = pressableButtons().length;
-		cleanup();
-		for (let index = 0; index < pressable; index += 1) {
-			const { queryClient, router } = await renderSettled(route, signal);
-			const button = pressableAt(index);
-			const name = named(button);
-			writes = 0;
-			const hrefBefore = router.state.location.href;
-			const dialogsBefore = new Set(document.querySelectorAll('[role="dialog"]'));
-			server.events.on("request:start", record);
-			try {
-				await userEvent.click(button);
-				await settle(queryClient, router, signal);
-			} finally {
-				server.events.removeListener("request:start", record);
-			}
-			const confirmations = document.querySelectorAll('[role="alertdialog"]');
-			if (writes > 0 || confirmations.length > 0) {
-				consider(button, name);
-			}
-			// A plain dialog is a form or a view, and its own submit and destructive buttons write. A mark on
-			// the button that opens it already stops the page tools in front of the dialog.
-			// A press that goes to another page has that page's own sweep.
-			const stopped =
-				button.closest("[data-agent-confirm]") !== null ||
-				router.state.location.href !== hrefBefore;
-			const opened = [...document.querySelectorAll('[role="dialog"]')].filter(
-				(dialog) => !dialogsBefore.has(dialog) && !stopped,
-			);
-			for (const dialog of opened) {
-				for (const inner of dialog.querySelectorAll<HTMLElement>(CONSEQUENTIAL_CONTROLS)) {
-					consider(inner, `${name} > "${accessibleNameOf(inner)}"`);
-				}
-			}
-			cleanup();
-		}
+		seed?.();
+		const { queryClient, router } = renderRouteAtWithRouter(path);
+		await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+		await settleWhole(queryClient, router, signal);
+		const buttons = [...document.querySelectorAll<HTMLElement>(CONSEQUENTIAL_BUTTONS)].filter(
+			(button) => button.closest(NOT_CONSEQUENTIAL_HERE) === null,
+		);
 		return {
-			checked: consequential.map(({ name }) => name),
-			unmarked: consequential.filter(({ marked }) => !marked).map(({ name }) => name),
+			checked: buttons.map(nameOf),
+			unmarked: buttons
+				.filter((button) => button.closest("[data-agent-confirm]") === null)
+				.map(nameOf),
 		};
 	} finally {
 		// After a timeout the next test owns the document and these globals (see `settle`).
 		if (!signal.aborted) {
-			cleanup();
 			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 		}
 	}

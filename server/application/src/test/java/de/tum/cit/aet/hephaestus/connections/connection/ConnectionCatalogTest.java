@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +55,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     private ConnectionErasures erasures;
 
     @Mock
-    private RepositoryMonitorSources monitors;
+    private ConnectedRepositories repositories;
 
     @InjectMocks
     private ConnectionCatalog catalog;
@@ -590,8 +589,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
     void shouldNameTheProjectsOfAProblemThatTheWorkspaceStillMonitors() {
         when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
                 .thenReturn(List.of(gitLabWithoutWebhooksOf(41L, 42L), gitLabWithoutWebhooksOf(43L)));
-        when(monitors.monitoredNames(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
-        when(monitors.monitoredNames(7L, Set.of(43L))).thenReturn(List.of());
+        when(repositories.names(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
+        when(repositories.names(7L, Set.of(43L))).thenReturn(List.of());
 
         assertThat(catalog.listForWorkspace(7L))
                 .extracting(ConnectionSummaryDTO::problem)

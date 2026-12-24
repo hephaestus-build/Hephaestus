@@ -111,6 +111,16 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 .ifPresent(this::publishRestored);
     }
 
+    /** The syncs of the connection reach the provider again after a new credential, so one reads what was missed. */
+    @Transactional
+    public void reportRestoredAccess(long connectionId, long workspaceId) {
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .ifPresent(connection -> events.publishEvent(
+                        new ConnectionAccessRestoredEvent(connectionId, workspaceId, connection.getKind())));
+    }
+
     private void publishRestored(Connection connection) {
         events.publishEvent(new ConnectionWebhooksRestoredEvent(
                 connection.getId(), connection.getWorkspaceId(), connection.getKind()));
