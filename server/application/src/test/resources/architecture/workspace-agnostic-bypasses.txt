@@ -624,7 +624,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.oldestWaitingOnWork
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
-de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findExportedDays()

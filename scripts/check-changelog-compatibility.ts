@@ -17,6 +17,7 @@ import { parseVersion } from "./lib/release-version.ts";
 import {
 	UPGRADE_FLOOR_SOURCE,
 	parseUpgradeFloor,
+	STARTING_SCHEMA,
 	upgradeFloorProblems,
 } from "./lib/upgrade-floor.ts";
 
@@ -576,6 +577,7 @@ if (import.meta.main) {
 		parseUpgradeFloor(show(head, UPGRADE_FLOOR_SOURCE)),
 		release,
 		released,
+		released.has(STARTING_SCHEMA) ? show(release, STARTING_SCHEMA) : "",
 	);
 	for (const problem of floorProblems) {
 		console.error(`::error::${problem}`);

@@ -27,8 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 
 /**
- * The 1.0 baseline replaced the 0.x chain. A new database runs it. The guard in {@code db/master.xml} refuses a history
- * from before 1.0.0-rc.1 before anything changes. The migrate run refuses a database below the upgrade floor first
+ * One starting schema replaced every change set up to 1.0.0-rc.31. A new database runs it. The guard in
+ * {@code db/master.xml} refuses an older history before anything changes. The migrate run refuses such a database first
  * ({@link UpgradeFloorDatabaseTest}).
  */
 @Tag("integration")
@@ -37,13 +37,11 @@ class LiquibaseBaselineIntegrationTest {
     private static final String MASTER = "db/master.xml";
     private static final String BASELINE = "db/changelog/1.0.0/baseline.xml";
     private static final String TAG = "1.0.0-baseline";
-    private static final String RC1_LAST_FILE = "db/changelog/next/20261101103000-erasure-history-redaction.xml";
-    private static final String RC1_LAST = "1793504565891-1";
-    private static final String GUARD_REFUSAL = "install 1.0.0-rc.1 and complete its upgrade first";
+    private static final String GUARD_REFUSAL = "install " + UpgradeFloor.RELEASE + " and complete its upgrade first";
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
-    void shouldSeedTheRowsOfRc1AndNothingElseWhenADatabaseIsNew(String context) throws Exception {
+    void shouldSeedOnlyTheFirstRowsWhenADatabaseIsNew(String context) throws Exception {
         TestDatabase database = emptyDatabase();
         updateToBaseline(database, context);
 
@@ -110,9 +108,10 @@ class LiquibaseBaselineIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
-    void shouldRefuseWithoutChangesWhenADatabaseIsOlderThanRc1(String context) throws Exception {
-        TestDatabase database = rc1Database(context);
-        execute(database, "DELETE FROM databasechangelog WHERE id = '" + RC1_LAST + "'");
+    void shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema(String context) throws Exception {
+        TestDatabase database = emptyDatabase();
+        updateToBaseline(database, context);
+        execute(database, "DELETE FROM databasechangelog WHERE id = '" + UpgradeFloor.ID + "'");
         rejectDdl(database);
         List<String> history = history(database);
 
@@ -134,10 +133,11 @@ class LiquibaseBaselineIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"author", "filename"})
-    void shouldRefuseAFalseIdentityOfTheLastRc1ChangeSet(String field) throws Exception {
-        TestDatabase database = rc1Database("prod");
+    void shouldRefuseAFalseIdentityOfTheStartingSchema(String field) throws Exception {
+        TestDatabase database = emptyDatabase();
+        updateToBaseline(database, "prod");
         // Only the identity is false.
-        execute(database, "UPDATE databasechangelog SET " + field + " = 'false' WHERE id = '" + RC1_LAST + "'");
+        execute(database, "UPDATE databasechangelog SET " + field + " = 'false' WHERE id = '" + UpgradeFloor.ID + "'");
 
         assertThatThrownBy(() -> update(database, "prod")).hasStackTraceContaining(GUARD_REFUSAL);
     }
@@ -148,7 +148,7 @@ class LiquibaseBaselineIntegrationTest {
         execute(database, "CREATE TABLE workspace (id bigint PRIMARY KEY)");
 
         Throwable refusal = catchThrowable(() -> update(database, "prod"));
-        String expected = "This database already has a schema, but no 1.0 baseline";
+        String expected = "This database already has a schema, but no history of Hephaestus";
         assertThat(refusal).isInstanceOf(LiquibaseException.class).hasStackTraceContaining(expected);
         assertThat(new LiquibaseRefusalFailureAnalyzer().analyze(refusal))
                 .extracting(FailureAnalysis::getDescription)
@@ -157,15 +157,6 @@ class LiquibaseBaselineIntegrationTest {
 
         assertThat(query(database, "SELECT count(*)::text FROM databasechangelog"))
                 .containsExactly("0");
-    }
-
-    @Test
-    void shouldStopForLocalDatabaseWhenMigratingAtStartOnRc1() throws Exception {
-        TestDatabase database = rc1Database("dev");
-
-        assertThatThrownBy(() -> update(database, "dev"))
-                .isInstanceOf(LiquibaseException.class)
-                .hasStackTraceContaining("vp run dev:reset");
     }
 
     @Test
@@ -184,19 +175,6 @@ class LiquibaseBaselineIntegrationTest {
         assertThat(query(database, "SELECT locked::text FROM databasechangeloglock WHERE id = 1"))
                 .containsExactly("false");
         update(database, "prod");
-    }
-
-    /** What 1.0.0-rc.1 leaves: the baseline's schema and rows, under the history rows of the old chain. */
-    private static TestDatabase rc1Database(String context) throws Exception {
-        TestDatabase database = emptyDatabase();
-        updateToBaseline(database, context);
-        execute(database, """
-            DELETE FROM databasechangelog;
-            INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype)
-            VALUES ('1793208610071-3', 'hephaestus', 'db/changelog/1793208610071_changelog.xml', now(), 1, 'EXECUTED'),
-                   ('%s', 'hephaestus', '%s', now(), 2, 'EXECUTED');
-            """.formatted(RC1_LAST, RC1_LAST_FILE));
-        return database;
     }
 
     private static void rejectDdl(TestDatabase database) throws SQLException {

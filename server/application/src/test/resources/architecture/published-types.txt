@@ -442,7 +442,6 @@ de.tum.cit.aet.hephaestus.practices.CanonicalDigest is a class
 de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge is a class
 de.tum.cit.aet.hephaestus.practices.PracticeGuidanceRules is a class
 de.tum.cit.aet.hephaestus.practices.model.EvidenceSources is a class
-de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class

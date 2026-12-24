@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import liquibase.Liquibase;
@@ -22,10 +23,6 @@ class ReviewSourceHoldMigrationTest {
     private static final String CONTEXT = "prod";
     private static final String CHANGELOG = "-feat-review-source-hold.xml";
     private static final String HOLD = "UPDATE agent_run SET hold_reason = ? WHERE id = ?";
-    private static final String CHECK = """
-            SELECT pg_get_constraintdef(oid) || ' validated=' || convalidated FROM pg_constraint
-            WHERE conrelid = 'public.agent_run'::regclass AND conname = 'ck_agent_run_hold_reason'
-            """;
 
     @Test
     void shouldFreeOnlyTheRunsThatWaitForTheirSourceOnRollbackAndApplyAgain() throws Exception {
@@ -41,7 +38,7 @@ class ReviewSourceHoldMigrationTest {
         jdbc.update(HOLD, "BUDGET", waitsForBudget);
         assertThatThrownBy(() -> jdbc.update(HOLD, "SOURCE", waitsForSource))
                 .hasMessageContaining("ck_agent_run_hold_reason");
-        var before = jdbc.queryForObject(CHECK, String.class);
+        var before = holdCheck(source);
 
         try (var connection = source.getConnection();
                 var liquibase = new Liquibase(
@@ -55,10 +52,20 @@ class ReviewSourceHoldMigrationTest {
             PracticeMigrationFixture.rollbackOnly(liquibase, CONTEXT, CHANGELOG);
             assertThat(holds(jdbc, waitsForBudget)).containsExactly("BUDGET");
             assertThat(holds(jdbc, waitsForSource)).containsOnlyNulls();
-            assertThat(jdbc.queryForObject(CHECK, String.class)).isEqualTo(before);
+            assertThat(holdCheck(source)).isEqualTo(before);
 
             PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, CHANGELOG);
             assertThat(jdbc.update(HOLD, "SOURCE", waitsForSource)).isOne();
+        }
+    }
+
+    /** The check as the schema fingerprint shows it, so that a restored database and its rollback give one text. */
+    private static String holdCheck(DriverManagerDataSource source) throws SQLException {
+        try (var connection = source.getConnection()) {
+            return SchemaFingerprint.of(connection).stream()
+                    .filter(line -> line.startsWith("constraint|agent_run|ck_agent_run_hold_reason|"))
+                    .findFirst()
+                    .orElseThrow();
         }
     }
 
