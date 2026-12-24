@@ -103,11 +103,11 @@ public class GitHubInstallations {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean needsPerson(@Nullable Long accountId, AccountType kind) {
-        if (belongsToDisconnectedWorkspace(accountId, kind)) return true;
+        if (isDisconnected(accountId, kind)) return true;
         if (!requiresApproval()) return false;
         return kind != AccountType.USER
                 || accountId == null
-                || lockWorkspaceOfPerson(accountId).isEmpty();
+                || lockJoined(accountId).isEmpty();
     }
 
     /** Whether the workspace's connection to the installation waits for a person to connect it again. */
@@ -159,6 +159,10 @@ public class GitHubInstallations {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, AccountType kind) {
+        return isDisconnected(accountId, kind);
+    }
+
+    private boolean isDisconnected(@Nullable Long accountId, AccountType kind) {
         if (accountId == null) return false;
         return requests.findBoundByAccount(accountId, kind, Limit.of(1)).stream()
                 .anyMatch(latest -> {
@@ -177,6 +181,10 @@ public class GitHubInstallations {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> lockWorkspaceOfPerson(long accountId) {
+        return lockJoined(accountId);
+    }
+
+    private Optional<Long> lockJoined(long accountId) {
         GitHubInstallation earlier = latestOfPerson(accountId).orElse(null);
         if (earlier == null) return Optional.empty();
         long workspaceId = Objects.requireNonNull(earlier.getWorkspaceId());
