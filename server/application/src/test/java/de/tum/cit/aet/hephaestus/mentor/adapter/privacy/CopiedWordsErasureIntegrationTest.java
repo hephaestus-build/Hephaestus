@@ -398,6 +398,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
                 .as("the result whose problem repeats the name")
                 .isZero();
+        assertThat(count("SELECT count(*) FROM review_item WHERE review_id=?", result.getReviewId())
+                        + count("SELECT count(*) FROM review_item WHERE review_id=?", other.getReviewId()))
+                .as("the review items go with their results")
+                .isZero();
     }
 
     @Test
