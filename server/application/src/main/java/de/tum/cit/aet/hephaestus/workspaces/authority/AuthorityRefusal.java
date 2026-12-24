@@ -16,13 +16,13 @@ public record AuthorityRefusal(AuthorityBoundary boundary, Reason reason) {
     /** The authority that narrowed. */
     public enum Reason {
         /**
-         * The workspace's authority narrowed, for example by a membership change, after the work was requested. The
-         * work does not go on under the old authority.
+         * The work may not go on in its workspace, for example because the person left it or the workspace paused, after
+         * the work was requested. It also stands for an AI choice, which no reader of a metric or a log may learn.
          */
         WORKSPACE_AUTHORITY_NARROWED,
         /**
-         * The person's account authority narrowed, for example when the account left active or lost an identity link,
-         * after the person's own work was requested.
+         * The person's account authority narrowed, for example when the account left active, after work for the person was
+         * requested. An answer outside a workspace also ends when the account lost an identity link.
          */
         ACCOUNT_AUTHORITY_NARROWED
     }

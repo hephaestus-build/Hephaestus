@@ -269,6 +269,23 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheResultOfAColleagueFromTheNextReadAfterAnAdminLosesTheRole() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        long workspace = result.getWorkspaceId();
+        long admin = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO account (display_name, status) VALUES ('Former admin', 'ACTIVE') RETURNING id",
+                Long.class));
+        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'ADMIN')", workspace, admin);
+        assertThat(history.find(workspace, result.getId(), admin, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isPresent();
+
+        jdbc.update("UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?", workspace, admin);
+
+        assertThat(history.find(workspace, result.getId(), admin, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isEmpty();
+    }
+
+    @Test
     void historyRetainsMarkedAndEndedFactsWithoutResurrectingTheirClaims() {
         var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
         data.end(old, Instant.now().minusSeconds(60));
