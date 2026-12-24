@@ -392,7 +392,7 @@ public class Workspace {
      * ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
      * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
      */
-    public boolean requestDeletion(Instant now) {
+    boolean requestDeletion(Instant now) {
         if (deletionRequestedAt != null) return false;
         suspend();
         deletionRequestedAt = now;

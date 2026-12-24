@@ -59,7 +59,6 @@ final class RecoveryOrder {
             CONNECTION_KEPT,
             CONNECTION_ERASED,
             WORKSPACE_PURGED,
-            // After the purges: a deletion that ended leaves nothing to ask for.
             WORKSPACE_DELETION_REQUESTED,
             COLLECTION_ERASED,
             ENTRY_DELETED,

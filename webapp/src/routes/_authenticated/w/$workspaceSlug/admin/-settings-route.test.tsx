@@ -1482,6 +1482,15 @@ describe("instance administrator workspace settings", () => {
 		expect(resumed).toStrictEqual([{ status: "ACTIVE" }]);
 	});
 
+	it("offers nothing for a workspace that Hephaestus is deleting", async () => {
+		const target = serveTarget("SUSPENDED");
+		const deleting = { ...target, deletionRequestedAt: new Date("2026-12-01T00:00:00Z") };
+		server.use(http.get("*/workspaces/tutors", () => HttpResponse.json(deleting)));
+		renderRouteAt("/w/tutors/admin/settings");
+		await screen.findByText("Hephaestus is deleting Tutors", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
+	});
+
 	it("keeps the publication settings Retry in place until both reads settle", async () => {
 		serveTarget();
 		const policy = serveRead<{ allowed: boolean }>("*/admin/settings/public-activity", {

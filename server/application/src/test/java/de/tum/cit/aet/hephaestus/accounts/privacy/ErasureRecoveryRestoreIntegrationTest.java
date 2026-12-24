@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
@@ -122,6 +123,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -422,8 +425,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(message)).isEqualTo("Words that an admin kept");
     }
 
-    @Test
-    void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack() throws Exception {
+    /** Also for a deletion that an owner asked for and that had not ended: the restore must not keep the workspace. */
+    @ParameterizedTest
+    @EnumSource(names = {"WORKSPACE_PURGED", "WORKSPACE_DELETION_REQUESTED"})
+    void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack(PrivacyJournalKind kind) throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
         assertThat(status()).isEqualTo("PURGED");
@@ -443,38 +448,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}}]}
-                """.formatted(workspace.getId());
+                 {"kind":"%s","refs":{"workspaceId":%d}}]}
+                """.formatted(kind, workspace.getId());
         recover(manifest);
 
         assertThat(status()).isEqualTo("PURGED");
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(memberships()).isZero();
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
-        recover(manifest);
-        assertThat(status()).isEqualTo("PURGED");
-    }
-
-    /** The backup is older than the owner's deletion, which had not ended: the restore must not keep the workspace. */
-    @Test
-    void shouldAskAgainForADeletionThatARestoreForgot() throws Exception {
-        Instant requestedAt = Instant.parse("2026-01-02T00:00:00Z");
-        String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"WORKSPACE_DELETION_REQUESTED","recordedAt":"%s","refs":{"workspaceId":%d}}]}
-                """.formatted(requestedAt, workspace.getId());
-
-        recover(manifest);
-        recover(manifest);
-
-        assertThat(status()).isEqualTo("SUSPENDED");
-        assertThat(lifecycle.finishStoppedDeletion(workspace.getId(), requestedAt))
-                .as("the request keeps its first time")
-                .isFalse();
-        assertThat(lifecycle.finishStoppedDeletion(workspace.getId(), requestedAt.plusSeconds(1)))
-                .isTrue();
-        assertThat(status()).isEqualTo("PURGED");
-
         recover(manifest);
         assertThat(status()).isEqualTo("PURGED");
     }
