@@ -117,7 +117,6 @@ dependencies {
     testCompileOnly(libs.vertx.codegen.api)
     testCompileOnly(libs.vertx.codegen.json)
     testAnnotationProcessor(libs.lombok)
-    testAnnotationProcessor(libs.therapi.scribe)
     errorprone(libs.errorprone.core)
     errorprone(libs.nullaway)
     testImplementation("org.junit.platform:junit-platform-launcher")
