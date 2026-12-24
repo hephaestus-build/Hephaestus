@@ -104,7 +104,7 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Product feedback cleanup locators | Until external cleanup completes. After 30 days, incomplete work needs manual action. The locator remains until completion or admin confirmation. | None | Cleanup or confirmed manual completion ([Product feedback](./product-feedback.mdx#handle-erasure)) |
 | Research disclosure records | No automatic deletion. The released file is not stored. | None | Closure of the disclosure removes its mapping |
 
-## Issues, comments and repositories deleted in GitHub or GitLab
+## Work and repositories deleted in GitHub or GitLab
 
 GitHub sends an event when a person deletes an issue, a comment or a repository.
 Hephaestus then deletes its copy, and empties the events of the same item that still wait.
@@ -114,25 +114,26 @@ A workspace that stopped before keeps that evidence for its usual period.
 Hephaestus applies such a deletion also while an admin has the workspace suspended.
 An event that was already handled keeps its payload for the period in [Provider events](#provider-events).
 
-GitLab sends no event for a deleted issue or comment.
+GitLab sends no event for a deleted issue, merge request or comment.
 GitHub sends no event while the installation is suspended in GitHub, and an event can fail to arrive.
-The scheduled reconciliation finds a deleted issue in both tools, and a deleted comment in GitLab.
+The scheduled reconciliation finds a deleted issue in both tools, and a deleted merge request or comment in GitLab.
 It handles what a tool no longer lists as follows:
 
 - An issue that the tool no longer lists is deleted with its comments, but only on proof. The tool itself must say that the issue does not exist. It must also still show the repository to the same access.
-- Any other issue that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
-- A pull request or merge request that the tool no longer lists only gets the mark.
+- The same rule holds for a merge request in GitLab. It is deleted with its comments, reviews and diff comments.
+- Any other issue or merge request that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
+- A pull request that GitHub no longer lists only gets the mark. Nobody can delete a pull request in the interface or the API of GitHub.
 - A GitLab comment that the tool no longer lists is deleted.
 - A GitHub comment has no such check. If its event did not arrive, the comment stays until its issue or pull request goes.
 
 A list that stops early removes nothing.
-One reconciliation checks at most 100 issues of a repository. The next one can check others.
+One reconciliation checks at most 100 issues and 100 merge requests of a repository. The next one can check others.
 
-GitLab shows every issue of a project only to the role Planner or higher.
-So with a token of a lower role, a deleted GitLab issue keeps its mark and its text.
+To see every issue of a project, a GitLab token needs the role Planner or higher. For every merge request it needs Reporter or higher.
+So with a token of a lower role, a deleted GitLab issue or merge request keeps its mark and its text.
 The same is true if GitLab does not confirm the `api` scope of the token. A token with fine-grained permissions does not have it.
 
-A deleted issue also keeps both if GitLab or Hephaestus no longer knows its author. The same is true for a GitLab issue of an unknown type, or of another type than issue, incident or task.
+A deleted item also keeps both if GitLab or Hephaestus no longer knows its author. The same is true for a GitLab issue of an unknown type, or of another type than issue, incident or task.
 GitLab can hide some of these, so their absence proves nothing.
 
 ## Documents deleted in Outline
