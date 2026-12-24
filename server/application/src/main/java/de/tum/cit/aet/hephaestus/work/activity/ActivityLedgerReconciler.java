@@ -82,20 +82,20 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             Source source,
             long after,
             long last) {
-        String type = provider.type().name();
+        var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
         if (source == Source.REPLY_REVIEW) {
-            repository.deleteReplyEvents(workspaceId, repositoryId, type, source.name(), after, last);
+            repository.deleteReplyEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.INVALID_ISSUE) {
-            repository.deleteInvalidIssueEvents(workspaceId, repositoryId, type, source.name(), after, last);
+            repository.deleteInvalidIssueEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.MERGED_WORK) {
             repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
             return 0;
         }
-        var candidates = repository.findChunkActors(repositoryId, type, source.name(), after, last);
+        var candidates = repository.findChunkActors(repositoryId, chunk);
         var admitted = admission.holdActors(candidates);
         if (admitted.isEmpty()) return 0;
         // An erasure of the workspace's mirror locks the workspace first and deletes the activity before the monitors.
@@ -103,7 +103,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
         // them.
         if (!workspaceLocks.holdActive(workspaceId)
                 || !repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
-        return repository.insertChunk(workspaceId, repositoryId, type, source.name(), after, last, admitted);
+        return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
     }
 
     private enum Source {

@@ -429,9 +429,10 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         long otherAuthor = author(3, "other");
         long last = issue("ISSUE", 2, otherAuthor);
         databaseTestUtils.erase(providerId, "2", "");
+        var chunk = new ActivityLedgerRepository.Chunk("GITHUB", "ISSUE", 0, last);
         Integer inserted = new TransactionTemplate(transactions)
-                .execute(status -> ledgerRepository.insertChunk(
-                        workspaceId, repositoryId, "GITHUB", "ISSUE", 0, last, List.of(authorId, otherAuthor)));
+                .execute(status ->
+                        ledgerRepository.insertChunk(workspaceId, repositoryId, chunk, List.of(authorId, otherAuthor)));
         assertThat(inserted).isOne();
         assertThat(jdbc.queryForList(
                         "SELECT actor_id FROM activity_event WHERE workspace_id=?", Long.class, workspaceId))
