@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ShownConversationAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -85,8 +84,6 @@ public class DisconnectErasureCheck {
                         "feedback_response",
                         "feedback_thread_resolution",
                         "card_command",
-                        "practice_advice_revision",
-                        "practice_advice_source",
                         "team_advice_source"));
         tables.put(Erased.ANSWERS, Set.of("conversation_entry"));
         return tables;
@@ -168,7 +165,7 @@ public class DisconnectErasureCheck {
     }
 
     /**
-     * A review of the item with a result, delivered feedback, practice advice, and an answer in Hephaestus that showed
+     * A review of the item with a result, delivered feedback, and an answer in Hephaestus that showed
      * the feedback. The person also asked a question that has nothing to do with them.
      *
      * @return the person's conversation
@@ -177,7 +174,6 @@ public class DisconnectErasureCheck {
         var work = practices.work(workspace, "disconnected-practice", itemKind, sourceId);
         var result = practices.resultWithProblem(work, person, WORDS, WORDS);
         var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
-        seedAdvice(result, person);
         UUID conversation = new ShownConversationAnswers(jdbc, transactions, owners)
                 .show(piece, WORDS)
                 .conversation();
@@ -241,65 +237,6 @@ public class DisconnectErasureCheck {
     /** Inserts as the table owner: the application role cannot write every table directly. */
     public static void insert(String table, Map<String, ?> values) {
         new SchemaRowSeeder(PostgreSQLTestContainer.ownerJdbc()).insert(table, values);
-    }
-
-    private static void seedAdvice(Result result, long person) {
-        long workspaceId = result.getWorkspaceId();
-        UUID advice = UUID.randomUUID();
-        UUID revision = UUID.randomUUID();
-        insert(
-                "practice_advice",
-                Map.of(
-                        "id",
-                        advice,
-                        "workspace_id",
-                        workspaceId,
-                        "person_account_id",
-                        person,
-                        "practice_id",
-                        result.getPracticeId(),
-                        "state",
-                        "CURRENT",
-                        "version",
-                        1L,
-                        "latest_revision",
-                        1));
-        insert(
-                "practice_advice_revision",
-                Map.of(
-                        "id",
-                        revision,
-                        "workspace_id",
-                        workspaceId,
-                        "person_account_id",
-                        person,
-                        "advice_id",
-                        advice,
-                        "number",
-                        1,
-                        "text",
-                        WORDS,
-                        "review_id",
-                        result.getReviewId(),
-                        "cited_count",
-                        1,
-                        "source_count",
-                        1));
-        insert(
-                "practice_advice_source",
-                Map.of(
-                        "workspace_id",
-                        workspaceId,
-                        "person_account_id",
-                        person,
-                        "revision_id",
-                        revision,
-                        "result_id",
-                        result.getId(),
-                        "cited",
-                        true,
-                        "ordinal",
-                        0));
     }
 
     private Map<Kept, Long> counts(Map<Kept, String> queries) {

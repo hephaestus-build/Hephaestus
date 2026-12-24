@@ -643,7 +643,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCompleteAnErasureAdmittedBeforeTheAdviceStoresWereAdded() {
+    void shouldCompleteAnErasureAdmittedBeforeALiveStoreWasAdded() {
         var admin = new Account("Rolling upgrade erasure operator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
@@ -653,11 +653,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = preview.request().getId();
         personData.requestErasure(id, adminId, true, false);
 
-        // An older replica had the same scope and admission hold, with no advice keys in its inventory.
+        // An older replica had the same scope and admission hold, with no keys of these stores in its inventory.
         var oldSelection =
                 mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
-        oldSelection.remove(List.of(
-                "practice_advice", "practice_advice_revision", "practice_advice_source", "practice_advice_receipt"));
+        oldSelection.remove(List.of("team_advice_revision", "team_message"));
         jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
 
         personData.run(id);
@@ -2900,15 +2899,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(receipt.getSelectionsJson()).isNull();
         Map<String, Long> completed = PersonDataStoreReceipt.counts(mapper, receipt.getCompletedJson());
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
-        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and
-        // the copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
-        // of its review item or feedback already removed it. The result step's cascade already removed the advice
-        // sources, and the
-        // mentor request step's cascade the reply coverage. The team keeps the captured work of a submitted version.
+        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
+        // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
+        // of its review item or feedback already removed it. The mentor request step's cascade already removed the
+        // reply coverage. The team keeps the captured work of a submitted version.
         for (String store : List.of(
                 "review_item_copied_identity",
                 "feedback_copied_identity",
-                "practice_advice_source",
                 "identity_restriction",
                 "privacy_journal",
                 "git_repository_history",

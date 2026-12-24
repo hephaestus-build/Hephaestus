@@ -41,6 +41,7 @@ Option 4.
 
 1. **Refer, never copy, inside a workspace.** A derived record cites its sources through one table of provenance references, `basis_edge`. Its source kinds are an entry, a record and a suggestion.
    - Update 2026-11-28 (#5278): an advice revision that a basis reads has its own table, `basis_advice_edge`. Each table keeps a foreign key that removes its rows with their source.
+   - Update 2026-12-23: `basis_advice_edge` is gone. Nothing wrote or read it. The store of personal advice went with it ([ADR 0160, amendment of 2026-12-23](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-23-the-unused-store-of-personal-advice-is-removed)).
 2. **A revocation bumps a generation.** Every consumer of the revoked source becomes stale in that transaction.
    - Validity is checked when a record is read. A stale record never shapes an answer.
    - Staleness is transitive. A record derived from a stale record is stale too.
