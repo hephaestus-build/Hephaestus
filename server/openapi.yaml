@@ -8716,6 +8716,105 @@ paths:
       summary: List the work on which your activity happened
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/activity/me/work/list:
+    get:
+      operationId: getOwnActivityWorkList
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      - description: Kinds of activity to list (repeatable); omit for every kind
+        in: query
+        name: kinds
+        required: false
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityKind"
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityWorkList"
+          description: "The complete list, or none of it when it is too long"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List all of your work in the range at once
+      tags:
+      - Activity
   /workspaces/{workspaceSlug}/activity/members/{login}/open-work:
     get:
       description: "Review requests, open pull requests and assigned issues, most\
@@ -9203,6 +9302,111 @@ paths:
       summary: List a contributor's work one page at a time
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/activity/people/{userId}/work/list:
+    get:
+      operationId: getActivityPersonWorkList
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      - description: Kinds of activity to list (repeatable); omit for every kind
+        in: query
+        name: kinds
+        required: false
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityKind"
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityWorkList"
+          description: "The complete list, or none of it when it is too long"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List all of a contributor's work in the range at once
+      tags:
+      - Activity
   /workspaces/{workspaceSlug}/activity/work:
     get:
       description: "One member's activity when login is given, otherwise everyone's\
@@ -9325,6 +9529,105 @@ paths:
           description: A problem. Its type names the kind.
       summary: "List activity by the pull request or issue it happened on, one page\
         \ at a time"
+      tags:
+      - Activity
+  /workspaces/{workspaceSlug}/activity/work/list:
+    get:
+      operationId: getActivityWorkList
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      - description: Kinds of activity to list (repeatable); omit for every kind
+        in: query
+        name: kinds
+        required: false
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityKind"
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityWorkList"
+          description: "The complete list, or none of it when it is too long"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List all activity of the workspace or a team in the range at once
       tags:
       - Activity
   /workspaces/{workspaceSlug}/admin/team-projects:
@@ -23353,6 +23656,38 @@ components:
       - id
       - lastOccurredAt
       - people
+    ActivityWorkList:
+      type: object
+      description: "All activity in a time range, or none of it when the range holds\
+        \ too much to list at once"
+      properties:
+        content:
+          type: array
+          description: "Each pull request or issue once, by its latest activity in\
+            \ the range, newest first"
+          items:
+            $ref: "#/components/schemas/ActivityWork"
+        coverage:
+          $ref: "#/components/schemas/ActivityCoverage"
+          description: How complete the history of the listed repositories is
+        from:
+          type: string
+          format: date-time
+          description: First instant of the range
+        to:
+          type: string
+          format: date-time
+          description: "End of the range, not included"
+        tooLong:
+          type: boolean
+          description: True when the range holds more than 1000 pull requests and
+            issues; the content is then empty
+      required:
+      - content
+      - coverage
+      - from
+      - to
+      - tooLong
     AdminAccountView:
       type: object
       properties:
