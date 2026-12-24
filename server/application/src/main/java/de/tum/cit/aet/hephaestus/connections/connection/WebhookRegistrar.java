@@ -177,13 +177,24 @@ public class WebhookRegistrar {
      * @param wait     how long to wait for another check of the same connection
      */
     public Outcome check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait) {
+        return check(workspaceId, setup, readBack, wait, false);
+    }
+
+    /**
+     * @param syncFollows whether the caller starts a sync after this check. That sync also reads what a missing webhook
+     *                    did not deliver, so the check starts none for it
+     */
+    Outcome check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait, boolean syncFollows) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
         Long connectionId =
                 findActive(workspaceId, setup).map(Connection::getId).orElse(null);
         if (connectionId == null) return Outcome.NOT_USABLE;
-        return locks.call("connection-webhooks:" + connectionId, wait, () -> checkLocked(workspaceId, setup, readBack))
+        return locks.call(
+                        "connection-webhooks:" + connectionId,
+                        wait,
+                        () -> checkLocked(workspaceId, setup, readBack, syncFollows))
                 .orElse(Outcome.IN_PROGRESS);
     }
 
@@ -192,13 +203,14 @@ public class WebhookRegistrar {
      * webhook, so the check runs once more at once. A new connection would otherwise wait for its first webhook, and
      * nothing would read what happened meanwhile.
      */
-    private Outcome checkLocked(long workspaceId, WebhookSetup setup, boolean readBack) {
-        Outcome first = checkOnce(workspaceId, setup, readBack, false);
-        return first == Outcome.SUPERSEDED ? checkOnce(workspaceId, setup, readBack, true) : first;
+    private Outcome checkLocked(long workspaceId, WebhookSetup setup, boolean readBack, boolean syncFollows) {
+        Outcome first = checkOnce(workspaceId, setup, readBack, syncFollows, false);
+        return first == Outcome.SUPERSEDED ? checkOnce(workspaceId, setup, readBack, syncFollows, true) : first;
     }
 
     /** @param last whether nothing repeats this check at once, so a change by another writer leaves it for later */
-    private Outcome checkOnce(long workspaceId, WebhookSetup setup, boolean readBack, boolean last) {
+    private Outcome checkOnce(
+            long workspaceId, WebhookSetup setup, boolean readBack, boolean syncFollows, boolean last) {
         Connection connection = findActive(workspaceId, setup).orElse(null);
         if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
@@ -211,7 +223,7 @@ public class WebhookRegistrar {
         try {
             outcome = switch (plan(setup, binding, readAll)) {
                 case Plan.Keep keep -> keep(setup, connection, binding, keep.reason());
-                case Plan.Change change -> new Check(setup, connection, binding, change).run();
+                case Plan.Change change -> new Check(setup, connection, binding, change, syncFollows).run();
             };
         } catch (ObjectOptimisticLockingFailureException changed) {
             outcome = Outcome.SUPERSEDED;
@@ -377,6 +389,7 @@ public class WebhookRegistrar {
         private final long workspaceId;
         private final long connectionId;
         private final Set<Long> refused;
+        private final boolean syncFollows;
 
         /** The webhooks of the plan that the connection does not store yet. */
         private final Set<NewWebhook> missing;
@@ -386,7 +399,8 @@ public class WebhookRegistrar {
         /** Created webhooks that replace the stored ones together, by the record of each. */
         private final Map<UUID, Hook> waiting = new LinkedHashMap<>();
 
-        Check(WebhookSetup setup, Connection connection, Binding binding, Plan.Change change) {
+        Check(WebhookSetup setup, Connection connection, Binding binding, Plan.Change change, boolean syncFollows) {
+            this.syncFollows = syncFollows;
             this.setup = setup;
             this.connection = connection;
             this.binding = binding;
@@ -412,7 +426,7 @@ public class WebhookRegistrar {
             } finally {
                 discardWaiting();
                 // Also when the check stopped early: the next one finds the stored webhooks in order and no gap.
-                if (endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
+                if (!syncFollows && endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
             }
         }
 
