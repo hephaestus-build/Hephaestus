@@ -836,6 +836,11 @@ It holds numbers and fixed labels only, so an administrator can undo a wrong cor
 Person export includes the rows that name the person, and erasure deletes them.
 The server deletes a row after 90 days, whether the job is enabled or not.
 
+The commit-erasure migration marks the commits that it recognizes as emptied by an earlier erasure.
+It removes the person's part from each commit that still names a person whose erasure is complete.
+It also deletes the file list of each commit that names this person as author or co-author.
+It logs counts and no personal values. It cannot be reversed.
+
 The conversation store holds no data from releases before it. The upgrade that added it deleted
 every earlier conversation, including the Hephaestus copies of Slack DMs. Slack keeps its own
 copy of each DM. Feedback shown in an earlier conversation keeps its state, but its copy no longer

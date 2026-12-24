@@ -279,10 +279,28 @@ These limits apply:
   In the first case, a sync, a push or a Git capture writes the commit before the correction.
   The erasure has already started then.
   In the second case, the correction is saved after the removal of the message has started.
-- An earlier release set no marks.
-  A sync, a push or a local Git capture can write the data of a commit that it erased again.
+- An earlier release set no marks, and it could write commit data again after an erasure.
+  The upgrade marks each commit that it recognizes as emptied by an erasure.
+  It removes the person's part from each commit that still names an erased person.
+  If the commit names another person as author or committer, this person stays there.
+  The email of the erased person in that role goes.
+  The login of the signer also goes, even if another person signed the commit.
+  There are two exceptions.
+  In the first case, the erased person is only a co-author.
+  In the second case, the role has another person, and a linked author or committer signed the commit.
+  The upgrade also deletes the file list of each commit that names the person as author or co-author.
+  An earlier release can also have written back the complete author, committer or message without a link to the person.
+  The upgrade cannot find such a commit.
+  It also cannot recognize a commit whose committer was erased if no local Git capture ever read it.
+  It does not search for the commits of a person whose erasure is still running or stopped. That erasure removes their part.
+- An earlier erasure of a co-author left the author on the commit.
+  The upgrade recognizes such a commit by two signs together.
+  The first line of the message is empty.
+  The file list is missing, although Hephaestus counted changed files.
+  It then also removes a message body that an earlier release wrote back.
+  It does not mark a commit only because the message is missing.
+  Thus, it cannot recognize such a commit without a local Git capture or without a changed file.
 - A write that started just before the erasure can store a link to the person after it.
-  An earlier release can also have stored such a link.
   The sweep does not repair commits.
   The commit itself can name the person as author or committer.
   The next sync, push or capture of that commit then removes their part.
