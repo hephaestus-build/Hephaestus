@@ -114,8 +114,8 @@ function nextStep(
 const AI_CHOICE_TITLE = "Choose which AI may answer your questions";
 
 /**
- * The AI choice covers the reader's own questions, so the step shows only where Hephaestus can answer
- * under some choice. It holds up no review.
+ * Only the reader's own questions wait for an AI choice, so the step shows only where Hephaestus can
+ * answer under some choice. A missing choice holds up no review.
  */
 function aiChoiceRow(
 	{ onboarding }: GetStartedFacts,

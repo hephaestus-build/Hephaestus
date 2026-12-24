@@ -296,6 +296,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> resolver.resolve(first.getId(), List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
+        // A caller that takes the conflict as an answer still commits its own transaction.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> assertThatThrownBy(() -> resolver.accountFor(identity(canonical, "42", null)))
+                                .isInstanceOf(ResponseStatusException.class));
     }
 
     @Test

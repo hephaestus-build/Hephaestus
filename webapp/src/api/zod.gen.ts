@@ -5440,6 +5440,7 @@ export const zReviewReadinessBlocker = z.enum([
 	"NO_AI",
 	"OUTSIDE_REVIEW_SCOPE",
 	"NOT_ELIGIBLE",
+	"NO_IN_HOUSE_MODEL",
 	"NO_MODEL",
 	"NO_PRACTICE",
 	"ON_REQUEST_ONLY",

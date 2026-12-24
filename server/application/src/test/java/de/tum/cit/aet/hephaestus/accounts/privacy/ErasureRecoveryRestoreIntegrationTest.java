@@ -1880,15 +1880,19 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long refused = member();
         long answeredLater = member();
         long firstRefusal = member();
-        long unanswered = member();
+        long firstInHouse = member();
+        long cloudThenInHouse = member();
+        long inHouseThenRefused = member();
         long refusedBefore = member();
         // Only an active account chooses how Hephaestus may use AI.
         jdbc.update(
-                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?, ?, ?, ?)",
+                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?, ?, ?, ?, ?, ?)",
                 refused,
                 answeredLater,
                 firstRefusal,
-                unanswered,
+                firstInHouse,
+                cloudThenInHouse,
+                inHouseThenRefused,
                 refusedBefore);
         Instant backedUpAt = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
         Instant laterAnswer = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
@@ -1900,11 +1904,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         directory.setAiChoice(refused, AiChoice.NO_AI, "2026-12-24");
         directory.setAiChoice(answeredLater, AiChoice.NO_AI, "2026-12-23");
         directory.setAiChoice(firstRefusal, AiChoice.NO_AI, "2026-12-23");
-        directory.setAiChoice(unanswered, AiChoice.CLOUD, "2026-12-23");
-        directory.setAiChoice(unanswered, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(firstInHouse, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(cloudThenInHouse, AiChoice.CLOUD, "2026-12-23");
+        directory.setAiChoice(cloudThenInHouse, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(inHouseThenRefused, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(inHouseThenRefused, AiChoice.NO_AI, "2026-12-23");
         directory.setAiChoice(refusedBefore, AiChoice.CLOUD, "2026-12-23");
         directory.setAiChoice(refusedBefore, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         Instant refusedAt = directory.find(refused).orElseThrow().aiChoiceAt();
+        Instant firstInHouseAt = directory.find(firstInHouse).orElseThrow().aiChoiceAt();
+        Instant cloudThenInHouseAt =
+                directory.find(cloudThenInHouse).orElseThrow().aiChoiceAt();
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(aiChoiceFacts(mark));
@@ -1914,9 +1924,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         restoreAiChoice(answeredLater, AiChoice.CLOUD, laterAnswer);
         restoreAiChoice(refusedBefore, AiChoice.NO_AI, backedUpAt);
         jdbc.update(
-                "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL, ai_choice_wording = NULL WHERE id IN (?, ?)",
+                "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL, ai_choice_wording = NULL WHERE id IN (?, ?, ?, ?)",
                 firstRefusal,
-                unanswered);
+                firstInHouse,
+                cloudThenInHouse,
+                inHouseThenRefused);
         recover(manifest);
 
         assertThat(directory.find(refused).orElseThrow())
@@ -1932,11 +1944,18 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(directory.find(firstRefusal).orElseThrow().aiChoice())
                 .as("a first answer, which the restored account does not hold")
                 .isEqualTo(AiChoice.NO_AI);
-        assertThat(directory.find(unanswered).orElseThrow().aiChoice())
-                .as("In-house permits a model that an account without an answer does not")
-                .isNull();
+        assertThat(directory.find(firstInHouse).orElseThrow())
+                .as("without the answer, a team review could use a model that is not In-house")
+                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .containsExactly(AiChoice.IN_HOUSE_ONLY, firstInHouseAt);
+        assertThat(directory.find(cloudThenInHouse).orElseThrow())
+                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .containsExactly(AiChoice.IN_HOUSE_ONLY, cloudThenInHouseAt);
+        assertThat(directory.find(inHouseThenRefused).orElseThrow().aiChoice())
+                .as("the last of two facts for an account without an answer")
+                .isEqualTo(AiChoice.NO_AI);
         assertThat(directory.find(refusedBefore).orElseThrow())
-                .as("a fact never permits more than the restored database does")
+                .as("In-house never replaces No AI")
                 .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.NO_AI, backedUpAt);
     }
