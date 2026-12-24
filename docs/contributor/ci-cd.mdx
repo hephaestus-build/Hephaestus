@@ -54,7 +54,7 @@ Workflow lint
 Security / Dependencies, secrets and policy
 Image advisories
 Pinned upstream images
-Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories, Webapp story plays (1) … Webapp story plays (4)
+Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories, Webapp story plays
 Server package
 Build / Generated API, Database migrations, PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 8) … Integration (8 of 8)
@@ -103,7 +103,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, ADR confirmations, retired terms, docs addresses, faults in tests. The Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
 | Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build and [affected renders](#visual-review)                                                                                                                             | `vp run test:webapp:stories`                                             |
-| Quality → Webapp story plays (1) to (4) | Every story of the built Storybook in a plain frame, as the Storybook interface and Chromatic open it, one quarter of the stories per shard. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
+| Quality → Webapp story plays | Every story of the built Storybook in a plain frame, as the Storybook interface opens it. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
 | Quality → Extension                                                     | `vp check` for `extension/`, ADR confirmations, retired terms, docs addresses, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Windows                                                       | Every gate that needs neither Gradle, Docker nor the agent sandbox, on `windows-latest`, uncached                                                                                                         | `vp run --no-cache ci:windows`                                           |
 | Quality → Evals tests | The tests of the `evals` package, only for a pull request and a merge group ([Folder owners](#folder-owners)) | `vp run test:evals` |
@@ -268,17 +268,28 @@ A pull request in the [light tier](#light-tier-for-stacked-layers) or the [draft
 A change outside the filter, such as a component or a dependency, can still break a play in a plain frame.
 `CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure shows in the [main status](#main-status) issue.
 
-Each shard builds Storybook, then opens its quarter of the stories at their own viewport, or at 1440 × 900.
-The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s. This leaves room above the slowest shard and stays under the job limit of 20 minutes.
+The job builds Storybook, then opens each story at its own viewport, or at 1440 × 900.
+Each worker keeps one document for each viewport and switches stories in it, as the Storybook interface does.
+The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s, which is less than the job limit of 20 minutes.
+
+At each switch, the check compares the page with the page before its first story.
+It compares the attributes of `<html>` and `<body>`, the elements in `<body>` and the address.
+If a story left something there, the next story opens in a new document, and the report names both.
+The check cannot see a global variable, a timer or a listener that a story leaves.
+
+Code that a page loads on first use runs one time in each document.
+A story that opens an overlay, such as a dialog, a menu or a tooltip, thus opens again in a new document.
+It must pass both times.
+The check does not see a fault of a first use in a story that opens no overlay, unless that story is the first in its document.
+
+The accessibility scan is off in this check, because the story tests own its result.
 
 A story that names a viewport which the preview does not define fails: the story tests would render it at another width than it claims.
 A play fails when it throws, or when an error escapes it, such as a rejected promise or a timer callback that throws.
-A shard that selects no story fails too.
+A run that selects no story fails too.
 
 Each story that fails opens once more after the others, alone, in a new browser context.
-A play or render that throws fails the job even if it then passes.
-A load failure fails the job only when it fails again.
-A load failure is a timeout, a module that the page could not fetch, or a missing frame with no other console error.
+The job fails even if the story then passes.
 The report shows both attempts.
 
 To check one story, build Storybook and run `node scripts/ci-browser.ts node scripts/check-story-plays.ts webapp/storybook-static --only <story-id>`.

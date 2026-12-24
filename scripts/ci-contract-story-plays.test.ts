@@ -9,7 +9,6 @@ import { type Document, isCollection } from "yaml";
 import {
 	evaluateTierOutput,
 	jobRuns,
-	namedStep,
 	parseDocument,
 	runScript,
 	step,
@@ -75,41 +74,29 @@ void test("a pull request and a merge group run the selected plays; a push to ma
 	);
 });
 
-void test("four independent shards each build Storybook and check their quarter under a deadline", async () => {
+void test("one job builds Storybook and checks every story under a deadline", async () => {
 	const plays = ["jobs", "webapp-story-plays"];
 	assert.equal(quality.getIn([...plays, "name"]), "Webapp story plays");
-	assert.equal(quality.getIn([...plays, "strategy", "fail-fast"]), false);
-	assert.deepEqual(
-		asArray(at(quality, [...plays, "strategy", "matrix", "shard"]), "shards"),
-		[1, 2, 3, 4],
-	);
+	assert.equal(quality.hasIn([...plays, "strategy"]), false);
 	const build = runScript(quality, plays, "Build Storybook");
 	assert.match(build, /vp run --filter webapp build-storybook/u);
 	const check = runScript(quality, plays, "Open every story in a plain frame");
-	// ci-deadline.ts runs a `vp` task, and ci-browser.ts carries the shard into the browser image.
+	// ci-deadline.ts runs a `vp` task.
 	assert.match(
 		check,
 		/^node scripts\/ci-browser\.ts node scripts\/ci-deadline\.ts \d+ vp run ci:webapp-story-plays$/u,
 	);
-	assert.equal(
-		namedStep(quality, plays, "Open every story in a plain frame").getIn([
-			"env",
-			"HEPHAESTUS_NODE_TEST_SHARD",
-		]),
-		`\${{ matrix.shard }}/4`,
-	);
 	assert.match(
 		await readFile("vite.config.ts", "utf8"),
-		/"ci:webapp-story-plays": run\(\s*`node scripts\/check-story-plays\.ts webapp\/storybook-static --shard \$\{webappTestShard\}`,?\s*\)/u,
+		/"ci:webapp-story-plays": run\(\s*"node scripts\/check-story-plays\.ts webapp\/storybook-static",?\s*\)/u,
 	);
-	assert.match(await readFile("scripts/ci-browser.ts", "utf8"), /"HEPHAESTUS_NODE_TEST_SHARD"/u);
 	const deadline = Number(/ci-deadline\.ts (?<seconds>\d+)/u.exec(check)?.groups?.seconds);
 	const limit = Number(quality.getIn([...plays, "timeout-minutes"]));
 	assert.ok(
 		deadline < limit * 60,
 		"the deadline names a hung check before the job limit cancels it",
 	);
-	// The Quality stage's own cancel job in cicd.yml ends a merge group whose shard failed. A nested
+	// The Quality stage's own cancel job in cicd.yml ends a merge group whose job failed. A nested
 	// one would add a sidebar level and a job per leg.
 	const jobs = Object.keys(asRecord(asRecord(quality.toJSON(), "quality").jobs, "quality jobs"));
 	assert.deepEqual(
