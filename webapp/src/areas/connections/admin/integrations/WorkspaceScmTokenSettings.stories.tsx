@@ -30,8 +30,9 @@ export const Empty = meta.story({
 });
 
 export const ReconnectGitLab = meta.story({
-	args: { providerLabel: "GitLab", reconnect: true },
+	args: { providerLabel: "GitLab", reconnectAccount: "acme/coursework" },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/to the GitLab group acme\/coursework with/u)).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Access token" })).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toBeDisabled();
@@ -39,14 +40,32 @@ export const ReconnectGitLab = meta.story({
 	},
 });
 
+/** A token connection reads only the repositories that an admin adds, so the card says to add them again. */
+export const ReconnectGitHub = meta.story({
+	args: { reconnectAccount: "acme" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Personal access token" })).toBeVisible();
+		await expect(canvas.getByText(/to the GitHub account acme with/u)).toBeVisible();
+		await expect(canvas.getByText(/add each repository to monitor again/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Reconnect GitHub" })).toBeDisabled();
+	},
+});
+
+export const ReconnectGitHubError = meta.story({
+	args: { reconnectAccount: "acme", error: {} },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not reconnect GitHub. Try again.")).toBeVisible();
+	},
+});
+
 export const ReconnectingGitLab = meta.story({
-	args: { providerLabel: "GitLab", reconnect: true, pending: true },
+	args: { providerLabel: "GitLab", reconnectAccount: "acme/coursework", pending: true },
 });
 
 export const ReconnectGitLabError = meta.story({
 	args: {
 		providerLabel: "GitLab",
-		reconnect: true,
+		reconnectAccount: "acme/coursework",
 		error: new Error("The token cannot read this group."),
 	},
 });
@@ -158,8 +177,7 @@ export const FailedReplacementKeepsDraft = meta.story({
 export const SuccessfulReplacement = meta.story({
 	play: async ({ canvas }) => {
 		const input = canvas.getByLabelText("New personal access token");
-		await userEvent.type(input, "replacement-token");
-		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await userEvent.type(input, "replacement-token{Enter}");
 		await waitFor(async () => expect(input).toHaveValue(""));
 	},
 });

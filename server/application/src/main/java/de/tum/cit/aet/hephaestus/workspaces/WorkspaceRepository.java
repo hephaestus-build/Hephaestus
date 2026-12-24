@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -37,6 +39,26 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             @Param("workspaceId") long workspaceId,
             @Param("first") @Nullable LocalDate first,
             @Param("until") LocalDate until);
+
+    @Modifying
+    @Query(value = """
+        UPDATE workspace SET recovered_research_periods = CAST(
+            CAST(recovered_research_periods AS datemultirange)
+            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
+        WHERE id = :workspaceId AND CAST(recovered_research_periods AS datemultirange)
+            @> daterange(CAST(:first AS date), CAST(:until AS date), '[)')
+        """, nativeQuery = true)
+    int releaseResearchDays(
+            @Param("workspaceId") long workspaceId,
+            @Param("first") @Nullable LocalDate first,
+            @Param("until") LocalDate until);
+
+    @Query(value = """
+        SELECT w.id, lower(period), upper(period)
+        FROM workspace w, unnest(CAST(w.recovered_research_periods AS datemultirange)) AS period
+        ORDER BY w.id, period
+        """, nativeQuery = true)
+    List<RecoveredResearchPeriods.Period> findRecoveredResearchPeriods();
 
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
@@ -323,6 +345,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<DueErasure> findDueForErasure(@Param("now") Instant now);
 
+    /**
+     * The owners of each team workspace that is not closed, whatever the state of their accounts: one row for each owner,
+     * and one row without an owner where there is none.
+     */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceOwner(w.id, m.id.accountId)
+        FROM Workspace w
+        LEFT JOIN Membership m ON m.workspace = w AND m.leftAt IS NULL
+          AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
+        WHERE w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+          AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.closingAt IS NULL
+        """)
+    List<WorkspaceOwner> findOwnersOfOpenTeamWorkspaces();
+
     /** The earliest erasure date of a closed workspace, passed or not. */
     @Query("""
         SELECT MIN(w.eraseAfter) FROM Workspace w
@@ -330,4 +367,17 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
           AND w.closingAt IS NOT NULL
         """)
     Optional<Instant> findEarliestErasureDate();
+
+    /** The closed workspaces without an erasure date. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
+            w.id, w.closingAt,
+            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN TRUE ELSE FALSE END)
+        FROM Workspace w
+        WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
+          AND w.closingAt IS NOT NULL
+          AND w.eraseAfter IS NULL
+        ORDER BY w.id
+        """)
+    List<ClosedWorkspaces.Undecided> findClosedUndecided();
 }

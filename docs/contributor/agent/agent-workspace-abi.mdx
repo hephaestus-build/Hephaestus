@@ -21,7 +21,6 @@ For a practice review, the server renders one disposable folder for an owned exe
 │   └── people/                      # Permitted account context.
 ├── repos/                           # Read-only repository working copies.
 ├── inputs/
-│   ├── history/results.json         # Authorized prior results.
 │   └── practices/                   # Pinned practices and criteria.
 ├── work/
 │   ├── practice-scripts/
@@ -56,9 +55,13 @@ It checks the gzip stream before extracting any files.
 ## Practice inputs
 
 Each practice gets one `<slug>.inputs.json` record.
-It contains contractVersion 3, kind, unknown domain item, About, practice identity, scope, review metadata and previous result metadata.
+It contains contractVersion 3, kind, unknown domain item, About, practice identity, scope and review metadata.
+The record holds no earlier result of the practice.
 The host supplies decimal-string bigint IDs, UUIDs and the pinned version.
 Custom code cannot select another workspace, developer or assignment.
+
+The image reads the record strictly. A change to its fields raises `TaskEnvelope.SCHEMA_VERSION` and `SUPPORTED_SCHEMA_VERSION` together.
+Thus a server and an image of different versions stop before a model call, with exit 42 and the reason `schema_version`.
 
 The core toolkit defines the result and host capabilities.
 A domain kit validates the item before it offers domain evidence helpers.

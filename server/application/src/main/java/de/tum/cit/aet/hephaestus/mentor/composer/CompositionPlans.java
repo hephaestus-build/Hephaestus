@@ -69,13 +69,26 @@ public class CompositionPlans {
                 .register(meters);
     }
 
-    /** What one attempt composes: its identity, the request it composes for and the admitted results. */
+    /**
+     * What one attempt composes: its identity, the request it composes for and the admitted results.
+     *
+     * @param privateFailure why the private read failed, or null when it did not
+     */
     @SuppressWarnings("ArrayRecordComponent") // routing narrows a parsed request, so each reader parses its own
     record Plan(
             ResultAdmissionService.AdmissionIdentity identity,
             byte[] requestBytes,
             PrivateFeedback.Request request,
-            Admission state) {}
+            Admission state,
+            @Nullable RuntimeException privateFailure) {
+        /**
+         * Private feedback needs the read that failed, so its step fails as the read did and another attempt composes it.
+         * An answer that nothing is open would withhold it for good when the closing's own read works again.
+         */
+        void requirePrivateRead() {
+            if (privateFailure != null) throw privateFailure;
+        }
+    }
 
     /** The attempt's plan, or null when the review has no destination to compose or no admitted result. */
     @Nullable
@@ -129,14 +142,23 @@ public class CompositionPlans {
         if (requestBytes == null) return null;
         var request = PrivateFeedback.Request.of(mapper.readTree(requestBytes)).orElse(null);
         if (request == null) return null;
-        var state = admitted(job, own, beforeAnswers);
+        var decided = decided(job, own);
+        var read = beforeAnswers
+                ? compositionAdmissions.beforeAnswers(job)
+                : compositionAdmissions.compositionAdmission(job);
+        var state = Admission.of(mapper.valueToTree(read.response()), decided)
+                .forComposition(read.answeredProblems(), read.nothingNew());
         if (state.results().isEmpty()
                 && state.nothingNew().isEmpty()
                 && state.unavailablePrivate().isEmpty()) return null;
-        return new Plan(identity, requestBytes, request, state);
+        return new Plan(identity, requestBytes, request, state, read.privateFailure());
     }
 
-    /** The retained inputs a session renders from, with what the turns read of them. */
+    /**
+     * The retained inputs a session renders from, with what the turns read of them.
+     *
+     * @param notReached the practices with no admitted result, which only a private turn may name
+     */
     record Basis(
             ComposerFiles files,
             CapturedWork captured,
@@ -168,7 +190,7 @@ public class CompositionPlans {
                 folderIndex,
                 practiceIndex,
                 ComposerTurns.practiceSlugs(practiceIndex),
-                ComposerTurns.notReached(practiceIndex, plan.state()));
+                ComposerTurns.notReached(practiceIndex, plan.state().admittedPractices()));
     }
 
     private ReviewAttemptCustody.Retained read(ReviewJob job) {
@@ -180,8 +202,8 @@ public class CompositionPlans {
         }
     }
 
-    /** The admitted results with what each destination's prepared pieces decide, without the results in {@code own}. */
-    private Admission admitted(ReviewJob job, Map<String, Set<String>> own, boolean beforeAnswers) {
+    /** The results that each destination's prepared pieces decide, without the results in {@code own}. */
+    private Map<String, Set<String>> decided(ReviewJob job, Map<String, Set<String>> own) {
         var decided = new LinkedHashMap<String, Set<String>>();
         compositionAdmissions.privateProgress(job).decidedByDestination().forEach((destination, results) -> {
             var ids = new LinkedHashSet<String>();
@@ -189,10 +211,6 @@ public class CompositionPlans {
             ids.removeAll(own.getOrDefault(destination.name(), Set.of()));
             decided.put(destination.name(), ids);
         });
-        var read = beforeAnswers
-                ? compositionAdmissions.beforeAnswers(job)
-                : compositionAdmissions.compositionAdmission(job);
-        return Admission.of(mapper.valueToTree(read.response()), decided)
-                .forComposition(read.answeredProblems(), read.nothingNew());
+        return decided;
     }
 }

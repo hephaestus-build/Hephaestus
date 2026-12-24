@@ -21,4 +21,10 @@ public record TeamProjectJoinLinkDTO(
                         + " the workspace's members come from a provider roster sync, which would remove a person"
                         + " who joined by the link at its next run",
                 requiredMode = RequiredMode.REQUIRED)
-        boolean onlyCurrentMembersCanJoin) {}
+        boolean onlyCurrentMembersCanJoin) {
+    @Override
+    public String toString() {
+        return "TeamProjectJoinLinkDTO[token=***, createdAt=" + createdAt + ", expiresAt=" + expiresAt
+                + ", onlyCurrentMembersCanJoin=" + onlyCurrentMembersCanJoin + "]";
+    }
+}

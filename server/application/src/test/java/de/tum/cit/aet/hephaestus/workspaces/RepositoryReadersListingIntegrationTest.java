@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -782,6 +783,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(readers(lower)).containsExactly(reader);
         long higherGeneration = generation(higher);
         long lowerGeneration = generation(lower);
+        HeapOrder.store("repository_to_monitor", List.of(higher.getId(), lower.getId()));
 
         // Pause the removal at its first lock. A suspension that takes the smaller monitor id first
         // now holds the second row that the removal needs, and neither transaction can commit.
@@ -800,10 +802,14 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         CompletableFuture<Integer> suspension;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            suspension = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
-                            + " ?",
-                    workspace));
+            suspension = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
+                jdbc.execute("SET LOCAL enable_indexscan = off");
+                jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                return jdbc.update(
+                        "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
+                                + " ?",
+                        workspace);
+            })));
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
         } finally {
             release.countDown();
@@ -833,6 +839,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             assertThat(provider.deferUnavailableRepository(workspace, monitor.getId()))
                     .isTrue();
         }
+        HeapOrder.store("repository_to_monitor", List.of(higher.getId(), lower.getId()));
 
         // Pause suspension at its first monitor. A heap scan would hold the higher native id while waiting here.
         var suspension = HeldTransaction.holdIn(
@@ -897,6 +904,22 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(revocation.get()).isOne();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         assertThat(readers(monitor)).isEmpty();
+        assertScopeSaved(monitor);
+    }
+
+    @Test
+    void shouldSaveGeneratedPathsWhileAReviewScopeInsertIsUncommitted() throws Exception {
+        var monitor = monitor("paths-during-scope");
+        long workspace = scope(monitor);
+        var paths = List.of("build/**");
+        var insert = holdScopeInsert(monitor);
+        // The insert holds a key share lock on the workspace and on the monitor. Only the monitor lock is under test.
+        var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
+                status -> commands.patchGeneratedPaths(workspace, Map.of(monitor.getId(), paths))));
+        insert.commitAfter(edit, () -> assertThat(edit).isCompleted());
+
+        assertThat(monitors.findById(monitor.getId()).orElseThrow().getGeneratedPaths())
+                .isEqualTo(paths);
         assertScopeSaved(monitor);
     }
 

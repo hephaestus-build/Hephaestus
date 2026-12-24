@@ -191,7 +191,7 @@ jobs:
           node scripts/kubernetes-cluster.ts turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
             --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
       # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs.
-      # Nightly and relevant pull requests opt in; merge groups keep the destructive drill off their path.
+      # The nightly run opts in, and so does each cluster run of a change to the drill's inputs.
       - name: Back up, then restore to a point in time
         if: ${{ inputs.backup-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
         run: node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" --pod-cidr 10.42.0.0/16

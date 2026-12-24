@@ -7,8 +7,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
  */
 public enum RowSweepRule {
     /**
-     * KR-08: deletes a purged workspace's conversations. Changes {@code conversation_entry}, {@code conversation_turn},
-     * {@code conversation}.
+     * KR-08: deletes a purged workspace's conversations and the kept places of its deleted feedback copies (#5584).
+     * Changes {@code conversation_entry}, {@code conversation_turn}, {@code conversation},
+     * {@code feedback_copy_location}.
      */
     WORKSPACE_PURGE(true),
 
@@ -19,8 +20,9 @@ public enum RowSweepRule {
     EXPIRED_EXPORTS(false),
 
     /**
-     * KR-08: moves an unclaimed account's conversations to the account that claimed it. Reads {@code account},
-     * {@code agent_run}; changes {@code conversation_entry}, {@code conversation_turn}, {@code conversation}.
+     * KR-08: moves an unclaimed account's conversations, and the kept places of its deleted feedback copies (#5584), to
+     * the account that claimed it. Reads {@code account}, {@code agent_run}; changes {@code conversation_entry},
+     * {@code conversation_turn}, {@code conversation}, {@code feedback_copy_location}.
      */
     ACCOUNT_ABSORB(true),
 

@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -284,13 +285,17 @@ class GitHubTokenCheckTest extends BaseUnitTest {
 
     private Answer checkAccount(HttpStatus status, String body, String... headers) {
         answers.put("/users/octo", answer(status, body, headers));
+        return checkAccount(null);
+    }
+
+    private Answer checkAccount(@Nullable String id) {
         ExchangeFilterFunction github = (request, _) -> {
             asked.add(request.url().getPath());
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
             return Objects.requireNonNull(answers.get(request.url().getPath()));
         };
         return new GitHubTokenCheck(GitHubCallsFixture.over(github, "the token of a connection"), Duration.ofSeconds(5))
-                .check(new Question("https://github.com", TOKEN, null, "octo", List.of(), Set.of()));
+                .check(new Question("https://github.com", TOKEN, id, "octo", List.of(), Set.of()));
     }
 
     /** A person stored as an organization would keep their name after their erasure, so GitHub decides the type. */
@@ -298,9 +303,38 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     @CsvSource({"Organization, ORG", "User, USER"})
     void shouldTakeTheTypeOfTheNamedAccountFromGitHub(String type, AccountType expected) {
         assertThat(checkAccount(HttpStatus.OK, "{\"id\":42,\"type\":\"" + type + "\"}"))
-                .isEqualTo(new Answer.Confirmed(new GitHubPatConfig(null), new Account("octo", expected), List.of()));
+                .isEqualTo(
+                        new Answer.Confirmed(new GitHubPatConfig(null, 42L), new Account("octo", expected), List.of()));
 
         assertThat(asked).containsExactly("/users/octo");
+    }
+
+    /** The login "octo" belongs to somebody else since then, and nothing asks for it. */
+    @Test
+    void shouldFindTheStoredAccountUnderItsPresentLogin() {
+        answers.put("/user/42", answer(HttpStatus.OK, "{\"id\":42,\"login\":\"octo-labs\",\"type\":\"Organization\"}"));
+
+        assertThat(checkAccount("42"))
+                .isEqualTo(new Answer.Confirmed(
+                        new GitHubPatConfig(null, 42L), new Account("octo-labs", AccountType.ORG), List.of()));
+
+        assertThat(asked).containsExactly("/user/42");
+    }
+
+    @Test
+    void shouldSayThatTheStoredAccountIsGone() {
+        answers.put("/user/42", notFound());
+
+        assertThat(checkAccount("42"))
+                .isEqualTo(new Answer.Refused("GitHub no longer has the account octo of this workspace,"
+                        + " so this workspace cannot connect to it again."));
+    }
+
+    @Test
+    void shouldNotConfirmTheStoredAccountWithoutItsPresentLogin() {
+        answers.put("/user/42", answer(HttpStatus.OK, "{\"id\":42,\"type\":\"Organization\"}"));
+
+        assertUnanswered(checkAccount("42"));
     }
 
     @ParameterizedTest

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -46,9 +45,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
+// An export reads every problem of the scan, so it gets longer than one page read (PageReadSnapshot).
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 300)
 public class ScanExportService {
-    private final ScanQueryService query;
+    private final ScanReportQueryService query;
     private final ScanReportItemsService items;
     private final ScanReportService reports;
     private final ScanEvidencePolicy eligibility;
@@ -65,7 +65,7 @@ public class ScanExportService {
         var review = reports.requireShown(workspaceId, id);
         reports.requireRaw(review);
         if (!review.getStatus().isTerminal())
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Wait for the scan to finish before exporting.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Wait for the review to finish before exporting.");
         var frozen = reports.recorded(review);
         // SARIF locates each problem in a file. A practice of the repository itself has no file, so its problems stay
         // in the report, and the export counts them instead of listing them (ADR 0167 decision 5).
@@ -77,8 +77,8 @@ public class ScanExportService {
                 .filter(practice -> !itemLevel.contains(Long.parseLong(practice.practiceId())))
                 .toList();
         long itemLevelProblems = 0;
-        var summary = query.summary(review);
-        if (summary.repository().url() == null)
+        var repositoryUrl = query.repositoryUrl(review);
+        if (repositoryUrl == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
         // Judged at export time, not when the scan ran, from the visibility Hephaestus last recorded and its
         // confirmation window (ADR 0125 decision 7).
@@ -263,7 +263,7 @@ public class ScanExportService {
                 id,
                 workspaceId,
                 review.getItemId(),
-                summary.repository().url(),
+                repositoryUrl,
                 Objects.requireNonNull(review.getItemVersion()),
                 ProblemComparison.sha256(json.writeValueAsString(selectors)),
                 method.modelDigest(),

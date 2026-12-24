@@ -160,6 +160,28 @@ export const Connected = meta.story({
 	},
 });
 
+/** The server does not answer at its address any more, so the card knows nothing about the key. It says how to follow. */
+export const ServerMoved = meta.story({
+	args: {
+		connected: true,
+		disconnectTarget: target,
+		connectionState: "ACTIVE",
+		connectionLabel: "Acme Wiki",
+		tokenState: {
+			status: "error",
+			error: new Error("Outline does not answer"),
+			pending: false,
+			onRetry: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/If your Outline has a new address/u)).toBeVisible();
+		await expect(canvas.getByText(/the answers from Hephaestus that used them/u)).toBeVisible();
+		await expect(canvas.queryByText(/outline accepts this key/iu)).not.toBeInTheDocument();
+		await expect(canvas.getByRole("button", { name: "Disconnect Outline…" })).toBeEnabled();
+	},
+});
+
 /** A key created without an expiry — nothing to warn about, so it stays a muted fact. */
 export const TokenNeverExpires = meta.story({
 	args: {
@@ -223,8 +245,7 @@ export const ReplaceKey = meta.story({
 	play: async ({ args, canvas }) => {
 		const replace = canvas.getByRole("button", { name: "Replace key" });
 		await expect(replace).toBeDisabled();
-		await userEvent.type(canvas.getByLabelText("Replace API key"), "ol_api_new");
-		await userEvent.click(replace);
+		await userEvent.type(canvas.getByLabelText("Replace API key"), "ol_api_new{Enter}");
 		await expect(args.onReplaceToken).toHaveBeenCalledWith("ol_api_new");
 		await expect(args.onDisconnect).not.toHaveBeenCalled();
 	},

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -75,6 +76,16 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
 
         assertThat(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX)
                 .endsWith("/" + constant(imports, "SCRIPT_FOLDER").replace("\"", "") + "/");
+    }
+
+    @Test
+    void shouldKnowALeftOutMessageByTheWordsTheCaptureStages() throws IOException {
+        String toolkit = Files.readString(
+                repoFile("docker/agents/practice-scripts/lib/core/left-out.ts"), StandardCharsets.UTF_8);
+
+        assertThat(constant(toolkit, "LEFT_OUT_MESSAGE")).isEqualTo("\"" + LeftOutWords.MARKER + "\"");
+        assertThat(resource("agent/pi-orchestrator.md")).contains("`" + LeftOutWords.MARKER + "`");
+        assertThat(resource("agent/pi-question-review.js")).contains(LeftOutWords.MARKER);
     }
 
     /** The initializer of a {@code const} declaration, as written. */

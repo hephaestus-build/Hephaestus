@@ -173,6 +173,9 @@ function gitGrep(directory: string, patterns: string[], revisions: string[] = []
 
 function repositories(base: string): Map<string, string> {
 	const sources = new Map<string, string>();
+	// In a clone without old file contents, `git grep` would fetch each file of the base in a request of its own.
+	// This diff fetches them together.
+	git("diff", "--shortstat", "--no-renames", base, "HEAD", "--", MAIN);
 	// The Spring Data type decides, not the file name: a query interface has another name, and an
 	// entity or a Spring Security store can end in `Repository`. A source imports the type or names it
 	// in full. Both trees, so that deleting a repository selects the database tests too.

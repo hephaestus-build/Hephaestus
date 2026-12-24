@@ -75,7 +75,7 @@ class GitHubTokenCheck implements TokenCheck {
         }
         GitHubCalls.Access github = calls.ofToken(question.token());
         String named = question.accountName();
-        if (named != null) return accountCalled(named, github);
+        if (named != null) return account(question.accountId(), named, github);
         Instant end = Instant.now().plus(limit);
         try {
             Account account = github.read(limit, Account.class, "/user").getBody();
@@ -110,23 +110,35 @@ class GitHubTokenCheck implements TokenCheck {
         return new Answer.Refused(NO_REPOSITORY);
     }
 
-    /** GitHub refuses a bad token on every read, so one read confirms the token and names the account. */
-    private Answer accountCalled(String login, GitHubCalls.Access github) {
+    /**
+     * GitHub refuses a bad token on every read, so one read confirms the token and names the account. The ID finds the
+     * account under its present login. The old login can belong to somebody else since then.
+     */
+    private Answer account(@Nullable String id, String login, GitHubCalls.Access github) {
         Account account;
         try {
-            account = github.read(limit, Account.class, "/users/{login}", login).getBody();
+            account = (id == null
+                            ? github.read(limit, Account.class, "/users/{login}", login)
+                            : github.read(limit, Account.class, "/user/{id}", id))
+                    .getBody();
         } catch (RuntimeException failure) {
             return withoutAccount(
                     replyTo(failure),
                     "GitHub does not let this token read " + login + ". Check the permissions of the token. If the"
                             + " organization uses single sign-on, authorize the token for it on GitHub. Then try again in"
                             + " a few minutes.",
-                    "GitHub has no organization or person with the name " + login + ". Check the name.");
+                    id == null
+                            ? "GitHub has no organization or person with the name " + login + ". Check the name."
+                            : "GitHub no longer has the account " + login
+                                    + " of this workspace, so this workspace cannot connect to it again.");
         }
         if (account == null || account.id() <= 0 || account.type() == null) return UNANSWERED;
+        String present = id == null ? login : account.login();
+        if (present == null || present.isBlank()) return UNANSWERED;
         // GitHub's own type. A person stored as an organization would keep their name after their erasure.
         AccountType type = "Organization".equals(account.type()) ? AccountType.ORG : AccountType.USER;
-        return new Answer.Confirmed(new GitHubPatConfig(null), new TokenCheck.Account(login, type), List.of());
+        return new Answer.Confirmed(
+                new GitHubPatConfig(null, account.id()), new TokenCheck.Account(present, type), List.of());
     }
 
     /**
@@ -181,7 +193,8 @@ class GitHubTokenCheck implements TokenCheck {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Account(long id, @Nullable String type) {}
+    private record Account(
+            long id, @Nullable String login, @Nullable String type) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Repository(long id) {}

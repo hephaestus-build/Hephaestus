@@ -25,7 +25,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
-/** One source-role relation for exact scope selection and post-sync processing admission. */
+/**
+ * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} answers with every role, for person
+ * scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects} answer for read
+ * admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
+ */
 @Component
 @RequiredArgsConstructor
 public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
@@ -41,6 +45,17 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         UNION ALL SELECT pull_request_id,author_id FROM pull_request_review
         UNION ALL SELECT pull_request_id,resolved_by_id FROM pull_request_review_thread
         UNION ALL SELECT pull_request_id,author_id FROM pull_request_review_comment
+        UNION ALL SELECT cp.pull_request_id,c.author_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
+        UNION ALL SELECT cp.pull_request_id,c.committer_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
+        UNION ALL SELECT cp.pull_request_id,c.user_id FROM commit_pull_request cp JOIN commit_contributor c ON c.commit_id=cp.commit_id
+        """;
+
+    /** The role whose work the whole item is: its author. */
+    private static final String AUTHOR_ROLE = "SELECT id AS source_id,author_id AS user_id FROM issue\n";
+
+    /** The people whose work a pull request's change is: its author, and who wrote its commits. */
+    private static final String CHANGE_ROLES = """
+        SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT cp.pull_request_id,c.author_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
         UNION ALL SELECT cp.pull_request_id,c.committer_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
         UNION ALL SELECT cp.pull_request_id,c.user_id FROM commit_pull_request cp JOIN commit_contributor c ON c.commit_id=cp.commit_id
@@ -92,6 +107,64 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
     }
 
     /**
+     * The people whose own work the whole item is. Their refusal keeps it from AI reads; anyone else on it has only
+     * their own words left out. A submitted review is its reviewer's work; its pull request's title, description and
+     * comments are the words of others. Whether the item is of the workspace is the caller's check.
+     */
+    public List<PersonIdentity> subjectsForSource(long workspaceId, String itemKind, long sourceId) {
+        return Objects.requireNonNull(
+                subjectsForSources(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
+    }
+
+    /** {@link #subjectsForSource} of each of {@code sourceIds}, keyed by source id; every id has an entry. */
+    public Map<Long, List<PersonIdentity>> subjectsForSources(
+            long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        if (itemKind.equals(ScmItemEvents.ISSUE.value()) || itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+            return rolesForSources(AUTHOR_ROLE, workspaceId, itemKind, sourceIds);
+        // A repository or a file attributes no one; see identitiesForSource.
+        Map<Long, List<PersonIdentity>> subjects = new LinkedHashMap<>();
+        sourceIds.forEach(id -> subjects.put(id, List.of()));
+        if (!itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) || subjects.isEmpty()) return subjects;
+        jdbc.query(
+                """
+                SELECT review.id,u.provider_id,u.native_id::text FROM pull_request_review review
+                JOIN "user" u ON u.id=review.author_id
+                WHERE review.id=ANY(?)
+                """,
+                rs -> {
+                    subjects.put(
+                            rs.getLong(1),
+                            List.of(new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), null)));
+                },
+                new SqlArrayValue("bigint", subjects.keySet().toArray()));
+        return subjects;
+    }
+
+    /**
+     * The people whose work the change of each of {@code sourceIds} is, keyed by source id: for a pull request, or a
+     * submitted review of one, the pull request's author and the authors, committers and co-authors of its commits.
+     * Their refusal keeps the diff, the tree and the commit records from AI reads, and nothing else. An id without a
+     * change has no entry; no other item kind has one.
+     */
+    public Map<Long, List<PersonIdentity>> changeSubjects(
+            long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        Map<Long, Long> pulls = new HashMap<>();
+        if (itemKind.equals(ScmItemEvents.PULL_REQUEST.value())) sourceIds.forEach(id -> pulls.put(id, id));
+        else if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) && !sourceIds.isEmpty())
+            jdbc.query(
+                    "SELECT id,pull_request_id FROM pull_request_review WHERE id=ANY(?)",
+                    rs -> {
+                        pulls.put(rs.getLong(1), rs.getLong(2));
+                    },
+                    new SqlArrayValue("bigint", sourceIds.toArray()));
+        var people = rolesForSources(
+                CHANGE_ROLES, workspaceId, ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
+        Map<Long, List<PersonIdentity>> subjects = new HashMap<>();
+        pulls.forEach((id, pull) -> subjects.put(id, Objects.requireNonNull(people.get(pull))));
+        return subjects;
+    }
+
+    /**
      * {@link #identitiesForSource} of many issues or pull requests: their repositories and each repository's workspace
      * connection are read once, and the people of every source in one query. A source's people count only while its
      * repository is connected to the workspace or the workspace holds an item of it. A review's attribution is its pull
@@ -103,6 +176,11 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
             return PersonSourceIdentityContributor.super.identitiesForSources(workspaceId, itemKind, sourceIds);
+        return rolesForSources(ROLES, workspaceId, itemKind, sourceIds);
+    }
+
+    private Map<Long, List<PersonIdentity>> rolesForSources(
+            String roles, long workspaceId, String itemKind, Collection<Long> sourceIds) {
         Map<Long, List<PersonIdentity>> identities = new LinkedHashMap<>();
         sourceIds.forEach(id -> identities.put(id, new ArrayList<>()));
         if (identities.isEmpty()) return identities;
@@ -110,7 +188,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         var connected = connected(workspaceId, ids);
         // Constrain the union key directly. The joined issue filter alone does not reach every commit role branch.
         jdbc.query(
-                "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + ROLES + """
+                "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + roles + """
                     ) roles JOIN issue i ON i.id=roles.source_id
                     JOIN repository r ON r.id=i.repository_id
                     JOIN identity_provider p ON p.id=r.provider_id

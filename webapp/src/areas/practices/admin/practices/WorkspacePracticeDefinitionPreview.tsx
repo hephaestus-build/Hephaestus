@@ -27,6 +27,7 @@ import {
 	CodeBlockCopyButton,
 } from "@/components/ui/code-block";
 import { Separator } from "@/components/ui/separator";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 export interface WorkspacePracticeDefinitionPreviewProps {
 	slug: string;
@@ -162,11 +163,11 @@ export function WorkspacePracticeDefinitionPreview({
 						</DetailRow>
 					)}
 					<DetailRow label="Script">{script === null ? "Built-in" : "Practice script"}</DetailRow>
-					<DetailRow label="Scan support">
-						{scanSupported || scan !== null ? (
-							<Lines lines={scanLines(scan)} />
+					<DetailRow label="Repository reviews">
+						{scanSupported || scan !== null || kind === ITEM_KIND.repository ? (
+							<Lines lines={scanLines(scan, kind)} />
 						) : (
-							"Scans do not review this kind of work"
+							"Repository reviews do not cover this kind of work"
 						)}
 					</DetailRow>
 					{version !== undefined && <DetailRow label="Version">Version {version}</DetailRow>}

@@ -796,19 +796,18 @@ export const CANCEL_WORKFLOW = ".github/workflows/merge-group-cancel.yml";
 export const isCancelWorker = (worker: Record<string, unknown>) =>
 	worker.name === "Stop the merge group early" && worker.uses === `./${CANCEL_WORKFLOW}`;
 
-// The legs that take most of a merge group's runner time. In a merge group they start only after
-// Security passed, so a base-wide advisory ends the group before they take runners.
-export const HEAVY_LEGS = [
-	"server-package",
-	"Quality",
-	"Build",
-	"Test",
+// The leg that publishes images, and those that install or judge what it published. They start only
+// after Security passed or was not selected.
+export const PUBLISHED_IMAGE_LEGS = [
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
 	"Chart-upgrade",
 	"Sandbox-qualification",
 ];
+
+/** The legs that publish nothing. They run beside Security, whose verdict the gate still needs. */
+export const LEGS_BESIDE_SECURITY = ["Quality", "server-package", "Test", "Build", "Browser-tests"];
 
 /** The jobs that `cicd.yml` runs before the gate, in an order where each follows what it needs. */
 export const RUN_ORDER = [
@@ -892,3 +891,53 @@ export const ACTIONS_WRITE_GRANTS: Record<string, string> = {
 
 export const writesActions = (permissions: unknown) =>
 	permissions === "write-all" || (isRecord(permissions) && permissions.actions === "write");
+
+/** The `detect-changes` outputs that select each stage of a merge group, as the gate requires it. */
+export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
+	Security: ["any-code", "security-config", "release-images", "unfiltered"],
+	Quality: ["any-code", "android", "ios", "quality-config", "unfiltered"],
+	"workflow-lint": ["ci-config", "unfiltered"],
+	"feedback-eval": ["feedback-eval", "unfiltered"],
+	"server-package": [
+		"server-tests",
+		"api-clients",
+		"postgres-image",
+		"postgres-drill",
+		"build-config",
+		"kubernetes",
+		"server-image",
+		"all-images",
+		"e2e",
+		"extension-e2e",
+	],
+	Build: [
+		"server",
+		"api-clients",
+		"postgres-image",
+		"postgres-drill",
+		"build-config",
+		"unfiltered",
+	],
+	Test: ["server-tests"],
+	"Browser-tests": ["e2e", "extension-e2e", "unfiltered"],
+	"vulnerability-database": [
+		"release-images",
+		"release-preflight",
+		"server-image",
+		"agent-images",
+		"postgres-image",
+		"docker-config",
+		"kubernetes",
+		"all-images",
+	],
+	"upstream-images": ["release-images", "release-preflight", "unfiltered"],
+	Docker: [
+		"server-image",
+		"agent-images",
+		"postgres-image",
+		"docker-config",
+		"kubernetes",
+		"all-images",
+	],
+	Kubernetes: ["kubernetes"],
+};

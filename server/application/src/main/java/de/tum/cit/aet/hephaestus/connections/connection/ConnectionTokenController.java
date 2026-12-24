@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -38,6 +40,7 @@ public class ConnectionTokenController {
 
     private final ConnectionTokenReplacement tokens;
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PutMapping("/{connectionId}/token")
     @Operation(
             operationId = "replaceConnectionToken",

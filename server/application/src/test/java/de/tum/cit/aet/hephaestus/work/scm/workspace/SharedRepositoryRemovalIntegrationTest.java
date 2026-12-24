@@ -350,6 +350,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.findById(mirror.id())).isEmpty();
         assertThat(issues.existsById(mirror.issueId())).isFalse();
         assertThat(commits.existsById(mirror.commitId())).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_identity_resolution WHERE commit_id = ?",
+                        Long.class,
+                        mirror.commitId()))
+                .isZero();
     }
 
     private Tenant tenantMonitoring(Mirror... mirrors) {
@@ -404,7 +409,13 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
         commit.setRepository(repository);
+        commit.setAuthorEmail("waiting@example.test");
         commit = commits.saveAndFlush(commit);
+        // Its email waits for a connection that can ask about it.
+        jdbc.update("""
+                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
+                VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
+                """, repository.getId(), commit.getId());
         return new Mirror(repository, Objects.requireNonNull(issue.getId()), Objects.requireNonNull(commit.getId()));
     }
 

@@ -67,8 +67,8 @@ ConfigAuditEntryViewDTO.workspaceId  # identifier
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
-DeadLetterDTO.id  # identifier
-DeadLetterDTO.replayedBy  # the account that replayed it, an identifier
+FailedEventDTO.id  # identifier
+FailedEventDTO.replayedBy  # the account that replayed it, an identifier
 ContributorDTO.contributions  # contributions of one named project contributor
 ContributorDTO.id  # identifier
 ConversationDTO.latestSeq
@@ -98,6 +98,7 @@ DispatchHoldEvidenceDTO.full  # review queue holds
 DispatchHoldEvidenceDTO.spacing  # review queue holds
 DispatchHoldEvidenceDTO.starting  # review queue holds
 DutyBasis.event
+EmailStatusDTO.waitingForRetry  # emails that wait for another try
 ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
@@ -433,13 +434,7 @@ ScanCountsDTO.reused
 ScanCountsDTO.reviewed
 ScanCountsDTO.withheld
 ScanExcludedFileDTO.sizeBytes
-ScanPracticeRefDTO.number
 ScanPracticeReportDTO.number
-ScanProgressDTO.activeJobs
-ScanProgressDTO.listedPairs
-ScanProgressDTO.queuedJobs
-ScanProgressDTO.terminalPairs
-ScanSummaryDTO.practiceCount
 ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence

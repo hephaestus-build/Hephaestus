@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
@@ -52,6 +55,7 @@ public class SlackScopesController {
         this.slack = slack;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping
     @Operation(
             operationId = "getSlackScopes",
@@ -71,7 +75,7 @@ public class SlackScopesController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<SlackScopesDTO> getSlackScopes(WorkspaceContext workspace) {
         Grant grant = grants.find(workspace.id()).orElseThrow(SlackScopesController::notConnected);
-        String token = grants.token(grant).token();
+        String token = tokenOf(grant);
         Set<String> granted;
         try {
             granted = slack.grantedScopes(grant.teamId(), token);
@@ -84,6 +88,14 @@ public class SlackScopesController {
                 .filter(scope -> !granted.contains(scope))
                 .sorted()
                 .toList()));
+    }
+
+    private String tokenOf(Grant grant) {
+        try {
+            return grants.token(grant).token();
+        } catch (ConnectionEndedException ended) {
+            throw new SlackOAuthException("no_active_slack_connection", ended);
+        }
     }
 
     private static SlackOAuthException notConnected() {

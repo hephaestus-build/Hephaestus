@@ -189,9 +189,9 @@ Its aging is `hephaestus.agent.capacity.permit-aging` (30 seconds), because a ca
 
 A call pool represents one provider quota boundary across servers, models, and workspaces.
 Every model is in a pool. The database gives each model a pool of its own.
-An instance admin can move models into a shared pool.
+No supported interface puts models into one pool.
 A shared host name alone does not establish a shared quota.
-[AI providers](/admin/ai-providers#6-sharing-provider-capacity) gives the setup procedure.
+[AI providers](/admin/ai-providers#6-sharing-provider-capacity) tells how to read the pools.
 
 Every call takes a database grant before it reaches the provider.
 Each call has a band, which is its priority: `interactive`, `batch` or `background`.
@@ -251,7 +251,7 @@ Tokens per second of one stream give no such signal. They fall while a batch fil
 A burst of refusals or late calls lowers the limit once: only a call that started under the current limit can lower it.
 The same rule applies to a served call that raises it.
 The limit does not rise while calls do not fill it.
-An instance admin's maximum is a ceiling on the limit.
+A pool's `max_concurrent_calls`, when set, is a ceiling on the limit.
 
 A release grants waiting calls immediately.
 Servers send a pool-id hint through PostgreSQL after a release or grant.
@@ -406,7 +406,7 @@ The request UUID fences renewal and release.
 A late release cannot affect another call.
 An ended attempt cannot start a provider call after a capacity wait.
 
-Admission and administration reclaim grants that the server has not renewed within `hephaestus.llm.call-pools.permit-lease` (one minute by default).
+Admission reclaims grants that the server has not renewed within `hephaestus.llm.call-pools.permit-lease` (one minute by default).
 This lease is the bound on a provider connection that nobody can see anymore:
 
 - When a server process ends, its sockets close.
@@ -432,7 +432,6 @@ The pool limit can then be exceeded until those connections close.
 
 The expired grant cannot renew or debit a retry.
 Its provider rate debit remains for one minute after lease expiry.
-Pool edits, deletion, and membership changes wait for open requests, retained rate debits, and cooldowns to end.
 
 The cooldown follows the retry headers and never shortens an existing pause.
 A workspace-controlled connection can lower the limit and pause only a pool that its model has alone.
@@ -891,6 +890,21 @@ Each run kind that a sandbox drives has one `SandboxRunKind` bean from `agentrun
 
 Two kinds are registered: `REVIEW` measures a review, and `REVIEW_COMPOSE` composes its feedback.
 A `REVIEW_COMPOSE` run continues the `REVIEW` run of its review (`AgentRuns.continueAs`). Its epochs go on from the ended run, and it spends no attempt, because it is the next step of the work, not a retry.
+
+### Gateway description
+
+`server/agent-gateway.yaml` describes every HTTP route that a sandbox calls. It is generated from the controllers that carry `@SandboxRoute`, and it is not part of the public API in `server/openapi.yaml`.
+A sandbox can be older than the server that it calls. Thus, read the diff of this file as a change to a caller that you cannot update.
+
+After you change a sandbox route or one of its fields, run `vp run generate:api`. [Generated file drift](./ci-cd.mdx#generated-file-drift) fails a pull request whose file differs from the code.
+`AgentGatewayContract` adds the answers that all the routes share. A controller declares the answers of its own routes with `@ApiResponse`. No gate compares those status codes with the code, so check them when you change what a route answers.
+
+The file does not describe the fields of these bodies, because their type in the controllers does not name them:
+
+- The answer of `GET …/context`. Each run kind writes its own JSON.
+- The answer of `POST …/turn/sandbox/document`, and the refusal of `POST …/turn/sandbox/load`.
+- The `candidate` of a submitted review result. `CandidateParser` fixes its fields and refuses all others.
+- The request and the answer of a model route. They are in the protocol of the model's provider, and the gateway also passes on the provider's error status. In a composition, the gateway adds the event `hephaestus.answer` to the stream: [Checked publication per destination](./practice-review-pipeline.mdx#checked-publication-per-destination) describes it.
 
 ### Sandbox dispatch
 

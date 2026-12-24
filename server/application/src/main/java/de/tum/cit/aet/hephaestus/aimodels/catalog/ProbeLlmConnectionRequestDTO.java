@@ -23,4 +23,10 @@ public record ProbeLlmConnectionRequestDTO(
         LlmAuthMode authMode,
 
         @Nullable @Schema(description = "API key used only for this probe")
-        String apiKey) {}
+        String apiKey) {
+    @Override
+    public String toString() {
+        return "ProbeLlmConnectionRequestDTO[baseUrl=" + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode="
+                + authMode + ", apiKey=***]";
+    }
+}

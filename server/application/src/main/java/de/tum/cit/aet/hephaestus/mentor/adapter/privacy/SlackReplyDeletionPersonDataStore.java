@@ -13,23 +13,27 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Freezes the Slack replies that a person's erasure deletes (#5447 C1): one row key per reply, by its workspace and
- * locator. They are the replies that the person's feedback copies name, and every Hephaestus answer in the person's own
- * DMs (#5842). The erasure adds each reply that Slack confirmed since. The erasure step of this store waits
- * until Slack answered every delete, and an administrator resolves a reply that Hephaestus could not delete. It holds no
- * table: the rows stay in their own stores, and the request keeps each delete's outcome. With Slack off on this
- * server, it freezes nothing, and the replies stay the administrator's.
+ * locator. They are the replies that the person's feedback copies and the kept places of deleted copies name, and every
+ * Hephaestus answer in the person's own DMs (#5842). The erasure takes them when it is admitted, and adds each reply
+ * that Slack confirmed since. The erasure step of this store waits until Slack answered every delete, and an
+ * administrator resolves a reply that Hephaestus could not delete. It holds no table: the rows stay in their own
+ * stores, and the request keeps each delete's outcome. With Slack off on this server, it freezes nothing, and the
+ * replies stay the administrator's.
  */
 final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
     private final ExternalFeedbackPersonDataStore copies;
     private final PersonConversationReplies replies;
+    private final FeedbackCopyLocationPersonDataStore places;
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     SlackReplyDeletionPersonDataStore(
             ExternalFeedbackPersonDataStore copies,
             PersonConversationReplies replies,
+            FeedbackCopyLocationPersonDataStore places,
             ObjectProvider<SlackReplyDeletion> deletion) {
         this.copies = copies;
         this.replies = replies;
+        this.places = places;
         this.deletion = deletion;
     }
 
@@ -43,11 +47,13 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
         Long account = person.accountId();
         var own = account == null ? List.<ExternalDelivery>of() : replies.ownAnswers(account);
-        return new PersonDataSelection(Stream.concat(
+        return new PersonDataSelection(Stream.of(
                         copies.deletableSlackReplies(copies.select(person)).stream(),
+                        places.deletableSlackReplies(places.select(person)).stream(),
                         own.stream()
                                 .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
                                         || SlackReplyDeletion.listsUnconfirmed(answer.locator())))
+                .flatMap(stream -> stream)
                 .distinct()
                 .map(reply -> new PersonDataSelection.RowKey(
                         Map.of("workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))

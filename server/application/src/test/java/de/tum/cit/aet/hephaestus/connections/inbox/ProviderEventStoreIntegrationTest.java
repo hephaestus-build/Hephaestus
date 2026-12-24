@@ -102,8 +102,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE provider_event SET state = 'DEAD', error_class = 'failure', ended_at = now() WHERE workspace_id = ?",
                 workspaceId);
-        assertThat(store.deadLetters(workspaceId, 0, 1))
-                .extracting(ProviderEventStore.DeadLetter::provider)
+        assertThat(store.failedEvents(workspaceId, 0, 1))
+                .extracting(ProviderEventStore.FailedEvent::provider)
                 .containsExactly(kind);
     }
 
@@ -241,7 +241,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 request ->
                         Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build()));
         return catchThrowable(() -> gitlab.ofWorkspace(1L)
-                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS)
+                .graphQl(Duration.ofSeconds(5))
                 .document("query Probe { currentUser { id } }")
                 .execute()
                 .block());
@@ -697,7 +697,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAnEventThatUsedItsAttemptsAsADeadLetterWhenItsLeaseExpires() {
+    void shouldEndAnEventThatUsedItsAttemptsAsAFailedEventWhenItsLeaseExpires() {
         store.store(List.of(
                 arrival("github.?.?.installation", "x-1"), arrival("github.?.?.installation_repositories", "x-2")));
         Claimed claimed = claim().orElseThrow();
@@ -707,7 +707,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.reapExpired(1))
                 .containsExactly(new ProviderEventStore.Reaped(claimed.id(), null, "github.?.?.installation", 1, true));
 
-        assertThat(store.deadLetters(null, 0, 10))
+        assertThat(store.failedEvents(null, 0, 10))
                 .filteredOn(dead -> dead.id() == claimed.id())
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.errorClass()).isEqualTo("LeaseExpired"));
@@ -717,7 +717,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportWhenTheNewestDeadLetterEndedAlsoAfterARestart() {
+    void shouldReportWhenTheNewestFailedEventEndedAlsoAfterARestart() {
         store.store(List.of(arrival("github.?.?.installation", "d-1")));
         Claimed claimed = claim().orElseThrow();
         poison.handleFailure(claimed, new PayloadParsingException("invalid"));
@@ -726,21 +726,21 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 claimed.id()));
 
-        // New gauges have no memory of the dead letter, as after a restart or on a second server.
+        // New gauges have no memory of the failed event, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
         new ProviderEventBacklogSampler(events, gauges);
         gauges.sample();
-        assertThat(newestDead(meters, "github")).isEqualTo(endedAt);
-        assertThat(newestDead(meters, "gitlab")).isZero();
+        assertThat(newestFailed(meters, "github")).isEqualTo(endedAt);
+        assertThat(newestFailed(meters, "gitlab")).isZero();
 
         store.replay(null, claimed.id(), 42L);
         gauges.sample();
-        assertThat(newestDead(meters, "github")).isZero();
+        assertThat(newestFailed(meters, "github")).isZero();
     }
 
-    private static long newestDead(SimpleMeterRegistry meters, String provider) {
-        return (long) meters.get(InboxMetricNames.NEWEST_DEAD_TIMESTAMP_SECONDS)
+    private static long newestFailed(SimpleMeterRegistry meters, String provider) {
+        return (long) meters.get(InboxMetricNames.NEWEST_FAILED_TIMESTAMP_SECONDS)
                 .tag("provider", provider)
                 .gauge()
                 .value();
@@ -762,8 +762,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         poison.handleFailure(nextAttempt(first.id()), badGateway());
 
-        assertThat(store.deadLetters(null, 0, 10))
-                .extracting(ProviderEventStore.DeadLetter::id)
+        assertThat(store.failedEvents(null, 0, 10))
+                .extracting(ProviderEventStore.FailedEvent::id)
                 .contains(first.id());
         assertThat(claim())
                 .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("w-2"));
@@ -777,7 +777,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         poison.handleFailure(claimed, new ProviderReply.ThrottleException(until));
 
-        assertThat(store.deadLetters(null, 0, 10))
+        assertThat(store.failedEvents(null, 0, 10))
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
         assertThat(store.replay(null, claimed.id(), 42L))
@@ -791,7 +791,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReplayADeadLetterWithItsPayloadAndKeepItsCommittedSteps() {
+    void shouldReplayAFailedEventWithItsPayloadAndKeepItsCommittedSteps() {
         store.store(List.of(arrival("github.?.?.installation", "p-1")));
         Claimed claimed = claim().orElseThrow();
         assertThat(store.claimStep(claimed.id(), claimed.leaseEpoch(), "handler.github.installation"))
@@ -799,7 +799,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.dead(claimed.id(), claimed.leaseEpoch(), "java.lang.IllegalStateException", Duration.ZERO))
                 .isTrue();
 
-        Optional<ProviderEventStore.DeadLetter> replayed = store.replay(null, claimed.id(), 42L);
+        Optional<ProviderEventStore.FailedEvent> replayed = store.replay(null, claimed.id(), 42L);
 
         assertThat(replayed).hasValueSatisfying(dead -> {
             assertThat(dead.errorClass()).isEqualTo("java.lang.IllegalStateException");

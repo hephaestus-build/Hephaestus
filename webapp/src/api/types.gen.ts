@@ -306,10 +306,14 @@ export type AdminWorkspaceLlmUsage = {
  */
 export type AdminWorkspaceView = {
 	accountLogin: string;
+	/**
+	 * When the workspace closed because its GitHub App was uninstalled. Absent otherwise
+	 */
+	closingAt?: Date;
 	createdAt: Date;
 	displayName: string;
 	/**
-	 * Whether the workspace has a current owner. An instance admin appoints one where it has none
+	 * Whether the workspace has a current owner whose account is active. An instance admin appoints one where it has none
 	 */
 	hasOwner: boolean;
 	id: number;
@@ -467,6 +471,7 @@ export type AuthEventEventType =
 	| "PRODUCT_FEEDBACK_FILED_BY_ADMIN"
 	| "RESEARCH_DATASET_RELEASED"
 	| "RESEARCH_REMOVAL_RECORDED"
+	| "RESEARCH_RESERVED_DAYS_CHANGED"
 	| "MCP_CLIENT_APPROVED"
 	| "MCP_CLIENT_REFUSED"
 	| "MCP_CLIENT_REVOKED";
@@ -637,10 +642,6 @@ export type BrowserFaultsKind =
  */
 export type BrowserFaultsReport = {
 	faults: Array<BrowserFault>;
-};
-
-export type CancelScanRequest = {
-	status: "CANCELLED";
 };
 
 export type CardCommand =
@@ -1074,9 +1075,13 @@ export type ConfirmPublicAddressRequest = {
 };
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export type ConnectGitHubRequest = {
+	/**
+	 * A GitHub personal access token, for a workspace that was connected with one before
+	 */
+	accessToken?: string;
 	kind: "GITHUB";
 };
 
@@ -2268,8 +2273,8 @@ export type CursorPageDtoConversationEntry = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoDeadLetter = {
-	content: Array<DeadLetter>;
+export type CursorPageDtoFailedEvent = {
+	content: Array<FailedEvent>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2387,23 +2392,6 @@ export type CursorPageDtoTeamVersion = {
 };
 
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
-
-/**
- * A provider event that failed for good: its provider, why, and whether someone replayed it.
- */
-export type DeadLetter = {
-	/**
-	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
-	 */
-	earliestRetryAt?: Date;
-	errorClass: string;
-	failedAt: Date;
-	id: number;
-	provider: IntegrationKind;
-	receivedAt: Date;
-	replayedAt?: Date;
-	replayedBy?: number;
-};
 
 /**
  * A composed copy whose first write did not start by its deadline; its words are kept.
@@ -2540,6 +2528,14 @@ export type EmailStatus = {
 	 * this instance has a relay and a sender, so it can try to send email at all
 	 */
 	configured: boolean;
+	/**
+	 * the newest email that this instance tried to send; absent while none is on record
+	 */
+	lastEmail?: LastEmail;
+	/**
+	 * the emails that wait for another try after one that failed
+	 */
+	waitingForRetry: number;
 };
 
 export type EmailTestRequest = {
@@ -2620,6 +2616,23 @@ export type ExternalDelivery = {
 	handler: PersonDataCopyHandler;
 	locator: string;
 	workspaceId: number;
+};
+
+/**
+ * A provider event that failed for good: its provider, why, and whether someone replayed it.
+ */
+export type FailedEvent = {
+	/**
+	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
+	 */
+	earliestRetryAt?: Date;
+	errorClass: string;
+	failedAt: Date;
+	id: number;
+	provider: IntegrationKind;
+	receivedAt: Date;
+	replayedAt?: Date;
+	replayedBy?: number;
 };
 
 /**
@@ -2833,7 +2846,7 @@ export type FeedbackLocation =
 	| "CONVERSATION"
 	| "PRACTICE_PAGES";
 
-export type FeedbackMode = "OFF" | "ON_REQUEST" | "APPROVE_FIRST" | "AUTOMATIC";
+export type FeedbackMode = "OFF" | "ON_REQUEST" | "AUTOMATIC";
 
 export type FeedbackModeAssignment = {
 	effective: FeedbackMode;
@@ -4008,6 +4021,16 @@ export type LabelParam = {
 	value?: string;
 };
 
+export type LastEmail = {
+	/**
+	 * when the attempt ended
+	 */
+	at: Date;
+	result: LastEmailResult;
+};
+
+export type LastEmailResult = "SENT" | "UNCONFIRMED" | "NOT_SENT";
+
 /**
  * A published release. <code>schemaMigrations</code> is the flag the release workflow publishes for
  * that one release and is absent when the notes carry none; it says nothing about releases
@@ -4783,6 +4806,15 @@ export type MyProductFeedback = {
 	waitingForModel: boolean;
 };
 
+export type NarrowResearchReservedDays = {
+	/**
+	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
+	 */
+	keep: Array<ResearchDays>;
+	reserved: ResearchDays;
+	workspaceId: string;
+};
+
 /**
  * The review put no copy on the work.
  */
@@ -5091,29 +5123,6 @@ export type OffsetPageDtoReviewResult = {
  */
 export type OffsetPageDtoReviewSummary = {
 	content: Array<ReviewSummary>;
-	/**
-	 * This page's number, from 0
-	 */
-	page: number;
-	/**
-	 * The most rows a page holds
-	 */
-	size: number;
-	/**
-	 * Rows in the whole list
-	 */
-	totalElements: number;
-	/**
-	 * Pages in the whole list
-	 */
-	totalPages: number;
-};
-
-/**
- * One numbered page of a list
- */
-export type OffsetPageDtoScanSummary = {
-	content: Array<ScanSummary>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -6260,7 +6269,10 @@ export type PracticeTraceEntry = {
 	about: AboutRole | null;
 	feedbackMode: FeedbackMode;
 	practiceSlug: string;
-	results: ReviewResultCounts;
+	/**
+	 * The outcome counts of the review; null without a review, and for a personal review, whose observations are private
+	 */
+	results: ReviewResultCounts | null;
 	review: ReviewRef | null;
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
@@ -6402,7 +6414,7 @@ export type ProblemChanges = {
 };
 
 export type ProblemDetail = {
-	activeScanId?: string;
+	activeReviewId?: string;
 	by?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
@@ -6442,7 +6454,7 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	scanId?: string;
+	reviewId?: string;
 	slackError?: string;
 	state?: string;
 	status: number;
@@ -7301,6 +7313,14 @@ export type RepositoryInfo = {
 	nameWithOwner: string;
 };
 
+export type RepositoryReviewRequest = {
+	/**
+	 * The review's cost limit in US dollars
+	 */
+	budgetUsd: string;
+	repositoryItemId: string;
+};
+
 export type RepositorySelection = "ALL" | "SELECTED";
 
 export type ResearchConsent = {
@@ -7310,6 +7330,17 @@ export type ResearchConsent = {
 	 * The organization this control named on screen
 	 */
 	researchOrganization?: string;
+};
+
+/**
+ * UTC days, the last one included.
+ */
+export type ResearchDays = {
+	/**
+	 * Absent when every day through the last day is meant
+	 */
+	firstDay?: Date;
+	lastDay: Date;
 };
 
 export type ResearchDisclosureClosure = "DESTROYED" | "ANONYMIZED";
@@ -7336,6 +7367,20 @@ export type ResearchRemovalObligation = {
 
 export type ResearchRemovalReceipt = {
 	recorded: number;
+};
+
+export type ResearchReservedDays = {
+	/**
+	 * The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.
+	 */
+	datasetId?: string;
+	days: ResearchDays;
+	workspaceId: string;
+};
+
+export type ReserveResearchDays = {
+	days: ResearchDays;
+	workspaceId: string;
 };
 
 /**
@@ -7580,7 +7625,7 @@ export type Review = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	startedBy: ItemEvent | null;
@@ -7713,7 +7758,7 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
  */
 export type ReviewBucket = {
 	feedback: null | number;
@@ -7726,12 +7771,11 @@ export type ReviewCadence = "DAILY" | "WEEKLY";
 
 /**
  * How a review differs from its baseline, the newest earlier closed review of the same setup and item (ADR 0167
- * decision 6). The three sides are independent: one commit with other pinned evidence is the same version with changed
- * evidence. Only the evidence can be unknown; the constructor refuses an unknown version or setup.
+ * decision 6). The two sides are independent: one commit that other practices review is the same version with a changed
+ * setup.
  */
 export type ReviewChange = {
 	baselineReviewId: string;
-	evidence: ReviewDifference;
 	setup: ReviewDifference;
 	version: ReviewDifference;
 };
@@ -7804,7 +7848,6 @@ export type ReviewDetail = {
 	contentState: ReviewContentState;
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
-	evidence: Array<ReviewEvidence>;
 	feedback: ReviewFeedbackCounts;
 	generatedPaths: GeneratedPathReview | null;
 	id: string;
@@ -7818,7 +7861,7 @@ export type ReviewDetail = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
@@ -7836,24 +7879,9 @@ export type ReviewDetail = {
 };
 
 /**
- * Whether one side of a review differs from its baseline. Only the evidence can be unknown.
+ * Whether one side of a review differs from its baseline.
  */
-export type ReviewDifference = "SAME" | "CHANGED" | "UNKNOWN";
-
-/**
- * One source of evidence from outside the reviewed version, pinned when the review was created, such as the CI runs of
- * a commit. Its slot names the source, for example <code>ci.observed</code>.
- */
-export type ReviewEvidence = {
-	readAt: Date | null;
-	slot: string;
-	state: ReviewEvidenceState;
-};
-
-/**
- * What the server read for one evidence source when it created the review. A missing or incomplete source leaves its criteria Could not determine.
- */
-export type ReviewEvidenceState = "PRESENT" | "INCOMPLETE" | "MISSING";
+export type ReviewDifference = "SAME" | "CHANGED";
 
 /**
  * A file that the inventory left out before planning. It has no pairs.
@@ -8095,7 +8123,7 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
@@ -8142,7 +8170,7 @@ export type ReviewPair = {
 	 */
 	reason: string | null;
 	/**
-	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.
+	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.
 	 */
 	resultId: string | null;
 	status: ReviewPairStatus;
@@ -8169,13 +8197,16 @@ export type ReviewPractice = {
 	practiceSlug: string;
 	practiceVersionId: string | null;
 	reason: string | null;
-	results: ReviewResultCounts;
+	/**
+	 * The practice's outcome counts; null for a personal review, whose observations are private
+	 */
+	results: ReviewResultCounts | null;
 	script: PracticeScriptRun | null;
 	status: ReviewPracticeStatus;
 };
 
 /**
- * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
  */
 export type ReviewPracticeCounts = {
 	feedback: ReviewOverviewFeedbackCounts | null;
@@ -8352,6 +8383,13 @@ export type ReviewRequestReason = string;
 export type ReviewRequestStatus = string;
 
 /**
+ * The review that this request started, or the one that already answered it.
+ */
+export type ReviewRequested = {
+	reviewId: string;
+};
+
+/**
  * An observation on a review list.
  */
 export type ReviewResult = {
@@ -8447,7 +8485,6 @@ export type ReviewSchedule = {
 	lastRunAt: Date | null;
 	lookbackDays: null | number;
 	nextRunAt: Date;
-	setupId: string | null;
 	updatedAt: Date;
 	version: string;
 };
@@ -8532,7 +8569,7 @@ export type ReviewSummary = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
@@ -8731,38 +8768,6 @@ export type RunningRelease = {
  */
 export type RuntimeRole = string;
 
-/**
- * Create or change a pool of provider capacity
- */
-export type SaveLlmCallPoolRequest = {
-	/**
-	 * Human-readable name
-	 */
-	displayName: string;
-	/**
-	 * A bucket of input tokens alone, for a provider that has one
-	 */
-	inputTokensPerMinute?: number;
-	/**
-	 * Ceiling on the limit the pool learns; null leaves it uncapped
-	 */
-	maxConcurrentCalls?: number;
-	/**
-	 * A bucket of output tokens alone, for a provider that has one
-	 */
-	outputTokensPerMinute?: number;
-	requestsPerMinute?: number;
-	/**
-	 * Unique slug, lowercase words joined by hyphens; set at creation only
-	 */
-	slug: string;
-	tokensPerCall?: number;
-	/**
-	 * A bucket of input and output tokens together
-	 */
-	tokensPerMinute?: number;
-};
-
 export type SavePersonalGoal = {
 	revision: number;
 	words: string;
@@ -8802,45 +8807,11 @@ export type ScanDefinition = {
 	reads: PracticeReads;
 };
 
-export type ScanDetail = {
-	baselineScanId?: string;
-	budgetUsd: string;
-	chargedCostUsd: string | null;
-	completedAt?: Date;
-	contentState: ReviewContentState;
-	/**
-	 * The scan's counts; absent unless contentState is SHOWN
-	 */
-	counts?: ScanCounts;
-	createdAt: Date;
-	id: string;
-	itemVersion?: string;
-	origin: ReviewOrigin;
-	practiceCount: number;
-	practices: Array<ScanPracticeRef>;
-	progress: ScanProgress;
-	ref?: string;
-	repository: ItemRef;
-	requestedBy?: AccountRef;
-	startedAt?: Date;
-	status: ReviewStatus;
-	stopReason?: ReviewStopReason;
-};
-
 export type ScanExcludedFile = {
 	itemId: string;
 	path: string;
 	reason: ItemExclusionReason;
 	sizeBytes: number;
-};
-
-export type ScanPracticeRef = {
-	number: number;
-	practiceId: string;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string;
-	reviewDigest: string;
 };
 
 export type ScanPracticeReport = {
@@ -8858,18 +8829,14 @@ export type ScanPracticeReport = {
 	status: ReviewPracticeStatus;
 };
 
-export type ScanProgress = {
-	activeJobs: number;
-	listedPairs: null | number;
-	queuedJobs: number;
-	terminalPairs: number;
-};
-
 export type ScanReport = {
 	availability: ScanAvailability;
 	baselineScanId: string | null;
+	/**
+	 * The review's cost limit in US dollars
+	 */
+	budgetUsd: string;
 	comparison: Comparison;
-	complete: boolean;
 	counts: ScanCounts;
 	exclusions: null | Array<ScanExcludedFile>;
 	listingComplete: boolean;
@@ -8877,8 +8844,17 @@ export type ScanReport = {
 	practices: Array<ScanPracticeReport>;
 	problemChanges: ProblemChanges;
 	recordedCounts: ScanCounts | null;
+	/**
+	 * The reviewed branch
+	 */
+	ref: string;
 	removalGuard: RemovalGuard;
-	scan: ScanSummary;
+	/**
+	 * Who requested the review; null for a recurring check, and after the erasure of the person who requested it
+	 */
+	requestedBy: AccountRef | null;
+	reviewId: string;
+	status: ReviewStatus;
 	withheldReasons: Array<ReasonCount>;
 };
 
@@ -8904,27 +8880,6 @@ export type ScanReportProblem = {
 };
 
 export type ScanRepositoryVisibility = "PUBLIC" | "NOT_PUBLIC" | "UNCONFIRMED";
-
-export type ScanSummary = {
-	baselineScanId?: string;
-	completedAt?: Date;
-	contentState: ReviewContentState;
-	/**
-	 * The scan's counts; absent unless contentState is SHOWN
-	 */
-	counts?: ScanCounts;
-	createdAt: Date;
-	id: string;
-	itemVersion?: string;
-	origin: ReviewOrigin;
-	practiceCount: number;
-	ref?: string;
-	repository: ItemRef;
-	requestedBy?: AccountRef;
-	startedAt?: Date;
-	status: ReviewStatus;
-	stopReason?: ReviewStopReason;
-};
 
 export type ScopeEvidence = {
 	selectedPeople: number;
@@ -9208,15 +9163,6 @@ export type StandingBasis =
 	| "CURRENT_REVIEWS"
 	| "EARLIER_REVIEWS"
 	| "EARLIER_REVIEWS_CRITERIA_UNKNOWN";
-
-export type StartScanRequest = {
-	budgetUsd: string;
-	expectedVersion: string | null;
-	practiceSlugs: null | Array<string>;
-	ref: string | null;
-	repositoryItemId: string;
-	reuse: boolean | null;
-};
 
 /**
  * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
@@ -10074,13 +10020,6 @@ export type TeamReviewRequest = {
 };
 
 /**
- * The team's review of the version: the one this request started, or the one the version already had.
- */
-export type TeamReviewRequested = {
-	reviewId: string;
-};
-
-/**
  * The review setup that a team project is offered and the practices it contains at the time of the offer.
  */
 export type TeamReviewSetup = {
@@ -10426,20 +10365,6 @@ export type UpdateLlmBudgetRequest = {
 	 * Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.
 	 */
 	monthlyBudgetUsd?: number;
-};
-
-/**
- * The models whose calls share a pool
- */
-export type UpdateLlmCallPoolModelsRequest = {
-	/**
-	 * Ids of instance models
-	 */
-	instanceModelIds: Array<number>;
-	/**
-	 * Ids of models on workspaces' own connections
-	 */
-	workspaceModelIds: Array<number>;
 };
 
 /**
@@ -11467,6 +11392,10 @@ export type WorkspaceListItem = {
 	 */
 	linkHosts: Array<string>;
 	/**
+	 * Whether you are the workspace's only owner whose account is active, so it has no such owner after you delete your account
+	 */
+	onlyOwner: boolean;
+	/**
 	 * Whether practice reviews are on
 	 */
 	practicesEnabled: boolean;
@@ -12375,93 +12304,6 @@ export type AdminGetConfigurationReadinessResponses = {
 export type AdminGetConfigurationReadinessResponse =
 	AdminGetConfigurationReadinessResponses[keyof AdminGetConfigurationReadinessResponses];
 
-export type ListInstanceDeadLettersData = {
-	body?: never;
-	path?: never;
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/admin/dead-letters";
-};
-
-export type ListInstanceDeadLettersErrors = {
-	/**
-	 * The cursor is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListInstanceDeadLettersError =
-	ListInstanceDeadLettersErrors[keyof ListInstanceDeadLettersErrors];
-
-export type ListInstanceDeadLettersResponses = {
-	/**
-	 * A page of dead letters, oldest first
-	 */
-	200: CursorPageDtoDeadLetter;
-};
-
-export type ListInstanceDeadLettersResponse =
-	ListInstanceDeadLettersResponses[keyof ListInstanceDeadLettersResponses];
-
-export type ReplayInstanceDeadLetterData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/dead-letters/{id}/replays";
-};
-
-export type ReplayInstanceDeadLetterErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No unassigned dead letter has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The replay could not be recorded, so nothing changed
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplayInstanceDeadLetterError =
-	ReplayInstanceDeadLetterErrors[keyof ReplayInstanceDeadLetterErrors];
-
-export type ReplayInstanceDeadLetterResponses = {
-	/**
-	 * The dead letter, which waits to be processed again
-	 */
-	200: DeadLetter;
-};
-
-export type ReplayInstanceDeadLetterResponse =
-	ReplayInstanceDeadLetterResponses[keyof ReplayInstanceDeadLetterResponses];
-
 export type GetEmailStatusData = {
 	body?: never;
 	path?: never;
@@ -12528,6 +12370,93 @@ export type AdminSendTestEmailResponses = {
 
 export type AdminSendTestEmailResponse =
 	AdminSendTestEmailResponses[keyof AdminSendTestEmailResponses];
+
+export type ListInstanceFailedEventsData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/failed-events";
+};
+
+export type ListInstanceFailedEventsErrors = {
+	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListInstanceFailedEventsError =
+	ListInstanceFailedEventsErrors[keyof ListInstanceFailedEventsErrors];
+
+export type ListInstanceFailedEventsResponses = {
+	/**
+	 * A page of failed events, oldest first
+	 */
+	200: CursorPageDtoFailedEvent;
+};
+
+export type ListInstanceFailedEventsResponse =
+	ListInstanceFailedEventsResponses[keyof ListInstanceFailedEventsResponses];
+
+export type ReplayInstanceFailedEventData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/failed-events/{id}/replays";
+};
+
+export type ReplayInstanceFailedEventErrors = {
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No unassigned failed event has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The replay could not be recorded, so nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplayInstanceFailedEventError =
+	ReplayInstanceFailedEventErrors[keyof ReplayInstanceFailedEventErrors];
+
+export type ReplayInstanceFailedEventResponses = {
+	/**
+	 * The failed event, which waits to be processed again
+	 */
+	200: FailedEvent;
+};
+
+export type ReplayInstanceFailedEventResponse =
+	ReplayInstanceFailedEventResponses[keyof ReplayInstanceFailedEventResponses];
 
 export type ListGitHubInstallationsData = {
 	body?: never;
@@ -12689,41 +12618,6 @@ export type AdminListLlmCallPoolsResponses = {
 export type AdminListLlmCallPoolsResponse =
 	AdminListLlmCallPoolsResponses[keyof AdminListLlmCallPoolsResponses];
 
-export type AdminCreateLlmCallPoolData = {
-	body: SaveLlmCallPoolRequest;
-	path?: never;
-	query?: never;
-	url: "/admin/llm/call-pools";
-};
-
-export type AdminCreateLlmCallPoolErrors = {
-	/**
-	 * A pool with this slug already exists
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminCreateLlmCallPoolError =
-	AdminCreateLlmCallPoolErrors[keyof AdminCreateLlmCallPoolErrors];
-
-export type AdminCreateLlmCallPoolResponses = {
-	/**
-	 * Pool created; URL in the Location header
-	 */
-	201: LlmCallPool;
-};
-
-export type AdminCreateLlmCallPoolResponse =
-	AdminCreateLlmCallPoolResponses[keyof AdminCreateLlmCallPoolResponses];
-
 export type AdminListLlmCallPoolModelsData = {
 	body?: never;
 	path?: never;
@@ -12754,137 +12648,6 @@ export type AdminListLlmCallPoolModelsResponses = {
 
 export type AdminListLlmCallPoolModelsResponse =
 	AdminListLlmCallPoolModelsResponses[keyof AdminListLlmCallPoolModelsResponses];
-
-export type AdminDeleteLlmCallPoolData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}";
-};
-
-export type AdminDeleteLlmCallPoolErrors = {
-	/**
-	 * The pool is a model's own
-	 */
-	400: ProblemDetail;
-	/**
-	 * Pool not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminDeleteLlmCallPoolError =
-	AdminDeleteLlmCallPoolErrors[keyof AdminDeleteLlmCallPoolErrors];
-
-export type AdminDeleteLlmCallPoolResponses = {
-	/**
-	 * Pool deleted
-	 */
-	204: void;
-};
-
-export type AdminDeleteLlmCallPoolResponse =
-	AdminDeleteLlmCallPoolResponses[keyof AdminDeleteLlmCallPoolResponses];
-
-export type AdminUpdateLlmCallPoolData = {
-	body: SaveLlmCallPoolRequest;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}";
-};
-
-export type AdminUpdateLlmCallPoolErrors = {
-	/**
-	 * The pool slug cannot change or the limits are invalid
-	 */
-	400: ProblemDetail;
-	/**
-	 * Pool not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateLlmCallPoolError =
-	AdminUpdateLlmCallPoolErrors[keyof AdminUpdateLlmCallPoolErrors];
-
-export type AdminUpdateLlmCallPoolResponses = {
-	/**
-	 * OK
-	 */
-	200: LlmCallPool;
-};
-
-export type AdminUpdateLlmCallPoolResponse =
-	AdminUpdateLlmCallPoolResponses[keyof AdminUpdateLlmCallPoolResponses];
-
-export type AdminUpdateLlmCallPoolModelsData = {
-	body: UpdateLlmCallPoolModelsRequest;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}/models";
-};
-
-export type AdminUpdateLlmCallPoolModelsErrors = {
-	/**
-	 * Pool or model not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateLlmCallPoolModelsError =
-	AdminUpdateLlmCallPoolModelsErrors[keyof AdminUpdateLlmCallPoolModelsErrors];
-
-export type AdminUpdateLlmCallPoolModelsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<LlmCallPoolModel>;
-};
-
-export type AdminUpdateLlmCallPoolModelsResponse =
-	AdminUpdateLlmCallPoolModelsResponses[keyof AdminUpdateLlmCallPoolModelsResponses];
 
 export type AdminListLlmConnectionsData = {
 	body?: never;
@@ -15044,7 +14807,7 @@ export type ReleaseResearchDatasetData = {
 
 export type ReleaseResearchDatasetErrors = {
 	/**
-	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day. Or consent changed or a restore lost a release record. Nothing was exported.
+	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day, or the day is reserved. Or consent changed or a restore lost a release record. Nothing was exported.
 	 */
 	409: ProblemDetail;
 	/**
@@ -15104,6 +14867,102 @@ export type CheckResearchRemovalsResponses = {
 
 export type CheckResearchRemovalsResponse =
 	CheckResearchRemovalsResponses[keyof CheckResearchRemovalsResponses];
+
+export type ListResearchReservedDaysData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ListResearchReservedDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListResearchReservedDaysError =
+	ListResearchReservedDaysErrors[keyof ListResearchReservedDaysErrors];
+
+export type ListResearchReservedDaysResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ResearchReservedDays>;
+};
+
+export type ListResearchReservedDaysResponse =
+	ListResearchReservedDaysResponses[keyof ListResearchReservedDaysResponses];
+
+export type ReserveResearchDaysData = {
+	body: ReserveResearchDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ReserveResearchDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReserveResearchDaysError = ReserveResearchDaysErrors[keyof ReserveResearchDaysErrors];
+
+export type ReserveResearchDaysResponses = {
+	/**
+	 * Reserved
+	 */
+	204: void;
+};
+
+export type ReserveResearchDaysResponse =
+	ReserveResearchDaysResponses[keyof ReserveResearchDaysResponses];
+
+export type NarrowResearchReservedDaysData = {
+	body: NarrowResearchReservedDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days/narrowing";
+};
+
+export type NarrowResearchReservedDaysErrors = {
+	/**
+	 * The named days are no longer reserved. Nothing changed.
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type NarrowResearchReservedDaysError =
+	NarrowResearchReservedDaysErrors[keyof NarrowResearchReservedDaysErrors];
+
+export type NarrowResearchReservedDaysResponses = {
+	/**
+	 * Changed
+	 */
+	204: void;
+};
+
+export type NarrowResearchReservedDaysResponse =
+	NarrowResearchReservedDaysResponses[keyof NarrowResearchReservedDaysResponses];
 
 export type CloseResearchDisclosureData = {
 	body: CloseResearchDisclosure;
@@ -17384,7 +17243,7 @@ export type DeleteCurrentUserErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The erasure needs an instance administrator or a copy is in progress
+	 * The server refused the deletion, and the account did not change. The detail gives the reason
 	 */
 	409: ProblemDetail;
 	/**
@@ -17404,6 +17263,10 @@ export type DeleteCurrentUserErrors = {
 export type DeleteCurrentUserError = DeleteCurrentUserErrors[keyof DeleteCurrentUserErrors];
 
 export type DeleteCurrentUserResponses = {
+	/**
+	 * Account erasure accepted and the account is on hold. An instance admin must finish it
+	 */
+	202: unknown;
 	/**
 	 * Account erasure accepted and the account is on hold
 	 */
@@ -19257,7 +19120,7 @@ export type CreateWorkspaceData = {
 
 export type CreateWorkspaceErrors = {
 	/**
-	 * The request is not valid. The answer names each field to correct.
+	 * The request is not valid. `errors` names each field to correct, or `detail` gives the reason.
 	 */
 	400: ProblemDetail;
 	/**
@@ -22111,7 +21974,7 @@ export type UpdateConversationTurnStatusResponses = {
 export type UpdateConversationTurnStatusResponse =
 	UpdateConversationTurnStatusResponses[keyof UpdateConversationTurnStatusResponses];
 
-export type ListDeadLettersData = {
+export type ListFailedEventsData = {
 	body?: never;
 	path: {
 		/**
@@ -22123,10 +21986,10 @@ export type ListDeadLettersData = {
 		cursor?: string;
 		size?: number;
 	};
-	url: "/workspaces/{workspaceSlug}/dead-letters";
+	url: "/workspaces/{workspaceSlug}/failed-events";
 };
 
-export type ListDeadLettersErrors = {
+export type ListFailedEventsErrors = {
 	/**
 	 * The cursor is not valid
 	 */
@@ -22149,18 +22012,18 @@ export type ListDeadLettersErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListDeadLettersError = ListDeadLettersErrors[keyof ListDeadLettersErrors];
+export type ListFailedEventsError = ListFailedEventsErrors[keyof ListFailedEventsErrors];
 
-export type ListDeadLettersResponses = {
+export type ListFailedEventsResponses = {
 	/**
-	 * A page of dead letters, oldest first
+	 * A page of failed events, oldest first
 	 */
-	200: CursorPageDtoDeadLetter;
+	200: CursorPageDtoFailedEvent;
 };
 
-export type ListDeadLettersResponse = ListDeadLettersResponses[keyof ListDeadLettersResponses];
+export type ListFailedEventsResponse = ListFailedEventsResponses[keyof ListFailedEventsResponses];
 
-export type ReplayDeadLetterData = {
+export type ReplayFailedEventData = {
 	body?: never;
 	path: {
 		/**
@@ -22170,16 +22033,16 @@ export type ReplayDeadLetterData = {
 		id: number;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays";
+	url: "/workspaces/{workspaceSlug}/failed-events/{id}/replays";
 };
 
-export type ReplayDeadLetterErrors = {
+export type ReplayFailedEventErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace has no dead letter with this ID
+	 * The workspace has no failed event with this ID
 	 */
 	404: ProblemDetail;
 	/**
@@ -22192,16 +22055,17 @@ export type ReplayDeadLetterErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReplayDeadLetterError = ReplayDeadLetterErrors[keyof ReplayDeadLetterErrors];
+export type ReplayFailedEventError = ReplayFailedEventErrors[keyof ReplayFailedEventErrors];
 
-export type ReplayDeadLetterResponses = {
+export type ReplayFailedEventResponses = {
 	/**
-	 * The dead letter, which waits to be processed again
+	 * The failed event, which waits to be processed again
 	 */
-	200: DeadLetter;
+	200: FailedEvent;
 };
 
-export type ReplayDeadLetterResponse = ReplayDeadLetterResponses[keyof ReplayDeadLetterResponses];
+export type ReplayFailedEventResponse =
+	ReplayFailedEventResponses[keyof ReplayFailedEventResponses];
 
 export type UpdateFeaturesData = {
 	body: UpdateWorkspaceFeaturesRequest;
@@ -23292,7 +23156,7 @@ export type LeaveWorkspaceData = {
 
 export type LeaveWorkspaceErrors = {
 	/**
-	 * You are the workspace's last owner
+	 * You are the workspace's last owner whose account is active
 	 */
 	409: ProblemDetail;
 	/**
@@ -23372,7 +23236,7 @@ export type AppointWorkspaceOwnerErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace has an owner
+	 * The workspace has an owner whose account is active
 	 */
 	409: ProblemDetail;
 	/**
@@ -26883,6 +26747,43 @@ export type ListReviewsResponses = {
 
 export type ListReviewsResponse = ListReviewsResponses[keyof ListReviewsResponses];
 
+export type ReviewRepositoryData = {
+	body: RepositoryReviewRequest;
+	headers: {
+		"Idempotency-Key": string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews";
+};
+
+export type ReviewRepositoryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReviewRepositoryError = ReviewRepositoryErrors[keyof ReviewRepositoryErrors];
+
+export type ReviewRepositoryResponses = {
+	/**
+	 * Accepted
+	 */
+	202: ReviewRequested;
+};
+
+export type ReviewRepositoryResponse = ReviewRepositoryResponses[keyof ReviewRepositoryResponses];
+
 export type ListReviewFeedbackData = {
 	body?: never;
 	path: {
@@ -27944,65 +27845,20 @@ export type ListReviewFeedbackChecksResponses = {
 export type ListReviewFeedbackChecksResponse =
 	ListReviewFeedbackChecksResponses[keyof ListReviewFeedbackChecksResponses];
 
-export type ListScansData = {
+export type GetReviewReportData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-	};
-	query?: {
-		repositoryItemId?: string;
-		status?: ReviewStatus;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/scans";
-};
-
-export type ListScansErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListScansError = ListScansErrors[keyof ListScansErrors];
-
-export type ListScansResponses = {
-	/**
-	 * A page of scans
-	 */
-	200: OffsetPageDtoScanSummary;
-};
-
-export type ListScansResponse = ListScansResponses[keyof ListScansResponses];
-
-export type StartScanData = {
-	body: StartScanRequest;
-	headers: {
-		"Idempotency-Key": string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
+		reviewId: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/scans";
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report";
 };
 
-export type StartScanErrors = {
+export type GetReviewReportErrors = {
 	/**
 	 * The selection covers more than 4096 practice versions. Narrow the selection.
 	 */
@@ -28017,103 +27873,25 @@ export type StartScanErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type StartScanError = StartScanErrors[keyof StartScanErrors];
+export type GetReviewReportError = GetReviewReportErrors[keyof GetReviewReportErrors];
 
-export type StartScanResponses = {
+export type GetReviewReportResponses = {
 	/**
-	 * Accepted
-	 */
-	202: ScanSummary;
-};
-
-export type StartScanResponse = StartScanResponses[keyof StartScanResponses];
-
-export type GetScanData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		scanId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}";
-};
-
-export type GetScanErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetScanError = GetScanErrors[keyof GetScanErrors];
-
-export type GetScanResponses = {
-	/**
-	 * The scan
-	 */
-	200: ScanDetail;
-};
-
-export type GetScanResponse = GetScanResponses[keyof GetScanResponses];
-
-export type GetScanReportData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		scanId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report";
-};
-
-export type GetScanReportErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetScanReportError = GetScanReportErrors[keyof GetScanReportErrors];
-
-export type GetScanReportResponses = {
-	/**
-	 * The scan report
+	 * The report of the review
 	 */
 	200: ScanReport;
 };
 
-export type GetScanReportResponse = GetScanReportResponses[keyof GetScanReportResponses];
+export type GetReviewReportResponse = GetReviewReportResponses[keyof GetReviewReportResponses];
 
-export type ListScanReportItemsData = {
+export type ListReviewReportItemsData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-		scanId: string;
+		reviewId: string;
 	};
 	query?: {
 		cursor?: string;
@@ -28124,10 +27902,10 @@ export type ListScanReportItemsData = {
 		reused?: boolean;
 		path?: string;
 	};
-	url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items";
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items";
 };
 
-export type ListScanReportItemsErrors = {
+export type ListReviewReportItemsErrors = {
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -28138,26 +27916,27 @@ export type ListScanReportItemsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListScanReportItemsError = ListScanReportItemsErrors[keyof ListScanReportItemsErrors];
+export type ListReviewReportItemsError =
+	ListReviewReportItemsErrors[keyof ListReviewReportItemsErrors];
 
-export type ListScanReportItemsResponses = {
+export type ListReviewReportItemsResponses = {
 	/**
 	 * OK
 	 */
 	200: CursorPageDtoScanReportItem;
 };
 
-export type ListScanReportItemsResponse =
-	ListScanReportItemsResponses[keyof ListScanReportItemsResponses];
+export type ListReviewReportItemsResponse =
+	ListReviewReportItemsResponses[keyof ListReviewReportItemsResponses];
 
-export type ListScanReportProblemsData = {
+export type ListReviewReportProblemsData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-		scanId: string;
+		reviewId: string;
 	};
 	query?: {
 		cursor?: string;
@@ -28168,10 +27947,10 @@ export type ListScanReportProblemsData = {
 		baselineState?: ProblemBaselineState;
 		openOnly?: boolean;
 	};
-	url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems";
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/problems";
 };
 
-export type ListScanReportProblemsErrors = {
+export type ListReviewReportProblemsErrors = {
 	/**
 	 * The selection covers more than 4096 practice versions. Narrow the selection.
 	 */
@@ -28186,35 +27965,35 @@ export type ListScanReportProblemsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListScanReportProblemsError =
-	ListScanReportProblemsErrors[keyof ListScanReportProblemsErrors];
+export type ListReviewReportProblemsError =
+	ListReviewReportProblemsErrors[keyof ListReviewReportProblemsErrors];
 
-export type ListScanReportProblemsResponses = {
+export type ListReviewReportProblemsResponses = {
 	/**
-	 * A page of scan problems
+	 * A page of problems in the report
 	 */
 	200: CursorPageDtoScanReportProblem;
 };
 
-export type ListScanReportProblemsResponse =
-	ListScanReportProblemsResponses[keyof ListScanReportProblemsResponses];
+export type ListReviewReportProblemsResponse =
+	ListReviewReportProblemsResponses[keyof ListReviewReportProblemsResponses];
 
-export type ExportScanSarifData = {
+export type ExportReviewSarifData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-		scanId: string;
+		reviewId: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif";
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif";
 };
 
-export type ExportScanSarifErrors = {
+export type ExportReviewSarifErrors = {
 	/**
-	 * The scan has not finished, its repository source is unavailable, Hephaestus last recorded the repository as not public, or no sync confirmed it public within the maximum age: the export covers public repositories only (ADR 0125 decision 7)
+	 * The review has not finished, its repository source is unavailable, Hephaestus last recorded the repository as not public, or no sync confirmed it public within the maximum age: the export covers public repositories only (ADR 0125 decision 7)
 	 */
 	409: ProblemDetail;
 	/**
@@ -28231,59 +28010,17 @@ export type ExportScanSarifErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ExportScanSarifError = ExportScanSarifErrors[keyof ExportScanSarifErrors];
+export type ExportReviewSarifError = ExportReviewSarifErrors[keyof ExportReviewSarifErrors];
 
-export type ExportScanSarifResponses = {
+export type ExportReviewSarifResponses = {
 	/**
 	 * SARIF report
 	 */
 	200: Blob | File;
 };
 
-export type ExportScanSarifResponse = ExportScanSarifResponses[keyof ExportScanSarifResponses];
-
-export type UpdateScanStatusData = {
-	body: CancelScanRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		scanId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/status";
-};
-
-export type UpdateScanStatusErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateScanStatusError = UpdateScanStatusErrors[keyof UpdateScanStatusErrors];
-
-export type UpdateScanStatusResponses = {
-	/**
-	 * Completed
-	 */
-	200: ScanDetail;
-	/**
-	 * Accepted
-	 */
-	202: ScanDetail;
-};
-
-export type UpdateScanStatusResponse = UpdateScanStatusResponses[keyof UpdateScanStatusResponses];
+export type ExportReviewSarifResponse =
+	ExportReviewSarifResponses[keyof ExportReviewSarifResponses];
 
 export type GetOwnPracticeStandingsData = {
 	body?: never;
@@ -30464,7 +30201,7 @@ export type RequestTeamReviewResponses = {
 	/**
 	 * The review of the version
 	 */
-	200: TeamReviewRequested;
+	200: ReviewRequested;
 };
 
 export type RequestTeamReviewResponse =

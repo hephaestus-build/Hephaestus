@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,19 +34,19 @@ public class GitHubSummaryWriter implements SummaryWriter {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubSummaryWriter.class);
 
-    private final GitHubGraphQlClientProvider gitHubProvider;
+    private final GitHubCalls gitHub;
     private final GitHubPrNodeIdResolver nodeIds;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
     private final ScmFeedbackFormatter formatter;
 
     public GitHubSummaryWriter(
-            GitHubGraphQlClientProvider gitHubProvider,
+            GitHubCalls gitHub,
             GitHubPrNodeIdResolver nodeIds,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
-        this.gitHubProvider = gitHubProvider;
+        this.gitHub = gitHub;
         this.nodeIds = nodeIds;
         this.egressGuard = egressGuard;
         this.targets = targets;
@@ -103,8 +103,8 @@ public class GitHubSummaryWriter implements SummaryWriter {
             if (review && target.commandCommentId() != null)
                 body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
             var write = new GraphQlWrite(egressGuard);
-            var request = gitHubProvider
-                    .forWrites(scopeId, GRAPHQL_TIMEOUT, write)
+            var request = gitHub.ofWorkspace(scopeId)
+                    .graphQl(GRAPHQL_TIMEOUT, write)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")
                     .variable("id", externalId)
                     .variable("body", body);
@@ -155,8 +155,8 @@ public class GitHubSummaryWriter implements SummaryWriter {
     private CopyUpdateReceipt readRefused(
             long scopeId, String subject, String externalId, UUID copyId, List<String> errors) {
         try {
-            var read = gitHubProvider
-                    .forScope(scopeId, GRAPHQL_TIMEOUT)
+            var read = gitHub.ofWorkspace(scopeId)
+                    .graphQl(GRAPHQL_TIMEOUT)
                     .document("query ReadSummaryAuthor($id:ID!){node(id:$id){__typename"
                             + " ... on PullRequestReview{id viewerDidAuthor viewerCanUpdate}"
                             + " ... on IssueComment{id viewerDidAuthor viewerCanUpdate}}}")

@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -63,6 +65,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
@@ -131,22 +134,33 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         return captured(TEXT, registered);
     }
 
-    private CapturedEvidence captured(String text, boolean registered) {
+    /** One readable document, captured with whatever else the attempt listed. */
+    private CapturedEvidence captured(String text, boolean registered, SourceCapture... also) {
+        return captured(text, registered, List.of(), also);
+    }
+
+    /** The same document, partial in the ways that {@code limitations} name. */
+    private CapturedEvidence captured(
+            String text, boolean registered, List<String> limitations, SourceCapture... also) {
         String digest = ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8));
         var file = new CapturedSource(
                 "context/body.txt", "text/plain", digest, text.getBytes(StandardCharsets.UTF_8).length);
         var now = Instant.now();
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
-                SourceCompleteness.COMPLETE,
+                limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
                 new SourceCaptureFacts(now, null, null, "docs:one"),
-                List.of());
+                limitations);
         return CapturedEvidence.of(new JobFolderIndex(
                 new SourceContractVersion("3.1.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
-                List.of(new SourceCapture(SOURCE, state, EvidenceSnapshotFixtures.citation(SOURCE), List.of(file))),
+                Stream.concat(
+                                Stream.of(new SourceCapture(
+                                        SOURCE, state, EvidenceSnapshotFixtures.citation(SOURCE), List.of(file))),
+                                Stream.of(also))
+                        .toList(),
                 List.of(),
                 List.of(new FolderSource(SOURCE, file)),
                 registered
@@ -517,6 +531,71 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal ->
                                 assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_REVISION_UNSUPPORTED));
+    }
+
+    @Test
+    void shouldRefuseAQuoteThatTouchesAMessageWhoseWordsWereLeftOut() {
+        String text = "Before\nExact quote\n" + LeftOutWords.MARKER + "\n";
+        var verifier = verifier(text);
+        var captured = captured(text, true, List.of(LeftOutWords.LIMITATION));
+
+        for (String quote : List.of(LeftOutWords.MARKER, "may not read", "Exact quote\n" + LeftOutWords.MARKER)) {
+            assertThatThrownBy(() ->
+                            verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, quoting(quote), captured))
+                    .isInstanceOfSatisfying(
+                            CandidateEvidenceVerifier.Unverified.class,
+                            refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED));
+        }
+        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, quoting("Exact quote"), captured)
+                        .citations())
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldAcceptTheMarkerWordsWhenNothingWasLeftOutOfTheSource() {
+        String text = "String MARKER = \"" + LeftOutWords.MARKER + "\";\n";
+        var verifier = verifier(text);
+
+        var verified = verifier.verifyCandidate(
+                files, assignment(), ReviewKind.ITEM, quoting(LeftOutWords.MARKER), captured(text, true));
+
+        assertThat(verified.citations()).hasSize(1);
+    }
+
+    private Candidate quoting(String quote) {
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"MET","summary":"The practice is met","explanation":"The captured body supports the criterion",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":1,"endLine":1,"quote":%s}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(MAPPER.writeValueAsString(quote))));
+    }
+
+    @Test
+    void shouldRefuseAResultThatSearchedAWithheldSource() {
+        var verifier = verifier(TEXT);
+        var comments = new SourceKind("scm.pull-request.comments");
+        var captured = captured(
+                TEXT,
+                true,
+                new SourceCapture(
+                        comments,
+                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED),
+                        EvidenceSnapshotFixtures.citation(comments),
+                        List.of()));
+        var silence = CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"MET","summary":"Nobody objected","explanation":"The discussion holds no objection",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":2,"endLine":2,"quote":"Exact quote"}],
+             "evidence":{"search":{"consulted":["scm.pull-request.comments"],
+             "lookedFor":"an objection","boundary":"every comment"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """));
+
+        assertThatThrownBy(() -> verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, silence, captured))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.SOURCE_UNAVAILABLE));
     }
 
     @Test

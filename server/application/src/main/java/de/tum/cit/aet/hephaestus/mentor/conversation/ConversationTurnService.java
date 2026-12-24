@@ -13,7 +13,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -378,26 +377,6 @@ public class ConversationTurnService {
             changed(turn, false);
         }
         return turn;
-    }
-
-    /**
-     * Stops the running turn of a conversation when {@code meant} accepts it. Queued follow-ups stay queued. The turns
-     * are read as they are locked, so {@code meant} sees the attempt that runs while the stop is written, and a claim
-     * starts none of them meanwhile.
-     */
-    @Transactional
-    public Optional<ConversationTurn> stopRunning(
-            long workspaceId, UUID conversationId, Predicate<ConversationTurn> meant) {
-        Optional<ConversationTurn> running =
-                turns.lockActiveByWorkspaceIdAndConversationId(workspaceId, conversationId).stream()
-                        .filter(locked -> locked.getStatus() == ConversationTurn.Status.RUNNING)
-                        .findFirst()
-                        .filter(locked -> meant.test(locked) && locked.stopIfActive(clock.instant()));
-        running.ifPresent(stopped -> {
-            runs.stopped(workspaceId, stopped.getRunId(), true);
-            changed(stopped, false);
-        });
-        return running;
     }
 
     /** Whether a host still holds the turn: it runs, or it stopped and its host still commits what it wrote. */

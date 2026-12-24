@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import com.nimbusds.jose.jwk.JWKSet;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,6 +29,9 @@ public class WellKnownController {
         this.keyService = keyService;
     }
 
+    @RateLimitExempt(
+            reason =
+                    "answers from a copy in memory, and reads the keys only when that copy is a minute old or was cleared")
     @GetMapping(value = "/.well-known/jwks.json", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("permitAll()")
     @Operation(summary = "JWK set (public keys only)", operationId = "getJwks")

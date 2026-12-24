@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -16,7 +17,7 @@ import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "admission", propagate = false)
 public record AdmissionRequestDTO(
-        int contractVersion,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int contractVersion,
         UUID reviewId,
         UUID jobId,
         int attempt,

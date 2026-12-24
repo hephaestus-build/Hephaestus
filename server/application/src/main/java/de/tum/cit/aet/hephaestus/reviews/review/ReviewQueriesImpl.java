@@ -118,9 +118,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     + " j.review_id=q.id AND " + queueStatePredicate(filter.queueState()) + ")");
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var basis = new StringBuilder(
-                    "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id AND"
-                            + " NOT EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND"
-                            + " m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)"
+                    "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
+                            // An incorrect mark does not change the match: on a personal review the filter would
+                            // tell staff the practice whose observation is marked, which the observation's own
+                            // route does not show.
                             // A practice filter must not reveal what a team review judged to a reader
                             // who may not read that team.
                             + " AND " + TeamAudience.RESULT_READABLE);

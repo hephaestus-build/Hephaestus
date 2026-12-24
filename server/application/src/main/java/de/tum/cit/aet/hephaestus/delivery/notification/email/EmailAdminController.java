@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -7,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.LastAttempt;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ProblemDetail;
@@ -59,17 +64,60 @@ public class EmailAdminController {
         this.clock = clock;
     }
 
-    /** @param configured this instance has a relay and a sender, so it can try to send email at all */
-    public record EmailStatusDTO(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean configured) {}
-
-    @GetMapping("/status")
-    @Operation(operationId = "getEmailStatus", summary = "Whether this instance can send email at all")
-    public EmailStatusDTO status() {
-        return new EmailStatusDTO(emails.configured());
+    /** What became of the newest email that this instance tried to send. */
+    @Schema(name = "LastEmailResult")
+    public enum LastEmailResult {
+        /** The mail server accepted it. */
+        SENT,
+        /** The mail server may have accepted it, and it did not say. */
+        UNCONFIRMED,
+        /** It did not leave the instance. */
+        NOT_SENT
     }
 
+    /** @param at when the attempt ended */
+    public record LastEmailDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            LastEmailResult result,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            Instant at) {}
+
+    /**
+     * @param configured this instance has a relay and a sender, so it can try to send email at all
+     * @param lastEmail the newest email that this instance tried to send; absent while none is on record
+     * @param waitingForRetry the emails that wait for another try after one that failed
+     */
+    public record EmailStatusDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean configured,
+
+            @Nullable LastEmailDTO lastEmail,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long waitingForRetry) {}
+
+    @GetMapping("/status")
+    @Operation(
+            operationId = "getEmailStatus",
+            summary = "Whether this instance can send email, and what became of the last one")
+    public EmailStatusDTO status() {
+        LastAttempt last = emails.lastAttempt().orElse(null);
+        return new EmailStatusDTO(
+                emails.configured(),
+                last == null ? null : new LastEmailDTO(lastResult(last.state()), last.at()),
+                last == null ? 0 : last.waitingForRetry());
+    }
+
+    private static LastEmailResult lastResult(ActionState state) {
+        return switch (state) {
+            case DONE -> LastEmailResult.SENT;
+            case UNCERTAIN -> LastEmailResult.UNCONFIRMED;
+            default -> LastEmailResult.NOT_SENT;
+        };
+    }
+
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/test")
     @Operation(
             operationId = "adminSendTestEmail",

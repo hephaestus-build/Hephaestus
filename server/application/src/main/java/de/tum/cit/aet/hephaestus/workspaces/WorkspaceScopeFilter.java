@@ -77,25 +77,6 @@ public class WorkspaceScopeFilter {
     }
 
     /**
-     * Check if a workspace is allowed by its ID.
-     * When only workspace ID is available and no org filter is active, returns true.
-     * This is used by work.scm services that do not have direct access to Workspace entities.
-     *
-     * @param workspaceId the workspace ID
-     * @return true if allowed (or if org filter is not active)
-     */
-    public boolean isWorkspaceAllowed(Long workspaceId) {
-        // If no org filter is configured, all workspaces are allowed
-        if (allowedOrganizations.isEmpty()) {
-            return true;
-        }
-        // With only workspaceId, we can't check org - caller must ensure appropriate filtering
-        // This is a fallback for when workspace entity is not available
-        // In practice, the scheduler (which has workspace access) does org-level filtering
-        return workspaceId != null;
-    }
-
-    /**
      * Whether a repository that no workspace monitors yet must stay out. Its name or its ID is enough: a refusal takes
      * nothing away, and the name also protects while the ID of the excluded repository is not known.
      *
@@ -142,10 +123,22 @@ public class WorkspaceScopeFilter {
      */
     public boolean mayMonitor(Workspace workspace, @Nullable IntegrationKind source, RepositoryToMonitor monitor) {
         String nameWithOwner = monitor.getNameWithOwner();
-        boolean allowed = isInside(workspace.getAccountLogin(), nameWithOwner)
-                ? isRepositoryAllowed(workspace, nameWithOwner)
+        return listsAllow(workspace.getAccountLogin(), nameWithOwner)
+                && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
+    }
+
+    /**
+     * Whether the allow-lists let the recurring sync reach a repository that a workspace of {@code account} monitors.
+     * It runs only in a workspace whose own account the lists allow, wherever the repository lies.
+     */
+    public boolean isSynchronized(String account, String nameWithOwner) {
+        return isOrganizationAllowed(account) && listsAllow(account, nameWithOwner);
+    }
+
+    private boolean listsAllow(String account, String nameWithOwner) {
+        return isInside(account, nameWithOwner)
+                ? isGroupRepositoryAllowed(account, nameWithOwner)
                 : isRepositoryAllowed(nameWithOwner);
-        return allowed && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
     }
 
     private boolean isInside(@Nullable String account, String nameWithOwner) {

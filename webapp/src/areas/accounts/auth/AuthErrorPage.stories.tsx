@@ -127,6 +127,24 @@ export const ErasedIdentity = meta.story({
 	},
 });
 
+/** The stored record may be another person's: the page names the contact who can decide, and where to find them. */
+export const UncertainIdentity = meta.story({
+	args: { code: "identity_uncertain" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", {
+				level: 1,
+				name: "We could not confirm that this account is yours",
+			}),
+		).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("privacy contact");
+		await expect(canvas.getByRole("link", { name: /^privacy notice/u })).toHaveAttribute(
+			"href",
+			"/privacy",
+		);
+	},
+});
+
 export const SecondIdentity = meta.story({
 	args: { code: "provider_already_linked" },
 	play: async ({ canvas }) => {

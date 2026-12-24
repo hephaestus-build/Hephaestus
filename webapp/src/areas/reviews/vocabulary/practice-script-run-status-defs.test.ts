@@ -68,7 +68,11 @@ describe("how a practice script run ended", () => {
 			run({ status: "NOT_REACHED", scriptKind: "BUILTIN" }),
 			"The review ended before the built-in review started.",
 		],
-		[run({ status: "NOT_FINISHED" }), "Practice script did not finish."],
+		[run({ status: "NOT_FINISHED" }), "The review has no record of how the practice script ended."],
+		[
+			run({ status: "NOT_FINISHED", scriptKind: "BUILTIN" }),
+			"The review has no record of how the built-in review ended.",
+		],
 	])("says %o as %s", (value, expected) => {
 		expect(practiceScriptRunSentence(value)).toBe(expected);
 	});
@@ -89,7 +93,7 @@ describe("how a practice script run ended", () => {
 			"Failed: evidence not read",
 		],
 		[run({ status: "NOT_REACHED" }), "Not reached"],
-		[run({ status: "NOT_FINISHED" }), "Did not finish"],
+		[run({ status: "NOT_FINISHED" }), "Not recorded"],
 	])("puts %o in the result cell as %s", (value, expected) => {
 		expect(result(value)).toBe(expected);
 	});

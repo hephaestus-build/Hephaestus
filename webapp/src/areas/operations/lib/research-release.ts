@@ -26,15 +26,15 @@ export async function readReleaseReceipt(file: Blob): Promise<ResearchReleaseRec
 	}
 }
 
-/** The release body's calendar-day fields, `format: date` in the contract. */
+/** The calendar-day fields of the research bodies, `format: date` in the contract. */
 const CALENDAR_DAY_FIELDS = new Set(["firstDay", "lastDay"]);
 
 /**
- * The JSON body of one release request, with its calendar days written as `yyyy-MM-dd`. The generated
+ * The JSON body of one research request, with its calendar days written as `yyyy-MM-dd`. The generated
  * types hold them as `Date`, which `JSON.stringify` would write as a timestamp. Each is the UTC
  * midnight `utcDay` built, so its first ten characters are the picked day. `useUntil` stays an instant.
  */
-export function serializeReleaseBody(body: unknown): string {
+export function serializeCalendarDays(body: unknown): string {
 	return JSON.stringify(body, (key: string, value: unknown) =>
 		CALENDAR_DAY_FIELDS.has(key) && typeof value === "string" ? value.slice(0, 10) : value,
 	);
@@ -43,6 +43,11 @@ export function serializeReleaseBody(body: unknown): string {
 /** A picked calendar day as the UTC midnight that starts it; the server reads days in UTC. */
 export function utcDay(value: string): Date {
 	return new Date(`${value}T00:00:00Z`);
+}
+
+/** The calendar day of a UTC midnight, as `yyyy-MM-dd`. */
+export function isoDay(day: Date): string {
+	return day.toISOString().slice(0, 10);
 }
 
 /** The instant use ends: the start of the UTC day after the last permitted day. */
@@ -61,7 +66,7 @@ export function lastPermittedMoment(useUntil: Date): Date {
 export function lastDayBefore(exclusiveEnd: string): string {
 	const day = utcDay(exclusiveEnd);
 	day.setUTCDate(day.getUTCDate() - 1);
-	return day.toISOString().slice(0, 10);
+	return isoDay(day);
 }
 
 /** The download name the server also gives in Content-Disposition. */

@@ -62,12 +62,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Long> findAdministratorAccountIds(@Param("workspaceId") long workspaceId);
 
+    /** The current owners whose account is active, so who can act as an owner; the longest-standing first. */
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
           AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
           AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-        ORDER BY m.id.accountId
+        ORDER BY m.joinedAt, m.id.accountId
         """)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
 
@@ -80,7 +81,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     boolean isActiveVisibleMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    /** Whether the account is a current member in any role; a hidden contributor is one too. */
+    /** Whether the account is a current member in any role; a hidden member is one too. */
     @Query(
             value = "SELECT EXISTS (SELECT FROM membership WHERE workspace_id = :workspaceId"
                     + " AND account_id = :accountId AND left_at IS NULL)",
@@ -159,9 +160,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            public_activity_seen,joined_at,left_at)
+            public_activity_seen,joined_at,left_at,never_joined)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,public_activity_seen,
-            joined_at,left_at
+            joined_at,left_at,never_joined
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -175,7 +176,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             public_activity_seen=membership.public_activity_seen OR EXCLUDED.public_activity_seen,
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
-                ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END
+                ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
+            never_joined=membership.never_joined AND EXCLUDED.never_joined
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
 
@@ -190,11 +192,18 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Membership> findById_AccountId(Long accountId);
 
     /**
-     * Registry discovery returns only tenant IDs for the account, not membership data across tenants. An admin or owner
-     * also finds a suspended workspace, because only they can resume it. It lists team workspaces only.
+     * Registry discovery returns only tenant IDs, the account's own role and, to an owner, the other owners' account IDs: one row for
+     * each other owner, whatever the state of that account, and one row without an owner where there is none. An admin or owner also
+     * finds a suspended workspace, because only they can resume it. It lists team workspaces only.
      */
     @Query("""
-        SELECT m.workspace.id FROM Membership m
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData$Listed(
+            m.workspace.id, m.role, other.id.accountId)
+        FROM Membership m
+        LEFT JOIN Membership other ON other.workspace = m.workspace AND other.id.accountId <> m.id.accountId
+          AND other.leftAt IS NULL
+          AND other.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
+          AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
         WHERE m.id.accountId = :accountId
           AND m.leftAt IS NULL
           AND m.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
@@ -204,7 +213,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
                 de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.ADMIN,
                 de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER)))
         """)
-    List<Long> findListedWorkspaceIdsByAccountId(@Param("accountId") Long accountId);
+    List<WorkspaceListData.Listed> findListedByAccountId(@Param("accountId") Long accountId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @WorkspaceAgnostic("Account absorption locks memberships across workspaces")
@@ -213,12 +222,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         ORDER BY m.workspace.id, m.id.accountId
         """)
     List<Membership> lockByAccountIds(@Param("accountIds") Collection<Long> accountIds);
-
-    @Query("""
-        SELECT count(m) FROM Membership m
-        WHERE m.workspace.id = :workspaceId AND m.role = :role AND m.leftAt IS NULL
-        """)
-    long countByWorkspace_IdAndRole(@Param("workspaceId") Long workspaceId, @Param("role") WorkspaceRole role);
 
     /** The members the workspace's member list shows: present, with an account it lists. */
     @Query("""
@@ -229,14 +232,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
                            de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.BLOCKED)
         """)
     long countViewableMembers(@Param("workspaceId") long workspaceId);
-
-    @Query("""
-        SELECT wm.id.accountId FROM Membership wm
-        WHERE wm.workspace.id = :workspaceId AND wm.role = :role AND wm.leftAt IS NULL
-        ORDER BY wm.joinedAt, wm.id.accountId
-        """)
-    List<Long> findAccountIdsByWorkspaceIdAndRole(
-            @Param("workspaceId") Long workspaceId, @Param("role") WorkspaceRole role);
 
     /**
      * A new membership of an account that joins by its own act through a team project join link: {@code MEMBER}, with
@@ -254,15 +249,23 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     /** An ended membership that comes back by the account's own act: {@code MEMBER}, with a role a person decided. */
     @Modifying
     @Query(value = """
-        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON'
+        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON',
+            joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
         WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
         """, nativeQuery = true)
     int rejoinByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    /** Does not replace an existing membership or its role under concurrent insertion. */
+    /**
+     * Does not replace an existing membership or its role under concurrent insertion. The row of a hidden contributor
+     * who never was a member becomes the membership and keeps {@code hidden}. A {@code DO UPDATE} would lock the row of
+     * each member whom a sync lists.
+     */
     @Modifying
     @Transactional
     @Query(value = """
+        WITH contributor_joins AS (
+            UPDATE membership SET role = :role, joined_at = CURRENT_TIMESTAMP, left_at = NULL
+            WHERE workspace_id = :workspaceId AND account_id = :accountId AND never_joined)
         INSERT INTO membership (workspace_id, account_id, role, hidden, review_selected, public_activity_seen, joined_at)
         VALUES (:workspaceId, :accountId, :role, :hidden, false, false, CURRENT_TIMESTAMP)
         ON CONFLICT (workspace_id, account_id) DO NOTHING

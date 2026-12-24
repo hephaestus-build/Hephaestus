@@ -66,7 +66,11 @@ class TokenChecksTest extends BaseUnitTest {
         when(check.check(question(43L))).thenReturn(confirmed(43L));
 
         assertThat(reconnect(disconnected(7L, 42L), disconnected(8L, 43L)))
-                .isEqualTo(new ReconnectSource(new BearerToken("glpat-new", null), 8L, "renamed-group"));
+                .isEqualTo(new ReconnectSource(
+                        new BearerToken("glpat-new", null),
+                        8L,
+                        "renamed-group",
+                        confirmed(43L).config()));
     }
 
     @Test

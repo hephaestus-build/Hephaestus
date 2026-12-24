@@ -95,18 +95,18 @@
 					"width": 6
 				},
 				{
-					"title": "Retries and dead letters, per hour",
-					"description": "A retry waits for its backoff. A dead letter waits for an administrator's replay.",
+					"title": "Retries and failed events, per hour",
+					"description": "A retry waits for its backoff. A failed event waits for an administrator's replay.",
 					"expr": [
 						"sum(increase(integration_inbox_retry_total{job=\"hephaestus\"}[1h]))",
-						"sum(increase(integration_inbox_dead_letters_total{job=\"hephaestus\"}[1h]))"
+						"sum(increase(integration_inbox_failed_events_total{job=\"hephaestus\"}[1h]))"
 					],
-					"alias": ["retry", "dead letter"],
+					"alias": ["retry", "failed event"],
 					"showLegend": true,
 					"width": 6
 				},
 				{
-					"title": "Dead letters",
+					"title": "Failed events",
 					"description": "Per provider, until their retention ends.",
 					"expr": [
 						"max by (provider) (integration_inbox_backlog{job=\"hephaestus\",state=\"DEAD\"})"

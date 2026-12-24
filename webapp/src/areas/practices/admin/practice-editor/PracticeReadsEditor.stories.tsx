@@ -21,6 +21,7 @@ const meta = preview.meta({
 		sources: definitionOf().reads.sources,
 		idPrefix: "practice-review-on",
 		onChange: fn(),
+		wholeBefore: { current: new Set<string>() },
 	},
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],

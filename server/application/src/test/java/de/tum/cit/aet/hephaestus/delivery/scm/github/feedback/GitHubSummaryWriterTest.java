@@ -4,18 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +50,10 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                     "Could not resolve to a Repository with the name 'owner/repo'.", "repository")));
 
     @Mock
-    private GitHubGraphQlClientProvider gitHubProvider;
+    private GitHubCalls gitHub;
+
+    @Mock
+    private GitHubCalls.Access access;
 
     @Mock
     private OutboundEgressGuard egressGuard;
@@ -60,9 +62,10 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
         channel = new GitHubSummaryWriter(
-                gitHubProvider,
-                new GitHubPrNodeIdResolver(gitHubProvider),
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
@@ -82,7 +85,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                         new SummaryHandle("IC_comment456", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
-        verify(gitHubProvider, never()).forWrites(anyLong(), any(), any());
+        verifyNoInteractions(gitHub);
     }
 
     @Test
@@ -92,7 +95,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitHubProvider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
         ClientGraphQlResponse response = mockGraphQlResponse("updateIssueComment.issueComment.id", "IC_edited");
@@ -123,7 +126,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitHubProvider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
         when(client.documentName("UpdateFeedbackReview")).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
         ClientGraphQlResponse response =
@@ -160,7 +163,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     void updateSummary_limited_changesNothing() {
         FeedbackTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
-        when(gitHubProvider.forWrites(eq(1L), any(), any()))
+        when(access.graphQl(any(), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(
                         new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)))));
 
@@ -194,8 +197,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                                     List.of())
                             : UNREADABLE);
         });
-        when(gitHubProvider.forScope(eq(1L), any())).thenReturn(client);
-        when(gitHubProvider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
 
         var outcome = channel.updateSummary(
                 ScmFeedbackFixtures.target(
@@ -242,8 +245,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                     ? Mono.error(new IllegalStateException("GitHub did not answer"))
                     : Mono.just(GraphQlResponses.of(read, List.of()));
         });
-        when(gitHubProvider.forScope(eq(1L), any())).thenReturn(client);
-        when(gitHubProvider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
         return channel.updateSummary(
                         ScmFeedbackFixtures.target(
                                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L),

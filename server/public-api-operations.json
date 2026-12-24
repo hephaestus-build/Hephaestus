@@ -1,9 +1,5 @@
 [
 	{
-		"operation": "DELETE /admin/llm/call-pools/{id}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /admin/llm/connections/{id}",
 		"access": "internal"
 	},
@@ -290,7 +286,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/dead-letters",
+		"operation": "GET /admin/failed-events",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -388,6 +384,13 @@
 		"callers": [
 			"webapp",
 			"operator"
+		]
+	},
+	{
+		"operation": "GET /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
 		]
 	},
 	{
@@ -785,7 +788,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/dead-letters",
+		"operation": "GET /workspaces/{workspaceSlug}/failed-events",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -933,6 +936,20 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days/narrowing",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
@@ -1093,27 +1110,19 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/problems",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",
 		"access": "internal"
 	},
 	{
@@ -1367,10 +1376,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practices/scans/{scanId}/status",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		"access": "internal"
 	},
@@ -1426,15 +1431,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/dead-letters/{id}/replays",
+		"operation": "POST /admin/failed-events/{id}/replays",
 		"access": "public",
 		"callers": [
 			"operator"
 		]
-	},
-	{
-		"operation": "POST /admin/llm/call-pools",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /admin/llm/connections",
@@ -1774,7 +1775,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/dead-letters/{id}/replays",
+		"operation": "POST /workspaces/{workspaceSlug}/failed-events/{id}/replays",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -1852,6 +1853,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews",
+		"access": "reserved"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
 		"access": "internal"
 	},
@@ -1870,10 +1875,6 @@
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
 		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/scans",
-		"access": "reserved"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check",
@@ -1910,14 +1911,6 @@
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		"access": "internal"
-	},
-	{
-		"operation": "PUT /admin/llm/call-pools/{id}",
-		"access": "reserved"
-	},
-	{
-		"operation": "PUT /admin/llm/call-pools/{id}/models",
-		"access": "reserved"
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/capabilities",

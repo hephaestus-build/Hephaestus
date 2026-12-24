@@ -87,7 +87,6 @@ void test("artifact checks have no registry publishing permissions", async () =>
 	assert.deepEqual(permissions.toJSON(), {
 		contents: "read",
 		actions: "read",
-		checks: "write",
 		packages: "read",
 	});
 });
@@ -186,8 +185,7 @@ for (const site of verificationSites) {
 					...exitCodes,
 					publication: 11,
 					changedDigest: 1,
-					emptyTags: 4,
-					invalidMetadata: 5,
+					noCommit: 1,
 				};
 	for (const [failure, exitCode] of Object.entries(failures)) {
 		void test(
@@ -260,12 +258,8 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 						RUNNER_TEMP: directory,
 						// Not a push, so the publication reads no branch head from the network.
 						GITHUB_EVENT_NAME: "merge_group",
-						DOCKER_METADATA_OUTPUT_JSON:
-							failure === "invalidMetadata"
-								? "{"
-								: JSON.stringify({
-										tags: failure === "emptyTags" ? [] : [`${image}:commit`, `${image}:ci`],
-									}),
+						EVENT_IMAGE_TAGS: "\n\npr-42\n",
+						IMAGE_COMMIT: failure === "noCommit" ? "" : "c".repeat(40),
 						IMAGES: JSON.stringify(["agent"]),
 						DIGESTS: JSON.stringify({ agent: digest }),
 						INPUTS_REGISTRY: "ghcr.io",
@@ -319,8 +313,7 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 					site.job !== "tag-unchanged-images" &&
 					failure !== "signature" &&
 					failure !== "attestation" &&
-					failure !== "emptyTags" &&
-					failure !== "invalidMetadata"
+					failure !== "noCommit"
 				) {
 					expected.push([
 						"docker",
@@ -329,9 +322,9 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 						"create",
 						"--prefer-index=false",
 						"--tag",
-						`${image}:commit`,
+						`${image}:pr-42`,
 						"--tag",
-						`${image}:ci`,
+						`${image}:${"c".repeat(40)}`,
 						"--metadata-file",
 						path.join(directory, "published-agent.json"),
 						immutable,
@@ -432,12 +425,175 @@ process.exit(calls <= Number(process.env.FAILURES) ? 1 : 0);
 						IMAGES: JSON.stringify(["agent"]),
 						DIGESTS: JSON.stringify({ agent: digest }),
 						INPUTS_REGISTRY: "ghcr.io",
+						RUNNER_TEMP: directory,
 					},
 				},
 			);
 			assert.equal(result.status, status, `${failures} failures: ${result.stderr}`);
 			const recorded = await readFile(log, "utf8");
 			assert.equal(recorded.trim().split("\n").length, calls, `${failures} failures`);
+		}
+	},
+);
+
+void test(
+	"one image whose signature or verification fails is named and fails the job, whichever image it is",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const workflow = parseDocument(
+			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
+		);
+		const steps = workflow.getIn(["jobs", "merge", "steps"]);
+		assert.ok(isSeq(steps));
+		const directory = await mkdtemp(path.join(tmpdir(), "parallel-images-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
+		// FAILED_TOOL fails for the image in FAILED_IMAGE only, and the others take longer.
+		for (const tool of ["cosign", "gh"]) {
+			await writeFile(
+				path.join(directory, tool),
+				`#!/bin/bash
+case "\${0##*/} $*" in "$FAILED_TOOL "*"/$FAILED_IMAGE@"*) exit 1 ;; esac
+/bin/sleep 0.2
+`,
+			);
+			await chmod(path.join(directory, tool), 0o755);
+		}
+		await writeFile(path.join(directory, "sleep"), "#!/bin/sh\n");
+		await chmod(path.join(directory, "sleep"), 0o755);
+		const images = ["server", "agent", "postgres"];
+		const unverified = (subject: string) =>
+			`::error::The signature or attestation of image ${images.indexOf(subject) + 1} of`;
+		for (const [name, tool, message] of [
+			[
+				"Sign images with cosign",
+				"cosign",
+				(subject: string) => `::error::Signing ${subject} failed`,
+			],
+			["Verify signatures + attestations", "cosign", unverified],
+			["Verify signatures + attestations", "gh", unverified],
+		] as const) {
+			const found: unknown = steps.items.find((item) => isMap(item) && item.get("name") === name);
+			assert.ok(isMap(found), name);
+			const script = String(found.get("run"))
+				.replaceAll(`\${{ github.repository }}`, repository)
+				.replaceAll(`\${{ github.repository_owner }}`, owner);
+			for (const failed of ["none", ...images]) {
+				const result = spawnSync("bash", ["-e", "-c", script], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+						FAILED_TOOL: tool,
+						FAILED_IMAGE: failed,
+						IMAGES: JSON.stringify(images),
+						DIGESTS: JSON.stringify(Object.fromEntries(images.map((entry) => [entry, digest]))),
+						INPUTS_REGISTRY: "ghcr.io",
+						RUNNER_TEMP: directory,
+					},
+				});
+				assert.equal(
+					result.status === 0,
+					failed === "none",
+					`${name}, ${tool} ${failed}: ${result.stderr}`,
+				);
+				const errors = result.stdout.split("\n").filter((line) => line.startsWith("::error::"));
+				assert.deepEqual(
+					errors.map((line) => line.slice(0, message(failed).length)),
+					failed === "none" ? [] : [message(failed)],
+					result.stdout,
+				);
+			}
+		}
+	},
+);
+
+/** Every step of a workflow or an action that runs a script, with the file and the name of the step. */
+async function scriptSteps(): Promise<{ label: string; run: string }[]> {
+	const entries = await readdir(".github", { recursive: true, withFileTypes: true });
+	const files = entries
+		.filter((entry) => entry.isFile() && /\.ya?ml$/u.test(entry.name))
+		.map((entry) => path.join(entry.parentPath, entry.name));
+	const found: { label: string; run: string }[] = [];
+	const visit = (file: string, value: unknown) => {
+		if (typeof value !== "object" || value === null) {
+			return;
+		}
+		if ("run" in value && typeof value.run === "string") {
+			const name = "name" in value ? String(value.name) : "a step without a name";
+			found.push({ label: `${path.basename(file)}: ${name}`, run: value.run });
+		}
+		for (const child of Object.values(value)) {
+			visit(file, child);
+		}
+	};
+	for (const file of files) {
+		visit(file, parseDocument(await readFile(file, "utf8")).toJSON());
+	}
+	return found;
+}
+
+// cosign and gh read each trust metadata file back after they write it, and fail when another process wrote a
+// different version in between. The files sit in the home folder unless TUF_ROOT and XDG_CACHE_HOME name another one.
+void test(
+	"processes that verify or sign at the same time share no trust cache",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const steps = await scriptSteps();
+		const concurrent = steps.filter(
+			({ run }) =>
+				/\bcosign (?:sign|verify|attest)|\bgh attestation/u.test(run) &&
+				/(?<![&>|])&(?![&>\w=])|\bxargs\b.*(?:-P|--max-procs)|\bparallel\b|\bcoproc\b/u.test(
+					run.replaceAll(/^\s*#.*$/gmu, ""),
+				),
+		);
+		// A step that joins them has to join this test.
+		assert.deepEqual(
+			concurrent.map(({ label }) => label),
+			[
+				"reusable-docker-build.yml: Sign images with cosign",
+				"reusable-docker-build.yml: Verify signatures + attestations",
+			],
+		);
+		const directory = await mkdtemp(path.join(tmpdir(), "trust-cache-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
+		const log = path.join(directory, "caches");
+		for (const [tool, cache] of [
+			["cosign", `\${TUF_ROOT:-$HOME/.sigstore/root}`],
+			["gh", `\${XDG_CACHE_HOME:-$HOME/.cache}/gh`],
+		] as const) {
+			await writeFile(
+				path.join(directory, tool),
+				`#!/bin/sh\nprintf '%s\\n' "${tool} ${cache}" >> "$CACHE_LOG"\n`,
+			);
+			await chmod(path.join(directory, tool), 0o755);
+		}
+		const images = ["server", "agent", "postgres"];
+		for (const { label, run } of concurrent) {
+			await writeFile(log, "");
+			const script = run
+				.replaceAll(`\${{ github.repository }}`, repository)
+				.replaceAll(`\${{ github.repository_owner }}`, owner);
+			const result = spawnSync("bash", ["-e", "-c", script], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+					CACHE_LOG: log,
+					IMAGES: JSON.stringify(images),
+					DIGESTS: JSON.stringify(Object.fromEntries(images.map((entry) => [entry, digest]))),
+					INPUTS_REGISTRY: "ghcr.io",
+					RUNNER_TEMP: directory,
+				},
+			});
+			assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+			const recorded = await readFile(log, "utf8");
+			const caches = recorded.trim().split("\n");
+			assert.equal(caches.length % images.length, 0, `${label}: ${caches.join(", ")}`);
+			assert.ok(caches.length > 0);
+			assert.equal(new Set(caches).size, caches.length, `${label}: ${caches.join(", ")}`);
+			for (const cache of caches) {
+				assert.ok(cache.includes(` ${directory}${path.sep}`), `${label}: ${cache}`);
+			}
 		}
 	},
 );
@@ -525,7 +681,7 @@ void test("canonical tags are withheld until verification for both image builder
 		String(staging.run),
 		/--tag "\$repository:ci-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT-index"/u,
 	);
-	assert.doesNotMatch(String(staging.run), /DOCKER_METADATA_OUTPUT_JSON/u);
+	assert.doesNotMatch(String(staging.run), /IMAGE_COMMIT|EVENT_IMAGE_TAGS/u);
 });
 
 /** How a scenario's registry answers reads of the pushed index, and the waits that it expects; none by default. */
@@ -1193,7 +1349,6 @@ fs.writeFileSync(args[index + 1], JSON.stringify({ 'containerimage.descriptor': 
 			["merge_group", tagged, "ahead", [`${agent}:${commit}`]],
 		] as const) {
 			await writeFile(log, "");
-			const metadata = event === "push" ? all : [`${agent}:${commit}`];
 			const result: SpawnSyncReturns<string> = spawnSync(
 				"bash",
 				["-e", "-c", String(publication.get("run"))],
@@ -1211,7 +1366,8 @@ fs.writeFileSync(args[index + 1], JSON.stringify({ 'containerimage.descriptor': 
 						GITHUB_REPOSITORY: "hephaestus-build/Hephaestus",
 						GITHUB_REF_NAME: "main",
 						GITHUB_SHA: commit,
-						DOCKER_METADATA_OUTPUT_JSON: JSON.stringify({ tags: metadata }),
+						EVENT_IMAGE_TAGS: event === "push" ? "main\nci-7\n\n" : "\n\n\n",
+						IMAGE_COMMIT: commit,
 						IMAGES: JSON.stringify(["agent"]),
 						DIGESTS: JSON.stringify({ agent: published }),
 						INPUTS_REGISTRY: "ghcr.io",

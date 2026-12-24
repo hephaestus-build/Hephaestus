@@ -41,11 +41,14 @@ function formatScriptTime(durationMs: number): string {
 export interface ReviewPracticeScriptTableProps {
 	workspaceSlug: string;
 	practices: ReviewPractice[];
+	/** A personal review: the server leaves out the error of each script. */
+	personal?: boolean;
 }
 
 export function ReviewPracticeScriptTable({
 	workspaceSlug,
 	practices,
+	personal = false,
 }: ReviewPracticeScriptTableProps) {
 	return (
 		<Table bordered className="sm:min-w-160">
@@ -75,6 +78,7 @@ export function ReviewPracticeScriptTable({
 								workspaceSlug={workspaceSlug}
 								practice={practice}
 								run={practice.script}
+								personal={personal}
 							/>
 						),
 				)}
@@ -87,10 +91,12 @@ function ScriptRow({
 	workspaceSlug,
 	practice,
 	run,
+	personal,
 }: {
 	workspaceSlug: string;
 	practice: ReviewPractice;
 	run: PracticeScriptRun;
+	personal: boolean;
 }) {
 	const fix = practiceScriptFix(run);
 	const error = run.status === "FAILED" && hasText(run.error) ? run.error : undefined;
@@ -124,6 +130,12 @@ function ScriptRow({
 						<code className="max-w-sm font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground">
 							{error}
 						</code>
+					)}
+					{personal && run.status === "FAILED" && (
+						<span className="max-w-sm text-xs text-pretty text-muted-foreground">
+							Hephaestus does not show script errors of a personal review. To read them, try the
+							practice.
+						</span>
 					)}
 				</span>
 			</TableCell>

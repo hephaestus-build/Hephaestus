@@ -11,7 +11,7 @@ public final class IdentityProviderFixtures {
 
     /**
      * The github.com provider. Nothing seeds it, and {@code DatabaseTestUtils.cleanDatabase()}
-     * truncates the table, so a test that needs it creates it when it is absent instead of relying
+     * empties the table, so a test that needs it creates it when it is absent instead of relying
      * on an earlier test in the same JVM.
      */
     public static IdentityProvider gitHub(IdentityProviderRepository providers) {

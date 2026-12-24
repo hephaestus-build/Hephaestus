@@ -53,9 +53,7 @@ public class ConnectAttempts {
     }
 
     List<Connection> ofKind(long workspaceId, IntegrationKind kind) {
-        return connections.findByWorkspaceId(workspaceId).stream()
-                .filter(connection -> connection.getKind() == kind)
-                .toList();
+        return connections.findByWorkspaceIdAndKind(workspaceId, kind);
     }
 
     static void requireUnchanged(ConnectAttempt attempt, List<Connection> sameKind) {

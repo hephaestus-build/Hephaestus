@@ -49,8 +49,8 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public boolean reconnectsSource() {
-        return true;
+    public boolean reconnectsSource(boolean appInstallation) {
+        return instance.isConfigured();
     }
 
     @Override

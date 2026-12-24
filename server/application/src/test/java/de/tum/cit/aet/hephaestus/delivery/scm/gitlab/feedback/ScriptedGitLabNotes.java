@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient.Request;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -225,7 +224,7 @@ public final class ScriptedGitLabNotes {
     private final Map<Integer, List<String>> threadWrites = new ConcurrentHashMap<>();
     private final Map<Integer, List<Map<String, Object>>> versions = new ConcurrentHashMap<>();
     private final AtomicInteger versionIds = new AtomicInteger();
-    private final GitLabGraphQlClientProvider provider;
+    private final GitLabCalls.Access graphQl = mock(GitLabCalls.Access.class);
     private final HttpGraphQlClient client = ScriptedGraphQlClient.of(this::answer);
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest(this::discuss);
 
@@ -234,29 +233,30 @@ public final class ScriptedGitLabNotes {
     }
 
     ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
-        provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(anyLong(), any())).thenReturn(client);
-        when(provider.forReads(any(), any())).thenReturn(client);
-        when(provider.forWrites(any(), any(), any())).thenReturn(client);
-        channel = summaryWriter(provider, egressGuard, targets, rest);
+        // The scripted client sends no request, so it asks no write guard.
+        when(graphQl.graphQl(any())).thenReturn(client);
+        when(graphQl.graphQl(any(), any())).thenReturn(client);
+        channel = summaryWriter(graphQl, egressGuard, targets, rest);
     }
 
     /** A summary writer for a test outside this package, whose provider refuses no edit: it makes no REST call. */
     public static GitLabSummaryWriter summaryWriter(
-            GitLabGraphQlClientProvider provider, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
-        return summaryWriter(provider, egressGuard, targets, new ScriptedGitLabRest());
+            GitLabCalls.Access graphQl, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+        return summaryWriter(graphQl, egressGuard, targets, new ScriptedGitLabRest());
     }
 
     private static GitLabSummaryWriter summaryWriter(
-            GitLabGraphQlClientProvider provider,
+            GitLabCalls.Access graphQl,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScriptedGitLabRest rest) {
         return new GitLabSummaryWriter(
-                provider,
                 new GitLabNotesApi(egressGuard),
-                GitLabCallsFixture.answeredBy(
-                        GitLabCallsFixture.connectedEverywhere("https://gitlab.example.test", "fixture-token"), rest),
+                GitLabCallsFixture.withGraphQlOf(
+                        graphQl,
+                        GitLabCallsFixture.answeredBy(
+                                GitLabCallsFixture.connectedEverywhere("https://gitlab.example.test", "fixture-token"),
+                                rest)),
                 egressGuard,
                 targets,
                 ScmFeedbackFixtures.formatter());
@@ -266,12 +266,9 @@ public final class ScriptedGitLabNotes {
         rejectPositions = reject;
     }
 
-    GitLabGraphQlClientProvider provider() {
-        return provider;
-    }
-
-    HttpGraphQlClient client() {
-        return client;
+    /** Stubbed with the scripted GraphQL client. */
+    GitLabCalls.Access graphQl() {
+        return graphQl;
     }
 
     public void restoreProject(String project, int iid, long projectId) {

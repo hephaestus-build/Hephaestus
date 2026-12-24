@@ -36,6 +36,8 @@ export interface AdminLlmModelsSectionProps {
 	addDisabled?: boolean;
 	onEdit: (model: LlmModel) => void;
 	onManageAccess: (model: LlmModel) => void;
+	/** Opens the prices of the model that lack a cache rate, past ones included. */
+	onCompleteCacheRates: (model: LlmModel) => void;
 	onDelete: (model: LlmModel) => void;
 }
 
@@ -64,6 +66,13 @@ function shareLabel(model: LlmModel, workspaces: WorkspaceOption[]): string {
 		: `${firstName} + ${model.grantedWorkspaceIds.length - 1} more`;
 }
 
+function cacheRatesLabel({ currentPrice }: LlmModel): string {
+	const missing =
+		currentPrice?.pricingMode === "PRICED" &&
+		(currentPrice.per1mCacheReadUsd == null || currentPrice.per1mCacheWriteUsd == null);
+	return missing ? "Cache rates missing" : "Cache rates";
+}
+
 export function AdminLlmModelsSection({
 	connection,
 	workspaceOptions,
@@ -74,6 +83,7 @@ export function AdminLlmModelsSection({
 	addDisabled = false,
 	onEdit,
 	onManageAccess,
+	onCompleteCacheRates,
 	onDelete,
 }: AdminLlmModelsSectionProps) {
 	const [deleting, setDeleting] = useState<LlmModel | null>(null);
@@ -139,7 +149,20 @@ export function AdminLlmModelsSection({
 									</TableCell>
 									{/* Left-aligned: `priceLabel` is a sentence, not a figure; `tabular-nums` only
 								    aligns the digits inside it. */}
-									<TableCell numeric>{priceLabel(priceFieldsOf(model), "instance")}</TableCell>
+									<TableCell numeric>
+										<div className="flex flex-col items-start gap-1">
+											{priceLabel(priceFieldsOf(model), "instance")}
+											<Button
+												type="button"
+												variant="link"
+												size="inline"
+												aria-label={`${cacheRatesLabel(model)} for ${model.displayName}`}
+												onClick={() => onCompleteCacheRates(model)}
+											>
+												{cacheRatesLabel(model)}
+											</Button>
+										</div>
+									</TableCell>
 									<TableCell>{shareLabel(model, workspaceOptions)}</TableCell>
 									<TableCell>
 										<div className="flex flex-col items-start gap-1">

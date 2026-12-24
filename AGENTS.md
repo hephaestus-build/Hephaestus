@@ -213,7 +213,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 
 | Change | Edit | Then run | Owning doc |
 |---|---|---|---|
-| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the three clients. | `server/AGENTS.md` § API and security conventions |
+| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit both specs and the three clients. | `server/AGENTS.md` § API and security conventions |
 | Entity or column | The entity | `vp run db:draft-changelog`, which also refreshes the ERD | `docs/contributor/database-migration.mdx` |
 | Configuration property | The properties class | `vp run generate:configuration-reference` | `docs/admin/configuration-reference.mdx` |
 | Route | `webapp/src/routes/**` | `vp run dev:webapp` regenerates the route tree | `webapp/AGENTS.md` § Routing |
@@ -223,7 +223,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Docs page | `docs/**` | `vp run docs:build` and `gate:prose` | `docs/contributor/simplified-technical-english.mdx` |
 | Screen that a user page shows | The route or component | The capture in the pinned browser image that the owning doc gives. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
 
-Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
+Never hand-edit a generated file: both specs, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 
 A branch has one changelog, written by `db:draft-changelog`.
 Never edit, rename, or delete a file under `db/changelog/` that reached `main`, and keep `master.xml` fixed (`docs/contributor/database-migration.mdx`).

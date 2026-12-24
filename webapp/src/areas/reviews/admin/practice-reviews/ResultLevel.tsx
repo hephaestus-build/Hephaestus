@@ -9,7 +9,6 @@ import type {
 	ReviewBoundFeedback,
 	ReviewResultDetail,
 } from "@/api/types.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {
@@ -33,6 +32,7 @@ import { observationSummaryText } from "@/components/practice-vocabulary/observa
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
@@ -437,7 +437,7 @@ const REMOVE_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 		trigger: REMOVE_MARK_ACTION,
 		title: "Remove the incorrect mark",
 		description:
-			"The observation counts again from now on. Feedback that was stopped stays stopped, and nothing is sent again.",
+			"The observation counts again from now on. Hephaestus checks the feedback that the mark stopped. If it can still be shown, withdrawn comments get their original words back, and feedback that was never sent can go out.",
 		placeholder: "Why the observation was right after all…",
 	},
 	ACCEPTED: {

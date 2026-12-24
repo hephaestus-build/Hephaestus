@@ -265,7 +265,8 @@ The JPA diff does not write these checks, so write each one as a [draft](#native
   Add the check `NOT VALID` in one change set, and validate it in a second change set.
   Give each table its own pair, as `20261121133358-db-enum-check-constraints.xml` does.
   The previous release writes only values from the old list, so it can run beside the new check.
-- **Removed value.** Take two releases, as [Expand and contract](#expand-and-contract) describes.
+- **Removed value.** [Before 1.0.0](#before-100), one release can do all the steps below.
+  From 1.0.0 on, take two releases, as [Expand and contract](#expand-and-contract) describes.
   Release *N* stops writing the value and keeps the constant, so it can still read stored rows.
   A later release removes the constant and removes the value from the check.
   That release also corrects the stored rows as a [data correction](#data-corrections).
@@ -286,7 +287,7 @@ Include these safeguards:
 
 - A comment that states which rows are wrong and why.
 - A `HALT` precondition on the columns it reads.
-- A `<rollback><stop>` that names the backup to restore.
+- A `<rollback>` ([Rollback of raw SQL](#rollback-of-raw-sql)).
 
 A data correction needs maintainer approval in the pull request.
 Review checks the comment and the precondition.
@@ -340,23 +341,47 @@ if history never changes underneath an instance that already ran part of it.
    Reset a local database that applied the moved file with `vp run dev:reset`.
    Do not add explicit includes or nested directories. The immutability guard rejects invalid filenames and insertion before existing history.
    The changelog-level precondition protects startup and synchronization without changing released changesets.
-3. **Release *N* runs correctly on the schema of release *N+1*.** A single
+3. **From 1.0.0 on, release *N* runs correctly on the schema of release *N+1*.** [Before 1.0.0](#before-100), an upgrade stops the server instead. A single
    release must stay bootable against the schema left behind by the previous one.
    The [migrate run mode](../admin/runtime-roles#database-migrations) migrates before the rollout, so the old roles run on the new schema until they stop.
    After a rollback or a failed migration, the previous release also runs on that schema.
    [Expand and contract](#expand-and-contract) gives the rules.
 
 CI enforces rules 1 and 2.
-For rule 3, the compatibility guard rejects the change sets that [Expand and contract](#expand-and-contract) lists.
+From 1.0.0 on, two checks cover rule 3.
+The compatibility guard rejects the change sets that [Expand and contract](#expand-and-contract) lists.
 The seeded release upgrade also runs the previous release on the new schema.
 [CI validation](#ci-validation) describes both checks. Review covers what neither checks.
 
 The baseline and subsequent migrations follow the same immutability policy.
 The [upgrade path](../admin/compatibility-policy#upgrade-path) defines the supported upgrade history.
 
+### Before 1.0.0
+
+Each upgrade from a release before 1.0.0 is a [stopped upgrade](../admin/upgrade#stopped-schema-upgrades): stop the server, migrate, start the new server.
+The upgrade to 1.0.0 is the last upgrade under this rule.
+Do not write code or a second release so that an old and a new server can run side by side.
+A change can drop, rename and convert in one release. The operator returns to the previous release only with the backup.
+
+If a server of the previous release can fail or write wrong data on the new schema, add a `.migration` fragment whose heading starts with `#### 🔴 Stop every role`.
+The reconciler of a pull-based host reads that heading. The compatibility guard does not ask for it.
+[A host that follows commits](../admin/pull-based-deployment#settings-for-the-chart) does not stop its server for it.
+
+`stopEveryRoleEntries` in `scripts/lib/migration-guide.ts` holds the condition: the upgrade starts from a release before 1.0.0.
+While it is true, the compatibility guard reports its findings and does not fail for them. It still fails for an upgrade floor that the latest release does not have.
+The upgrade test does not start the previous release on the new schema, and the chart drill does a stopped upgrade.
+When 1.0.0 is the latest release, all three apply [Expand and contract](#expand-and-contract) again, without a change to the code.
+
+These rules also apply before 1.0.0:
+
+- A released changelog never changes.
+- A database with data survives the upgrade.
+- The new server waits for the migration.
+- The new release reads or converts what the previous release stored, queued messages included.
+
 ### Expand and contract
 
-These rolling rules apply to every release after the 1.0 cutover, every release candidate included: each one rolls.
+These rolling rules apply to every upgrade from 1.0.0 or a later release. [Before 1.0.0](#before-100), none of them applies.
 A release with a `#### 🔴 Stop every role` fragment is the exception, for example one that adds a [person-data store](#a-new-person-data-store).
 The 1.0 cutover also stopped every role ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0070-1-0-is-a-cutover-release.md#decision), [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md#decision)).
 
@@ -394,7 +419,7 @@ The maintainer allows this for every release that adds a person-data store (2026
 
 `scripts/check-changelog-compatibility.ts` enforces it.
 It compares the `@PersonDataStores` names of the head with those of the previous release.
-If a store was added or removed, it fails unless such a fragment exists.
+From 1.0.0 on, it fails if a store was added or removed and no such fragment exists.
 
 A request that a server froze before the upgrade lacks the keys of the new store.
 A live store (`selectionMustStayUnchanged()` is false) then takes an empty selection and erases its current matches, so the request finishes and loses nothing.
@@ -407,7 +432,7 @@ The changelog compatibility guard checks each changelog that the latest release 
 That tag is the latest published release merged into the head, a release candidate such as `v1.0.0-rc.1` included, but not a tag on the head itself.
 The guard does not count the baseline files under `1.0.0/` as new against `v1.0.0-rc.1` or later.
 A database on such a release records the baseline without running its DDL.
-It rejects these change sets and files:
+From 1.0.0 on, it rejects these change sets and files:
 
 - A `dropTable` or `dropColumn`, unless the latest release lists the object in its pending contractions.
 - A `renameTable`, `renameColumn` or `modifyDataType`.
@@ -437,7 +462,7 @@ Write a contraction with a Liquibase change type, so that the guard can read the
 
 A change set that fails rolls back.
 Thus, a failed migration stops at a change set boundary between the two releases.
-Each change set obeys the rules, so the previous release also runs on that partial schema.
+From 1.0.0 on, each change set obeys the rules, so the previous release also runs on that partial schema.
 
 Liquibase 5.0.x commits a change set before it writes its history row.
 If the process stops between the two, the next run applies that change set again.
@@ -486,7 +511,7 @@ The 1.0 cutover dropped every earlier pending contraction.
    A new change set with raw SQL or a custom change needs a rollback ([Rollback of raw SQL](#rollback-of-raw-sql)).
    A prohibited change fails the check.
 3. **Changelog compatibility** — Security workflow, same job, step *Changelog compatibility guard*.
-   `scripts/check-changelog-compatibility.ts` applies [Expand and contract](#expand-and-contract).
+   `scripts/check-changelog-compatibility.ts` applies [Expand and contract](#expand-and-contract), from 1.0.0 on.
    It checks the changelogs that the latest release tag does not have.
    It reads the tags, so the job checks out the full history.
 4. **Seeded release upgrade** — `release-upgrade.yml` upgrades the previous stable release, or before 1.0.0 the [upgrade floor](#the-10-baseline).
@@ -587,7 +612,7 @@ It also fails when the update changes no row, or when the row misses its target 
 
 ### Previous release on the new schema
 
-After each upgrade, the driver runs the release that the upgrade started from in two ways:
+After each upgrade from 1.0.0 or later, the driver runs the release that the upgrade started from in two ways:
 
 1. **Previous server on the new schema.** The previous release starts while the candidate runs.
    It runs the server and its agent runtime in one process, with its own agent image and a sandbox namespace.
@@ -608,8 +633,9 @@ The seeded review comes from the candidate's `practice-native/result-parent.sql`
 If the fixture does not fit a schema, the error says so.
 
 If the candidate adds fewer than two change sets, no partial schema exists, and the log says so.
-If a migration guide entry of the candidate stops every role, the previous release does not start.
-The log names the entry in a warning.
+If the upgrade starts from a release [before 1.0.0](#before-100), the previous release does not start.
+The same applies if a migration guide entry of the candidate stops every role.
+The log gives the reason.
 
 #### Claim of a queued review
 
@@ -640,7 +666,7 @@ Before it, in one transaction, a sandbox of the previous release leases the run,
 The claim also reads the member's AI choice and the model routing, the budget and the model admission, and starts the review.
 After the start, the attempt fails because no provider holds the reviewed work.
 The drill does not check that end.
-If the candidate's migration guide stops every role, the drill checks no claim.
+If the upgrade starts from a release [before 1.0.0](#before-100), or the candidate's migration guide stops every role, the drill checks no claim.
 
 ## The 1.0 baseline
 

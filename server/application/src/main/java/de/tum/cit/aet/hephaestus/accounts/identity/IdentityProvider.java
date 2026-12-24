@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,7 +14,6 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -82,11 +80,6 @@ public class IdentityProvider {
 
     public static @Nullable String outlineOrigin(String providerType, String serverUrl) {
         return "OUTLINE".equals(providerType) ? ScmOrigin.of(serverUrl).orElse(null) : null;
-    }
-
-    /** The integration of a provider that hosts work. Only SCM code asks, and an OIDC issuer hosts none. */
-    public IntegrationKind kind() {
-        return Objects.requireNonNull(type.kind(), "An OIDC issuer is no integration");
     }
 
     // Proxy-aware, like BaseGitServiceEntity#equals.

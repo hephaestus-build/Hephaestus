@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -94,8 +95,8 @@ class PracticePageCountTest extends BaseUnitTest {
         lenient().when(earlier.practiceId()).thenReturn(31L);
         lenient().when(earlier.itemId()).thenReturn(6L);
         var admitted = List.of(new AdmittedResultSnapshot(UUID.fromString(current), candidate, List.of()));
-        return () ->
-                FeedbackDraftBuilder.build(RuntimeReviewTestData.job(), request, admitted, List.of(earlier), Map.of());
+        return () -> FeedbackDraftBuilder.build(
+                RuntimeReviewTestData.job(), request, admitted, Set.of(), List.of(earlier), Map.of());
     }
 
     private static PrivateFeedback.Draft draft(CompositionEvalCases.PrivateScenario scenario) {

@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
@@ -98,14 +97,13 @@ public interface GitLabCalls {
          * cause into a {@code GraphQlTransportException}.
          *
          * @param longest for all attempts of one execution together, so the caller waits without a time of its own
-         * @param documents where the client finds the queries that the caller names
          */
-        HttpGraphQlClient graphQl(Duration longest, DocumentSource documents);
+        HttpGraphQlClient graphQl(Duration longest);
 
         /**
-         * As {@link #graphQl(Duration, DocumentSource)}, for a caller that writes: a mutation leaves once, and {@code guard} is asked as
-         * the last step before that. A limit means that GitLab wrote nothing.
+         * As {@link #graphQl(Duration)}, for a caller that writes: a mutation leaves once, and {@code guard} is asked as the
+         * last step before that. A limit means that GitLab wrote nothing.
          */
-        HttpGraphQlClient graphQl(Duration longest, DocumentSource documents, ProviderWriteGuard guard);
+        HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard);
     }
 }

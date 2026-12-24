@@ -393,6 +393,7 @@ await test("a docs page that a server test reads selects the server checks local
 	for (const page of [
 		"docs/admin/dsms/personal-data-map.mdx",
 		"docs/admin/upgrade.mdx",
+		"docs/admin/webhook-ingestion-operations.mdx",
 		"docs/contributor/api-error-handling.mdx",
 		"docs/contributor/system-design.mdx",
 		"docs/user/integrations.mdx",

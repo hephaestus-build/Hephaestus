@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -67,6 +69,7 @@ public class LoginProviderAdminController {
                 .toList());
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(summary = "Create a login provider", operationId = "adminCreateLoginProvider")
     @ApiResponse(responseCode = "201", description = "Login provider created; URL in the Location header")
@@ -179,7 +182,14 @@ public class LoginProviderAdminController {
             String scopes,
 
             @Nullable @Schema(description = "Optional name of an OpenID Connect ID token claim", example = "uid")
-            String identifierClaim) {}
+            String identifierClaim) {
+        @Override
+        public String toString() {
+            return "CreateLoginProviderRequestDTO[registrationId=" + registrationId + ", type=" + type
+                    + ", displayName=" + displayName + ", baseUrl=" + baseUrl + ", clientId=" + clientId
+                    + ", clientSecret=***, scopes=" + scopes + ", identifierClaim=" + identifierClaim + "]";
+        }
+    }
 
     public record UpdateLoginProviderRequestDTO(
             @Nullable String displayName,
@@ -197,5 +207,12 @@ public class LoginProviderAdminController {
 
             @Nullable
             @Schema(description = "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.")
-            String identifierClaim) {}
+            String identifierClaim) {
+        @Override
+        public String toString() {
+            return "UpdateLoginProviderRequestDTO[displayName=" + displayName + ", baseUrl=" + baseUrl + ", clientId="
+                    + clientId + ", clientSecret=***, scopes=" + scopes + ", enabled=" + enabled + ", identifierClaim="
+                    + identifierClaim + "]";
+        }
+    }
 }

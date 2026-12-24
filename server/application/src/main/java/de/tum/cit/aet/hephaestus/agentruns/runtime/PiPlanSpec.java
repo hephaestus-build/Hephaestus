@@ -47,4 +47,10 @@ public record PiPlanSpec(
             throw new IllegalArgumentException("jobToken is required — every sandbox talks to the LLM proxy");
         }
     }
+
+    @Override
+    public String toString() {
+        return "PiPlanSpec[apiProtocol=" + apiProtocol + ", upstreamModelId=" + upstreamModelId
+                + ", jobToken=***, timeoutSeconds=" + timeoutSeconds + "]";
+    }
 }

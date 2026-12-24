@@ -1307,7 +1307,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         CheckedConnect inline(Connection previous, String token) {
             var credential = new BearerToken(token, null);
             return switch (previous.getKind()) {
-                case GITLAB -> new CheckedConnect.ReconnectSource(credential, previous.getId(), "group");
+                case GITLAB ->
+                    new CheckedConnect.ReconnectSource(credential, previous.getId(), "group", previous.getConfig());
                 case OUTLINE ->
                     new CheckedConnect.Install(
                             credential, new OutlineConfig(origin(), previous.getProviderAccountId()));

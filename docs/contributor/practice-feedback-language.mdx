@@ -88,7 +88,7 @@ These are the guarantees:
 
 Check the release's access controls before you make a privacy claim.
 Do not write that an instance admin cannot download your data.
-An instance admin can export the security log, a scan report and, for people who allowed research use, a research dataset.
+An instance admin can export the security log, the report of a repository review and, for people who allowed research use, a research dataset.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
 Display text keeps the full stop of the headline.
@@ -168,6 +168,8 @@ Slack wire identifiers keep `heph_*`.
 `gate:no-legacy` rejects the former short name as a case-sensitive word in docs, decision records,
 model prompts, product text and source comments.
 The same name check applies to commit subjects and pull request titles.
+The gate also rejects the former name of a [failed event](#software-technical-names) in docs, code and the API.
+Release notes and decision records can use it.
 
 The same gate runs the product copy rule in [Vale](./simplified-technical-english.mdx#machine-checks-and-human-review).
 It checks docs, UI text, and server strings.
@@ -216,7 +218,7 @@ This table records only their retired names.
 | --- | --- | --- |
 | **Item** | [Review glossary](./practice-review-glossary.mdx#review-terms) | artifact, unit, part, target, subject. A [subject](./practice-review-glossary.mdx#runtime-terms) is what a sandbox serves, never an item. |
 | **Event** | [Review glossary](./practice-review-glossary.mdx#review-terms) | signal, occasion, trigger, moment |
-| **Scan** | [Review glossary](./practice-review-glossary.mdx#review-terms) | population review |
+| **Scan** | [Review glossary](./practice-review-glossary.mdx#review-terms) | population review. In the product, write **repository review**. |
 | **Origin** | [Review glossary](./practice-review-glossary.mdx#review-terms) | door, trigger mode |
 | **Send** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | dispatch |
 | **Feedback mode** | [Review glossary](./practice-review-glossary.mdx#review-terms) | autonomy |
@@ -312,7 +314,7 @@ Does not apply requires the fact that excludes the practice.
 The server can withhold a candidate observation at admission.
 A withheld candidate creates no observation row.
 It never becomes Met because its problems were refused.
-A withheld attempt is shown separately from Not reviewed in a scan report.
+A withheld attempt is shown separately from Not reviewed in the report of a repository review.
 
 Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
 They create no observation.
@@ -646,7 +648,7 @@ In a conversation, Hephaestus mirrors *du* or *Sie*, as [Tone rules](./mentoring
 | **Runtime role** | The part of one application JAR that a container starts. The server is the only runtime role ([Server runtime](/admin/runtime-roles)). |  |
 | **Server** | The service that handles application requests. |  |
 | **Webhook** | A provider's HTTP request that reports an event. |  |
-| **Failed event** | A webhook event that Hephaestus stopped trying to handle. An admin can replay it. | dead letter in the UI and the user docs |
+| **Failed event** | A webhook event that Hephaestus stopped trying to handle. An admin can replay it. | dead letter |
 | **API** | An interface for software calls. |  |
 | **UI** | The interface that a person uses. |  |
 | **Pull request** | A GitHub request to merge a branch. |  |

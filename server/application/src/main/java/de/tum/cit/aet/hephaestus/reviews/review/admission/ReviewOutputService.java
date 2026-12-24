@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import java.util.ArrayList;
@@ -314,16 +315,20 @@ public class ReviewOutputService {
     }
 
     /**
-     * Why a Met claims more than its capture shows, or null. A Met whose words claim every, each, all or only of what it
+     * Why a result claims more than its capture shows, or null. A Met whose words claim every, each, all or only of what it
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
      * left out, or that the capture is partial, never how many, since the capture does not count them. A source that
      * left out only {@link UnreadContent} is an exception when the Met names each unread kind ({@link UnreadBoundary}).
-     * A Not met, a Met bounded to what its citations show, and any result on a whole capture are unaffected.
+     * A result bounded to what its citations show, and any result on a whole capture, are unaffected.
+     *
+     * <p>A Not met with such words is refused only for a source that left out words whose authors refuse AI processing
+     * ({@link LeftOutWords}): "no reply answers the question" may be false in the words that the review did not read.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
-        if (!candidate.outcome().isMet()) return null;
+        boolean met = candidate.outcome().isMet();
+        if (!met && candidate.outcome() != ResultOutcome.NOT_MET) return null;
         var claim = WholeScopeClaims.claim(candidate);
         if (claim == null) return null;
         var sources = new LinkedHashSet<SourceKind>();
@@ -332,6 +337,7 @@ public class ReviewOutputService {
         if (search != null) sources.addAll(search.consulted());
         var gaps = new ArrayList<String>();
         for (var source : sources) {
+            if (!met && !captured.leftWordsOut(source)) continue;
             // A Met over the text, that names what the capture did not read, speaks only for the text.
             var unread = captured.unreadOnly(source);
             if (unread != null
@@ -340,7 +346,7 @@ public class ReviewOutputService {
             if (gap != null) gaps.add(gap);
         }
         if (gaps.isEmpty()) return null;
-        return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
+        return (met ? "The Met" : "The Not met") + " says \"" + claim.marker() + "\" in \"" + claim.clause()
                 + "\", which speaks for all of what it judges or says something is absent, but its capture is"
                 + " incomplete: " + String.join("; ", gaps)
                 + ". Claim only what the cited elements show, or answer Could not determine";

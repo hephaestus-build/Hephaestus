@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.Map;
@@ -19,6 +20,30 @@ public interface ItemSourceAccess {
      */
     default boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
         return audience == SourceReadAudience.PROCESSING && permits(item, purpose);
+    }
+
+    /**
+     * Whether {@link #permits} already checks each parent of an item, with the rule that fits that parent. A caller
+     * then checks no parent itself.
+     */
+    default boolean checksParents() {
+        return false;
+    }
+
+    /**
+     * The items of one workspace among {@code items} of which some person keeps a part from {@code audience}, although
+     * {@link #permits} can allow the item. {@link #readsWithholdablePart} says whether a result read that part.
+     */
+    default Set<ItemRef> partlyWithheld(Collection<ItemRef> items, SourceReadAudience audience) {
+        return Set.of();
+    }
+
+    /**
+     * Whether a result that read {@code consulted} and quotes the captured records {@code citedPaths} read the part of
+     * an item that {@link #partlyWithheld} is about.
+     */
+    default boolean readsWithholdablePart(Set<SourceKind> consulted, Collection<String> citedPaths) {
+        return false;
     }
 
     /**

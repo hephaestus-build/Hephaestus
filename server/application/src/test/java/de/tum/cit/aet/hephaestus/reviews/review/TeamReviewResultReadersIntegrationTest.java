@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
@@ -196,6 +198,124 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.removalReason")
                 .isEqualTo("Corrected");
         assertThat(marks(personal.getId())).containsExactly(mark.getId() + ":INCORRECT:false");
+    }
+
+    @Test
+    void shouldLeaveTheOutcomeOfAPersonalReviewOutOfEveryStaffViewOfTheReview() {
+        var personal = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        for (var reader : List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin)) {
+            for (var result : List.of(personal, shown)) {
+                boolean counted = result.getId().equals(shown.getId());
+                var review = "/practices/reviews/" + result.getReviewId();
+                for (var view : Map.of(
+                                "/practices/reviews?reviewId=" + result.getReviewId(), "$.content[0]", review, "$")
+                        .entrySet()) {
+                    var body = get(view.getKey(), reader).expectStatus().isOk().expectBody();
+                    body.jsonPath(view.getValue() + ".contentState")
+                            .isEqualTo("SHOWN")
+                            .jsonPath(view.getValue() + ".practices[0].status")
+                            .isEqualTo("DONE")
+                            .jsonPath(view.getValue() + ".practices[0].itemCounts.reviewed")
+                            .isEqualTo(1);
+                    for (var counts : List.of(".results", ".practices[0].results")) {
+                        if (counted)
+                            body.jsonPath(view.getValue() + counts + ".notMet").isEqualTo(1);
+                        else body.jsonPath(view.getValue() + counts).isEmpty();
+                    }
+                }
+                var pair = get(review + "/coverage", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.practices[0].item.status")
+                        .isEqualTo("JUDGED");
+                if (counted)
+                    pair.jsonPath("$.practices[0].item.resultId")
+                            .isEqualTo(result.getId().toString());
+                else pair.jsonPath("$.practices[0].item.resultId").isEmpty();
+                var trace = get("/practices/items/" + result.getItemId() + "/trace", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.practices[0].review.id")
+                        .isEqualTo(result.getReviewId().toString());
+                if (counted) trace.jsonPath("$.practices[0].results.notMet").isEqualTo(1);
+                else trace.jsonPath("$.practices[0].results").isEmpty();
+            }
+        }
+    }
+
+    /** A refusal can name the outcome that the review tried to record, so it stays out as the outcome does. */
+    @Test
+    void shouldTellStaffWhyAResultWasWithheldOnlyWhenTheyReadTheResultsOfTheReview() {
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        data.withheldAtCreation(other, personal);
+        data.withheldAtCreation(scm, shown);
+        String refusal = CandidateRefusal.PROBLEM_UNCONFIRMED.wireValue();
+        for (var result : List.of(personal, shown)) {
+            for (var update : List.of(
+                    "UPDATE review_item SET reason = :reason WHERE review_id = :review AND state = 'WITHHELD'",
+                    "UPDATE review_practice SET status = 'WITHHELD', reason = :reason"
+                            + " WHERE review_id = :review AND status = 'QUEUED'"))
+                assertThat(jdbc.sql(update)
+                                .param("reason", refusal)
+                                .param("review", result.getReviewId())
+                                .update())
+                        .isEqualTo(1);
+        }
+
+        for (var result : List.of(personal, shown)) {
+            var expected = result.getId().equals(shown.getId()) ? refusal : ReviewStopReason.RESULT_WITHHELD.name();
+            var review = "/practices/reviews/" + result.getReviewId();
+            get(review)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get("/practices/reviews?reviewId=" + result.getReviewId())
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get(review + "/coverage")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.item.status == 'WITHHELD')].item.reason")
+                    .isEqualTo(expected);
+            get("/practices/items/" + result.getItemId() + "/trace")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[*].withheldReasons[*].reason")
+                    .isEqualTo(expected);
+        }
+    }
+
+    /** The runner writes into the error why it refused an observation, which can name the outcome. */
+    @Test
+    void shouldShowAScriptErrorToStaffOnEachReviewButAPersonalOne() {
+        String error = "met_coverage_incomplete: a MET result needs complete coverage";
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        // A trial of one person's work has this audience too (NoSetupAudience).
+        var operational = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        for (var result : List.of(personal, operational, shown)) scriptFailed(result, "INVALID_CANDIDATE", error);
+
+        for (var result : List.of(personal, operational, shown)) {
+            for (var route : List.of(
+                    "/practices/reviews?reviewId=" + result.getReviewId(),
+                    "/practices/reviews/" + result.getReviewId())) {
+                var body = assertThat(body(route)).contains("\"stopReason\":\"INVALID_CANDIDATE\"");
+                if (result.getId().equals(personal.getId())) body.doesNotContain("met_coverage_incomplete");
+                else body.contains(error);
+            }
+        }
     }
 
     @Test
@@ -530,6 +650,22 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .returnResult()
                         .getResponseBody())
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
+    }
+
+    private void scriptFailed(Result result, String stop, String error) {
+        assertThat(jdbc.sql("""
+                INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
+                    script_kind,stop_reason,error,finished_at)
+                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,now())
+                """)
+                        .param("job", data.job(result))
+                        .param("practice", result.getPracticeId())
+                        .param("ws", ws)
+                        .param("version", result.getPracticeVersionId())
+                        .param("stop", stop)
+                        .param("error", error)
+                        .update())
+                .isEqualTo(1);
     }
 
     private String body(String path, String token) {

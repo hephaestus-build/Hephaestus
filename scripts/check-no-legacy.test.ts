@@ -333,3 +333,40 @@ await describe("the retired short name", async () => {
 		}
 	});
 });
+
+// Joined, because the gate reads this file too.
+const former = (separator: string) => ["dead", "letter"].join(separator);
+const compound = ["Dead", "Letter"].join("");
+await describe("the former name of a failed event", async () => {
+	for (const [file, source] of [
+		[server, `class ${compound}Controller {}`],
+		[server, `/** The event becomes a ${former("\n * ")}. */`],
+		["server/application/src/test/java/example/FailedEventTest.java", `String ${former("_")};`],
+		["server/openapi.yaml", `  /admin/${former("-")}s:`],
+		["webapp/src/api/types.gen.ts", `export type ${compound} = {};`],
+		["deploy/chart/hephaestus/files/hephaestus-alerts.yml", `alert: HephaestusInbox${compound}`],
+		["docs/admin/monitoring.mdx", `The counter counts the ${former(" ")}s.`],
+	] satisfies [string, string][]) {
+		await it(`rejects ${source}`, () =>
+			assert.deepEqual(
+				findings(file, source).map(({ rule }) => rule),
+				["failed-event"],
+			));
+	}
+	for (const file of [
+		"CHANGELOG.md",
+		"MIGRATION.md",
+		".changeset/pre/inbox.md",
+		".changeset/failed-event-name.md",
+		".migration/connections-final-names.md",
+		"docs/decisions/0080-the-inbox.md",
+	]) {
+		await it(`permits it in ${file}`, () =>
+			assert.deepEqual(findings(file, `Replay the ${former(" ")}.`), []));
+	}
+	await it("permits it in the glossary row that says to avoid it, and nowhere else on that page", () => {
+		const page = "docs/contributor/practice-feedback-language.mdx";
+		assert.deepEqual(findings(page, `| **Failed event** | An event. | ${former(" ")} |`), []);
+		assert.equal(findings(page, `| **Webhook** | A ${former(" ")}. |  |`).length, 1);
+	});
+});

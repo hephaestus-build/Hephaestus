@@ -44,7 +44,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -94,7 +93,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         MockitoAnnotations.openMocks(this);
         lenient().when(callbackService.workspaceSlug(42L)).thenReturn("team");
         slackStrategy = new FakeStrategy(IntegrationKind.SLACK);
-        slackStrategy.returnsToWorkspace = true;
         controller = new OAuthCallbackController(
                 oauthStateService,
                 callbackService,
@@ -131,7 +129,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(response.getHeaders().getLocation()).isNotNull();
         var location0 = response.getHeaders().getLocation();
         assertNotNull(location0);
-        assertThat(location0.toString()).isEqualTo(PROPS.successRedirect() + "&workspaceSlug=team");
+        assertThat(location0.toString()).isEqualTo(PROPS.successRedirect() + "&kind=SLACK&workspaceSlug=team");
 
         ArgumentCaptor<ConnectFinalization.Completed> completed =
                 ArgumentCaptor.forClass(ConnectFinalization.Completed.class);
@@ -157,7 +155,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         ResponseEntity<?> response = controller.handleCallback(
                 "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
 
-        assertThat(response.getHeaders().getLocation()).hasToString(PROPS.successRedirect() + "&workspaceSlug=team");
+        assertThat(response.getHeaders().getLocation())
+                .hasToString(PROPS.successRedirect() + "&kind=SLACK&workspaceSlug=team");
         assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null));
         verify(callbackService).completeFirstConnection(binding, completed);
         verify(callbackService, never()).completeConnection(any(), any(), anyLong());
@@ -243,32 +242,14 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void vendorCancellationDoesNotRequireStateForOtherIntegrations() {
-        var response = controller.handleCallback(
-                "github", "expired", "access_denied", Map.of(), htmlRequest(), servletResponse);
-        assertThat(response.getHeaders().getLocation())
-                .hasToString(PROPS.resolvedFailureRedirect() + "&reason=access_denied&kind=GITHUB");
-        verify(oauthStateService, never()).consume(any());
-    }
-
-    @Test
-    void shouldKeepTheOutcomeOutsideTheWorkspaceWhenTheAdapterDoesNotReturnThere() {
-        slackStrategy.returnsToWorkspace = false;
+    void shouldReturnACancelledGitHubConnectToTheWorkspaceThatStartedIt() {
         when(oauthStateService.consume("signed-state"))
-                .thenReturn(new ConnectAttempt(42L, IntegrationKind.SLACK, Instant.now(), 42L));
-        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("tok", null), "Acme");
-
-        var completed =
-                controller.handleCallback("slack", "signed-state", null, Map.of(), htmlRequest(), servletResponse);
-        assertThat(completed.getHeaders().getLocation()).hasToString(PROPS.successRedirect());
-
-        // A cancellation then needs no workspace, so it leaves the state usable.
-        var cancelled = controller.handleCallback(
-                "slack", "slack-state", "access_denied", Map.of(), htmlRequest(), servletResponse);
-        assertThat(Objects.requireNonNull(cancelled.getHeaders().getLocation()).toString())
-                .contains("reason=access_denied")
-                .doesNotContain("workspaceSlug");
-        verify(oauthStateService, never()).consume("slack-state");
+                .thenReturn(new ConnectAttempt(42L, IntegrationKind.GITHUB, Instant.now(), 42L));
+        var response = controller.handleCallback(
+                "github", "signed-state", "access_denied", Map.of(), htmlRequest(), servletResponse);
+        assertThat(response.getHeaders().getLocation())
+                .hasToString("/integrations?status=error&reason=access_denied&kind=GITHUB&workspaceSlug=team");
+        verify(callbackService, never()).findAttemptConnection(any());
     }
 
     /** A purge can commit before the provider is asked, or while it answers. */
@@ -831,8 +812,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         @Nullable
         String providerInitiatedLanding;
 
-        boolean returnsToWorkspace;
-
         FakeStrategy(IntegrationKind kind) {
             this.kind = kind;
         }
@@ -877,11 +856,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         @Override
         public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
             throw new UnsupportedOperationException("reauthorized() not exercised by OAuthCallbackController");
-        }
-
-        @Override
-        public boolean returnsToWorkspace() {
-            return returnsToWorkspace;
         }
 
         @Override

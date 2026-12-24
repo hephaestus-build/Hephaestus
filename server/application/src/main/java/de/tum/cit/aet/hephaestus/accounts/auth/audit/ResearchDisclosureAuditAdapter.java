@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -37,7 +39,27 @@ public class ResearchDisclosureAuditAdapter implements ResearchDisclosureAudit {
                 .recordInCurrentTransaction();
     }
 
-    // Only a UUID, integers and a closed vocabulary go in, so no escaping is needed.
+    @Override
+    public boolean recordReservedDays(long actingAccountId, long workspaceId, @Nullable Days before, List<Days> after) {
+        return authEventLogger
+                .event(AuthEvent.EventType.RESEARCH_RESERVED_DAYS_CHANGED, AuthEvent.Result.SUCCESS)
+                .actingAccount(actingAccountId)
+                .workspace(workspaceId)
+                .details("{\"before\":" + daysDetails(before) + ",\"after\":"
+                        + after.stream()
+                                .map(ResearchDisclosureAuditAdapter::daysDetails)
+                                .collect(Collectors.joining(",", "[", "]"))
+                        + "}")
+                .recordInCurrentTransaction();
+    }
+
+    private static String daysDetails(@Nullable Days days) {
+        if (days == null) return "null";
+        String first = days.firstDay() == null ? "null" : "\"" + days.firstDay() + "\"";
+        return "{\"firstDay\":" + first + ",\"lastDay\":\"" + days.lastDay() + "\"}";
+    }
+
+    // Only a UUID, dates, integers and a closed vocabulary go in, so no escaping is needed.
     static String releaseDetails(UUID disclosureId, int schemaVersion, int minimumParticipants) {
         return "{\"disclosureId\":\"" + disclosureId + "\",\"schemaVersion\":" + schemaVersion
                 + ",\"minimumParticipants\":" + minimumParticipants + "}";

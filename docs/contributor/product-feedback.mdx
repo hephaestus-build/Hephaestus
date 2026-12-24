@@ -65,6 +65,9 @@ A write that Silent Mode holds throws `ProductFeedbackIssues.Held`, and its acti
 While Silent Mode is on, `FilingService` hands no report over to GitHub. `heldBySilentMode` tells the reporter and the admins.
 
 Each issue operation uses the numeric repository and installation IDs frozen during routing.
+A move of the private repository to another owner changes its installation.
+When an admin has saved the new name, a private report that waits for filing takes the present installation.
+The retry of a private report does the same. Both do so only for the same repository ID.
 GitLab, Slack, and Outline do not implement product feedback destinations.
 
 ### The draft run
