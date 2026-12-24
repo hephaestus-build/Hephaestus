@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.testconfig.ApplicationAdvices;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -96,7 +97,16 @@ class GlobalControllerAdviceHttpTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("We could not accept this request. Check it and try again."))
                 .andExpect(content().string(not(containsString("internal.example"))));
-        mvc.perform(get("/state")).andExpect(content().string(not(containsString("internal.example"))));
+    }
+
+    /** With every advice of the application: a failed state check is the server's fault, not a conflict of the sender. */
+    @Test
+    void shouldAnswerAFailedStateCheckAsAServerErrorWithoutItsMessage() throws Exception {
+        ApplicationAdvices.mvc(null, new RefusingController())
+                .perform(get("/state"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.title").value("Workspace operation failed"))
+                .andExpect(content().string(not(containsString("internal.example"))));
     }
 
     @Test
