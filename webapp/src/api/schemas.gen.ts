@@ -23592,6 +23592,12 @@ export const WorkspaceSchema = {
 			format: "date-time",
 			description: "Timestamp when the workspace was created",
 		},
+		deletionRequestedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it",
+		},
 		displayName: {
 			type: "string",
 			description: "Human-readable name of the workspace",
@@ -23811,6 +23817,12 @@ export const WorkspaceListItemSchema = {
 			type: "string",
 			format: "date-time",
 			description: "Timestamp when the workspace was created",
+		},
+		deletionRequestedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it",
 		},
 		displayName: {
 			type: "string",

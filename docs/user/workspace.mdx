@@ -354,6 +354,7 @@ You cannot turn this email off.
 - To remove its data at once, delete it as [Delete a workspace](#delete-a-workspace) describes.
 - To have it erased later, an owner selects **Erase in 30 days** and confirms. If you have not signed in recently, Hephaestus asks you to sign in again first. The settings then show the erasure date to every admin.
   Until that date, an owner can select **Keep workspace**. A new installation on the organization also reopens it.
+  If an owner deletes the workspace in the meantime, neither of the two stops the deletion.
   On or soon after that date, Hephaestus erases the workspace as a deletion does. First, GitHub must confirm that the app is gone.
 
 ## Remove saved support resources
@@ -396,7 +397,10 @@ A suspended workspace can be deleted too.
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
 If a provider does not confirm a removal, an instance admin sees it under **Provider resource cleanup**.
-If Hephaestus then refuses the deletion, the integrations stay disconnected. Delete the workspace again.
+If Hephaestus cannot finish the deletion after that, it says so and tries again by itself. You do not have to delete the workspace again.
+
+Until the deletion ends, nobody can use or resume the workspace.
+A new installation of the GitHub App does not stop the deletion.
 
 These survive the deletion:
 

@@ -27,6 +27,7 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_REMOVED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_VERSION_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
@@ -59,6 +60,7 @@ final class RecoveryOrder {
             CONNECTION_KEPT,
             CONNECTION_ERASED,
             WORKSPACE_PURGED,
+            WORKSPACE_DELETION_REQUESTED,
             COLLECTION_ERASED,
             ENTRY_DELETED,
             CONVERSATION_DELETED,

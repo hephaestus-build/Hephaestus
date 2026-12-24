@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
@@ -125,6 +126,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -425,8 +428,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(message)).isEqualTo("Words that an admin kept");
     }
 
-    @Test
-    void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack() throws Exception {
+    /** Also for a deletion that an owner asked for and that had not ended: the restore must not keep the workspace. */
+    @ParameterizedTest
+    @EnumSource(names = {"WORKSPACE_PURGED", "WORKSPACE_DELETION_REQUESTED"})
+    void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack(PrivacyJournalKind kind) throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
         assertThat(status()).isEqualTo("PURGED");
@@ -446,8 +451,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}}]}
-                """.formatted(workspace.getId());
+                 {"kind":"%s","refs":{"workspaceId":%d}}]}
+                """.formatted(kind, workspace.getId());
         recover(manifest);
 
         assertThat(status()).isEqualTo("PURGED");
