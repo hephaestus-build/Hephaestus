@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,12 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     public int correctCommitActors(long resolutionId) {
         var admitted = admission.holdActors(repository.findCorrectedCommitAuthors(resolutionId));
         return repository.correctCommitActors(resolutionId, admitted);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int clearErasedCommitActors(List<Long> commitIds) {
+        return commitIds.isEmpty() ? 0 : repository.clearErasedCommitActors(commitIds);
     }
 
     @Override
