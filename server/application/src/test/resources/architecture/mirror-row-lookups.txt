@@ -12,7 +12,7 @@ work.activity.overview.ActivityWorkAssembler#assemble -> WorkItemQueryRepository
 work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository#findRequestedTeams | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findStandingReviews | HELD the pull requests come from a query over the workspace's readable repositories
-work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIgnoreCaseAndProviderId | HELD the caller passes the organization and provider of the workspace's own team scope
+work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the caller passes the organization of the workspace's own team scope
 work.scm.activity.ActivityScmFactsAdapter#reviewThread -> PullRequestReviewThreadRepository#findById | NO_REQUEST a provider event names the thread
 work.scm.context.IssueDetailSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
@@ -83,8 +83,6 @@ work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAnd
 work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#withPullRequestAuthor -> PullRequestReviewRepository#findAllByIdWithPullRequestAuthor | HELD the source ids come from items of the workspace
-work.scm.domain.organization.OrganizationService#follow -> TeamRepository#moveAllForWrite | NO_REQUEST a provider event or a sync names the organization that got a new login
-work.scm.domain.organization.OrganizationService#rename -> TeamRepository#moveAllForWrite | NO_REQUEST a provider event, a sync or the provider's answer about a verified installation names the organization that got a new login
 work.scm.domain.pullrequest.HeadCheckRunsRecorder#observe -> PullRequestRepository#findAllForUpdateByRepositoryIdAndHeadRefOid | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequest.PullRequestDiffBase#fillMissing -> PullRequestRepository#findForUpdateByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
@@ -108,8 +106,12 @@ work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestR
 work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
 work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> RepositoryRepository#findIdsByProvider | NO_REQUEST an instance admin saves the repository that no workspace may use, and the provider's answer names it
 work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> RepositoryRepository#existsById | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> TeamRepository#findAllByIdInAndOrganizationIsNull | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> TeamRepository#findIdsWithoutOrganizationLinkedTo | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.ScmWorkspaceContentEraser#eraseOrgTierIfLastWorkspace -> OrganizationMembershipRepository#deleteByOrganizationId | HELD the erasure of the workspace holds its organization and its indexed repositories
-work.scm.workspace.ScmWorkspaceContentEraser#eraseOrgTierIfLastWorkspace -> TeamRepository#findByOrganizationIgnoreCaseAndProviderId | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.ScmWorkspaceContentEraser#eraseOrgTierIfLastWorkspace -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.UnclaimedTeamRetentionJob#awaitsATeamSync -> TeamRepository#findWorkspaceIdsWithSettings | NO_REQUEST a scheduled job or an erasure checks a team that no organization has claimed
+work.scm.workspace.UnclaimedTeamRetentionJob#deleteUnclaimed -> TeamRepository#findAllByOrganizationMissingSinceBefore | NO_REQUEST a scheduled job deletes the teams that no organization has claimed
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#acquireDeletionClaim | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#findById | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#isIndexedByAnyWorkspace | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
@@ -124,7 +126,7 @@ work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#rosterRole -> 
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynced -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.gitlab.GitLabPendingItemVersion#on -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
-work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithMembershipsByOrganizationIgnoreCaseAndProviderId | HELD the organization and provider come from the workspace's own team scope
-work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithRepoPermissionsByOrganizationIgnoreCaseAndProviderId | HELD the organization and provider come from the workspace's own team scope
+work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
+work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team
 work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsById | HELD WorkspaceMirror resolved the team
