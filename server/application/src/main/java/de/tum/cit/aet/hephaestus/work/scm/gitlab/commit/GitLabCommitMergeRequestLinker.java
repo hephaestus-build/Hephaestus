@@ -76,7 +76,7 @@ public class GitLabCommitMergeRequestLinker {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitMergeRequestLinker.class);
 
-    /** GitLab refuses more than 1000 numbers, and each number adds to the cost that it allows for one query. */
+    /** GitLab refuses more than 1000 numbers, and more numbers cost more of what it allows for one query. */
     private static final int IIDS_PER_QUERY = 100;
 
     private static final String LINK_COMMITS_DOCUMENT = "LinkCommitsToMergeRequests";
@@ -151,14 +151,13 @@ public class GitLabCommitMergeRequestLinker {
             Long scopeId, Repository repository, OffsetDateTime readFrom, GitLabProjectAdmission.ProjectRead read) {
         var iids = commitRepository.findMergeRequestsWithUnlinkedAuthors(
                 repository.getId(), clock.instant().minus(ledger.pendingLapseAfter()), readFrom.toInstant());
-        int linked = 0;
+        var linked = SyncResult.completed(0);
         for (int start = 0; start < iids.size(); start += IIDS_PER_QUERY) {
             var part = iids.subList(start, Math.min(iids.size(), start + IIDS_PER_QUERY));
-            var result = linkCommits(scopeId, repository, null, part, read);
-            linked += result.count();
-            if (result.status() != SyncResult.Status.COMPLETED) return new SyncResult(result.status(), linked);
+            linked = SyncResult.merge(linked, linkCommits(scopeId, repository, null, part, read));
+            if (linked.isAborted()) return linked;
         }
-        return SyncResult.completed(linked);
+        return linked;
     }
 
     /**
@@ -168,7 +167,8 @@ public class GitLabCommitMergeRequestLinker {
      * @param scopeId       workspace scope whose access token is used
      * @param repository    repository to link commits in
      * @param updatedAfter  only consider MRs updated after this instant; null for a full sweep
-     * @return sync result with the number of (commit, MR) pairs inserted
+     * @return sync result with the number of (commit, MR) pairs inserted; completed with warnings when a merge request
+     *     was skipped, so that a caller can read it again
      */
     public SyncResult linkCommits(Long scopeId, Repository repository, @Nullable OffsetDateTime updatedAfter) {
         return admission
@@ -210,6 +210,7 @@ public class GitLabCommitMergeRequestLinker {
         int page = 0;
         boolean rateLimitAborted = false;
         boolean errorAborted = false;
+        boolean skipped = false;
 
         // Harvested during the sweep: (author native ID -> set of emails) captured from GitLab's
         // server-side author resolution. Any commit whose `author` is non-null teaches
@@ -276,6 +277,7 @@ public class GitLabCommitMergeRequestLinker {
                                     safeProjectPath + "!" + iid);
                             if (tail == null) {
                                 // Incomplete pagination cannot establish all commit links.
+                                skipped = true;
                                 continue;
                             }
                             commitNodes.addAll(tail);
@@ -303,6 +305,7 @@ public class GitLabCommitMergeRequestLinker {
                         if (inserted == 0 && iids == null && isTerminalState(mrNode)) {
                             List<CommitNode> fallbackNodes = fetchAllCommitsFallback(
                                     scopeId, projectPath, iid, globalId, safeProjectPath + "!" + iid);
+                            if (fallbackNodes == null) skipped = true;
                             if (fallbackNodes != null && !fallbackNodes.isEmpty()) {
                                 List<String> fallbackShas = new ArrayList<>(fallbackNodes.size());
                                 for (CommitNode node : fallbackNodes) {
@@ -331,6 +334,7 @@ public class GitLabCommitMergeRequestLinker {
                             | ClassCastException
                             | IllegalArgumentException
                             | IllegalStateException e) {
+                        skipped = true;
                         log.warn(
                                 "Failed to link commits for MR: projectPath={}, iid={}, error={}",
                                 safeProjectPath,
@@ -409,6 +413,8 @@ public class GitLabCommitMergeRequestLinker {
             result = SyncResult.abortedError(totalLinks);
         } else if (rateLimitAborted) {
             result = SyncResult.abortedRateLimit(totalLinks);
+        } else if (skipped) {
+            result = SyncResult.completedWithWarnings(totalLinks);
         } else {
             result = SyncResult.completed(totalLinks);
         }

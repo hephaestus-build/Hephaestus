@@ -296,8 +296,8 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        // Outer sync itself completed; just the one MR was skipped.
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        // The skipped merge request is read again, because a warning holds the watermark.
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(result.count()).isZero();
         verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
@@ -328,7 +328,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(result.count()).isEqualTo(1);
         verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), eq(mergeRequestId(9)), any());
     }
@@ -347,7 +347,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(result.count()).isEqualTo(1);
     }
 
@@ -454,6 +454,19 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         assertThat(result.count()).isEqualTo(2);
         verify(commitRepository)
                 .linkPullRequestToCommits(REPO_ID, mergeRequestId(500), List.of("merge-commit-1", "merge-commit-2"));
+    }
+
+    @Test
+    void shouldReportTheMergedRequestWhoseCommitsGitLabDoesNotAnswerFor() {
+        Map<String, Object> merged = mrNode(9, List.of("squashed"), false, null);
+        merged.put("state", "merged");
+        var page = mockMrsPage(List.of(merged), new GitLabPageInfo(false, null));
+        var request = mockSequentialExecute(mockClient(), page);
+        when(request.execute()).thenReturn(Mono.just(page)).thenReturn(Mono.error(transportFailure()));
+
+        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
     }
 
     @Test
@@ -643,6 +656,29 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
 
         verify(requestSpec).variable("iids", iids.subList(0, 100));
+        verify(requestSpec).variable("iids", List.of("101"));
+    }
+
+    @Test
+    void shouldAskForTheNextHundredAndReportTheMergeRequestThatItSkipped() {
+        var iids = IntStream.rangeClosed(1, 101).mapToObj(Integer::toString).toList();
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any(), any()))
+                .thenReturn(iids);
+        when(commitRepository.linkPullRequestToCommits(REPO_ID, mergeRequestId(9), List.of("first")))
+                .thenThrow(new DataIntegrityViolationException("fixture link refused"));
+        var last = new GitLabPageInfo(false, null);
+        GraphQlClient.RequestSpec requestSpec = mockSequentialExecute(
+                mockClient(),
+                mockMrsPage(List.of(mrNode(9, List.of("first"), false, null)), last),
+                mockMrsPage(List.of(), last));
+
+        SyncResult result = linker.linkUnlinkedAuthors(
+                SCOPE_ID,
+                repository,
+                UPDATED_AFTER,
+                projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         verify(requestSpec).variable("iids", List.of("101"));
     }
 

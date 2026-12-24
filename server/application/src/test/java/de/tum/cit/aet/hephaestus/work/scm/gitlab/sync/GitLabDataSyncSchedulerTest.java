@@ -805,6 +805,30 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         order.verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
     }
 
+    /** One merge request that GitLab does not serve holds the watermark, but not the read of the others. */
+    @Test
+    void shouldReadTheUnlinkedOnesAndHoldTheWatermarkWhenTheFirstReadSkippedAMergeRequest() {
+        var project = prepareProject();
+        project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
+        var issueSync = mock(GitLabIssueSyncService.class);
+        issueSyncService = issueSync;
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+        var linker = mock(GitLabCommitMergeRequestLinker.class);
+        mergeRequestLinker = linker;
+        when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), any(), any()))
+                .thenReturn(SyncResult.completedWithWarnings(1));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any(), any()))
+                .thenReturn(SyncResult.completed(0));
+        when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
+                .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any(), any());
+        verify(repositoryRepository, never()).updateLastSyncAt(eq(99L), any());
+    }
+
     /** The link pass reads the watermark, so a failed link pass leaves it for the next run to read again. */
     @ParameterizedTest
     @EnumSource(
