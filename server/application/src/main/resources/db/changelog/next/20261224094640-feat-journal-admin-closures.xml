@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798001700000-1" author="hephaestus">
+    <changeSet id="1798089900000-1" author="hephaestus">
         <comment>The privacy journal admits the erasure of a purged personal workspace's namespace and the deletion of a login provider, which recovery applies again after a restore.</comment>
         <sql>
 SET LOCAL lock_timeout = '5s';
@@ -36,7 +36,7 @@ ALTER TABLE public.privacy_journal
         'CONVERSATION_DELETED', 'CONNECTION_REMOVED', 'CONNECTION_KEPT')) NOT VALID;
         </rollback>
     </changeSet>
-    <changeSet id="1798001700000-2" author="hephaestus">
+    <changeSet id="1798089900000-2" author="hephaestus">
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.privacy_journal VALIDATE CONSTRAINT ck_privacy_journal_kind;</sql>
         <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
         <rollback><sql>SELECT 1;</sql></rollback>
