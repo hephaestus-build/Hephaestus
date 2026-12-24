@@ -214,9 +214,13 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 									</p>
 									<FieldDescription className="text-pretty">
 										Reviews in {state.data.workspaceName} use the model that the workspace chose.
-										Your AI choice covers your own questions to Hephaestus. No AI also stops reviews
-										about you. Cloud also allows in-house models. What Hephaestus syncs and stores
-										does not change.
+										Your AI choice covers your own questions to Hephaestus. With In-house, reviews
+										of the work that you submit also run only on a model that your organization
+										runs. Where there is none, your work gets no review. A review of a teammate’s
+										work can still send a commit or a comment of yours to the workspace’s model. The
+										reviews of a team project use the workspace’s model, whatever you choose. No AI
+										stops all reviews of your work. Cloud also allows in-house models. What
+										Hephaestus syncs and stores does not change.
 									</FieldDescription>
 								</div>
 								<AiChoiceCards

@@ -11,11 +11,19 @@ import { Stateful } from "@/stories/stateful";
 
 import { personLevel } from "./activity-search";
 import { ActivityTiles } from "./ActivityTiles";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { HidePersonAction } from "./HidePersonAction";
 import { PersonActivityLevel } from "./PersonActivityLevel";
 import { memberRepositoryState } from "./PersonActivitySections";
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
+
 const meta = preview.meta({
 	component: PersonActivityLevel,
 	parameters: { layout: "fullscreen" },
@@ -39,9 +47,7 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy: fn(async () => {
-				/* the copy is the route's */
-			}),
+			copy,
 		},
 	},
 	argTypes: { path: { control: false } },

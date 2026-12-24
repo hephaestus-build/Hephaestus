@@ -16,6 +16,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -106,8 +109,28 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         long inHouse = accountId("Developer who first answers In-house");
         directory.setAiChoice(inHouse, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         assertThat(narrowings(inHouse))
-                .as("an account without an answer permits no more than this")
-                .isEmpty();
+                .as("a team review of an account without an answer can use any model")
+                .containsExactly("IN_HOUSE_ONLY");
+    }
+
+    /** A recovery keeps the later of two answers. */
+    @Test
+    void shouldStoreEachAnswerAfterTheOneBeforeItWhenTheClockStepsBack() {
+        long account = accountId("Developer of a server whose clock steps back");
+        directory.setAiChoice(account, AiChoice.CLOUD, "2026-12-23");
+        Instant ahead = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        jdbc.update("UPDATE account SET ai_choice_at = ? WHERE id = ?", Timestamp.from(ahead), account);
+
+        directory.setAiChoice(account, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(account, AiChoice.NO_AI, "2026-12-23");
+
+        Instant first = ahead.plus(1, ChronoUnit.MICROS);
+        Instant last = ahead.plus(2, ChronoUnit.MICROS);
+        assertThat(directory.find(account).orElseThrow().aiChoiceAt()).isEqualTo(last);
+        assertThat(jdbc.queryForList("""
+                SELECT refs->>'decidedAt' FROM privacy_journal
+                WHERE kind = 'AI_CHOICE_NARROWED' AND (refs->>'accountId')::bigint = ? ORDER BY id
+                """, String.class, account)).containsExactly(first.toString(), last.toString());
     }
 
     private long accountId(String name) {
