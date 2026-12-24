@@ -356,6 +356,7 @@ The filter was enabled in every session, so the server translated each JPQL read
 Without a filter, Hibernate can keep the plan of a read, but not of a read with a list parameter or an entity graph.
 
 - The filter is gone. Each query of the practice repository names the state, or has `WithDrafts` in its name.
+- A query of practices in use leaves out `DRAFT`. It does not ask for `ACTIVE`, so a new state cannot hide a practice in use.
 - What a draft reaches does not change.
 
 `DraftPracticeFilterArchTest` fails on:

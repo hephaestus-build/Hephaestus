@@ -78,7 +78,7 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                     var reads = READS_PRACTICE.matcher(statement);
                     while (reads.find()) {
                         String alias = reads.group(1) == null ? "" : Pattern.quote(reads.group(1)) + "\\.";
-                        if (Pattern.compile("\\b" + alias + "state\\s*=\\s*'ACTIVE'")
+                        if (Pattern.compile("\\b" + alias + "state\\s*(?:=\\s*'ACTIVE'|<>\\s*'DRAFT')")
                                 .matcher(statement)
                                 .find()) continue;
                         if (EXEMPT.containsKey(name)) exemptSeen.put(name, true);
@@ -89,7 +89,7 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
         }
         assertThat(unnamed)
                 .as(
-                        "native SQL that reads practices must say state = 'ACTIVE', or why the drafts it cannot see never matter")
+                        "native SQL that reads practices must say state = 'ACTIVE' or state <> 'DRAFT', or why the drafts it cannot see never matter")
                 .isEmpty();
         assertThat(exemptSeen.keySet())
                 .as("an exemption whose class no longer reads practices natively must go")
@@ -110,8 +110,8 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                                 .contains("AndState");
                     else
                         assertThat(query.value())
-                                .as("%s returns drafts too, and its name does not say so", method.getName())
-                                .containsPattern("\\bp\\.state = ");
+                                .as("%s must leave out DRAFT, or take the state from its caller", method.getName())
+                                .containsPattern("\\bp\\.state (?:<> \\S+\\.PracticeState\\.DRAFT|= :state)\\b");
                 });
     }
 

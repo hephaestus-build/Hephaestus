@@ -15,13 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class PracticeDrafts {
     private final PracticeRepository practices;
 
-    /** The practice with this slug, active or draft. */
+    /** The practice with this slug, in use or draft. */
     @Transactional(readOnly = true)
     public Optional<Practice> find(long workspaceId, String slug) {
         return practices.findWithDraftsByWorkspaceIdAndSlug(workspaceId, slug);
     }
 
-    /** The slug of each practice, active or draft, by practice ID. */
+    /** The slug of each practice, in use or draft, by practice ID. */
     @Transactional(readOnly = true)
     public Map<Long, String> slugs(long workspaceId, Collection<Long> ids) {
         return practices.findWithDraftsByWorkspaceIdAndIdIn(workspaceId, ids).stream()
