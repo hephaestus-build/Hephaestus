@@ -2579,8 +2579,10 @@ The light tier defers these checks to the merge group, and the [draft tier](#dra
 Pixel differences, preview publication and service failures do not change the result.
 
 The **Visual review** job starts when a person adds the `visual-review` label.
-It reviews the head at that moment. To review a later head, remove the label and add it again.
+`/land-pr` § Upload visual evidence says which changes need it.
+The job reviews the head at that moment. To review a later head, remove the label and add it again.
 Any other label starts no review.
+
 The same workflow first scans that commit for secrets, because the review publishes a build of it.
 A failed scan stops the review.
 
