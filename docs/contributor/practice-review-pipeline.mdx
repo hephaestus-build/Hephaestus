@@ -1763,7 +1763,7 @@ The same groups apply to a practice-page call that ran without a work call:
   A person's or a work place's claim that cost nothing is given back, so most outages spend none.
   Examples are HTTP 408, 429 and 5xx, no connection to the provider, and no capacity.
   A call that reached the provider and got no answer (`NO_ANSWER`) spends its claim, because the provider can bill it.
-  Their request then waits until its deadline.
+  Their request then waits until its deadline, or until its third claim is spent.
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
   After the last claim lapses, or at the deadline, the control pass ends the request.
   It reads the last call of that claim from the ledger (`RunModelUsage.latestMentorAttemptOutage`).
@@ -1845,14 +1845,18 @@ Its `page_` values are the advice outcomes in the table above.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
 
-An outage of the provider spends no claim of a person's or a work place's request.
-When a call gets no answer for a passing reason, the runner gives the claim back.
+A person's or a work place's request waits out an outage that costs nothing.
+When a session of calls ends with a passing refusal and cost nothing, the runner gives the claim back.
 Examples are a rate limit, a server error of the provider and no capacity.
 The lease stays, so the next claim waits until it lapses, at most ten minutes after the claim.
-The request ends only at its deadline.
-An answer that cannot be read spends the claim, and so does an error of Hephaestus.
+With each claim given back, the request ends only at its deadline.
+
+These spend the claim: a call that reached the provider and got no answer, an answer that cannot be read, and an error of Hephaestus.
+The work and the practice page are two sessions. When the work is stored and only the page's session fails at no cost, the claim is given back too.
 
 `mentor_request_provider_unavailable_total` counts each call that the provider failed, at once and for all three owners.
+One call is not counted: a failed correction of an accepted answer in a person's or a work place's review.
+A team's failed second call always counts, also when the team mentor posts the first reply.
 `HephaestusMentorProviderUnavailable` reads it, so an operator hears of an outage while the requests still wait.
 
 When the work place refuses the mentor's answer, the request ends with the work outcome `CHECK_REFUSED`.
