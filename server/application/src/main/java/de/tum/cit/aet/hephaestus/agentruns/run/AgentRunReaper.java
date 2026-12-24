@@ -123,7 +123,7 @@ public class AgentRunReaper {
             if (handler.cancelInvalidatedRun(run)) return;
             AgentRunFence lost = new AgentRunFence(row.getId(), row.getWorkspaceId(), row.getLeaseEpoch());
             if (row.getPastDeadline()
-                    && row.getAttempt() < handler.retries()
+                    && AgentRunLife.retryLeft(row.getAttempt(), handler.retries())
                     && handler.overdue(lost) instanceof AgentRunHandler.Continued continued) {
                 TransactionCallbacks.afterCommit(() -> {
                     count(kind, AgentRunStopReason.DEADLINE.name().toLowerCase(Locale.ROOT));
@@ -134,9 +134,8 @@ public class AgentRunReaper {
                 });
                 return;
             }
-            AgentRunStopReason reason = row.getPastDeadline()
-                    ? AgentRunStopReason.DEADLINE
-                    : row.getAttempt() < handler.retries() ? null : AgentRunStopReason.ATTEMPTS_EXHAUSTED;
+            AgentRunStopReason reason =
+                    AgentRunLife.lostClaimEnds(row.getPastDeadline(), row.getAttempt(), handler.retries());
             // The domain moves first, while the run still reads as its lost holder left it.
             if (reason == null) {
                 var outcome = handler.lost(lost);
@@ -188,7 +187,7 @@ public class AgentRunReaper {
             var run = new AgentRunRef(row.getId(), row.getWorkspaceId());
             handler.lock(run);
             if (handler.cancelInvalidatedRun(run)) return;
-            var reason = row.getPastDeadline() ? AgentRunStopReason.DEADLINE : AgentRunStopReason.NOT_STARTED;
+            var reason = AgentRunLife.waitEnds(row.getPastDeadline());
             handler.ended(run, row.getLeaseEpoch(), reason);
             if (!taken(
                     status,
