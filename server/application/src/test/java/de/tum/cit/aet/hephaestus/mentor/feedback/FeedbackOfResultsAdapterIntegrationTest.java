@@ -61,9 +61,6 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
     private FeedbackCopyRepository copies;
 
     @Autowired
-    private FeedbackVisibilityService visibility;
-
-    @Autowired
     private JdbcClient jdbc;
 
     @BeforeEach
@@ -204,11 +201,37 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         CopyState.REMOVED,
                         CopyState.UNKNOWN);
         assertThat(shown).filteredOn(copy -> copy.url() != null).hasSize(1);
+    }
+
+    @Test
+    void shouldKeepAWithdrawnCommentPostedUntilItsRemovalIsConfirmed() {
+        var scenario = data.scenario();
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
+        var id = feedback(result, FeedbackDestination.ON_WORK, "Words");
+        copy(id, result, 0, FeedbackCopyState.POSTED, null, null);
 
         withdraw(id, result);
 
-        assertThat(onWork(read(Set.of(result), result)).copies().get(2))
-                .isEqualTo(new Copy(Kind.FILE_NOTE, CopyState.REMOVED, AT, null));
+        assertThat(onWork(read(Set.of(result), result)).copies())
+                .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.POSTED, AT, URL));
+
+        jdbc.sql("UPDATE feedback_copy SET state='RETRACTED' WHERE feedback_id=:id")
+                .param("id", id)
+                .update();
+
+        assertThat(onWork(read(Set.of(result), result)).copies())
+                .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.REMOVED, AT, null));
+    }
+
+    @Test
+    void shouldNameOnlyTheResultsAskedForOnAPracticePage() {
+        var scenario = data.scenario();
+        var asked = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
+        var other = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(1));
+        var id = feedback(asked, FeedbackDestination.PRACTICE_PAGE, "Private words");
+        basis(id, other, 1);
+
+        assertThat(read(Set.of(asked, other), asked)).containsExactly(new OnPracticePage(id, List.of(asked.getId())));
     }
 
     private List<Piece> read(Set<Result> permitted, Result... asked) {
@@ -218,8 +241,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         anyCollection(),
                         eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(permitted.stream().map(Result::getId).collect(Collectors.toSet()));
-        return new FeedbackOfResultsAdapter(
-                        feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies, visibility)
+        return new FeedbackOfResultsAdapter(feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies)
                 .forStaff(
                         asked[0].getWorkspaceId(),
                         TeamContent.NONE,

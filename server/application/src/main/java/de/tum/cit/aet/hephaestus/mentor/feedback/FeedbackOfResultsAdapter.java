@@ -25,7 +25,6 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basis;
     private final FeedbackCopyRepository copies;
-    private final FeedbackVisibilityService visibility;
 
     @Override
     public List<Piece> forStaff(long workspaceId, TeamContent content, Collection<UUID> resultIds) {
@@ -43,7 +42,6 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 ? Collections.<UUID, List<FeedbackCopy>>emptyMap()
                 : copies.findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(workspaceId, onWork).stream()
                         .collect(Collectors.groupingBy(FeedbackCopy::getFeedbackId));
-        var withdrawn = visibility.withdrawnAt(workspaceId, onWork).keySet();
         var asked = Set.copyOf(resultIds);
         var pieces = new ArrayList<Piece>();
         for (var row : rows) {
@@ -57,19 +55,15 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
             if (Collections.disjoint(readable, asked)) continue;
             pieces.add(
                     row.getDestination() == FeedbackDestination.ON_WORK
-                            ? onWork(
-                                    row,
-                                    readable,
-                                    snapshot.readable(),
-                                    copiesOf.getOrDefault(id, List.of()),
-                                    withdrawn.contains(id))
-                            : new OnPracticePage(id, readable));
+                            ? onWork(row, readable, snapshot.readable(), copiesOf.getOrDefault(id, List.of()))
+                            : new OnPracticePage(
+                                    id,
+                                    readable.stream().filter(asked::contains).toList()));
         }
         return List.copyOf(pieces);
     }
 
-    private static OnWork onWork(
-            Feedback row, List<UUID> resultIds, boolean readable, List<FeedbackCopy> copies, boolean withdrawn) {
+    private static OnWork onWork(Feedback row, List<UUID> resultIds, boolean readable, List<FeedbackCopy> copies) {
         boolean folded = StaffStopReasons.folded(row.getStopReason());
         var shown = copies.stream()
                 .filter(copy ->
@@ -85,12 +79,12 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 !readable && !folded && words,
                 shown.stream()
                         .filter(copy -> copy.getKind() != FeedbackCopyKind.CHAT_TURN)
-                        .map(copy -> copy(copy, withdrawn))
+                        .map(FeedbackOfResultsAdapter::copy)
                         .toList());
     }
 
-    private static Copy copy(FeedbackCopy copy, boolean withdrawn) {
-        var state = state(copy, withdrawn);
+    private static Copy copy(FeedbackCopy copy) {
+        var state = state(copy);
         return new Copy(
                 switch (copy.getKind()) {
                     case SUMMARY -> Kind.SUMMARY;
@@ -103,11 +97,12 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 state == CopyState.POSTED ? copy.getExternalUrl() : null);
     }
 
-    private static CopyState state(FeedbackCopy copy, boolean withdrawn) {
+    private static CopyState state(FeedbackCopy copy) {
         return switch (copy.getState()) {
             case PLANNED -> CopyState.WAITING;
             case WRITE_STARTED -> CopyState.UNKNOWN;
-            case POSTED -> withdrawn ? CopyState.REMOVED : CopyState.POSTED;
+            // Withdrawing is decided first. The comment is on the work until its removal is confirmed.
+            case POSTED -> CopyState.POSTED;
             // A write that started can have reached the work, until a read proves that it did not.
             case FAILED, WITHHELD ->
                 copy.getWriteStartedAt() != null && copy.getReadback() != FeedbackCopyReadback.ABSENT

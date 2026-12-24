@@ -56,6 +56,9 @@ public interface FeedbackOfResults {
     /**
      * Feedback on the practice page of a person. It is private to them, so staff learn only that it was prepared. This
      * type has no field for its state, its time or its words.
+     *
+     * @param resultIds only results that the caller asked about. Feedback can also rest on results of other work, and
+     *     staff do not learn which results were put together for one person.
      */
     @NamedInterface(name = "review", propagate = false)
     record OnPracticePage(UUID feedbackId, List<UUID> resultIds) implements Piece {
