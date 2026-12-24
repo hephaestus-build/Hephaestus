@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -21,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.util.Collection;
 import java.util.HashMap;
@@ -53,7 +54,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmItemSourceAccess implements ItemSourceAccess {
+public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final ScmItemAccess items;
     private final ItemIndexService index;
     private final RepositoryRepository repositories;
@@ -143,6 +144,42 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                         .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
         });
         return withheld;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<ItemRef> partlyErased(Collection<ItemRef> refs) {
+        Set<ItemRef> erased = new HashSet<>();
+        refs.stream()
+                .filter(ref -> ref.sourceId() != null)
+                .collect(Collectors.groupingBy(ItemRef::kind))
+                .forEach((kind, ofKind) -> {
+                    var sources = contributors.sourcesOfErasedChangeAuthors(
+                            kind.value(),
+                            ofKind.stream()
+                                    .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                                    .collect(Collectors.toSet()));
+                    ofKind.stream()
+                            .filter(ref -> sources.contains(Objects.requireNonNull(ref.sourceId())))
+                            .forEach(erased::add);
+                });
+        return erased;
+    }
+
+    /** The authors and co-authors of a commit, not a person who only committed it. */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
+        Map<Long, Set<Long>> items = new HashMap<>();
+        contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
+            var sources = ids.stream()
+                    .map(id -> new ItemIndexService.Source(kind, id))
+                    .toList();
+            for (long workspaceId : index.workspacesWithSources(Set.of(kind), ids))
+                items.computeIfAbsent(workspaceId, ignored -> new HashSet<>())
+                        .addAll(index.idsOfSources(workspaceId, sources).values());
+        });
+        return items;
     }
 
     @Override

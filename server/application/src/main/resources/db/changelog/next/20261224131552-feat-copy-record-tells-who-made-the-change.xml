@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798118152000-1" author="hephaestus">
+        <comment>A copy record tells whether each person made the change that the review read. An existing row cannot tell it, and the previous release does not know the column, so both leave it empty.</comment>
+        <addColumn tableName="review_item_copied_identity">
+            <column name="made_change" type="BOOLEAN"/>
+        </addColumn>
+        <sql>COMMENT ON COLUMN public.review_item_copied_identity.made_change IS 'True: the capture was allowed to read the change, and the person is an author, a committer or a co-author of a commit in the captured range, or of a commit that was stored for the pull request at the time of the capture. False: known, and not so. Null: not known, because the copy comes from a release before this column.'</sql>
+        <rollback>
+            <dropColumn tableName="review_item_copied_identity" columnName="made_change"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

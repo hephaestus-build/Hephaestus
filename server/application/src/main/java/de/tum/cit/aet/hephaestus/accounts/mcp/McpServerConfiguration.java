@@ -94,8 +94,8 @@ class McpServerConfiguration {
     }
 
     /**
-     * Every request passes its grant check, then the check of the called tool's scope, before the MCP server sees it. The filter
-     * added last runs first, so the grant guard is added last.
+     * Every request passes its grant check, then the limit of its size, then the check of the called tool's scope, before
+     * the MCP server sees it. The filter added last runs first, so the grant guard is added last.
      */
     @Bean
     RouterFunction<ServerResponse> mcpRoutes(
@@ -106,6 +106,7 @@ class McpServerConfiguration {
         return mcpTransport
                 .getRouterFunction()
                 .filter(new McpScopeFilter(scopes, jsonMapper, grantGuard))
+                .filter(new McpRequestSizeFilter())
                 .filter(grantGuard);
     }
 

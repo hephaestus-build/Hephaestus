@@ -138,7 +138,7 @@ public class ScanDriver {
                 transactions.executeWithoutResult(status -> advance(scans.lock(
                         candidate.review().workspaceId(), candidate.review().id())));
             } catch (ScanService.EnumerationFailure failure) {
-                closeAfterFailure(candidate, failure.reason());
+                enumerated &= closeAfterFailure(candidate, failure.reason());
             } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable unreadable) {
                 // The binding reads the rule again; that read failing is no answer either.
                 log.warn(
@@ -149,7 +149,7 @@ public class ScanDriver {
                                 .getSimpleName());
             } catch (RuntimeException failure) {
                 log.warn("Scan {} advance failed", candidate.review().id(), failure);
-                closeAfterFailure(candidate, ReviewStopReason.ERROR);
+                enumerated &= closeAfterFailure(candidate, ReviewStopReason.ERROR);
             }
         }
     }
@@ -204,14 +204,15 @@ public class ScanDriver {
             closeForTeamRule(state);
             return;
         }
-        // A file refused because access narrowed while it ran ends the scan, as a refused review ends: what it measured
+        // A file refused because it could no longer go on ends the scan, as a refused review ends: what it measured
         // stays. A withheld file does not count as measured: the refused file itself is withheld as not run. Each file
         // is queued under the access of its queueing, so a narrowing between files stops no file.
-        if (jobs.existsAuthorityRefusal(review.id(), review.workspaceId())) {
+        var refused = jobs.findAuthorityRefusal(review.id(), review.workspaceId());
+        if (refused.isPresent()) {
             close(
                     state,
                     state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
-                    ReviewStopReason.AUTHORITY_CHANGED);
+                    ReviewStopReason.valueOf(refused.orElseThrow()));
             return;
         }
         if (pastDeadline(state)) {
@@ -318,8 +319,13 @@ public class ScanDriver {
                 ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
     }
 
-    /** Never fails the tick: the scans of other workspaces wait behind this one. A later tick tries again. */
-    private void closeAfterFailure(ScanExecutionSnapshot candidate, ReviewStopReason reason) {
+    /**
+     * Never fails the tick: the scans of other workspaces wait behind this one. A later tick tries again.
+     *
+     * @return false when the scan had the one listing of the tick and could not close. Another scan then takes the
+     *     listing, or this one would take it on every tick and no other scan would ever be listed.
+     */
+    private boolean closeAfterFailure(ScanExecutionSnapshot candidate, ReviewStopReason reason) {
         try {
             transactions.executeWithoutResult(status -> {
                 var state = scans.lock(
@@ -334,11 +340,13 @@ public class ScanDriver {
                         .isEmpty())
                     close(state, state.inventoryRecorded() ? ReviewStatus.PARTIAL : ReviewStatus.FAILED, reason);
             });
+            return true;
         } catch (RuntimeException failure) {
             log.warn(
                     "Scan {} could not close after a failure",
                     candidate.review().id(),
                     failure);
+            return candidate.inventoryRecorded();
         }
     }
 

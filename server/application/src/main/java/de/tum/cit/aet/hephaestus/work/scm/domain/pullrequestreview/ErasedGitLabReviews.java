@@ -27,9 +27,7 @@ public class ErasedGitLabReviews {
     /** Which of {@code reviewIds} are erased reviewers' GitLab reviews. */
     public Set<Long> among(Collection<Long> reviewIds) {
         if (reviewIds.isEmpty()) return Set.of();
-        var gitLab = providers.findByType(IdentityProviderType.GITLAB).stream()
-                .map(IdentityProviderLookup.Provider::id)
-                .toList();
+        var gitLab = providers.findIdsByType(IdentityProviderType.GITLAB);
         if (gitLab.isEmpty()) return Set.of();
         var ids = List.copyOf(reviewIds);
         Set<Long> erased = new HashSet<>();

@@ -145,6 +145,63 @@ class ContextToolNotesTest extends BaseUnitTest {
         assertThat(stored.get(1).path("replacement").isNull()).isTrue();
     }
 
+    /** A summary after the question can quote what a tool returned in the turn. One before it read stored entries only. */
+    @Test
+    void shouldStoreOnlyTheSummariesThatCameBeforeTheQuestion() {
+        ObjectNode before = ConversationLedgerFixtures.compaction("s1", "Earlier talk.", "kept");
+        ObjectNode question = ConversationLedgerFixtures.user("q", "Who reviews this?");
+        ObjectNode call = call("call-1", "bash", NODES.objectNode().put("command", "cat team.md"));
+        ObjectNode during = ConversationLedgerFixtures.compaction("s2", "Alex is on leave until May.", "q");
+        ObjectNode again = ConversationLedgerFixtures.compaction("s3", "Alex is still on leave.", "q");
+        ObjectNode answer = ConversationLedgerFixtures.answer("a", "Sam does.");
+
+        List<JsonNode> stored = ContextToolNotes.stored(List.of(
+                before,
+                question,
+                call,
+                result("call-1", "bash", "Alex is on leave until May."),
+                during,
+                again,
+                answer));
+
+        assertThat(stored).hasSize(5).startsWith(before, question, call).endsWith(answer);
+        assertThat(stored.toString()).doesNotContain("on leave");
+    }
+
+    @Test
+    void shouldKeepEverySummaryWhenTheAttemptEndedBeforeItsQuestion() {
+        List<JsonNode> appended = List.of(
+                ConversationLedgerFixtures.thinkingLevel("t"),
+                ConversationLedgerFixtures.compaction("s1", "Earlier talk.", "kept"));
+
+        assertThat(ContextToolNotes.stored(appended)).isEqualTo(appended);
+    }
+
+    /** The usage counted the shortened conversation. Pi would trust it and send the longer replayed path whole. */
+    @Test
+    void shouldZeroTheUsageOfEachAnswerThatFollowsASummaryThatIsNotStored() {
+        ObjectNode searching = withUsage(call("call-1", "search_conversation", NODES.objectNode()), 30_000);
+        ObjectNode cut = withUsage(ConversationLedgerFixtures.answer("a", "A long answer"), 5_000);
+        ((ObjectNode) cut.path("message")).put("stopReason", "length");
+
+        List<JsonNode> stored = ContextToolNotes.stored(List.of(
+                ConversationLedgerFixtures.compaction("s1", "Earlier talk.", "kept"),
+                ConversationLedgerFixtures.user("q", "Question"),
+                searching,
+                result("call-1", "search_conversation", "One message."),
+                ConversationLedgerFixtures.compaction("s2", "Shortened.", "q"),
+                cut));
+
+        assertThat(stored).hasSize(5).contains(searching);
+        JsonNode answer = stored.getLast().path("message");
+        assertThat(answer.path("usage").path("input").asInt()).isZero();
+        assertThat(answer.path("usage").path("totalTokens").asInt()).isZero();
+        assertThat(answer.path("stopReason").asString())
+                .as("Pi drops an answer cut at the limit whose output count is below the limit")
+                .isEqualTo("stop");
+        assertThat(content(stored.getLast())).isEqualTo("A long answer");
+    }
+
     @Test
     void shouldLeaveEveryOtherEntryUnchanged() {
         List<JsonNode> appended = List.of(

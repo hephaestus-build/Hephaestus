@@ -22,9 +22,6 @@ public final class FeedbackTextCheck {
             Collection<String> quotes,
             Set<String> verified) {
         var refusal = FeedbackTextPolicy.suppliedBy(quotes).refusal(textsByField, verified);
-        return refusal == null
-                ? null
-                : new FeedbackTextRefusedException(
-                        FeedbackDestination.ON_WORK, refusal.rule().name(), refusal.field(), refusal.kind());
+        return refusal == null ? null : new FeedbackTextRefusedException(FeedbackDestination.ON_WORK, refusal);
     }
 }

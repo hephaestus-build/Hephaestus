@@ -39,6 +39,14 @@ public interface ItemSourceAccess {
     }
 
     /**
+     * The items among {@code items} of one workspace where an erasure removed an author of the part that
+     * {@link #partlyWithheld} is about. Nothing names that person any more, so nobody can ask what they allow.
+     */
+    default Set<ItemRef> partlyErased(Collection<ItemRef> items) {
+        return Set.of();
+    }
+
+    /**
      * Whether a result that read {@code consulted} and quotes the captured records {@code citedPaths} read the part of
      * an item that {@link #partlyWithheld} is about.
      */

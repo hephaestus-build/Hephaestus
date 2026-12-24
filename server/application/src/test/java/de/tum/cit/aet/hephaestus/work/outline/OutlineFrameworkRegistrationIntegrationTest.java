@@ -160,7 +160,8 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                 List.of("documents.update", "documents.delete", "collections.update", "collections.delete")) {
             String body = """
                     {"id":"%s","webhookSubscriptionId":"%s","event":"%s","createdAt":"2026-12-23T12:00:00Z",
-                     "payload":{"id":"one","model":{"id":"one","updatedAt":"2026-12-23T12:00:00Z","text":"private words"}}}
+                     "payload":{"id":"one","model":{"id":"one","updatedAt":"2026-12-23T12:00:00Z",
+                      "deletedAt":"2026-12-23T12:00:00Z","text":"private words"}}}
                     """.formatted(UUID.randomUUID(), subscription, event);
             String time = Long.toString(Instant.now().toEpochMilli());
             post(

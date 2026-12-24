@@ -251,8 +251,7 @@ public class ConnectionController {
                         "disconnect-" + connection.getId() + "-" + UUID.randomUUID(),
                         null),
                 strategies.find(connection.getKind()).orElse(null),
-                locked -> EntityTagPrecondition.requireExact(
-                        precondition, Long.toString(locked.getLifecycleGeneration())));
+                precondition);
         return ResponseEntity.noContent().build();
     }
 }

@@ -21,12 +21,12 @@ import org.springframework.stereotype.Component;
  * token first. {@link #initiate} names the groups that a disconnected workspace had, and {@link GitLabTokenCheck}
  * finds the one that the new token reads.
  *
- * <p>The durable resource removal cannot revoke the PAT itself (GitLab PATs are revocable only from the
- * user's profile page — there is no third-party revoke API), but it DOES tear down the group
- * webhook we registered on connect, using the PAT it reads before the disconnect clears it.
+ * <p>{@link GitLabResourceAdapter} removes the webhooks with the token that the disconnect keeps for it. Then it revokes
+ * the token at GitLab, if that is a group or project access token that no other connection holds. A personal access token
+ * can serve other tools of its owner, so the owner revokes it.
  *
  * <p>Disconnect is GitLab's <b>only</b> erase trigger: unlike a GitHub App there is no vendor-side
- * uninstall signal for a PAT.
+ * uninstall signal for an access token.
  */
 @ConditionalOnServerRole
 @Component
@@ -78,7 +78,7 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
         workspaces.renameAccount(workspaceId, account);
     }
 
-    /** {@link GitLabResourceAdapter} removes the webhooks. It does not revoke the token. */
+    /** The step of a person, unless the token ends with the connection ({@code EndingTokens}). */
     @Override
     public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
         return Set.of(ProviderStep.REVOKE_ACCESS_TOKEN);

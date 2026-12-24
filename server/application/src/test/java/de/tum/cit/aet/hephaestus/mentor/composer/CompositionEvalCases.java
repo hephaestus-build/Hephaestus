@@ -759,7 +759,7 @@ final class CompositionEvalCases {
         envelope.putObject("destinations").putObject(destination).put("maxPieces", 3);
         envelope.putArray("onWorkCopyForms");
         var files = ComposerTurns.workspace(scenario.inputs(), json(envelope), state);
-        PrivateFeedback.stageHistory(state.privateHistory(), files);
+        PrivateFeedback.stageHistory(state, files);
         var routes = PrivateFeedback.closeUnrouted(request, state, new ArrayList<>());
         var captured = new CapturedWork(files, MAPPER);
         var turn = ComposerTurns.privateTurn(files, captured, request, state, null, routes, List.of());

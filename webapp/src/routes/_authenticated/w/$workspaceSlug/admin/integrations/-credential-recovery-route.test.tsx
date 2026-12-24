@@ -514,7 +514,9 @@ describe("GitLab", () => {
 				"*/workspaces/acme/connections/7",
 				({ request }) => {
 					versions.push(request.headers.get("If-Match"));
-					entry.connectionEtag = '"5"';
+					// The settings of the token changed after the page was read, so it now ends with the connection.
+					entry.connectionEtag = '"4-token-ends"';
+					entry.disconnectEffects = { ...DISCONNECT_EFFECTS.GITLAB, atProvider: [] };
 					catalog.answer([entry], changedRead.promise);
 					return refused(412, "The connection changed.");
 				},
@@ -550,6 +552,7 @@ describe("GitLab", () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		// The words come from the list that the server sent with the connection.
 		within(dialog).getByText("Issues, merge requests, comments and commits");
+		within(dialog).getByText("Revoke the access token yourself if nothing else uses it.");
 		await press(user, "Cancel");
 		await confirmationCloses();
 		expect(versions).toStrictEqual([]);
@@ -560,9 +563,12 @@ describe("GitLab", () => {
 		await screen.findByRole("button", { name: "Disconnecting…" });
 		changedRead.resolve();
 		await press(user, "Disconnect GitLab…");
+		const changed = within(await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" }));
+		changed.getByText(/It also revokes its access token in GitLab/u);
+		expect(changed.queryByText(/Revoke the access token yourself/u)).toBeNull();
 		await press(user, "Disconnect GitLab");
 		await screen.findByRole("button", { name: "Reconnect GitLab" });
-		expect(versions).toStrictEqual(['"4"', '"5"']);
+		expect(versions).toStrictEqual(['"4"', '"4-token-ends"']);
 		expect(screen.queryByRole("button", { name: "Disconnect GitLab…" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 
@@ -689,7 +695,7 @@ describe("GitHub", () => {
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 		await press(user, "Disconnect GitHub…");
 		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
-		dialog.getByText("Revoke the access token yourself.");
+		dialog.getByText("Revoke the access token yourself if nothing else uses it.");
 		await press(user, "Disconnect GitHub");
 		await screen.findByRole("button", { name: "Reconnect GitHub" });
 		const label = "New personal access token";

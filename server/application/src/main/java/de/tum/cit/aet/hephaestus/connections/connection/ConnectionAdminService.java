@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
-import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +60,7 @@ public class ConnectionAdminService {
     private final SourceProviderNamespaces sourceNamespaces;
     private final ConnectableKinds connectable;
     private final ConnectionDataSweeper dataSweeper;
+    private final EndingTokens endingTokens;
 
     public ConnectionAdminService(
             ConnectionRepository connectionRepository,
@@ -72,7 +73,9 @@ public class ConnectionAdminService {
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
             ConnectableKinds connectable,
-            ConnectionDataSweeper dataSweeper) {
+            ConnectionDataSweeper dataSweeper,
+            EndingTokens endingTokens) {
+        this.endingTokens = endingTokens;
         this.connectable = connectable;
         this.dataSweeper = dataSweeper;
         this.sourceNamespaces = sourceNamespaces;
@@ -195,16 +198,19 @@ public class ConnectionAdminService {
      * two transactions: a failed erasure never brings the connection back.
      *
      * @param accountId the admin who asks. The role counts as it is once the workspace and the connection are locked
+     * @param precondition names the connection and what its disconnect does, as the admin read them
      */
     public void disconnect(
             Connection connection,
             long accountId,
             Cause cause,
             @Nullable ConnectionStrategy strategy,
-            Consumer<Connection> admit) {
+            @Nullable EntityTagPrecondition precondition) {
         connectionLifecycle.disconnect(connection, cause, strategy, locked -> {
             admins.require(locked.getWorkspaceId(), accountId);
-            admit.accept(locked);
+            boolean tokenEnds = endingTokens.endsWith(locked.getId(), locked.getKind(), locked.getConfig());
+            EntityTagPrecondition.requireExact(
+                    precondition, EndingTokens.disconnectTag(locked.getLifecycleGeneration(), tokenEnds));
         });
         dataSweeper.eraseNow(connection.getWorkspaceId(), connection.getId());
     }

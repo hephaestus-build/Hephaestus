@@ -165,6 +165,16 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
     @Query("SELECT t FROM ConversationTurn t WHERE t.id = :id AND t.workspaceId = :workspaceId")
     Optional<ConversationTurn> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
+    /** Whose turn a run answers, and when they asked. */
+    record TurnRequest(long accountId, Instant createdAt) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$TurnRequest(
+            t.accountId, t.createdAt)
+        FROM ConversationTurn t WHERE t.runId = :runId AND t.workspaceId = :workspaceId
+        """)
+    Optional<TurnRequest> findRequest(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
+
     /** Locks the turn of a run, as the run's handler does before it moves the run. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM ConversationTurn t WHERE t.runId = :runId AND t.workspaceId = :workspaceId")

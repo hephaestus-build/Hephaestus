@@ -179,7 +179,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(post(first)).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(post(delivery(connection, handledEvent(), id))).isEqualTo(HttpStatus.ACCEPTED);
 
-        assertThat(storedPayloads(connection)).containsExactly(first.body());
+        assertThat(storedPayloads(connection)).containsExactly(kept(first));
     }
 
     @Test
@@ -194,7 +194,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(post(signed)).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(storedPayloads(connection))
                 .as("a refused copy must not hide the real delivery")
-                .containsExactly(signed.body());
+                .containsExactly(kept(signed));
     }
 
     /**
@@ -213,7 +213,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(storedPayloads(connection)).isEmpty();
 
         assertThat(post(present)).isEqualTo(HttpStatus.ACCEPTED);
-        assertThat(storedPayloads(connection)).containsExactly(present.body());
+        assertThat(storedPayloads(connection)).containsExactly(kept(present));
     }
 
     /**
@@ -335,7 +335,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(storedPayloads(connection))
                 .as("the tool can send the delivery again after the connection resumes")
-                .containsExactly(delivery.body());
+                .containsExactly(kept(delivery));
     }
 
     @Test
@@ -347,6 +347,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var delivery = change.delivery(1, UUID.randomUUID().toString());
         assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
         long event = onlyEvent(connection).id();
+        String payload = storedPayloads(connection).getFirst();
         handle(event);
         assertThat(change.stored()).isEqualTo(change.expected(1)).isNotEqualTo(before);
 
@@ -356,7 +357,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE provider_event SET state = 'LEASED', ended_at = NULL, payload = ?,"
                         + " leased_until = clock_timestamp() - interval '1 second' WHERE id = ?",
-                delivery.body().getBytes(StandardCharsets.UTF_8),
+                payload.getBytes(StandardCharsets.UTF_8),
                 event);
         consumer.reap();
         handle(event);
@@ -498,6 +499,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 .expectBody(String.class)
                 .returnResult();
         return answer.getStatus().value() + " " + answer.getResponseBody();
+    }
+
+    /** What the inbox keeps of an accepted delivery: all of it, unless the adapter leaves something out. */
+    protected String kept(Delivery delivery) {
+        return delivery.body();
     }
 
     protected final List<String> storedPayloads(Connection connection) {

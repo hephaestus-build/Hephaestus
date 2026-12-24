@@ -320,7 +320,8 @@ If someone deletes a message in Slack, Hephaestus still erases the stored text o
 If someone deletes a channel in Slack, it erases what it stored of the channel.
 If an admin suspended the workspace, Hephaestus also erases what it stored of an issue, a comment or a repository that someone deletes in GitHub.
 While the app installation is suspended in GitHub, GitHub does not report such a deletion.
-If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. If Outline does not say when the document last changed, Hephaestus erases the text only after the workspace resumes.
+
+If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. The notice from Outline must show that the document is deleted and when it last changed. If it does not, Hephaestus erases the text only after the workspace resumes.
 
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
@@ -402,6 +403,8 @@ A suspended workspace can be deleted too.
 
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
+It also revokes a GitLab group or project access token that no other workspace uses. Everything else that uses the token then loses access.
+
 If a provider does not confirm a removal, an instance admin sees it under **Provider resource cleanup**.
 If Hephaestus cannot finish the deletion after that, it says so and tries again by itself. You do not have to delete the workspace again.
 
@@ -411,7 +414,7 @@ A new installation of the GitHub App does not stop the deletion.
 These survive the deletion:
 
 - Comments and messages that Hephaestus posted on GitHub, GitLab, or Slack.
-- Access tokens at GitHub and GitLab, and API keys at Outline. Revoke them there if you no longer need them.
+- Other access tokens at GitHub and GitLab, and API keys at Outline. Revoke them there if you no longer need them.
 - The Slack app installation.
 - Security, audit, and accounting records.
 - The short name. No new workspace can use it.

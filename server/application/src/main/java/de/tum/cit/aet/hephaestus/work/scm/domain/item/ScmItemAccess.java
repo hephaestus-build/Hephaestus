@@ -142,7 +142,11 @@ public class ScmItemAccess {
 
     static String nativeLabel(IntegrationKind provider, String noun, @Nullable Integer number, String title) {
         if (number == null) return title;
-        String prefix = provider == IntegrationKind.GITLAB && !noun.equals("issue") ? "!" : "#";
-        return (noun.equals("review") ? "Review of " : "") + prefix + number;
+        return (noun.equals("review") ? "Review of " : "") + nativeNumber(provider, noun, number);
+    }
+
+    /** The number as the provider writes it: GitLab writes a merge request as {@code !12}. */
+    public static String nativeNumber(IntegrationKind provider, String noun, int number) {
+        return (provider == IntegrationKind.GITLAB && !noun.equals("issue") ? "!" : "#") + number;
     }
 }
