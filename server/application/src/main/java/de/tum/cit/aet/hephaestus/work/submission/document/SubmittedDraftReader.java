@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.submission;
+package de.tum.cit.aet.hephaestus.work.submission.document;
 
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SubmittedDraftReader {
+public class SubmittedDraftReader {
 
     /** The January limits of one snapshot (ADR 0165), beside {@link TeamSubmissions#MAX_DOCUMENT_BYTES}. */
     static final int MAX_ELEMENTS = 5000;
@@ -55,7 +55,7 @@ class SubmittedDraftReader {
     private final List<SnapshotIndexer> indexers;
 
     /** What a submission stores of a draft, apart from the document itself. */
-    record Reading(
+    public record Reading(
             @Nullable String title,
             @Nullable Note note,
             @Nullable URI liveLink,
@@ -64,7 +64,7 @@ class SubmittedDraftReader {
             List<SnapshotIndex.Element> elements,
             List<SnapshotIndex.Limitation> limitations) {}
 
-    Reading read(Draft draft) {
+    public Reading read(Draft draft) {
         var indexer = indexer(draft);
         @Nullable String title = title(draft.title());
         @Nullable Note note = note(draft.note());
@@ -83,7 +83,7 @@ class SubmittedDraftReader {
     }
 
     /** The draft's board for practice scripts, or empty when its normalizer gives none. */
-    Optional<SnapshotBoard> board(Draft draft) {
+    public Optional<SnapshotBoard> board(Draft draft) {
         return indexer(draft).board(draft.document());
     }
 

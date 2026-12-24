@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import java.util.Arrays;
@@ -111,13 +110,12 @@ public class PracticesPersonDataCatalog
      * The private reviews that the person asked for (ADR 0165). Their results name no person, and only the requester
      * reads them, so they are the requester's.
      */
-    private static final String PRIVATE_REVIEW_IDS =
-            "SELECT v.id FROM review v WHERE v.requested_by_id=:account AND " + PrivateReviews.REVIEW_V;
+    private static final String OF_PRIVATE_REVIEW = "review_id=ANY(:privateReviews)";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR review_id IN(" + PRIVATE_REVIEW_IDS
-                    + ") OR (evidence_version="
+            "SELECT id FROM result WHERE person_account_id=:account OR " + OF_PRIVATE_REVIEW
+                    + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs))"
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
@@ -482,7 +480,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item",
                                 "review_item",
-                                "t.review_id IN(" + PRIVATE_REVIEW_IDS + ") OR t.result_id IN(" + RESULT_IDS
+                                "t." + OF_PRIVATE_REVIEW + " OR t.result_id IN(" + RESULT_IDS
                                         + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
@@ -665,8 +663,7 @@ public class PracticesPersonDataCatalog
                                         + REDACTED + " END",
                                 -180))
                 .stream()
-                .map(store -> (PersonDataContributor)
-                        new CapturedPersonDataContributor(store, bindings.identities(), jdbc, mapper))
+                .map(store -> (PersonDataContributor) new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
                 .toList();
     }
 

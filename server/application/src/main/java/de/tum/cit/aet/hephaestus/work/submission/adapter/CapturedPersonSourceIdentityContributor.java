@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.submission.CapturedVersionFacts;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;

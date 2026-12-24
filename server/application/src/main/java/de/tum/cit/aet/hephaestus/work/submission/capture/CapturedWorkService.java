@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.submission;
+package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.BUSY;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Submitted;
-import de.tum.cit.aet.hephaestus.work.submission.CapturedWorkRepository.StoredCapture;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.StoredCapture;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
@@ -143,7 +145,7 @@ class CapturedWorkService implements MemberCaptures {
                         reading.normalizerId(),
                         reading.normalizerVersion(),
                         extent.name(),
-                        TeamSubmissionService.RETENTION_DAYS))
+                        SubmittedDocuments.RETENTION_DAYS))
                 // A capture of another source took the request key beside this one.
                 .orElseThrow(() -> new TeamSubmissionRefusedException(REQUEST_KEY_REUSED));
         log.info(

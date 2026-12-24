@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.project;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCaptureDraftDTO;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCapturePreviewDTO;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +22,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -92,7 +93,7 @@ public class HostCaptureController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public HostCapturePreviewDTO preview(
             WorkspaceContext workspace,
-            @AuthenticationPrincipal HostSessionPrincipal session,
+            @AuthenticationPrincipal AccountPrincipal session,
             @Valid @RequestBody HostCaptureDraftDTO request) {
         return HostCapturePreviewDTO.from(
                 captures.preview(PersonAct.fromPrincipal(), workspace.id(), draft(session, request)));
@@ -139,7 +140,7 @@ public class HostCaptureController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<HostCapturedVersionDTO> submit(
             WorkspaceContext workspace,
-            @AuthenticationPrincipal HostSessionPrincipal session,
+            @AuthenticationPrincipal AccountPrincipal session,
             @Valid @RequestBody HostCaptureRequestDTO request) {
         var version = captures.submit(
                 PersonAct.fromPrincipal(),
@@ -157,11 +158,12 @@ public class HostCaptureController {
     }
 
     /** What the session's editor captures follows from its client kind, never from the body. */
-    private static Draft draft(HostSessionPrincipal session, HostCaptureDraftDTO request) {
-        var kind = HostSubmissionController.capture(session.clientKind()).privateKinds().stream()
-                .filter(captured -> captured.value().equals(request.kind()))
-                .findFirst()
-                .orElseThrow(() -> new TeamSubmissionRefusedException(UNSUPPORTED_KIND));
+    private static Draft draft(AccountPrincipal session, HostCaptureDraftDTO request) {
+        var kind =
+                HostSubmissionController.capture(Objects.requireNonNull(session.clientKind())).privateKinds().stream()
+                        .filter(captured -> captured.value().equals(request.kind()))
+                        .findFirst()
+                        .orElseThrow(() -> new TeamSubmissionRefusedException(UNSUPPORTED_KIND));
         return new Draft(
                 null,
                 kind,

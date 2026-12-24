@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
-import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,17 +23,17 @@ import tools.jackson.databind.ObjectMapper;
 /** Retained product custody keeps exact-person selection independent of runtime receipt lifetime. */
 final class CapturedPersonDataContributor implements PersonDataContributor, PersonConversationRedactionSeeds {
     private final PersonDataContributor store;
-    private final PersonIdentityResolver identities;
+    private final PersonBindings bindings;
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
     CapturedPersonDataContributor(
             PersonDataContributor store,
-            PersonIdentityResolver identities,
+            PersonBindings bindings,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper) {
         this.store = store;
-        this.identities = identities;
+        this.bindings = bindings;
         this.jdbc = jdbc;
         this.mapper = mapper;
     }
@@ -71,7 +70,9 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
         if (ownerTable.isEmpty() || rows.isEmpty()) return rows;
         String ownerColumn = store.store().equals(ownerTable) ? "id" : ownerTable + "_id";
         Long accountId = frozenScope.accountId();
-        Set<UUID> owned = accountId == null ? Set.of() : ownedReferences(rows, ownerTable, ownerColumn, accountId);
+        Set<UUID> owned = accountId == null
+                ? Set.of()
+                : ownedReferences(rows, ownerTable, ownerColumn, accountId, bindings.privateReviews(frozenScope));
         var keys = selection.rows().getFirst().columns().keySet();
         return rows.stream()
                 .map(row -> {
@@ -85,7 +86,8 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
                 .toList();
     }
 
-    private Set<UUID> ownedReferences(List<JsonNode> rows, String table, String column, long accountId) {
+    private Set<UUID> ownedReferences(
+            List<JsonNode> rows, String table, String column, long accountId, List<UUID> privateReviews) {
         var ids = rows.stream()
                 .map(row -> row.path(column))
                 .filter(JsonNode::isString)
@@ -93,10 +95,7 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Set.of();
         // A result of a private review names no person and belongs to the requester.
-        String ofPrivateReview = table.equals("result")
-                ? " OR EXISTS(SELECT 1 FROM review v WHERE v.id=t.review_id AND v.workspace_id=t.workspace_id"
-                        + " AND v.requested_by_id=:account AND " + PrivateReviews.REVIEW_V + ")"
-                : "";
+        String ofPrivateReview = table.equals("result") ? " OR t.review_id=ANY(:privateReviews)" : "";
         return Set.copyOf(jdbc.query(
                 "SELECT t.id FROM " + table + " t WHERE (t.person_account_id=:account" + ofPrivateReview
                         + ") AND t.id=ANY(:ids) AND t.workspace_id=ANY(:workspaces)",
@@ -105,6 +104,8 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
                         accountId,
                         "ids",
                         new SqlArrayValue("uuid", ids.toArray()),
+                        "privateReviews",
+                        new SqlArrayValue("uuid", privateReviews.toArray()),
                         "workspaces",
                         new SqlArrayValue(
                                 "bigint",
@@ -156,7 +157,7 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
     @Override
     public PersonDataSelection select(PersonScope person) {
         if (person.identities().isEmpty()) return store.select(person);
-        var copied = copiedIdentities(person, identities);
+        var copied = copiedIdentities(person, bindings.identities());
         if (copied.isEmpty()) return store.select(person);
         var jobs = new LinkedHashSet<>(person.derivedJobIds());
         jobs.addAll(jdbc.query(

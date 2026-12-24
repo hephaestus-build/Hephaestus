@@ -82,7 +82,9 @@ import type {
 	GetEmailStatusResponse,
 	GetFeedbackCardResponse,
 	GetFirstAgreementResponse,
+	GetHostLatestPrivateReviewResponse,
 	GetHostPairingResponse,
+	GetHostPrivateReviewResponse,
 	GetHostReviewResponse,
 	GetHostSourceReviewResponse,
 	GetHostTeamResponse,
@@ -232,6 +234,7 @@ import type {
 	StagedCard,
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
+	SubmitHostCaptureResponse,
 	SubmitHostVersionResponse,
 	SubmitInstanceProductFeedbackResponse,
 	SubmitWorkspaceProductFeedbackResponse,
@@ -2158,6 +2161,60 @@ export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostPrivateReviewSummarySchemaResponseTransformer = (data: any) => {
+	data.requestedAt = new Date(data.requestedAt);
+	return data;
+};
+
+const hostLatestPrivateReviewSchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = hostPrivateReviewSummarySchemaResponseTransformer(data.latest);
+	}
+	return data;
+};
+
+export const getHostLatestPrivateReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostLatestPrivateReviewResponse> => {
+	data = hostLatestPrivateReviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostPrivateObservationSchemaResponseTransformer = (data: any) => {
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const hostPrivateReviewSchemaResponseTransformer = (data: any) => {
+	if (data.capturedAt) {
+		data.capturedAt = new Date(data.capturedAt);
+	}
+	data.observations = data.observations.map((item: any) =>
+		hostPrivateObservationSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getHostPrivateReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostPrivateReviewResponse> => {
+	data = hostPrivateReviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostCapturedVersionSchemaResponseTransformer = (data: any) => {
+	data.capturedAt = new Date(data.capturedAt);
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+export const submitHostCaptureResponseTransformer = async (
+	data: any,
+): Promise<SubmitHostCaptureResponse> => {
+	data = hostCapturedVersionSchemaResponseTransformer(data);
 	return data;
 };
 

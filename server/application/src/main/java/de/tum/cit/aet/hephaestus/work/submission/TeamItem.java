@@ -6,7 +6,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -33,9 +32,9 @@ import org.jspecify.annotations.Nullable;
 public class TeamItem {
 
     @Id
-    // Captured work of one member takes its ids from the same sequence, so an id names one piece of submitted work.
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "submitted_work_id")
-    @SequenceGenerator(name = "submitted_work_id", sequenceName = "submitted_work_id_seq", allocationSize = 1)
+    // The column's default takes the id from the sequence that captured work of one member uses too, so an id names one
+    // piece of submitted work.
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false)
     private Long id;
 

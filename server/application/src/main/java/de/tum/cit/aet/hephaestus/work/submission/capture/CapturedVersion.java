@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.submission;
+package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;

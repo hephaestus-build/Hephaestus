@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.submission;
+package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import java.time.Instant;
 import java.util.Optional;

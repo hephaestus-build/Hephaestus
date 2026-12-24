@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.submission;
+package de.tum.cit.aet.hephaestus.work.submission.document;
 
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import java.util.ArrayList;

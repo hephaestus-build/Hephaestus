@@ -1571,7 +1571,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         UUID.randomUUID(),
                         1,
                         Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
-                        "3.1.0",
+                        "3.2.0",
                         3));
 
         String comments = new String(
@@ -1645,7 +1645,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.appliesWhen(),
                 base.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         Arrays.stream(kinds)
                                 .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
                                 .toList()),

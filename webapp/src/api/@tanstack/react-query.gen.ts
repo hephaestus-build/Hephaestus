@@ -417,7 +417,15 @@ export {
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,
 } from "./react-query/getGitLabRepositorySelection.gen.js";
+export {
+	getHostLatestPrivateReviewOptions,
+	getHostLatestPrivateReviewQueryKey,
+} from "./react-query/getHostLatestPrivateReview.gen.js";
 export { getHostPairingOptions, getHostPairingQueryKey } from "./react-query/getHostPairing.gen.js";
+export {
+	getHostPrivateReviewOptions,
+	getHostPrivateReviewQueryKey,
+} from "./react-query/getHostPrivateReview.gen.js";
 export { getHostReviewOptions, getHostReviewQueryKey } from "./react-query/getHostReview.gen.js";
 export {
 	getHostSourceReviewOptions,
@@ -790,7 +798,15 @@ export {
 	listHiddenContributorsOptions,
 	listHiddenContributorsQueryKey,
 } from "./react-query/listHiddenContributors.gen.js";
+export {
+	listHostPracticesOptions,
+	listHostPracticesQueryKey,
+} from "./react-query/listHostPractices.gen.js";
 export { listHostTeamsOptions, listHostTeamsQueryKey } from "./react-query/listHostTeams.gen.js";
+export {
+	listHostWorkspacesOptions,
+	listHostWorkspacesQueryKey,
+} from "./react-query/listHostWorkspaces.gen.js";
 export {
 	listIdentityProvidersOptions,
 	listIdentityProvidersQueryKey,
@@ -1026,6 +1042,7 @@ export {
 	previewGroupAdoptionOptions,
 	previewGroupAdoptionQueryKey,
 } from "./react-query/previewGroupAdoption.gen.js";
+export { previewHostCaptureMutation } from "./react-query/previewHostCapture.gen.js";
 export { previewHostSubmissionMutation } from "./react-query/previewHostSubmission.gen.js";
 export {
 	previewPracticeAdoptionOptions,
@@ -1074,6 +1091,7 @@ export { replayInstanceFailedEventMutation } from "./react-query/replayInstanceF
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen.js";
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen.js";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen.js";
+export { requestHostPrivateReviewMutation } from "./react-query/requestHostPrivateReview.gen.js";
 export { requestHostReviewMutation } from "./react-query/requestHostReview.gen.js";
 export { requestReviewMutation } from "./react-query/requestReview.gen.js";
 export { requestTeamReviewMutation } from "./react-query/requestTeamReview.gen.js";
@@ -1115,6 +1133,7 @@ export { setTeamProjectWorkEndMutation } from "./react-query/setTeamProjectWorkE
 export { setTeamWorkRetentionMutation } from "./react-query/setTeamWorkRetention.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen.js";
+export { submitHostCaptureMutation } from "./react-query/submitHostCapture.gen.js";
 export { submitHostVersionMutation } from "./react-query/submitHostVersion.gen.js";
 export { submitInstanceProductFeedbackMutation } from "./react-query/submitInstanceProductFeedback.gen.js";
 export { submitWorkspaceProductFeedbackMutation } from "./react-query/submitWorkspaceProductFeedback.gen.js";

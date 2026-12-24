@@ -1290,6 +1290,11 @@ export const BrowserFaultsReportSchema = {
 	required: ["faults"],
 } as const;
 
+export const CapturedExtentSchema = {
+	type: "string",
+	enum: ["WHOLE_PAGE", "PART_OF_PAGE"],
+} as const;
+
 export const CardCommandSchema = {
 	discriminator: {
 		mapping: {
@@ -6424,6 +6429,130 @@ export const HoldRestoreSendsRequestSchema = {
 	required: ["heldSince"],
 } as const;
 
+export const HostCaptureDraftSchema = {
+	type: "object",
+	description:
+		"Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.",
+	properties: {
+		document: {
+			type: "string",
+			format: "byte",
+		},
+		extent: {
+			$ref: "#/components/schemas/CapturedExtent",
+			description:
+				"How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. The review states it, because the document cannot tell.",
+		},
+		kind: {
+			type: "string",
+			description: "The kind of work: design.board for a board of the Figma plugin",
+		},
+		normalizer: {
+			type: "string",
+		},
+		sourceKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.",
+		},
+		title: {
+			type: "string",
+			maxLength: 400,
+			minLength: 0,
+		},
+	},
+	required: ["document", "extent", "kind", "normalizer", "sourceKey"],
+} as const;
+
+export const HostCapturePreviewSchema = {
+	type: "object",
+	description:
+		"What a submission of the draft would store, read by the same indexer; a preview stores nothing.",
+	properties: {
+		elements: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostSubmissionElement",
+			},
+		},
+		limitations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostSubmissionLimitation",
+			},
+		},
+		title: {
+			type: "string",
+		},
+	},
+	required: ["elements", "limitations"],
+} as const;
+
+export const HostCaptureRequestSchema = {
+	type: "object",
+	description:
+		"A draft and the key that the host made for this one submission. A retry with the same key and draft answers the\n version that the first attempt stored; the same key with another draft is refused.",
+	properties: {
+		document: {
+			type: "string",
+			format: "byte",
+		},
+		extent: {
+			$ref: "#/components/schemas/CapturedExtent",
+			description:
+				"How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. The review states it, because the document cannot tell.",
+		},
+		kind: {
+			type: "string",
+		},
+		normalizer: {
+			type: "string",
+		},
+		requestKey: {
+			type: "string",
+			format: "uuid",
+		},
+		sourceKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.",
+		},
+		title: {
+			type: "string",
+			maxLength: 400,
+			minLength: 0,
+		},
+	},
+	required: ["document", "extent", "kind", "normalizer", "requestKey", "sourceKey"],
+} as const;
+
+export const HostCapturedVersionSchema = {
+	type: "object",
+	description:
+		"The version that holds a member's capture: the new one, or the one that already held the same document.",
+	properties: {
+		capturedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		created: {
+			type: "boolean",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus deletes the version and the reviews' observations of it",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["capturedAt", "created", "expiresAt", "versionId"],
+} as const;
+
 export const HostCoverageSchema = {
 	allOf: [
 		{
@@ -6462,6 +6591,18 @@ export const HostCoverageSchema = {
 			},
 		},
 	],
+} as const;
+
+export const HostLatestPrivateReviewSchema = {
+	type: "object",
+	description: "The member's latest private review of the board that carries a source key.",
+	properties: {
+		latest: {
+			$ref: "#/components/schemas/HostPrivateReviewSummary",
+			description:
+				"Absent for a board without a review, an unknown key and another member's key: one answer.",
+		},
+	},
 } as const;
 
 export const HostLatestReviewSchema = {
@@ -6609,6 +6750,187 @@ export const HostPairingRequestSchema = {
 		},
 	},
 	required: ["clientKind", "codeChoices", "createdAt", "deviceLabel", "expiresAt", "pairingId"],
+} as const;
+
+export const HostPracticeChoiceSchema = {
+	type: "object",
+	description: "A practice that a member can choose for a private review of a board.",
+	properties: {
+		name: {
+			type: "string",
+		},
+		practiceId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["name", "practiceId"],
+} as const;
+
+export const HostPrivateCitationSchema = {
+	type: "object",
+	description:
+		"An element of the captured board that the observation cites. A host names it by <code>label</code>.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+			description: "The element as the captured board named it.",
+		},
+	},
+	required: ["elementId"],
+} as const;
+
+export const HostPrivateObservationSchema = {
+	type: "object",
+	description:
+		"The summary is absent where its sources may not be used for feedback, and so are its citations.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostPrivateCitation",
+			},
+		},
+		observationId: {
+			type: "string",
+			format: "uuid",
+		},
+		outcome: {
+			$ref: "#/components/schemas/HostReviewOutcome",
+		},
+		outcomeText: {
+			type: "string",
+		},
+		practiceName: {
+			type: "string",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostReviewProblem",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: [
+		"citations",
+		"observationId",
+		"outcome",
+		"outcomeText",
+		"practiceName",
+		"problems",
+		"recordedAt",
+	],
+} as const;
+
+export const HostPrivateReviewSchema = {
+	type: "object",
+	description: "A private review as an editor host shows it to the member who asked for it.",
+	properties: {
+		audienceText: {
+			type: "string",
+		},
+		capturedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the member sent the board. A host says that the review read the board as the member captured it then, and never names a version of the editor's file. Absent once the captured board is gone.",
+		},
+		closed: {
+			type: "boolean",
+			description:
+				"True once the review has closed. A closed review does not reopen, so a host stops reading it again.",
+		},
+		evidenceAvailable: {
+			type: "boolean",
+			description: "False once the captured board is gone: the review shows no observation.",
+		},
+		observations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostPrivateObservation",
+			},
+		},
+		observationsText: {
+			type: "string",
+			description:
+				"What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		statusText: {
+			type: "string",
+		},
+	},
+	required: [
+		"audienceText",
+		"closed",
+		"evidenceAvailable",
+		"observations",
+		"reviewId",
+		"statusText",
+	],
+} as const;
+
+export const HostPrivateReviewRequestSchema = {
+	type: "object",
+	description:
+		"An editor host asks for the private review of a version that its member captured, with the practices that the member\n chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the\n same review.",
+	properties: {
+		practiceIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+			maxItems: 50,
+			minItems: 0,
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["practiceIds", "versionId"],
+} as const;
+
+export const HostPrivateReviewStartedSchema = {
+	type: "object",
+	description:
+		"The member's private review of the version: the one this request started, or the one the version already had.",
+	properties: {
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["reviewId"],
+} as const;
+
+export const HostPrivateReviewSummarySchema = {
+	type: "object",
+	properties: {
+		requestedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["requestedAt", "reviewId"],
 } as const;
 
 export const HostReviewSchema = {
@@ -7176,6 +7498,26 @@ export const HostTeamItemSchema = {
 		},
 	},
 	required: ["itemId", "kind", "newestSequence", "newestSubmittedAt", "newestVersionId"],
+} as const;
+
+export const HostWorkspaceSchema = {
+	type: "object",
+	description:
+		"A workspace whose member the session's account is, for a private review without a team project",
+	properties: {
+		name: {
+			type: "string",
+		},
+		privateReviews: {
+			type: "boolean",
+			description:
+				"Whether the workspace takes a board for a private review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "privateReviews", "slug"],
 } as const;
 
 export const IdentitySchema = {
@@ -12968,6 +13310,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-ended",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
 		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
+		"https://docs.hephaestus.build/contributor/api-error-handling#shared-work-ai-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
@@ -12978,6 +13321,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-item",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",
+		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind",
 		"https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#workspace-budget-exceeded",
@@ -16092,7 +16436,7 @@ export const ReviewComparisonSchema = {
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator sees a review of a team they are not in, or another member's private review, only by its setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
 	examples: ["SHOWN", "HIDDEN", "UNAVAILABLE"],
 } as const;
 

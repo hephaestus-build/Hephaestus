@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
+import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,8 @@ class ExternalFeedbackPersonDataStoreTest {
                 mock(PersonIdentityResolver.class),
                 mock(AccountMembershipWorkspaces.class),
                 mock(ItemIndexService.class),
-                List.of());
+                List.of(),
+                mock(PrivateReviewRequesters.class));
         var store = new ExternalFeedbackPersonDataStore(
                 mock(FeedbackCopyCleanupCustody.class),
                 mock(PersonFeedbackAnswerRedaction.class),

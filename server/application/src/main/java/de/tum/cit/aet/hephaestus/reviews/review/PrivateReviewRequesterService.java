@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,12 @@ class PrivateReviewRequesterService implements PrivateReviewRequesters {
             var accountId = request.getRequestedById();
             return new Requester(accountId, accountId != null && isCurrent(workspaceId, accountId));
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> reviewsOf(long accountId) {
+        return reviews.findPrivateIdsOf(accountId);
     }
 
     private boolean isCurrent(long workspaceId, long accountId) {

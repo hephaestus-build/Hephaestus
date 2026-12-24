@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -15,6 +16,11 @@ public interface AccountPrincipal {
 
     /** The session that the request's credential belongs to, or null when the principal names none. */
     default @Nullable UUID sessionId() {
+        return null;
+    }
+
+    /** The installed client whose session the request carries, or null when the principal names none. */
+    default @Nullable InstalledClientKind clientKind() {
         return null;
     }
 

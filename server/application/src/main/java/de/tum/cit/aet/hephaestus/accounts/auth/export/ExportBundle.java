@@ -47,15 +47,17 @@ public record ExportBundle(
     public static final String SCHEMA_VERSION = "2.7";
 
     /** The sources that another person's erasure can remove, which the worker reads under the owner's export fence. */
-    public ExportBundle withErasableSources(
-            List<AccountConversationExport.Message> messages,
-            List<AccountTeamMessageExport.Message> teamDiscussion,
-            List<AccountFeedbackExport.Received> received,
-            List<AccountFeedbackExport.Response> responses,
-            @Nullable String goal,
-            List<AccountPersonalContextExport.Grant> grants,
-            List<AccountCapturedWorkExport.Version> captured,
-            List<AccountPrivateReviewExport.Observation> observations) {
+    record ErasableSources(
+            List<AccountConversationExport.Message> conversationMessages,
+            List<AccountTeamMessageExport.Message> teamMessages,
+            List<AccountFeedbackExport.Received> feedbackReceived,
+            List<AccountFeedbackExport.Response> feedbackResponses,
+            @Nullable String personalGoal,
+            List<AccountPersonalContextExport.Grant> slackPersonalContext,
+            List<AccountCapturedWorkExport.Version> capturedWork,
+            List<AccountPrivateReviewExport.Observation> privateReviewObservations) {}
+
+    ExportBundle withErasableSources(ErasableSources read) {
         return new ExportBundle(
                 schemaVersion,
                 generatedAt,
@@ -68,14 +70,14 @@ public record ExportBundle(
                 aiChoice,
                 notificationPreferences,
                 passkeys,
-                messages,
-                teamDiscussion,
-                received,
-                responses,
-                goal,
-                grants,
-                captured,
-                observations);
+                read.conversationMessages(),
+                read.teamMessages(),
+                read.feedbackReceived(),
+                read.feedbackResponses(),
+                read.personalGoal(),
+                read.slackPersonalContext(),
+                read.capturedWork(),
+                read.privateReviewObservations());
     }
 
     public record Passkey(

@@ -4949,6 +4949,37 @@ paths:
       summary: List the team projects this session may act for
       tags:
       - Host
+  /host/workspaces:
+    get:
+      description: "The active workspaces where the session's account is a current\
+        \ member, in name order. A personal space is not among them."
+      operationId: listHostWorkspaces
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HostWorkspace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: List the workspaces of this session's account
+      tags:
+      - Host
   /identity-providers:
     get:
       operationId: listIdentityProviders
@@ -11914,6 +11945,472 @@ paths:
       summary: Update workspace feature flags
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/host/latest-review:
+    get:
+      description: "The editor made the key and keeps it on the captured node. The\
+        \ answer has no review for a board without one, for an unknown key and for\
+        \ another member's key, and is the same for each."
+      operationId: getHostLatestPrivateReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: The key that the submission carried
+        in: query
+        name: source
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostLatestPrivateReview"
+          description: "The latest review, if any"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such workspace for this session (unknown-workspace)
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its reviews too often. Retry-After says when
+            to read again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Find your latest private review of a board
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/practices:
+    get:
+      description: The practices of the workspace that Hephaestus can review a captured
+        board with now. Empty when the workspace has none.
+      operationId: listHostPractices
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HostPracticeChoice"
+          description: The practices
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such workspace for this session (unknown-workspace)
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its reviews too often. Retry-After says when
+            to read again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: List the practices for a private review of a board
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/previews:
+    post:
+      description: Reads the draft as a submission would and stores nothing.
+      operationId: previewHostCapture
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostCaptureDraft"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostCapturePreview"
+          description: What a submission of the draft would store
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The editor sent an invalid submission (invalid-input) or a
+            Hephaestus session (session-refused)
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such workspace for this session (unknown-workspace)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace lets no AI read shared work, so it takes no\
+            \ board for a review (shared-work-ai-off)"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The session's editor does not capture this kind of work, or\
+            \ no indexer reads it (unsupported-kind), or the document was refused\
+            \ (document-refused)"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account sent too many previews and submissions. Retry-After
+            says when to send again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Preview a board captured for a private review
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/reviews:
+    post:
+      description: "Asks for the review of a version that the member submitted here,\
+        \ with the practices that the member chose. Each version has one review for\
+        \ each set of practice versions: a repeat returns that review, and a review\
+        \ that failed or stopped partway can be asked for again."
+      operationId: requestHostPrivateReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostPrivateReviewRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostPrivateReviewStarted"
+          description: The review of the version
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such workspace for this session (unknown-workspace)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The version changed or the workspace was busy while the request\
+            \ ran, so no review was started"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Nothing was started. The problem type (review-refused or work-unreadable)\
+            \ and the label code name the cause: review.refused.no-ai-choice when\
+            \ the member has not chosen yet which AI may work with them, review.refused.no-in-house-ai\
+            \ when they allow only AI that the organization runs and none is ready,\
+            \ review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted\
+            \ when the workspace lets no AI read shared work, review.refused.version-not-available,\
+            \ review.refused.practices-not-eligible, or another. Accept codes that\
+            \ the client does not know"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The member's review requests or the workspace's AI budget\
+            \ are used up. Retry-After, where present, says when to ask again."
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No review model is available now, or Hephaestus could not\
+            \ read the version. Another attempt can pass, and no time is known"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Ask for a private review of a board you captured
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/reviews/{reviewId}:
+    get:
+      description: "The review and its observations. Only the member who asked for\
+        \ the review reads it. For everyone else, an administrator too, it is an unknown\
+        \ review."
+      operationId: getHostPrivateReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostPrivateReview"
+          description: The review and its observations
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No such workspace for this session (unknown-workspace), or\
+            \ no private review of this account"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its reviews too often. Retry-After says when
+            to read again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Read your private review of a board
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/submissions:
+    post:
+      description: "Stores the draft as a version that only this member reads. It\
+        \ asks for no review. The same requestKey with the same draft answers the\
+        \ version it stored, with created false, and so does the document that the\
+        \ newest version already holds, with the same extent. The same requestKey\
+        \ with another draft or extent is refused (request-key-reused)."
+      operationId: submitHostCapture
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostCaptureRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostCapturedVersion"
+          description: The existing version that holds this submission
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostCapturedVersion"
+          description: The new version
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The editor sent an invalid submission (invalid-input) or a
+            Hephaestus session (session-refused)
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such workspace for this session (unknown-workspace)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The requestKey stored other work (request-key-reused), the\
+            \ workspace lets no AI read shared work, so it takes no board for a review\
+            \ (shared-work-ai-off), or another change is in progress (submission-busy)"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The session's editor does not capture this kind of work, or\
+            \ no indexer reads it (unsupported-kind), or the document was refused\
+            \ (document-refused)"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account sent too many previews and submissions. Retry-After
+            says when to send again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Submit a board captured for a private review
+      tags:
+      - Host
   /workspaces/{workspaceSlug}/host/teams/{teamId}:
     get:
       description: "Each item has its newest version and its latest review that the\
@@ -23839,6 +24336,11 @@ components:
           minItems: 1
       required:
       - faults
+    CapturedExtent:
+      type: string
+      enum:
+      - WHOLE_PAGE
+      - PART_OF_PAGE
     CardCommand:
       discriminator:
         mapping:
@@ -28270,6 +28772,123 @@ components:
           description: "The liftedAt string as read, or null while held"
       required:
       - heldSince
+    HostCaptureDraft:
+      type: object
+      description: "Work that an editor host captured for a member's private review.\
+        \ The path names the workspace, and no team has it."
+      properties:
+        document:
+          type: string
+          format: byte
+        extent:
+          $ref: "#/components/schemas/CapturedExtent"
+          description: "How much of the page the document holds: WHOLE_PAGE for everything\
+            \ on the page that the board is on, PART_OF_PAGE for less, such as a selection.\
+            \ WHOLE_PAGE says nothing about the other pages of the file. The review\
+            \ states it, because the document cannot tell."
+        kind:
+          type: string
+          description: "The kind of work: design.board for a board of the Figma plugin"
+        normalizer:
+          type: string
+        sourceKey:
+          type: string
+          format: uuid
+          description: A random key that the editor makes for the captured node and
+            keeps on it. The next capture of the node with the same key is the next
+            version of the same work. It names no person and no content. Another member's
+            work with the same key is separate.
+        title:
+          type: string
+          maxLength: 400
+          minLength: 0
+      required:
+      - document
+      - extent
+      - kind
+      - normalizer
+      - sourceKey
+    HostCapturePreview:
+      type: object
+      description: "What a submission of the draft would store, read by the same indexer;\
+        \ a preview stores nothing."
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostSubmissionElement"
+        limitations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostSubmissionLimitation"
+        title:
+          type: string
+      required:
+      - elements
+      - limitations
+    HostCaptureRequest:
+      type: object
+      description: |-
+        A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
+         version that the first attempt stored; the same key with another draft is refused.
+      properties:
+        document:
+          type: string
+          format: byte
+        extent:
+          $ref: "#/components/schemas/CapturedExtent"
+          description: "How much of the page the document holds: WHOLE_PAGE for everything\
+            \ on the page that the board is on, PART_OF_PAGE for less, such as a selection.\
+            \ WHOLE_PAGE says nothing about the other pages of the file. The review\
+            \ states it, because the document cannot tell."
+        kind:
+          type: string
+        normalizer:
+          type: string
+        requestKey:
+          type: string
+          format: uuid
+        sourceKey:
+          type: string
+          format: uuid
+          description: A random key that the editor makes for the captured node and
+            keeps on it. The next capture of the node with the same key is the next
+            version of the same work. It names no person and no content. Another member's
+            work with the same key is separate.
+        title:
+          type: string
+          maxLength: 400
+          minLength: 0
+      required:
+      - document
+      - extent
+      - kind
+      - normalizer
+      - requestKey
+      - sourceKey
+    HostCapturedVersion:
+      type: object
+      description: "The version that holds a member's capture: the new one, or the\
+        \ one that already held the same document."
+      properties:
+        capturedAt:
+          type: string
+          format: date-time
+        created:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+          description: When Hephaestus deletes the version and the reviews' observations
+            of it
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - capturedAt
+      - created
+      - expiresAt
+      - versionId
     HostCoverage:
       allOf:
       - $ref: "#/components/schemas/ResultCoverage"
@@ -28294,6 +28913,15 @@ components:
           truncatedReads:
             type: integer
             format: int32
+    HostLatestPrivateReview:
+      type: object
+      description: The member's latest private review of the board that carries a
+        source key.
+      properties:
+        latest:
+          $ref: "#/components/schemas/HostPrivateReviewSummary"
+          description: "Absent for a board without a review, an unknown key and another\
+            \ member's key: one answer."
     HostLatestReview:
       type: object
       description: "The review, with the item of the team that a host opens it under."
@@ -28424,6 +29052,149 @@ components:
       - deviceLabel
       - expiresAt
       - pairingId
+    HostPracticeChoice:
+      type: object
+      description: A practice that a member can choose for a private review of a board.
+      properties:
+        name:
+          type: string
+        practiceId:
+          type: integer
+          format: int64
+      required:
+      - name
+      - practiceId
+    HostPrivateCitation:
+      type: object
+      description: An element of the captured board that the observation cites. A
+        host names it by <code>label</code>.
+      properties:
+        elementId:
+          type: string
+        label:
+          type: string
+          description: The element as the captured board named it.
+      required:
+      - elementId
+    HostPrivateObservation:
+      type: object
+      description: "The summary is absent where its sources may not be used for feedback,\
+        \ and so are its citations."
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostPrivateCitation"
+        observationId:
+          type: string
+          format: uuid
+        outcome:
+          $ref: "#/components/schemas/HostReviewOutcome"
+        outcomeText:
+          type: string
+        practiceName:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostReviewProblem"
+        recordedAt:
+          type: string
+          format: date-time
+        summary:
+          type: string
+      required:
+      - citations
+      - observationId
+      - outcome
+      - outcomeText
+      - practiceName
+      - problems
+      - recordedAt
+    HostPrivateReview:
+      type: object
+      description: A private review as an editor host shows it to the member who asked
+        for it.
+      properties:
+        audienceText:
+          type: string
+        capturedAt:
+          type: string
+          format: date-time
+          description: "When the member sent the board. A host says that the review\
+            \ read the board as the member captured it then, and never names a version\
+            \ of the editor's file. Absent once the captured board is gone."
+        closed:
+          type: boolean
+          description: "True once the review has closed. A closed review does not\
+            \ reopen, so a host stops reading it again."
+        evidenceAvailable:
+          type: boolean
+          description: "False once the captured board is gone: the review shows no\
+            \ observation."
+        observations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostPrivateObservation"
+        observationsText:
+          type: string
+          description: "What a host shows in place of the observations: why the review\
+            \ has none now. It never says that the work was checked and nothing was\
+            \ found. Absent when it shows observations."
+        reviewId:
+          type: string
+          format: uuid
+        statusText:
+          type: string
+      required:
+      - audienceText
+      - closed
+      - evidenceAvailable
+      - observations
+      - reviewId
+      - statusText
+    HostPrivateReviewRequest:
+      type: object
+      description: |-
+        An editor host asks for the private review of a version that its member captured, with the practices that the member
+         chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the
+         same review.
+      properties:
+        practiceIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 50
+          minItems: 0
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - practiceIds
+      - versionId
+    HostPrivateReviewStarted:
+      type: object
+      description: "The member's private review of the version: the one this request\
+        \ started, or the one the version already had."
+      properties:
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - reviewId
+    HostPrivateReviewSummary:
+      type: object
+      properties:
+        requestedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - requestedAt
+      - reviewId
     HostReview:
       type: object
       description: |-
@@ -28913,6 +29684,24 @@ components:
       - newestSequence
       - newestSubmittedAt
       - newestVersionId
+    HostWorkspace:
+      type: object
+      description: "A workspace whose member the session's account is, for a private\
+        \ review without a team project"
+      properties:
+        name:
+          type: string
+        privateReviews:
+          type: boolean
+          description: "Whether the workspace takes a board for a private review now:\
+            \ it lets AI read shared work, and members can ask for reviews. A host\
+            \ shows the workspace also when it does not."
+        slug:
+          type: string
+      required:
+      - name
+      - privateReviews
+      - slug
     Identity:
       type: object
       properties:
@@ -33686,6 +34475,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#retention-ended
       - https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens
       - https://docs.hephaestus.build/contributor/api-error-handling#session-refused
+      - https://docs.hephaestus.build/contributor/api-error-handling#shared-work-ai-off
       - https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#review-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict
@@ -33696,6 +34486,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-item
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-team
+      - https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace
       - https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind
       - https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable
       - https://docs.hephaestus.build/contributor/api-error-handling#workspace-budget-exceeded
@@ -36284,11 +37075,12 @@ components:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name. What this read shows of the review's content. HIDDEN: an administrator\
-        \ outside the team sees the review's setup, status, cost, and coverage by\
-        \ process state. Each of its times is the start of its UTC day, and a list\
-        \ sorts and filters it by that day. UNAVAILABLE: the submitted version that\
-        \ the review read is no longer available, so no evidence, outcome or count\
-        \ is shown. In both, practices is empty and results is null."
+        \ sees a review of a team they are not in, or another member's private review,\
+        \ only by its setup, status, cost, and coverage by process state. Each of\
+        \ its times is the start of its UTC day, and a list sorts and filters it by\
+        \ that day. UNAVAILABLE: the submitted version that the review read is no\
+        \ longer available, so no evidence, outcome or count is shown. In both, practices\
+        \ is empty and results is null."
       examples:
       - SHOWN
       - HIDDEN

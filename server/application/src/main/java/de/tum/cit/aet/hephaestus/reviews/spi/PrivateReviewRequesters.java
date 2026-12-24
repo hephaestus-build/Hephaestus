@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -8,6 +9,9 @@ import org.jspecify.annotations.Nullable;
 public interface PrivateReviewRequesters {
     /** Empty for every review that is not private, and for one that the workspace does not hold. */
     Optional<Requester> requesterOf(long workspaceId, UUID reviewId);
+
+    /** The private reviews that the account asked for, in every workspace, also one that it left. */
+    List<UUID> reviewsOf(long accountId);
 
     /**
      * @param accountId null once the person's data was removed

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CaptureExpiryRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConnectionErasureRuns;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @ConditionalOnServerRole
 @Component
-public class PrivacyJobMetrics implements ConnectionErasureRuns {
+public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRuns {
 
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
@@ -70,6 +71,18 @@ public class PrivacyJobMetrics implements ConnectionErasureRuns {
     public void ended(long erased, boolean complete) {
         record(Job.CONNECTION_ERASURE, complete ? Outcome.SUCCESS : Outcome.FAILURE);
         recordAffected(Job.CONNECTION_ERASURE, erased);
+    }
+
+    @Override
+    public void captureExpiryEnded(long deleted, boolean complete) {
+        record(Job.CAPTURED_WORK_EXPIRY, complete ? Outcome.SUCCESS : Outcome.INCOMPLETE);
+        recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
+    }
+
+    @Override
+    public void captureExpiryFailed(long deleted) {
+        recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
+        record(Job.CAPTURED_WORK_EXPIRY, Outcome.FAILURE);
     }
 
     public void record(Job job, Outcome outcome) {

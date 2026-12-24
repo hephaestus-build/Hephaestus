@@ -137,8 +137,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     /** A capture binds its owner from the principal and holds the account's record write fence before it stores. */
     @Test
     void shouldAdmitCaptureWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.work.submission.CapturedWorkRepository";
-        var captures = classes.get("de.tum.cit.aet.hephaestus.work.submission.CapturedWorkService");
+        String repository = "de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository";
+        var captures = classes.get("de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkService");
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().getName().equals(repository))

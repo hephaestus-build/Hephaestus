@@ -17,8 +17,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.work.submission.SubmittedDraftReader.Reading;
 import de.tum.cit.aet.hephaestus.work.submission.TeamSubmissionRepository.StoredVersion;
+import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader.Reading;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -57,7 +60,7 @@ class TeamSubmissionService implements TeamSubmissions {
      * The latest date a version keeps its content, counted from its submission. The workspace's default project end and the
      * team project's own end end it earlier ({@link TeamWorkRetentionService}); without either, this ceiling holds.
      */
-    static final int RETENTION_DAYS = 365;
+    static final int RETENTION_DAYS = SubmittedDocuments.RETENTION_DAYS;
 
     /** The one snapshot of a version: the work that the tool captured. */
     private static final String SNAPSHOT_KEY = "main";

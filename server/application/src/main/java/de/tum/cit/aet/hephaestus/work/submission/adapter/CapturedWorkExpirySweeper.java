@@ -1,20 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CaptureExpiryRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -36,8 +32,8 @@ class CapturedWorkExpirySweeper {
     /** A run starts no batch after this, so it normally ends inside {@code lockAtMostFor}. */
     static final Duration BUDGET = Duration.ofMinutes(4);
 
-    private final JdbcTemplate jdbc;
-    private final PrivacyJobMetrics metrics;
+    private final CapturedVersionRepository versions;
+    private final CaptureExpiryRuns runs;
     private final Clock clock;
 
     @Scheduled(cron = "0 25 * * * *")
@@ -53,19 +49,14 @@ class CapturedWorkExpirySweeper {
         try {
             int batch;
             do {
-                batch = Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT public.person_row_sweep(?, NULL, NULL, clock_timestamp())",
-                        Integer.class,
-                        RowSweepRule.EXPIRED_CAPTURES.name()));
+                batch = versions.deleteDue();
                 deleted += batch;
             } while (batch == BATCH && clock.instant().isBefore(deadline));
             // A full last batch means that due versions may remain for the next run.
-            metrics.record(Job.CAPTURED_WORK_EXPIRY, batch == BATCH ? Outcome.INCOMPLETE : Outcome.SUCCESS);
-            metrics.recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
+            runs.captureExpiryEnded(deleted, batch < BATCH);
             if (deleted > 0) log.info("captured.expiry: deleted {} version(s) past their expiry date", deleted);
         } catch (RuntimeException e) {
-            metrics.recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
-            metrics.record(Job.CAPTURED_WORK_EXPIRY, Outcome.FAILURE);
+            runs.captureExpiryFailed(deleted);
             throw e;
         }
     }

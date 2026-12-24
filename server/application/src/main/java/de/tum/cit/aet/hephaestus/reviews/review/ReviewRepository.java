@@ -374,6 +374,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         Long getRequestedById();
     }
 
+    /** The private reviews that the account asked for. */
+    @WorkspaceAgnostic("A person's export and erasure span workspaces")
+    @Query(
+            value = "SELECT v.id FROM review v WHERE v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    List<UUID> findPrivateIdsOf(@Param("accountId") long accountId);
+
     /** The member's own private review; empty for any other review, as for an unknown one. */
     @Query(
             value = "SELECT v.* FROM review v WHERE v.id = :reviewId AND v.workspace_id = :workspaceId"

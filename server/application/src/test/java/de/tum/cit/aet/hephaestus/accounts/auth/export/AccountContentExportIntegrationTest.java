@@ -122,7 +122,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
         ExportBundle bundle = assembler
                 .assemble(account)
-                .withErasableSources(
+                .withErasableSources(new ExportBundle.ErasableSources(
                         conversations.messages(account),
                         List.of(),
                         feedbackExport.received(account),
@@ -130,7 +130,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         null,
                         List.of(),
                         List.of(),
-                        List.of());
+                        List.of()));
 
         assertThat(bundle.conversationMessages())
                 .extracting(AccountConversationExport.Message::author, AccountConversationExport.Message::text)

@@ -28,7 +28,7 @@ public class ErasableExportSources {
     private final AccountPrivateReviewExport privateReviews;
 
     ExportBundle addTo(ExportBundle bundle, long accountId) {
-        return bundle.withErasableSources(
+        return bundle.withErasableSources(new ExportBundle.ErasableSources(
                 conversations.messages(accountId),
                 teamMessages.messages(accountId),
                 feedback.received(accountId),
@@ -36,6 +36,6 @@ public class ErasableExportSources {
                 goals.words(accountId),
                 personalContext.grants(accountId),
                 capturedWork.versions(accountId),
-                privateReviews.observations(accountId));
+                privateReviews.observations(accountId)));
     }
 }

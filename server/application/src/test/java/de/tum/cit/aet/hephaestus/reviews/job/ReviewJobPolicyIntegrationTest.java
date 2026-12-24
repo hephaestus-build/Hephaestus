@@ -95,6 +95,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
@@ -1231,7 +1232,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 suppression,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                (workspaceId, reviewId) -> Optional.empty());
+                mock(PrivateReviewRequesters.class));
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -2947,7 +2948,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 suppression,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                (workspaceId, reviewId) -> Optional.empty());
+                mock(PrivateReviewRequesters.class));
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
@@ -3057,7 +3058,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 suppression,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                (workspaceId, reviewId) -> Optional.empty());
+                mock(PrivateReviewRequesters.class));
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(

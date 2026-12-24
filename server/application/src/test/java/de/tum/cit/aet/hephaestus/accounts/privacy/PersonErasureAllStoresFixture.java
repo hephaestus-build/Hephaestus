@@ -858,6 +858,8 @@ final class PersonErasureAllStoresFixture {
                 "figma-selection",
                 "normalizer_version",
                 1,
+                "extent",
+                "WHOLE_PAGE",
                 "captured_at",
                 now,
                 "expires_at",

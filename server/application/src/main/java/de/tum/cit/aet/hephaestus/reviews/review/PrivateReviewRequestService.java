@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -27,7 +28,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,7 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@NamedInterface(name = "review", propagate = false)
 public class PrivateReviewRequestService {
     private static final ItemKind BOARD = new ItemKind(ItemKind.CAPTURED_BOARD);
 
@@ -54,7 +53,6 @@ public class PrivateReviewRequestService {
     private final ReviewService requests;
 
     /** A practice that a member can choose for a private review. */
-    @NamedInterface(name = "review", propagate = false)
     public record Choice(long practiceId, String name) {}
 
     /** The practices for a captured board that Hephaestus reviews now, in the workspace's order. */
@@ -113,8 +111,8 @@ public class PrivateReviewRequestService {
                 .version(new ItemVersion(pinned, null))
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(accountId)
-                // The key says all that the request does, so it needs no digest of its own.
                 .requestKey(SetupReviewRequest.privateKey(version.versionId(), practiceVersions, retries))
+                .requestDigest(CanonicalDigest.sha256Hex(item.itemId() + ":" + accountId + ":" + practiceVersions))
                 .practiceIds(chosen.stream().map(PracticeFacts::id).toList())
                 .reuse(false)
                 .audience(ReviewAudience.PERSONAL)

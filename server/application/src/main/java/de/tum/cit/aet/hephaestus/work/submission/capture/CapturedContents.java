@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.submission;
+package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
