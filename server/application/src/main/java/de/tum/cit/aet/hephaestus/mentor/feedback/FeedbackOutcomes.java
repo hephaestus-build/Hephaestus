@@ -132,7 +132,8 @@ public class FeedbackOutcomes {
 
     private void moved(
             Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason, @Nullable Instant deliveredAt) {
-        if (state != row.getState()) reportWithheld(row, state);
+        // A new reason counts too: a withholding that could still end can become one that lasts.
+        if (state != row.getState() || reason != row.getStopReason()) reportWithheld(row, state);
         List<Runnable> counts = new ArrayList<>(3);
         if (state != row.getState() && SETTLED.contains(state)) {
             counts.add(settled(row.getDestination(), state, reason)::increment);

@@ -314,6 +314,31 @@ class FeedbackOutcomesTest {
         verify(reviews, never()).settledOnWork(1, onPage.getReviewId());
     }
 
+    @Test
+    void shouldReportWithheldFeedbackAgainOnlyWhenItsReasonChanges() {
+        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
+        var unmarked = markedIncorrect();
+        var stillMarked = markedIncorrect();
+
+        outcomes.update(unmarked, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF, null);
+        outcomes.update(stillMarked, FeedbackState.WITHHELD, FeedbackStopReason.RESULT_MARKED_INCORRECT, null);
+
+        verify(reviews).settledOnWork(1, unmarked.getReviewId());
+        verify(reviews, never()).settledOnWork(1, stillMarked.getReviewId());
+        assertThat(settled("withheld", "work_copy_off")).isZero();
+    }
+
+    private static Feedback markedIncorrect() {
+        return Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(FeedbackStopReason.RESULT_MARKED_INCORRECT)
+                .build();
+    }
+
     private void review(Feedback row, ReviewOrigin origin) {
         when(reviews.timing(1, row.getReviewId())).thenReturn(Optional.of(new FeedbackReviews.Timing(origin, ORDERED)));
     }
