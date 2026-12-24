@@ -11,7 +11,7 @@ import type {
 	ResearchRemovalDisclosure,
 	ResearchReservedDays,
 } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
