@@ -486,7 +486,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             assertThat(logs.messagesAtLeast(Level.WARN))
                     .containsExactly(
                             "Discussion read before capture: provider=GITLAB, outcome=RATE_LIMITED, workspaceId="
-                                    + item.workspaceId() + ", issueId=" + item.sourceId());
+                                    + item.workspaceId() + ", issueId=" + item.sourceId()
+                                    + ", reason=ThrottleException");
         }
         assertDiscussionOutcome("rate_limited");
     }
