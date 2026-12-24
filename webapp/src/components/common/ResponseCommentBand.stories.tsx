@@ -30,7 +30,8 @@ export const Optional = meta.story({
 		await expect(field).not.toBeRequired();
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSend).toHaveBeenCalledWith("");
-		await userEvent.type(field, "   The split was the right call.");
+		await userEvent.click(field);
+		await userEvent.paste("   The split was the right call.");
 		// Leading blanks never reach the comment.
 		await expect(field).toHaveValue("The split was the right call.");
 		await userEvent.click(canvas.getByRole("button", { name: "Skip" }));

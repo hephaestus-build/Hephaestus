@@ -7,6 +7,7 @@ import { setCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { nextFrame } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -41,10 +42,36 @@ describe("command palette", () => {
 		);
 	});
 
-	it("opens on Ctrl+K, offers a member no administration, and goes to the chosen page", async () => {
+	it("waits for a confirmation to close, then opens on Ctrl+K, offers a member no administration, and goes to the chosen page", async () => {
 		const user = userEvent.setup();
+		// Its code is here before the press, so an opened palette would show at once.
+		await import("@/routes/-CommandPaletteContainer");
 		const { router } = renderRouteAtWithRouter("/settings");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+
+		// The rule reads the page: a modal dialog in the center holds both shortcuts, and takes the
+		// keys, so that the browser's own binding does not move focus out of it.
+		const confirmation = document.createElement("div");
+		confirmation.setAttribute("role", "dialog");
+		confirmation.setAttribute("aria-modal", "true");
+		document.body.append(confirmation);
+		let left: boolean[] = [];
+		await act(async () => {
+			left = [
+				fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true }),
+				fireEvent.keyDown(document.body, {
+					key: "F",
+					code: "KeyF",
+					ctrlKey: true,
+					shiftKey: true,
+				}),
+			];
+			await nextFrame();
+		});
+		expect(left).toStrictEqual([false, false]);
+		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
+		confirmation.remove();
 
 		let taken = false;
 		await act(async () => {

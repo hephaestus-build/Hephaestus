@@ -423,7 +423,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "CLEANUP_ISSUE, NOT_NEEDED, true",
         "EMAIL, NOT_NEEDED, false",
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false",
-        "SLACK_REPLY_DELETE, NOT_NEEDED, false"
+        "SLACK_REPLY_DELETE, NOT_NEEDED, false",
+        "SLACK_ANSWER_DELETE, NOT_NEEDED, false"
     })
     void shouldApplyTheDeclaredScopeToAdmissions(ActionKind kind, RestoreScopeRule rule, boolean delayed) {
         Instant earlier = raiseAndLift().minusSeconds(1);

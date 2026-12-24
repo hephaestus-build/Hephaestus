@@ -80,6 +80,8 @@ export interface PracticeProfilePageProps {
 	 * before the overview loads, or where it does not apply; the plain empty tab speaks then.
 	 */
 	firstRun?: ReactNode;
+	/** Over the feedback that the reader already has: their AI choice keeps new reviews from their work. */
+	aiChoiceNotice?: ReactNode;
 	state: LoadState;
 }
 
@@ -165,6 +167,7 @@ export function PracticeProfilePage({
 	feedbackTab,
 	onFeedbackTabChange,
 	firstRun,
+	aiChoiceNotice,
 	state,
 }: PracticeProfilePageProps) {
 	const openGroupBySlug = (groupSlug: string) => {
@@ -199,6 +202,7 @@ export function PracticeProfilePage({
 		<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
 			{back}
 			{header}
+			{!isLoading && !showFirstRun && aiChoiceNotice}
 			<Section size="lg" title="Your recurring feedback patterns" info={CARDS_INFO}>
 				<Tabs
 					value={feedbackTab}

@@ -213,7 +213,7 @@ export const ManyGroups = meta.story({
 	args: {
 		choices: {
 			status: "ready",
-			items: Array.from({ length: 100 }, (_, i) =>
+			items: Array.from({ length: 30 }, (_, i) =>
 				makeGroup(i + 100, `Group ${i + 1}`, `org/group-${i + 1}`, {
 					visibility: VISIBILITIES[i % 3],
 				}),

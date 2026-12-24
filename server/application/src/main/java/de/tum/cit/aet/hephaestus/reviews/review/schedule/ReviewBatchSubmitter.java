@@ -70,13 +70,10 @@ public class ReviewBatchSubmitter {
                 case REQUEST_CONFLICT -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REQUEST_CONFLICT);
                 case REF_UNSUPPORTED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REF_UNSUPPORTED);
                 case ITEM_INELIGIBLE -> new SubmissionOutcome.Skipped(ineligibleReason(refusal.eventReason()));
-                // One person's AI choice leaves out that person's work. The batch goes on with the next item. The
-                // choice is private, so the batch counts it as work that no practice could review.
-                case MEMBER_AI_DECLINED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE);
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
                 case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                     throw new IllegalStateException("A batch review has no review setup", refusal);
-                case REQUESTER_QUOTA_EXHAUSTED ->
+                case MEMBER_AI_DECLINED, REQUESTER_QUOTA_EXHAUSTED ->
                     throw new IllegalStateException("A batch review has no requester", refusal);
             };
         }

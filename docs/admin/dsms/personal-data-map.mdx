@@ -229,7 +229,7 @@ The release that published it has the words: `data-handling-defs.ts`, `AiChoiceC
 The value is empty for a choice from before Hephaestus recorded it, or from a client that sends no version.
 The account export then leaves out the choice's `wordingVersion`.
 
-`privacy_journal` also gets a fact when a person permits less AI than before, or first answers **No AI**.
+`privacy_journal` also gets a fact when a person permits less AI than before, or first answers **No AI** or **In-house**.
 The fact has the account ID, the choice, its time and its wording version.
 [Erasure recovery](../erasure-recovery) applies it again after a restore. A choice that permits more has no such fact.
 
@@ -745,7 +745,10 @@ be in an earlier DM. The erasure lists it and does not count it as gone.
 
 A person's erasure also waits while the mentor removes the person's own Slack posts (`person_data_external_removal`).
 
-Hephaestus deletes only the Slack replies that an erasure lists. These copies stay in Slack:
+When a person deletes a question, Hephaestus also deletes its reply from Slack, if Slack posted it less than 24 hours before.
+The outbox action holds the reply's locator until it ends, and the person's erasure deletes the action.
+
+An erasure deletes only the Slack replies that it lists. These copies stay in Slack:
 
 - An older reply that repeated words from an erased channel. The channel erasure does not list it, but the person's own erasure does.
   See [Find older Slack replies after a channel erasure](../remove-feedback-from-a-provider.mdx#find-older-slack-replies-after-a-channel-erasure).

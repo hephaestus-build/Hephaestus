@@ -601,7 +601,7 @@ const cited = (sourceKind: string, path: string, quote: string, line = 1): Evide
 	verification: null,
 });
 
-export const POSTED_SUMMARY_COMMENT = [
+const POSTED_SUMMARY_COMMENT = [
 	"<!-- hephaestus:practice-review:774b9e9b-2c40-4d6b-9e76-7094dda3a7a2 -->",
 	"The description needs its purpose and coverage. Use the description to name the need behind this change and identify which of the linked item's Done-when points it covers or defers.",
 	"",
@@ -2267,10 +2267,6 @@ export const unconfirmedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-4444-4444-4444-444444444444",
 );
 
-export const markedIncorrectFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"eeeeeeee-3333-3333-3333-333333333333",
-);
-
 export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
 	return {
 		id: feedback.id,
@@ -2817,30 +2813,6 @@ export const reviewUsageTwoAttempts: ReviewUsage = {
 	outputTokens: 914,
 	costUsd: "0.0425",
 	priced: true,
-	includesUpperBound: false,
-};
-
-export const reviewUsageUnpriced: ReviewUsage = {
-	attempts: [
-		{
-			attempt: 0,
-			jobId: "11111111-1111-1111-1111-111111111000",
-			pricingState: "UNPRICED",
-			includesUpperBound: false,
-			costUsd: null,
-			calls: 7,
-			inputTokens: 24_000,
-			outputTokens: 914,
-			reasoningTokens: 120,
-			cacheReadTokens: 0,
-			cacheWriteTokens: 0,
-		},
-	],
-	calls: 7,
-	inputTokens: 24_000,
-	outputTokens: 914,
-	costUsd: null,
-	priced: false,
 	includesUpperBound: false,
 };
 

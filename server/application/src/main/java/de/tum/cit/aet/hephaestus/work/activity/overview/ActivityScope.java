@@ -38,6 +38,10 @@ public record ActivityScope(
         return new ActivityScope(workspaceId, actorIds, teamIds, repositoryIds, publicOnly, mode);
     }
 
+    ActivityScope of(Set<Long> actors) {
+        return new ActivityScope(workspaceId, actors, teamIds, repositoryIds, publicOnly, withoutAccount);
+    }
+
     boolean inTeams() {
         return !teamIds.isEmpty();
     }
