@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.mcp.AdoptCatalogGroupTool;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -112,9 +111,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private PracticeDraftService drafts;
-
-    @Autowired
-    private PracticeTrials history;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -500,15 +496,42 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldNotCountATrialOfAnEarlierVersionEvenWhenTheReviewDigestMatches() {
-        var input = Map.<String, Object>of("slug", "mcp-edited", "files", draftFolder());
+    void shouldCountATrialOfAnEarlierVersionWithTheSameQuestionOnly() {
+        var folder = draftFolder();
+        var input = Map.<String, Object>of("slug", "mcp-edited", "files", folder);
         var first = structured(call(writeToken, "save_practice_draft", input));
-        finishTrial(first.path("versionId").asString());
+        var trial = finishTrial(first.path("versionId").asString());
         var next = structured(call(writeToken, "save_practice_draft", input));
         assertThat(next.path("versionId")).isNotEqualTo(first.path("versionId"));
+        var same = proposal(next.path("versionId").asString());
+        assertThat(same.path("trialState").asString()).isEqualTo("ANSWERED");
+        assertThat(same.path("ownTrialId").asString()).isEqualTo(trial.toString());
+
+        var changed = files.write(new CatalogPracticeDocument(
+                new ItemKind("scm.pull_request"),
+                null,
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Name the rollback.")));
+        structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-edited", "files", changed)));
         var used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-edited")));
-        assertThat(used.path("tried").asBoolean()).isFalse();
-        assertThat(used.path("warning").asString()).contains("No finished trial for this version.");
+        assertThat(used.path("trialState").asString()).isEqualTo("NOT_TRIED");
+        assertThat(used.path("warning").asString()).startsWith("Nobody tried this practice as it is now.");
+    }
+
+    @Test
+    void shouldPutAPracticeInUseWithAWarningWhenItsTrialGaveNoAnswer() {
+        var draft = structured(
+                call(writeToken, "save_practice_draft", Map.of("slug", "mcp-refused", "files", draftFolder())));
+        var trial = finishTrial(draft.path("versionId").asString());
+        jdbc.update(
+                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD' WHERE workspace_id=? AND id=?",
+                workspace.getId(),
+                trial);
+
+        var used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-refused")));
+
+        assertThat(used.path("trialState").asString()).isEqualTo("NO_ANSWER");
+        assertThat(used.path("warning").asString()).contains("no trial gave an answer");
+        assertThat(practiceState(workspace, "mcp-refused")).isEqualTo("ACTIVE");
     }
 
     /** Both doors to "Put in use" take the same step, refuse the same draft and say the same about its trial. */
@@ -519,7 +542,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"APP,false", "APP,true", "MCP,false", "MCP,true"})
-    void shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished(Door door, boolean tried) {
+    void shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialGaveAnAnswer(Door door, boolean tried) {
         var input = Map.<String, Object>of("slug", "mcp-door", "files", draftFolder());
         String stale = structured(call(writeToken, "save_practice_draft", input))
                 .path("versionId")
@@ -529,8 +552,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .asString();
         if (tried) finishTrial(current);
         // The app shows this before the step. A client reads the same from its list.
-        assertThat(appProposal(current).path("tried").asBoolean()).isEqualTo(tried);
-        assertThat(proposal(current).path("tried").asBoolean()).isEqualTo(tried);
+        String state = tried ? "ANSWERED" : "NOT_TRIED";
+        assertThat(appProposal(current).path("trialState").asString()).isEqualTo(state);
+        assertThat(proposal(current).path("trialState").asString()).isEqualTo(state);
 
         assertThat(putInUse(door, stale, tried)).isFalse();
         assertThat(practiceState(workspace, "mcp-door")).isEqualTo("DRAFT");
@@ -550,7 +574,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
             var result =
                     call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-door", "expectedVersionId", expected));
             if (result.path("isError").asBoolean()) return false;
-            assertThat(structured(result).path("tried").asBoolean()).isEqualTo(tried);
+            assertThat(structured(result).path("trialState").asString()).isEqualTo(tried ? "ANSWERED" : "NOT_TRIED");
             assertThat(structured(result).path("warning").isNull()).isEqualTo(tried);
             return true;
         }
@@ -744,12 +768,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(first.path("versionNumber").asInt()).isEqualTo(1);
         assertThat(first.path("versionId").asString()).isNotBlank();
 
-        var trial = finishTrial(first.path("versionId").asString());
-        long triedVersion = Long.parseLong(first.path("versionId").asString());
-        assertThat(history.finished(workspace.getId(), Set.of(triedVersion), accountId))
-                .containsExactly(Map.entry(triedVersion, new PracticeTrials.FinishedTrial(trial)));
-        assertThat(history.finished(workspace.getId(), Set.of(triedVersion), accountId + 1))
-                .containsExactly(Map.entry(triedVersion, new PracticeTrials.FinishedTrial(null)));
         JsonNode used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-listed")));
         assertThat(used.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(used.path("feedbackMode").asString()).isEqualTo("OFF");
@@ -818,7 +836,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "versionNumber",
                         "versionId",
                         "expectedVersionId",
-                        "tried",
+                        "trialState",
                         "ownTrialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
         assertThat(row.path("kind").asString()).isEqualTo("scm.pull_request");
@@ -826,7 +844,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(row.path("expectedVersionId").asString())
                 .isEqualTo(live.path("expectedVersionId").asString());
-        assertThat(row.path("tried").asBoolean()).isTrue();
+        assertThat(row.path("trialState").asString()).isEqualTo("ANSWERED");
         assertThat(row.path("ownTrialId").asString()).isEqualTo(trial.toString());
 
         Map<String, Object> reviewedBy = JSON.convertValue(
@@ -915,7 +933,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         JsonNode row = proposal(proposed);
 
-        assertThat(row.path("tried").asBoolean()).isTrue();
+        assertThat(row.path("trialState").asString()).isEqualTo("ANSWERED");
         assertThat(row.path("ownTrialId").isNull()).isTrue();
     }
 

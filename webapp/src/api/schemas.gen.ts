@@ -12375,8 +12375,8 @@ export const PracticeProposalSchema = {
 		state: {
 			$ref: "#/components/schemas/PracticeState",
 		},
-		tried: {
-			type: "boolean",
+		trialState: {
+			$ref: "#/components/schemas/PracticeTrialState",
 		},
 		versionId: {
 			type: "string",
@@ -12392,7 +12392,7 @@ export const PracticeProposalSchema = {
 		"kind",
 		"slug",
 		"state",
-		"tried",
+		"trialState",
 		"versionId",
 		"versionNumber",
 	],
@@ -12894,6 +12894,11 @@ export const PracticeStandingResultSchema = {
 		},
 	},
 	required: ["deliveredFeedback", "item", "origin", "outcome", "resultId", "severity", "title"],
+} as const;
+
+export const PracticeTrialStateSchema = {
+	type: "string",
+	enum: ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"],
 } as const;
 
 export const PracticeStateSchema = {

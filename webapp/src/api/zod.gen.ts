@@ -3638,6 +3638,8 @@ export const zPracticeReviewScopePreview = z.object({
 	widens: z.boolean(),
 });
 
+export const zPracticeTrialState = z.enum(["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]);
+
 export const zPracticeState = z.enum(["ACTIVE", "STOPPED", "DRAFT"]);
 
 /**
@@ -6207,7 +6209,7 @@ export const zPracticeProposal = z.object({
 	ownTrialId: z.uuid().optional(),
 	slug: z.string(),
 	state: zPracticeState,
-	tried: z.boolean(),
+	trialState: zPracticeTrialState,
 	versionId: z.string(),
 	versionNumber: z
 		.int()

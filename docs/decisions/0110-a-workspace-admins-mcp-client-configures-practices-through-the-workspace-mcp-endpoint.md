@@ -605,6 +605,7 @@ It uses `practices:read` and is admin-only.
 | `ownTrialId` | Operational facts | The caller's own latest finished trial of the version, or `null` |
 
 - **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
+- **`trialState` replaces `tried`** since the [amendment of 2026-12-24 to ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-24-tried-is-about-the-question). `ownTrialId` is then the caller's newest trial in that state.
 - **No definition ~~and no name~~.** A row leaves out the definition ~~and the practice's name~~. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
   Since the [update of 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin), a row has the name and a page holds 30 rows.
 - **One name for the current version.** The field of the current version is `expectedVersionId`, as in `get_practice` and `update_practice`.

@@ -34279,8 +34279,8 @@ components:
           type: string
         state:
           $ref: "#/components/schemas/PracticeState"
-        tried:
-          type: boolean
+        trialState:
+          $ref: "#/components/schemas/PracticeTrialState"
         versionId:
           type: string
         versionNumber:
@@ -34292,7 +34292,7 @@ components:
       - kind
       - slug
       - state
-      - tried
+      - trialState
       - versionId
       - versionNumber
     PracticeQuestion:
@@ -34700,6 +34700,13 @@ components:
       - resultId
       - severity
       - title
+    PracticeTrialState:
+      type: string
+      enum:
+      - NOT_TRIED
+      - RUNNING
+      - NO_ANSWER
+      - ANSWERED
     PracticeState:
       type: string
       enum:

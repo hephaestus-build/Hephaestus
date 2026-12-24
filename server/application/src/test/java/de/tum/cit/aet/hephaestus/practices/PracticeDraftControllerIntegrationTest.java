@@ -209,8 +209,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$[*].versionId")
                 .value(ids -> assertThat(ids.toString()).contains(draft.versionId(), proposed.versionId()))
-                .jsonPath("$[0].tried")
-                .isEqualTo(false);
+                .jsonPath("$[*].trialState")
+                .isEqualTo(List.of("NOT_TRIED", "NOT_TRIED"));
         save(draft.slug(), folder("Describe the alternative."));
         http.patch()
                 .uri(root() + "/practice-drafts/" + draft.slug() + "/state")

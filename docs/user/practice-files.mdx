@@ -40,7 +40,7 @@ An MCP client with permission to change practices can try a folder on one pull r
 4. `list_practice_proposals` lists the draft practices of the workspace, so you can find a draft again.
    It also lists the versions that you saved beside a practice in use.
 5. `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
-   If no trial of the current version finished, the answer has a warning.
+   If no trial gave an answer, the answer of the tool has a warning.
    It refuses a version that you saved beside a practice in use.
    A practice in use cannot become a draft again.
 
@@ -55,9 +55,17 @@ It has the outcome, the problems, the reasons and the cited lines.
 1. Open **Practice setup** and select **Review drafts**.
 2. Select **Review version** for the draft or proposed change.
    Check the criteria and the other fields. Open **Complete definition** to see all settings.
-   If you ran a trial on this version, you can see your latest result while it is available.
-   If another admin ran the trial, you see only that a trial finished.
-   You can also put a version in use without a trial. The page then says that no trial finished.
+   The page says whether this was tried on real work:
+
+   | Label | What it means |
+   | --- | --- |
+   | **Not tried** | Nobody has tried it yet. |
+   | **Trial running** | A trial is running, and no trial has given an answer yet. |
+   | **Tried, no answer** | Each trial that ended was refused, stopped or failed. |
+   | **Tried, with an answer** | A trial gave an answer. If you ran it, you can see your latest result while it is available. If another admin ran it, you see only that it gave an answer. |
+
+   A trial still counts after a change that does not touch what Hephaestus checks, such as another text for **What good looks like**.
+   You can put a version in use whatever the label says.
 3. Select **Put in use**. For a new practice, feedback starts off.
    For a practice in use, future reviews use the whole definition.
 

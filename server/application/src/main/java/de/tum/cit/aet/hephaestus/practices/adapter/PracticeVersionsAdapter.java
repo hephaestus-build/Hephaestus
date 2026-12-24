@@ -2,11 +2,14 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 class PracticeVersionsAdapter implements PracticeVersions {
     private final PracticeDrafts drafts;
     private final PracticeVersionRepository versions;
+    private final PracticeVersionService service;
 
     @Override
     public Optional<Long> practiceId(long workspaceId, String slug) {
@@ -26,6 +30,11 @@ class PracticeVersionsAdapter implements PracticeVersions {
     @Override
     public Optional<VersionFacts> find(long workspaceId, long versionId) {
         return versions.findByIdAndWorkspaceId(versionId, workspaceId).map(PracticeVersionsAdapter::facts);
+    }
+
+    @Override
+    public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
+        return service.sameQuestion(workspaceId, versionIds);
     }
 
     private static VersionFacts facts(PracticeVersion version) {

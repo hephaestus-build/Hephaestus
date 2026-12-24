@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -83,6 +84,25 @@ public class SourceContractPins {
     /** Whether two definitions are the same, apart from accepted pins of the same sources. */
     public boolean same(PracticeDefinition one, PracticeDefinition other) {
         return comparable(one).equals(comparable(other));
+    }
+
+    /** The definition with each combination of accepted pins: every form that {@link #same} takes as this definition. */
+    public List<PracticeDefinition> acceptedForms(PracticeDefinition definition) {
+        var scan = definition.scan();
+        return acceptedPins(definition.reads())
+                .flatMap(reads -> scan == null
+                        ? Stream.of(with(definition, reads, null))
+                        : acceptedPins(scan.reads()).map(scanReads -> with(definition, reads, scanReads)))
+                .toList();
+    }
+
+    private Stream<PracticeReads> acceptedPins(PracticeReads reads) {
+        if (!accepts(reads)) return Stream.of(reads);
+        return Stream.of(
+                        ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE,
+                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
+                .map(contract -> new PracticeReads(contract, reads.sources()))
+                .filter(this::accepts);
     }
 
     /** Whether two catalog documents are the same, apart from accepted pins of the same sources. */

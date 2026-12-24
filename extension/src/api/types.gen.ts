@@ -6335,7 +6335,7 @@ export type PracticeProposal = {
 	ownTrialId?: string;
 	slug: string;
 	state: PracticeState;
-	tried: boolean;
+	trialState: PracticeTrialState;
 	versionId: string;
 	versionNumber: number;
 };
@@ -6539,6 +6539,8 @@ export type PracticeStandingResult = {
 	severity: Severity | null;
 	title: string;
 };
+
+export type PracticeTrialState = "NOT_TRIED" | "RUNNING" | "NO_ANSWER" | "ANSWERED";
 
 export type PracticeState = "ACTIVE" | "STOPPED" | "DRAFT";
 

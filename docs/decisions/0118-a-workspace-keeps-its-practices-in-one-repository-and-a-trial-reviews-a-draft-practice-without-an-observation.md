@@ -341,7 +341,7 @@ A mandatory trial invites empty runs.
 - The tool takes an optional `expectedVersionId`, as the web app sends it. If the draft changed since, it stays a draft.
 - Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
 
-`McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
+`McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialGaveAnAnswer` fails when the two doors differ.
 
 ## Amendment of 2026-12-22: an admin stops a practice and resumes it
 
@@ -386,6 +386,30 @@ A practice is edited in Hephaestus only.
 | The amendment of 2026-12-15 | Holds, except the sentence about a repository review and a sync. |
 
 The first revisit trigger, more than one repository, no longer applies.
+
+## Amendment of 2026-12-24: "tried" is about the question
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-24).
+
+"Tried" had two meanings.
+The app and the MCP client asked for a complete trial of exactly the current version.
+A sync, which [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ended, asked for a trial of the same review digest.
+It also counted a trial whose answer admission refused.
+Thus, in the app and the client, a corrected word in the guidance made a tried practice "never tried".
+
+- **A trial counts for each version of its practice that asks the same question.** The question is what the review digest covers.
+  Two accepted pins of the same sources ask the same question.
+  This replaces "on the exact current version" and "A matching digest alone does not qualify" in the amendment of 2026-12-15. That rule was for a mandatory trial, and no trial is mandatory.
+- **There are four answers:** `NOT_TRIED`, `RUNNING`, `NO_ANSWER` and `ANSWERED`.
+  `ANSWERED` needs a complete trial whose answer admission accepted. Clearing the report does not undo it.
+  A trial that was refused, stopped or failed gives `NO_ANSWER`.
+  If trials of one question ended differently, the last of these answers in this order counts.
+- **Each answer except `ANSWERED` is a warning.** It stops nobody.
+  This replaces `tried` in the tools and in the web API with `trialState`.
+- **Each workspace admin sees the answer.** Only the admin who started a trial gets its ID and reads what it found.
+
+`TriedQuestionsTest` checks the rule.
+`PracticeTrialControllerIntegrationTest` changes each field of the question, one at a time, and fails when a trial still counts.
 
 ## Revisit trigger
 

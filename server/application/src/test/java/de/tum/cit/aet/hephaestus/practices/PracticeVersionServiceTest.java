@@ -1,11 +1,16 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.curated.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,6 +65,49 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         assertThat(service.view(fromRepository, null, null).sourceCommit())
                 .isEqualTo("4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39");
         assertThat(service.view(madeHere, null, null).sourceCommit()).isNull();
+    }
+
+    @Test
+    void shouldNameForEachVersionTheVersionsOfItsPracticeWithTheSameQuestionUnderAnyAcceptedPin() {
+        var current = DefinitionTestFixtures.definition();
+        var predecessor = DefinitionTestFixtures.onPredecessorContract(current);
+        var changed = DefinitionTestFixtures.withCriteria(current, "Name the risk.");
+        when(versions.findQuestions(7L, Set.of(1L, 2L, 4L, 9L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(current)),
+                        new PracticeVersionRepository.Question(2, 5, MAPPER.valueToTree(changed)),
+                        new PracticeVersionRepository.Question(4, 5, MAPPER.valueToTree(changed))));
+        doReturn(List.of(predecessor, current)).when(pins).acceptedForms(current);
+        doReturn(List.of(changed)).when(pins).acceptedForms(changed);
+        when(digests.ofEach(Set.of(current, predecessor, changed)))
+                .thenReturn(Map.of(current, "v7:current", predecessor, "v7:predecessor", changed, "v7:changed"));
+        when(versions.findReviewDigests(7L, Set.of(5L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:current"),
+                        new PracticeVersionRepository.ReviewDigestRow(2, 5, "v7:changed"),
+                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v7:predecessor"),
+                        new PracticeVersionRepository.ReviewDigestRow(4, 5, null)));
+
+        assertThat(service.sameQuestion(7L, Set.of(1L, 2L, 4L, 9L)))
+                .containsOnly(Map.entry(1L, Set.of(1L, 3L)), Map.entry(2L, Set.of(2L)), Map.entry(4L, Set.of(2L, 4L)));
+    }
+
+    @Test
+    void shouldNotTakeAnotherPracticeWithTheSameDefinitionForTheSameQuestion() {
+        var definition = DefinitionTestFixtures.definition();
+        when(versions.findQuestions(7L, Set.of(1L, 11L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(definition)),
+                        new PracticeVersionRepository.Question(11, 6, MAPPER.valueToTree(definition))));
+        doReturn(List.of(definition)).when(pins).acceptedForms(definition);
+        when(digests.ofEach(Set.of(definition))).thenReturn(Map.of(definition, "v7:same"));
+        when(versions.findReviewDigests(7L, Set.of(5L, 6L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:same"),
+                        new PracticeVersionRepository.ReviewDigestRow(11, 6, "v7:same")));
+
+        assertThat(service.sameQuestion(7L, Set.of(1L, 11L)))
+                .containsOnly(Map.entry(1L, Set.of(1L)), Map.entry(11L, Set.of(11L)));
     }
 
     private static Stream<ObjectNode> incompleteDefinitions() {
