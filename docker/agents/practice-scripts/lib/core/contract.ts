@@ -855,6 +855,8 @@ export const executionEntrySchema = z
 		/** Absent when the runner did not count them. */
 		reviewSessions: reviewSessionsSchema.optional(),
 		coverageReached: coverageReachedSchema,
+		/** How long before the report the program started. The server works out the time by its own clock. */
+		startedAgoMs: z.int().min(0).max(2_147_483_647).nullable(),
 		/** How long the program ran: up to the longest attempt, not a count. */
 		durationMs: z.int().min(0).max(2_147_483_647).nullable(),
 	})
@@ -869,6 +871,10 @@ export const executionEntrySchema = z
 	.refine(
 		(entry) => (entry.status === "not-reached") === (entry.durationMs === null),
 		"no duration exactly for a practice not reached",
+	)
+	.refine(
+		(entry) => (entry.status === "not-reached") === (entry.startedAgoMs === null),
+		"no start exactly for a practice not reached",
 	)
 	.refine(
 		(entry) => (entry.program.kind === "builtin") === (entry.program.digest === null),

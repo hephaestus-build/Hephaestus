@@ -8028,6 +8028,11 @@ export type ReviewHealth = {
 export type ReviewHealthCode =
 	| "QUEUE_STALLED"
 	| "QUEUE_HELD_FOR_BUDGET"
+	| "REVIEWS_OFF"
+	| "AUTOMATIC_REVIEWS_OFF"
+	| "NO_MODEL"
+	| "UNOFFERED_CAPABILITIES"
+	| "UNCAPTURABLE_READS"
 	| "DELIVERY_PAUSED"
 	| "FEEDBACK_OFF"
 	| "NOTHING_IN_SCOPE";
@@ -8035,6 +8040,7 @@ export type ReviewHealthCode =
 export type ReviewHealthEvidence =
 	| QueueStallEvidence
 	| QueueBudgetEvidence
+	| StoppedPracticesEvidence
 	| DeliveryEvidence
 	| FeedbackModeEvidence
 	| ScopeEvidence;
@@ -9219,6 +9225,17 @@ export type StopRestoreChecksRequest = {
 	 * The heldSince of the barrier whose checks to stop, unchanged as read
 	 */
 	heldSince: string;
+};
+
+export type StoppedPracticesEvidence = {
+	/**
+	 * How many practices the problem stops, of those that Hephaestus reviews
+	 */
+	practicesStopped: number;
+	/**
+	 * The slugs of the first 20 of them
+	 */
+	slugs: Array<string>;
 };
 
 /**

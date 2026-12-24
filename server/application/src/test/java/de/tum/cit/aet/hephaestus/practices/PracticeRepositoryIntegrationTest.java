@@ -3,10 +3,11 @@ package de.tum.cit.aet.hephaestus.practices;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
@@ -41,6 +42,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     ReviewPracticeGroups groupChecks;
+
+    @Autowired
+    PracticeVersions contract;
 
     @Autowired
     PracticeGroupRepository groups;
@@ -165,6 +169,86 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         });
     }
 
+    @Test
+    void shouldAnswerTheContractForManyIdsOfOneWorkspaceWithoutUnknownOrForeignOnes() {
+        var own = create("contract-own");
+        var foreign = create("contract-foreign");
+        long workspace = own.getWorkspace().getId();
+        var group = new PracticeGroup();
+        group.setWorkspace(own.getWorkspace());
+        group.setSlug("contract-group");
+        group.setName("Contract group");
+        group.setPosition(3);
+        group.setFeedbackMode(FeedbackMode.ON_REQUEST);
+        own.setGroup(groups.saveAndFlush(group));
+        own = practices.saveAndFlush(own);
+        long id = own.getId();
+        var first = own.getCurrentVersion();
+        var tried = versions.tryOut(
+                own, DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Tried criteria."), null);
+        var latest =
+                versions.append(own, DefinitionTestFixtures.definition("Present title", "Updated criteria."), null);
+        var draft = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "contract-draft",
+                own.getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null,
+                PracticeState.DRAFT,
+                null,
+                null));
+        long draftId = draft.getId();
+        long firstId = Objects.requireNonNull(first.getId());
+        long triedId = Objects.requireNonNull(tried.getId());
+        long latestId = Objects.requireNonNull(latest.getId());
+        long draftVersionId = Objects.requireNonNull(draft.getCurrentVersion().getId());
+        long foreignVersionId =
+                Objects.requireNonNull(foreign.getCurrentVersion().getId());
+        var practiceIds = Set.of(id, draftId, foreign.getId(), -1L);
+        var versionIds = Set.of(firstId, triedId, latestId, draftVersionId, foreignVersionId, -1L);
+
+        var present = contract.practices(workspace, practiceIds);
+        var checked = contract.versions(workspace, versionIds);
+
+        assertThat(present).containsOnlyKeys(id, draftId);
+        var practice = Objects.requireNonNull(present.get(id));
+        assertThat(practice.slug()).isEqualTo("owned-contract-own");
+        assertThat(practice.group()).isEqualTo(new PresentPractice.Group("contract-group", "Contract group", 3));
+        assertThat(practice.inUse()).isTrue();
+        assertThat(practice.feedbackMode()).isEqualTo("ON_REQUEST");
+        assertThat(practice.current().title()).isEqualTo("Present title");
+        assertThat(practice.current()).isEqualTo(checked.get(latestId));
+        var draftNow = Objects.requireNonNull(present.get(draftId));
+        assertThat(draftNow.inUse()).isFalse();
+        assertThat(draftNow.group()).isNull();
+        assertThat(draftNow.feedbackMode()).isNull();
+        assertThat(checked).containsOnlyKeys(firstId, triedId, latestId, draftVersionId);
+        var before = Objects.requireNonNull(checked.get(firstId));
+        assertThat(before.practiceId()).isEqualTo(id);
+        assertThat(before.practiceSlug()).isEqualTo("owned-contract-own");
+        assertThat(before.number()).isEqualTo(1);
+        assertThat(before.title()).isEqualTo("Describe the change");
+        assertThat(before.reviewDigest())
+                .isEqualTo(versionRows.findById(firstId).orElseThrow().getReviewDigest());
+        assertThat(before.about()).isEqualTo("AUTHOR");
+        assertThat(before.whyItMatters()).isEqualTo("Makes the change clear.");
+        assertThat(before.whatGoodLooksLike()).isEqualTo("The description explains the purpose.");
+        assertThat(contract.questionChangedAt(workspace, versionIds))
+                .containsOnlyKeys(firstId, triedId)
+                .containsEntry(
+                        firstId, versionRows.findById(latestId).orElseThrow().getCreatedAt());
+        assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(draftId)))
+                .as("the answer leaves drafts hidden for every other reader")
+                .isEmpty();
+        assertThat(contract.practices(workspace, practiceIds)).isEqualTo(present);
+        assertThat(contract.versions(workspace, versionIds)).isEqualTo(checked);
+        assertThat(contract.practices(workspace, Set.of())).isEmpty();
+        assertThat(contract.versions(workspace, Set.of())).isEmpty();
+        assertThat(contract.questionChangedAt(workspace, Set.of())).isEmpty();
+    }
+
     private Practice create(String suffix) {
         var owner = persistUser("version-owner-" + suffix);
         var workspace = createWorkspace("version-" + suffix, "Versions", "version-org", AccountType.ORG, owner);
@@ -197,9 +281,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(labels.versionsWithCurrentDigest(workspaceId, Set.copyOf(versionIds)))
                 .containsExactly(latestVersionId);
-        assertThat(versionRows.findByWorkspaceIdAndIdIn(workspaceId, versionIds))
-                .extracting(PracticeVersion::getId)
-                .containsExactlyInAnyOrder(firstVersionId, latestVersionId);
         assertThat(versionRows.findAt(workspaceId, practiceIds, first.getCreatedAt()))
                 .extracting(v -> v.id())
                 .containsExactly(firstVersionId);

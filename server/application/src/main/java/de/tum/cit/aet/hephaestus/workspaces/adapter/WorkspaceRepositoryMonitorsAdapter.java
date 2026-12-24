@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.PublicProofs;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.util.List;
 import java.util.Objects;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class WorkspaceRepositoryMonitorsAdapter
-        implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands {
+        implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands, PublicProofs {
     private final RepositoryToMonitorRepository monitors;
     private final WorkspaceRepository workspaces;
 
@@ -100,6 +101,11 @@ public class WorkspaceRepositoryMonitorsAdapter
     @Override
     public boolean exists(long monitorId) {
         return monitors.existsById(monitorId);
+    }
+
+    @Override
+    public List<Long> workspacesWithPublicProof(long providerId, long nativeId) {
+        return monitors.findWorkspaceIdsWithPublicProof(providerId, nativeId);
     }
 
     @Override
