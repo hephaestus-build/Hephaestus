@@ -586,6 +586,36 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEmptyThePayloadOnlyOfAHandledEventAndStillKnowItsDelivery() {
+        Long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-test"))
+                .getId();
+        var handled = arrival(workspaceId, "github.org.handled.issues", "handled");
+        store.store(List.of(
+                handled,
+                arrival(workspaceId, "github.org.failed.issues", "failed"),
+                arrival(workspaceId, "github.org.waiting.issues", "waiting")));
+        Claimed done = claim().orElseThrow();
+        Claimed dead = claim().orElseThrow();
+        Claimed retried = claim().orElseThrow();
+
+        assertThat(store.complete(done.id(), done.leaseEpoch())).isTrue();
+        assertThat(store.dead(dead.id(), dead.leaseEpoch(), "java.lang.IllegalStateException", Duration.ZERO))
+                .isTrue();
+        assertThat(store.retry(retried.id(), retried.leaseEpoch(), Duration.ZERO, ProviderEventStore.RetryKind.UNKNOWN))
+                .isTrue();
+
+        assertThat(store.store(List.of(handled))).as("a repeated delivery").isZero();
+        assertThat(jdbc.query(
+                        "SELECT delivery_key || ' ' || state || ' ' || convert_from(payload, 'UTF8') FROM provider_event",
+                        (row, line) -> row.getString(1)))
+                .containsExactlyInAnyOrder(
+                        "handled DONE ",
+                        "failed DEAD {\"delivery\":\"failed\"}",
+                        "waiting QUEUED {\"delivery\":\"waiting\"}");
+    }
+
+    @Test
     void shouldSerializeEveryInstallationControlEventEvenWhenItsSubjectNamesAnOrganization() {
         store.store(List.of(
                 arrival("github.?.?.installation", "global-install"),

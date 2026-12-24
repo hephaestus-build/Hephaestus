@@ -147,3 +147,11 @@ The settings are now under `hephaestus.connections.inbox`.
 The limits of a retry are under `retry` instead of `poison`.
 `replay-window` is now `handled-retention`, and `dead-retention` is now `failed-event-retention`.
 The log field `integration.dead_reason` is now `integration.failed_reason`.
+
+## Update — 2026-12-24: a handled event keeps no payload
+
+A `DONE` row kept its payload until the end of its retention, and only the erasure of a person read it.
+The statement that ends an event now also empties its payload.
+The row stays for the same time, so that a provider's redelivery finds it.
+A `QUEUED`, `LEASED` or `DEAD` row keeps its payload for a retry or a replay.
+A row that an admission stores as handled does not pass this statement. The admission decides if it keeps the content.

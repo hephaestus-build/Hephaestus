@@ -206,6 +206,33 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindAHandledDirectMessageOfAPersonWithoutItsPayload() {
+        String unique = UUID.randomUUID().toString();
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("handled-" + unique));
+        String origin = "https://" + unique + ".invalid";
+        var provider = providers.save(new IdentityProvider(IdentityProviderType.SLACK, origin));
+        Map<String, String> headers = Map.of(ProviderEvent.SOURCE_SERVER_URL, origin);
+        var own = leased(workspace, "slack.T1.U42.message_im", headers, "{\"user\":\"U42\"}");
+        var ofAnother = leased(workspace, "slack.T1.U43.message_im", headers, "{\"user\":\"U43\"}");
+        var ofAnotherTeam = leased(workspace, "slack.T2.U42.message_im", headers, "{\"user\":\"U42\"}");
+        for (var event : List.of(own, ofAnother, ofAnotherTeam))
+            assertThat(store.complete(event.id(), event.leaseEpoch())).isTrue();
+        var scope = new PersonScope(
+                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")), List.of());
+        var contributor = catalog.contributors().stream()
+                .filter(candidate -> candidate.store().equals("provider_event"))
+                .findFirst()
+                .orElseThrow();
+
+        Long erased = transactions.execute(status -> contributor.erase(contributor.select(scope), scope));
+
+        assertThat(erased).isEqualTo(1);
+        assertThat(exists(own.id())).isFalse();
+        assertThat(exists(ofAnother.id())).isTrue();
+        assertThat(exists(ofAnotherTeam.id())).isTrue();
+    }
+
+    @Test
     void shouldRejectAnOldLeaseEpochBeforeItWrites() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("epoch-" + UUID.randomUUID()));
         var event = leased(workspace, "github.acme.epoch.issues", Map.of(), "{}");

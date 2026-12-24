@@ -205,6 +205,15 @@ An edit that arrives after its message was handled changes the stored text and s
 If the new text asks for human help, the fixed support reply is still sent.
 An edit repeats that reply only if Slack did not get the first one, or if the outbox deleted its row.
 
+### Handled events
+
+`ProviderEventRepository.complete` sets a row to DONE and empties its payload in one statement.
+The row keeps its headers, subject and delivery key, so a repeated delivery adds no row.
+A handler that needs content later stores it in its own table before the event ends.
+`complete` does not run for a row that an admission stores as handled. `Answer.Handled` decides if such a row keeps the content.
+A person erasure finds a handled direct message of Slack, or an edit that names its author, by the person's ID in its subject.
+It does not find a handled event whose subject and headers do not name the person, such as a channel message or the deletion of a direct message. Such a row holds no content.
+
 ### Failed events
 
 A DEAD row keeps its payload, headers, subject and arrival time, and records its error class and end time.
@@ -366,7 +375,7 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 ## Proofs
 
 `ProviderEventStoreIntegrationTest` stores a redelivery once, keeps a scope's order beside other scopes, holds a scope behind a row whose attempt failed, and refuses a taken-back lease's outcome.
-It also makes a reaped row DEAD after its attempts, replays a DEAD row with its payload and committed steps, and deletes ended rows after their window.
+It also makes a reaped row DEAD after its attempts, replays a DEAD row with its payload and committed steps, and deletes ended rows after their window. A handled row has no payload, and a failed or waiting row keeps it.
 `EventAttemptIntegrationTest` retries after commit, rolls back a partial step, reorders remaining items and runs concurrent dispatch threads against PostgreSQL.
 `GitLabWorkspaceEventRoutingIntegrationTest` receives over HTTP and waits until running claimers handle the rows of each subscribing workspace.
 `OutlineDocumentSyncIntegrationTest` stops between mirror commit and event recording, then proves that retry completes the event without another mirror write.
