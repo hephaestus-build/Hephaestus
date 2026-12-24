@@ -89,7 +89,7 @@ export function LoginPage({
 			</Link>
 
 			<Card className="w-full max-w-sm">
-				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus's face. */}
+				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus. */}
 				<CardHeader>
 					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
 					<CardDescription>

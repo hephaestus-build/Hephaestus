@@ -281,16 +281,6 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTeamGuidanceOutOfThePersonalAdviceTables() {
-        source(revision(), observed(version), version);
-
-        assertThat(count("practice_advice", "workspace_id", id(course))).isZero();
-        assertThat(count("practice_advice_revision", "workspace_id", id(course)))
-                .isZero();
-        assertThat(count("practice_advice_source", "workspace_id", id(course))).isZero();
-    }
-
-    @Test
     void shouldAdmitGuidanceOnlyForATeamOfItsWorkspaceAndKeepItsOwner() {
         Workspace elsewhere = data.scenario().workspace();
         UUID theirs = teams.team(elsewhere);

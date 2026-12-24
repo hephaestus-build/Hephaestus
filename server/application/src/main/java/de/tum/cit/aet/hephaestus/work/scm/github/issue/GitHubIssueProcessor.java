@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
@@ -61,6 +62,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final ApplicationEventPublisher eventPublisher;
     private final GitHubMisfiledWork misfiledWork;
+    private final DeletedIssues deletedIssues;
 
     public GitHubIssueProcessor(
             IssueRepository issueRepository,
@@ -72,7 +74,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork) {
+            GitHubMisfiledWork misfiledWork,
+            DeletedIssues deletedIssues) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
@@ -80,6 +83,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         this.issueTypeSyncService = issueTypeSyncService;
         this.eventPublisher = eventPublisher;
         this.misfiledWork = misfiledWork;
+        this.deletedIssues = deletedIssues;
     }
 
     /**
@@ -466,11 +470,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                                 .getId(),
                         issueDto.number())
                 .ifPresent(issue -> {
-                    Long syntheticId = issue.getId();
-                    eventPublisher.publishEvent(
-                            new ScmDomainEvent.IssueDeleted(syntheticId, EventContext.from(context)));
-                    issueRepository.delete(issue);
-                    log.info("Deleted issue: issueId={}, number={}", syntheticId, issueDto.number());
+                    deletedIssues.erase(issue, EventContext.from(context));
+                    log.info("Deleted issue: issueId={}, number={}", issue.getId(), issueDto.number());
                 });
     }
 

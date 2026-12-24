@@ -204,6 +204,11 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
+        // Spring sets such a field, as it sets the @MockitoBean fields that NullAway knows.
+        option(
+            "NullAway:ExcludedFieldAnnotations",
+            "org.springframework.test.context.bean.override.convention.TestBean",
+        )
         excludedPaths.set(".*/build/generated/.*")
     }
 }
@@ -1065,6 +1070,14 @@ if (packagedServer.get()) {
             classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
         }
     }
+}
+
+// Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
+// included, and each rewrite stops all threads. So the mocks of this tier are subclasses
+// (src/integrationTest). Without an agent, a test that selects the inline maker fails.
+tasks.named<Test>("integrationTest") {
+    classpath += files("src/integrationTest/resources")
+    jvmArgs("-XX:-EnableDynamicAgentLoading")
 }
 
 // Separate reports let one invocation prove tier coverage and disjoint shards without overwriting

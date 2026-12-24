@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +31,9 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
 
     @Autowired
     private InstanceLlmSettingsRepository instanceLlmSettingsRepository;
+
+    @Autowired
+    private WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
 
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
@@ -76,6 +80,33 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody(WorkspaceLlmConnectionDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldSayThatTheProviderRefusesTheKeyUntilAnAdminEntersANewOne() {
+        Workspace workspace = setupWorkspace("byo-key-refused");
+        WorkspaceLlmConnectionDTO connection = createConnection(workspace, "key-refused");
+        Instant since = Instant.parse("2026-12-20T08:15:00Z");
+        WorkspaceLlmConnection stored =
+                workspaceLlmConnectionRepository.findById(connection.id()).orElseThrow();
+        stored.setKeyRefusedAt(since);
+        workspaceLlmConnectionRepository.save(stored);
+        assertThat(listedConnection(workspace, connection.id()))
+                .hasValueSatisfying(listed -> assertThat(listed.keyRefusedAt()).isEqualTo(since));
+
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/connections/{id}", workspace.getWorkspaceSlug(), connection.id())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-new-key-7890", null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(listedConnection(workspace, connection.id()))
+                .hasValueSatisfying(listed -> assertThat(listed.keyRefusedAt()).isNull());
     }
 
     @Test

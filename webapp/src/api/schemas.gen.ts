@@ -47,6 +47,12 @@ export const AccountAiChoiceRequestSchema = {
 		choice: {
 			$ref: "#/components/schemas/AiChoice",
 		},
+		wordingVersion: {
+			type: "string",
+			description:
+				"the version of the wording that the screen showed with the choice. A page from before this\n     field sends none, and its choice counts too: a person can always answer No AI.",
+			pattern: "\\d{4}-\\d{2}-\\d{2}",
+		},
 	},
 	required: ["choice"],
 } as const;
@@ -770,6 +776,12 @@ export const AiChoiceRequestSchema = {
 	properties: {
 		choice: {
 			$ref: "#/components/schemas/AiChoice",
+		},
+		wordingVersion: {
+			type: "string",
+			description:
+				"the version of the wording that the screen showed with the choice. A page from before this\n     field sends none, and its choice counts too: a person can always answer No AI.",
+			pattern: "\\d{4}-\\d{2}-\\d{2}",
 		},
 	},
 	required: ["choice"],
@@ -8193,6 +8205,12 @@ export const LlmConnectionSchema = {
 			type: "integer",
 			format: "int64",
 			description: "Connection ID",
+		},
+		keyRefusedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
 		purposes: {
 			type: "array",
@@ -23575,6 +23593,12 @@ export const WorkspaceSchema = {
 			format: "date-time",
 			description: "Timestamp when the workspace was created",
 		},
+		deletionRequestedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it",
+		},
 		displayName: {
 			type: "string",
 			description: "Human-readable name of the workspace",
@@ -23795,6 +23819,12 @@ export const WorkspaceListItemSchema = {
 			format: "date-time",
 			description: "Timestamp when the workspace was created",
 		},
+		deletionRequestedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it",
+		},
 		displayName: {
 			type: "string",
 			description: "Human-readable name of the workspace",
@@ -23913,6 +23943,12 @@ export const WorkspaceLlmConnectionSchema = {
 			type: "integer",
 			format: "int64",
 			description: "Connection ID",
+		},
+		keyRefusedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
 		purposes: {
 			type: "array",

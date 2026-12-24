@@ -52,6 +52,9 @@ class RecoverySteps {
             disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))
             purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
+        // The purge itself, not a new request: a request would wait for restored work that nothing ends any more.
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED))
+            purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.COLLECTION_ERASED))
             collections.eraseAgain(
                     RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)
@@ -84,7 +87,7 @@ class RecoverySteps {
                     "DELETED".equals(fact.refs().get("change")));
     }
 
-    /** After the people: a block, a revocation or a withdrawal changes nothing for an account that is gone. */
+    /** After the people: a block, a revocation, a withdrawal or an AI choice changes nothing for an account that is gone. */
     void reapplyAccountFacts(List<Replay> replays, Instant restorePoint) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
             accounts.blockAgain(RecoveryOrder.id(fact, "accountId"));
@@ -109,5 +112,13 @@ class RecoverySteps {
             accounts.withdrawConsentAgain(
                     RecoveryOrder.id(fact, "accountId"), recordedAt == null ? restorePoint : recordedAt);
         }
+        // Whatever the manifest lists: a backup cannot know which confirmations were withdrawn after it.
+        accounts.withdrawPersonalAiScopes();
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.AI_CHOICE_NARROWED))
+            accounts.narrowAiChoiceAgain(
+                    RecoveryOrder.id(fact, "accountId"),
+                    RecoveryOrder.text(fact, "choice"),
+                    RecoveryOrder.instant(fact, "decidedAt"),
+                    (String) fact.refs().get("wording"));
     }
 }

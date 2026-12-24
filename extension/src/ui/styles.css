@@ -6,7 +6,7 @@
 /* Tailwind scans only this tree, so the web app modules the extension renders register their classes. */
 @source "../../../webapp/src/components/ui/{skeleton,spinner}.tsx";
 @source "../../../webapp/src/components/common/status-def.ts";
-@source "../../../webapp/src/components/brand/HephaestusLogo.tsx";
+@source "../../../webapp/src/components/brand/Hephaestus{Logo,Mark}.tsx";
 
 /* The focus ring takes the highlight blue rather than the web app's neutral ring, so a focused control
    inside a provider's page keeps at least 3:1 against its surface. The frame's

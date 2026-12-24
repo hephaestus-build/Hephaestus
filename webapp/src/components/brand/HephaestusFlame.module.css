@@ -1,0 +1,11 @@
+/* The picture is larger than the square of the figure, so that the tip never touches its edge:
+   16 % to each side and 40 % above. `flame/drawing.ts` draws into the same frame. */
+.picture {
+	position: absolute;
+	inset-block-start: -40%;
+	inset-inline-start: -16%;
+	inline-size: 132%;
+	block-size: 140%;
+	max-inline-size: none;
+	pointer-events: none;
+}

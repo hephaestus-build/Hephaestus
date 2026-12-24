@@ -40,7 +40,6 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 case WORKSPACE -> List.of("workspace_id");
                 case TEAM -> List.of("workspace_id", "team_id");
                 case PERSON -> List.of("account_id");
-                case ADVICE -> List.of("person_account_id");
                 case PERSON_OR_AUDIENCE -> List.of("owner_kind");
             };
             for (String table : scope.tables()) {

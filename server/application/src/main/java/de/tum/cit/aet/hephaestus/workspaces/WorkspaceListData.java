@@ -10,6 +10,7 @@ public record WorkspaceListData(
         Workspace.WorkspaceStatus status,
         @Nullable Instant closingAt,
         @Nullable Instant eraseAfter,
+        @Nullable Instant deletionRequestedAt,
         String accountLogin,
         Instant createdAt,
         Boolean practicesEnabled,

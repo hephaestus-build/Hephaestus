@@ -34,11 +34,11 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>A {@code SUMMARY} covers its own conversation's entries in its {@code fromSeq..toSeq} payload range. A
  *       thread's summary may also have read its main conversation, so a redaction there erases the summaries of all
  *       its threads: one more compaction costs less than erased words in Hephaestus's context.
- *   <li>A developer's delete, a person erasure, a Slack disconnect or channel erasure, and advice that loses its text to
- *       an erasure or a withdrawal also erase what derives from the erased entries: every entry whose attempt's basis
- *       read one of them ({@link ConversationBasis}), and on through the entries derived from those. Retention, a
- *       Slack edit and the other redactions keep the derived entries: each has its own retention, and an edit keeps
- *       Hephaestus's answers to the earlier words.
+ *   <li>A developer's delete, a person erasure, a Slack disconnect or channel erasure, and the withdrawal of a mirrored
+ *       document or of the results behind the feedback that an answer showed also erase what derives from the erased
+ *       entries: every entry whose attempt's basis read one of them ({@link ConversationBasis}), and on through the
+ *       entries derived from those. Retention, a Slack edit and the other redactions keep the derived entries: each has
+ *       its own retention, and an edit keeps Hephaestus's answers to the earlier words.
  *   <li>The model's reasoning leaves every assistant message of each conversation tree where a redaction or an edit
  *       erases words. The reasoning that a turn wrote after it read an entry can hold the entry's words, and no
  *       request reads stored reasoning.

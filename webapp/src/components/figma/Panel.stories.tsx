@@ -1,7 +1,8 @@
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
-import mark from "@/brand/hephaestus-mark.svg?inline";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin's build reads the same file.
+import mark from "../../../../docs/public/img/brand/figma-plugin-icon-128.png?inline";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The plugin owns the panel's words.
 import { WHOLE_TABLE_NOTE } from "../../../../figma-plugin/src/preview";
 import {
@@ -92,7 +93,7 @@ const badges = [
 /** Render the plugin document without starting its Figma bridge or its sign-in flow. */
 function panel(state: State, dark = false) {
 	const root = new DOMParser().parseFromString(
-		template.replace("hephaestus-mark.svg", mark),
+		template.replace("figma-plugin-icon-128.png", mark),
 		"text/html",
 	);
 	root.querySelector("script")?.remove();

@@ -124,7 +124,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .uri("/workspaces/{slug}/onboarding/me/ai-choice", slug)
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("choice", value))
+                .bodyValue(Map.of("choice", value, "wordingVersion", "2026-12-23"))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -296,8 +296,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(result.needsSetup()).isFalse();
         assertThat(choices.findById(accountId(user)))
                 .get()
-                .extracting(Account::getAiChoice)
-                .isEqualTo(AiChoice.NO_AI);
+                .extracting(Account::getAiChoice, Account::getAiChoiceWording)
+                .containsExactly(AiChoice.NO_AI, "2026-12-23");
         // Answering is not finishing a workspace's setup; neither workspace gets a setup row.
         assertThat(members.findByWorkspace_IdAndId_AccountId(first.getId(), accountId(user)))
                 .get()
@@ -327,13 +327,18 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .uri("/user/ai-choice")
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("choice", "IN_HOUSE_ONLY"))
+                .bodyValue(Map.of("choice", "IN_HOUSE_ONLY", "wordingVersion", "2026-12-24"))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.choice")
                 .isEqualTo("IN_HOUSE_ONLY");
+        assertThat(choices.findById(accountId(user)))
+                .get()
+                .extracting(Account::getAiChoiceWording)
+                .as("the settings page showed another version of the wording")
+                .isEqualTo("2026-12-24");
         client.get()
                 .uri("/workspaces/{slug}/onboarding/me", second.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
@@ -344,6 +349,54 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .jsonPath("$.aiChoice")
                 .isEqualTo("IN_HOUSE_ONLY");
         assertThat(preferences.forDeveloper(accountId(user)).permitsAi()).isTrue();
+    }
+
+    /** #7445: a page from before the version can still save No AI, and the account then holds no version. */
+    @Test
+    void shouldKeepNoWordingVersionWhenThePageNamesNone() {
+        var user = persistUser("testuser");
+        for (Map<String, String> body :
+                List.of(Map.of("choice", "CLOUD", "wordingVersion", "2026-12-23"), Map.of("choice", "NO_AI"))) {
+            client.put()
+                    .uri("/user/ai-choice")
+                    .headers(headers -> headers.setBearerAuth(MEMBER))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(body)
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+        }
+        assertThat(choices.findById(accountId(user)))
+                .get()
+                .extracting(Account::getAiChoice, Account::getAiChoiceWording)
+                .containsExactly(AiChoice.NO_AI, null);
+    }
+
+    @Test
+    void shouldRefuseAWordingVersionThatIsNoDate() {
+        var user = persistUser("testuser");
+        String slug = workspace("onboarding-wording", user).getWorkspaceSlug();
+        for (String uri : List.of("/user/ai-choice", "/workspaces/" + slug + "/onboarding/me/ai-choice")) {
+            for (Map<String, String> body : List.of(
+                    Map.of("choice", "CLOUD", "wordingVersion", ""),
+                    Map.of("choice", "CLOUD", "wordingVersion", "latest"),
+                    Map.of("choice", "CLOUD", "wordingVersion", "2026-12-23".repeat(4)))) {
+                client.put()
+                        .uri(uri)
+                        .headers(headers -> headers.setBearerAuth(MEMBER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(body)
+                        .exchange()
+                        .expectStatus()
+                        .isBadRequest()
+                        .expectBody(Void.class);
+            }
+        }
+        assertThat(choices.findById(accountId(user)))
+                .get()
+                .extracting(Account::getAiChoice)
+                .isNull();
     }
 
     @Test
@@ -362,7 +415,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .uri("/workspaces/{slug}/onboarding/me/ai-choice", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("choice", "NO_AI"))
+                .bodyValue(Map.of("choice", "NO_AI", "wordingVersion", "2026-12-23"))
                 .exchange()
                 .expectStatus()
                 .isNotFound()

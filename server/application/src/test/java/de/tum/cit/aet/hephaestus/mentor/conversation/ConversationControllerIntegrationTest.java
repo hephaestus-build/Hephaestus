@@ -136,7 +136,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         var model = models.save(LlmCatalogTestFixtures.cloudModel(connection, "ask-api", "ask-model"));
         binding = bindings.save(LlmCatalogTestFixtures.conversationBinding(workspace, model));
         // Hephaestus answers nobody who has not chosen an AI.
-        accounts.setAiChoice(accountId(developer), AiChoice.CLOUD);
+        accounts.setAiChoice(accountId(developer), AiChoice.CLOUD, "2026-12-23");
     }
 
     private WebTestClient.ResponseSpec ask(UUID requestId, String text, @Nullable UUID parentEntryId) {

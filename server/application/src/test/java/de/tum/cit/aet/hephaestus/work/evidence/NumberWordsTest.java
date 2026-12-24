@@ -19,14 +19,12 @@ class NumberWordsTest extends BaseUnitTest {
     @ValueSource(strings = {"13", "2nd", "3prs", "zero", "one", "fourteen", "ninety", "hundred", "dozens", "millions"})
     void shouldReadACountFromANumeralOrAWordForAnExactCount(String word) {
         assertThat(NumberWords.isCount(word)).isTrue();
-        assertThat(NumberWords.isNumber(word)).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"first", "second", "both", "several", "once", "twice", "thirtieth", "handful"})
-    void shouldReadOtherNumbersThatStateNoExactCount(String word) {
+    void shouldReadNoCountFromANumberWordThatStatesNoExactCount(String word) {
         assertThat(NumberWords.isCount(word)).isFalse();
-        assertThat(NumberWords.isNumber(word)).isTrue();
     }
 
     @Test
@@ -47,7 +45,7 @@ class NumberWordsTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"v2", "commit", "none", "all", "only", "someone"})
-    void shouldReadNoNumberFromOtherWords(String word) {
-        assertThat(NumberWords.isNumber(word)).isFalse();
+    void shouldReadNoCountFromOtherWords(String word) {
+        assertThat(NumberWords.isCount(word)).isFalse();
     }
 }

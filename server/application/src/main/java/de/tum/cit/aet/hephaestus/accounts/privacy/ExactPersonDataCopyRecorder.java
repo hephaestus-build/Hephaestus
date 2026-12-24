@@ -68,7 +68,8 @@ public class ExactPersonDataCopyRecorder implements PersonDataCopyRecorder {
                     .sorted(Comparator.comparing(PersonCopyIdentity::providerType)
                             .thenComparing(PersonCopyIdentity::providerOrigin)
                             .thenComparing(PersonCopyIdentity::subject)
-                            .thenComparing(identity -> PersonIdentity.providerTeamId(identity.teamId())))
+                            .thenComparing(identity -> PersonIdentity.providerTeamId(identity.teamId()))
+                            .thenComparing(PersonCopyIdentity::onlyNamed))
                     .toList();
         }
 

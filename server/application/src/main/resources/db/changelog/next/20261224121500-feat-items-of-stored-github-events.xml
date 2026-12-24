@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798114500000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="provider_event" columnName="workspace_id"/>
+            <columnExists tableName="provider_event" columnName="provider"/>
+            <columnExists tableName="provider_event" columnName="subject"/>
+            <columnExists tableName="provider_event" columnName="state"/>
+            <columnExists tableName="provider_event" columnName="headers"/>
+            <columnExists tableName="provider_event" columnName="payload"/>
+        </preConditions>
+        <comment>A stored GitHub event names the repositories, issues and comments in its payload, as the server writes them on receipt. A deletion then ends the events that an earlier version stored too. A deletion names neither its repository nor a pinned comment. Each row gets the same value again on a second run. An event whose payload PostgreSQL cannot read as jsonb keeps its headers.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+WITH unhandled AS MATERIALIZED (
+  SELECT id, substring(subject FROM '[^.]*$') AS event,
+         CASE WHEN pg_input_is_valid(convert_from(payload, 'UTF8'), 'jsonb') THEN convert_from(payload, 'UTF8')::jsonb END AS body
+  FROM provider_event
+  WHERE provider = 'github' AND workspace_id IS NOT NULL AND state <> 'DONE'
+), event AS MATERIALIZED (
+  SELECT id, event, body,
+         coalesce(body ->> 'action', '') = 'deleted'
+           AND event IN ('issues', 'issue_comment', 'pull_request_review_comment', 'repository') AS removes
+  FROM unhandled
+), named AS (
+  SELECT u.id, string_agg(DISTINCT item.kind || item.native_id::text, ',') AS items
+  FROM event u
+  CROSS JOIN LATERAL (
+    SELECT other.kind, other.native_id FROM (
+      VALUES ('repository:', u.body #> '{repository,id}'),
+             ('repository:', u.body #> '{changes,new_repository,id}'),
+             ('repository:', u.body #> '{sub_issue_repo,id}'),
+             ('repository:', u.body #> '{parent_issue_repo,id}'),
+             ('repository:', u.body #> '{blocked_issue_repo,id}'),
+             ('repository:', u.body #> '{blocking_issue_repo,id}'),
+             ('issue-comment:', u.body #> '{issue,pinned_comment,id}'),
+             ('issue-comment:', u.body #> '{changes,new_issue,pinned_comment,id}'),
+             ('issue-comment:', u.body #> '{sub_issue,pinned_comment,id}'),
+             ('issue-comment:', u.body #> '{parent_issue,pinned_comment,id}'),
+             ('issue-comment:', u.body #> '{blocked_issue,pinned_comment,id}'),
+             ('issue-comment:', u.body #> '{blocking_issue,pinned_comment,id}')
+    ) other (kind, native_id) WHERE NOT u.removes
+    UNION ALL
+    VALUES ('issue:', u.body #> '{issue,id}'),
+           ('issue:', u.body #> '{changes,new_issue,id}'),
+           ('issue:', u.body #> '{sub_issue,id}'),
+           ('issue:', u.body #> '{parent_issue,id}'),
+           ('issue:', u.body #> '{blocked_issue,id}'),
+           ('issue:', u.body #> '{blocking_issue,id}'),
+           ('issue-comment:', CASE WHEN u.event = 'issue_comment' THEN u.body #> '{comment,id}' END),
+           ('review-comment:', CASE WHEN u.event = 'pull_request_review_comment' THEN u.body #> '{comment,id}' END)
+    UNION ALL
+    SELECT 'review-comment:', comment -> 'id' FROM jsonb_path_query(u.body, '$.thread.comments[*]') comment
+  ) item (kind, native_id)
+  WHERE item.native_id::text ~ '^[1-9][0-9]{0,18}$'
+  GROUP BY u.id
+)
+UPDATE provider_event e SET headers = e.headers || jsonb_build_object('Hephaestus-GitHub-Items', named.items)
+FROM named WHERE e.id = named.id;
+]]></sql>
+        <!-- The earlier version does not read the header. -->
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE provider_event SET headers = headers - 'Hephaestus-GitHub-Items'
+WHERE provider = 'github' AND headers ->> 'Hephaestus-GitHub-Items' IS NOT NULL;
+]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>

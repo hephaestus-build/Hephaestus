@@ -167,7 +167,8 @@ While an admin has a workspace suspended, Hephaestus still applies changes to th
 These are a new account name, and repositories that you add or remove.
 While the installation is suspended at GitHub, GitHub sends none of these changes.
 
-Hephaestus stores no other repository event that arrives during the suspension. After the resume, the next sync brings the current work.
+If someone deletes an issue, a comment or a repository in GitHub, Hephaestus deletes its copy at once.
+It stores no other event that arrives during the suspension. After the resume, the next sync brings the current work.
 An event that arrived before the suspension and was not handled yet waits for the resume, for [at most 30 days](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event).
 
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
