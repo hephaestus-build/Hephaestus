@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/stories/reflow";
 
 import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
+import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -18,10 +19,19 @@ import { OwnFeedbackList } from "./OwnFeedbackList";
 
 function Answerable({
 	pending = false,
+	onWrite,
 	...props
-}: ComponentProps<typeof OwnFeedbackList> & { pending?: boolean }) {
+}: ComponentProps<typeof OwnFeedbackList> & {
+	pending?: boolean;
+	/** Sees each write that the story's responses then hold. */
+	onWrite?: FeedbackResponseControls["write"];
+}) {
 	const responses = useStoryFeedbackResponses({ pending });
-	return <OwnFeedbackList {...props} responses={responses} />;
+	const write: FeedbackResponseControls["write"] = async (...answer) => {
+		void onWrite?.(...answer);
+		return responses.write(...answer);
+	};
+	return <OwnFeedbackList {...props} responses={{ ...responses, write }} />;
 }
 
 const ratedHelpful = {
@@ -144,14 +154,27 @@ export const DisagreementWithAReason = meta.story({
 	},
 });
 
+const removalWrite = fn<FeedbackResponseControls["write"]>();
+
 /** The comments are on the work, so the reader can also choose to remove them. */
 export const DisagreementThatRemovesTheComment = meta.story({
+	render: (args) => <Answerable {...args} onWrite={removalWrite} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const choice = canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
 		await expect(choice).not.toBeChecked();
 		await userEvent.click(choice);
 		await expect(choice).toBeChecked();
+		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(removalWrite).toHaveBeenCalledWith(detailFeedback.id, ratedHelpful.response, {
+			resolution: "DISAGREE",
+			comment: undefined,
+			removeComment: true,
+		});
 	},
 });
 

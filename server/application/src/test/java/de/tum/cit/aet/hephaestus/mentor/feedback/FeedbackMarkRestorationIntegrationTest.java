@@ -1388,6 +1388,23 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }
 
+    /** Without an error on the comment, the end of the send would queue the same removal again. */
+    @Test
+    void shouldQueueNoFurtherSendWhenTheWorkCannotBeReached() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        disagree(card(supportingResult), true);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK'",
+                workspace.getId());
+
+        newSenderWithoutTarget().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().getFirst().getLastError()).isNotNull();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
     /** One result can have two problems, each in its own note. */
     @Test
     void shouldLeaveTheNoteAboutAnotherProblemOfTheSameResult() {

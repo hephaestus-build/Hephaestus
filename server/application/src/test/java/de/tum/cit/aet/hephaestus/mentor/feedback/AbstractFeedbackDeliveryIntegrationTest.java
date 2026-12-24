@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -198,6 +199,23 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doReturn(target).when(targets).resolveExisting(any());
+        return newSender(notes, silentMode, editor, targets);
+    }
+
+    /** A sender whose target resolver does not find the work any more. */
+    protected Sender newSenderWithoutTarget() {
+        var targets = mock(FeedbackTargetResolver.class);
+        doThrow(mock(FeedbackTargetResolver.TargetUnavailable.class))
+                .when(targets)
+                .resolveExisting(any());
+        return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
+    }
+
+    private Sender newSender(
+            LineNoteWriter notes,
+            SilentModeQuery silentMode,
+            FeedbackOwnCopyEditor editor,
+            FeedbackTargetResolver targets) {
         var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
         return sender(new FeedbackSendService(
                 transactions,

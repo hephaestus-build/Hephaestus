@@ -64,20 +64,6 @@ describe("OwnFeedbackList", () => {
 		});
 	});
 
-	it("asks to remove the comment only when the reader chooses it", () => {
-		const { feedback, responses } = renderList();
-
-		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
-		fireEvent.click(screen.getByRole("checkbox", { name: "Also remove the comment from my work" }));
-		fireEvent.click(screen.getByRole("button", { name: "Send" }));
-
-		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
-			resolution: "DISAGREE",
-			comment: undefined,
-			removeComment: true,
-		});
-	});
-
 	it("writes a disagreement as a change of resolution and reason, by the feedback's id", () => {
 		const { feedback, responses } = renderList();
 
