@@ -1,14 +1,6 @@
 import { cn } from "cn";
 
-import markUrl from "@/brand/hephaestus-mark.svg";
-
-export function HephaestusLogoMark({ className }: { className?: string }) {
-	return (
-		<span className={cn("inline-flex size-8 shrink-0", className)} aria-hidden="true">
-			<img className="size-full" src={markUrl} alt="" />
-		</span>
-	);
-}
+import { HephaestusMark } from "./HephaestusMark";
 
 export function HephaestusWordmark({ className }: { className?: string }) {
 	return <span className={className}>Hephaestus</span>;
@@ -27,7 +19,7 @@ export function HephaestusLogo({
 }: HephaestusLogoProps) {
 	return (
 		<span className={cn("inline-flex items-center gap-2", className)}>
-			<HephaestusLogoMark className={markClassName} />
+			<HephaestusMark size={32} className={markClassName} />
 			<HephaestusWordmark className={cn("font-semibold tracking-tight", wordmarkClassName)} />
 		</span>
 	);

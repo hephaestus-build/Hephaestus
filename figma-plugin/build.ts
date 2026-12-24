@@ -3,7 +3,6 @@
 // build/<target>/widget/ holds the FigJam launcher widget: its own manifest and main thread, and the same panel.
 // The target names the one Hephaestus instance that the plugin talks to: src/targets.ts.
 //   node build.ts [production | staging | local]
-import { Buffer } from "node:buffer";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -45,7 +44,7 @@ async function bundle(entry: string, global: string): Promise<string> {
 		logLevel: "warn",
 		define: {
 			HEPHAESTUS_PLUGIN_ORIGIN: JSON.stringify(origin),
-			HEPHAESTUS_MARK_SVG: JSON.stringify(mark),
+			HEPHAESTUS_MARK: JSON.stringify(mark),
 		},
 		build: {
 			write: false,
@@ -66,14 +65,12 @@ async function bundle(entry: string, global: string): Promise<string> {
 }
 
 const scriptTag = '<script type="module" src="./ui.ts"></script>';
-const mark = await readFile(path.join(root, "../webapp/brand/hephaestus-mark.svg"), "utf8");
+// Figma's widget images take PNG, not WebP.
+const mark = `data:image/png;base64,${await readFile(path.join(root, "../docs/public/img/brand/figma-plugin-icon-128.png"), "base64")}`;
 const layer = await readFile(new URL(import.meta.resolve("@ui-sdk/core/layer.css")), "utf8");
 const html = await readFile(path.join(root, "src", "ui.html"), "utf8");
 const template = html
-	.replace(
-		"hephaestus-mark.svg",
-		`data:image/svg+xml;base64,${Buffer.from(mark).toString("base64")}`,
-	)
+	.replace("figma-plugin-icon-128.png", mark)
 	.replace("@layer ui-sdk;", () => layer);
 if (!template.includes(scriptTag)) {
 	throw new Error(`src/ui.html must load its script with ${scriptTag}.`);

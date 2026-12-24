@@ -1,4 +1,4 @@
-import markSvg from "@/brand/hephaestus-mark.svg?raw";
+import markUrl from "@/brand/hephaestus-mark.webp?inline";
 
 /**
  * The practice review report's box in the provider's page, as plain DOM with no extension API, so the
@@ -11,7 +11,7 @@ export const LOADING_TEXT = "Loading…";
 export const FAILED_TEXT = "We could not load here. Reload the page to try again.";
 
 // The canonical Hephaestus mark, bundled; the text beside it names it, so it is decorative.
-const MARK = `<span class="mark" aria-hidden="true">${markSvg}</span>`;
+const MARK = `<img class="mark" src="${markUrl}" alt="">`;
 
 export interface ReportFrame {
 	iframe: HTMLIFrameElement;

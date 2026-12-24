@@ -88,7 +88,7 @@ export function ConversationPanel({
 								/>
 							}
 						>
-							<HephaestusMark size={24} pad={1} />
+							<HephaestusMark size={24} />
 							{unread && (
 								<span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-highlight ring-2 ring-background" />
 							)}
@@ -115,7 +115,7 @@ export function ConversationPanel({
 								"Thread"
 							) : (
 								<>
-									<HephaestusMark className="-mx-1.5" size={32} pad={4} />
+									<HephaestusMark size={24} />
 									Ask Hephaestus <Badge variant="muted">AI</Badge>
 								</>
 							)}

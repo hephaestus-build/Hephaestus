@@ -1,18 +1,9 @@
-import { ListChecksIcon } from "lucide-react";
-import { type ComponentType, createElement } from "react";
-import { UNKNOWN_STATUS_DEF, statusValues } from "@/components/common/status-def";
+import { ListChecksIcon, MessagesSquareIcon } from "lucide-react";
+import { type StatusDef, UNKNOWN_STATUS_DEF, statusValues } from "@/components/common/status-def";
 
 import type { ModelAssignment } from "@/api/types.gen";
-import { HephaestusMark } from "@/components/brand/HephaestusMark";
 
 export type ModelPurpose = ModelAssignment["purpose"];
-
-/** A kind's glyph. `size` in pixels, because Hephaestus's mark sizes itself from it, not from a class. */
-type ModelKindIcon = ComponentType<{ size: number; className?: string }>;
-
-function ConversationKindIcon({ size, className }: { size: number; className?: string }) {
-	return createElement(HephaestusMark, { size, className });
-}
 
 interface ModelPurposeDef {
 	title: string;
@@ -20,7 +11,7 @@ interface ModelPurposeDef {
 	short: string;
 	noun: string;
 	description: string;
-	icon: ModelKindIcon;
+	icon: StatusDef["icon"];
 	/** The glyph's colour, as a complete class string. Known kinds stay neutral. */
 	tone: string;
 }
@@ -50,7 +41,7 @@ export const MODEL_PURPOSE_DEFS = {
 		noun: "conversation model",
 		description:
 			"Answers members in their conversations. Every member can ask once a conversation model is ready.",
-		icon: ConversationKindIcon,
+		icon: MessagesSquareIcon,
 		tone: "text-foreground",
 	},
 } satisfies Record<ModelPurpose, ModelPurposeDef>;
