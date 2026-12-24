@@ -5,7 +5,7 @@ It removes the descriptions and the line breaks, and changes nothing else.
 
 - `v*/`: [kubernetes-json-schema](https://github.com/yannh/kubernetes-json-schema), made from the API of Kubernetes.
   Copyright (C) 2017 Gareth Rushgrove. Copyright (C) 2017 Yanh Hamon.
-  Licensed under the Apache License, Version 2.0: <https://www.apache.org/licenses/LICENSE-2.0>.
+  Licensed under the Apache License, Version 2.0. `LICENSE-APACHE-2.0` is a copy of it.
 - `definitions/`: [CRDs-catalog](https://github.com/datreeio/CRDs-catalog), under this license:
 
 ```text

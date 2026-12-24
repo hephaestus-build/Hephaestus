@@ -1898,7 +1898,8 @@ A commit from before an image was renamed or added published nothing under that 
   The deletion takes minutes on an x64 runner.
 - `k3s 1.37 amd64` checks each rendered resource against a schema with kubeconform.
   The schemas are in `scripts/kubernetes-schemas`, so this check needs no network.
-  After a new kind of resource or a new Kubernetes minor, run `node scripts/update-kubernetes-schemas.ts` and commit the result.
+  After a new kind of resource, run `node scripts/update-kubernetes-schemas.ts` and commit the result.
+  For a new Kubernetes minor, first change the versions in that script and in `ci-kubernetes.yml`.
 - Before its vulnerability scans, each image build job logs the free space.
   Trivy copies each image layer to a temporary file after the builds have used part of the root volume.
   Thus, `scripts/prepare-image-scan-runner.ts` gives the scans' temporary files the volume with the most free space.

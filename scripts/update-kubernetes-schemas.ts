@@ -1,7 +1,8 @@
 /**
  * Writes the JSON Schemas that kubeconform needs for the resources of the chart and the platform files.
  * CI validates against these files, because a download in each run fails when the host refuses one request.
- * Run this again after a new kind of resource, a new Kubernetes minor, or a new commit of a source:
+ * Run this again after a new kind of resource. For a new Kubernetes minor, first change `VERSIONS` here and the
+ * versions in `ci-kubernetes.yml`. A minor that the pinned commit does not have needs a newer commit:
  *
  *   node scripts/update-kubernetes-schemas.ts
  *
@@ -50,7 +51,7 @@ export function withoutDescriptions(schema: unknown): unknown {
 }
 
 /** The schema at an address, or nothing when the source does not have it. */
-async function download(url: string): Promise<unknown> {
+async function find(url: string): Promise<unknown> {
 	const response = await fetch(url);
 	if (response.status === 404) {
 		return undefined;
@@ -59,6 +60,14 @@ async function download(url: string): Promise<unknown> {
 		throw new Error(`${url} answered ${response.status}`);
 	}
 	return parseJson(await response.text());
+}
+
+async function download(url: string): Promise<unknown> {
+	const schema = await find(url);
+	if (schema === undefined) {
+		throw new Error(`${url} does not exist`);
+	}
+	return schema;
 }
 
 async function save(file: string, schema: unknown) {
@@ -94,9 +103,9 @@ async function update() {
 		}
 		const file = schemaFile(apiVersion, kind);
 		for (const release of VERSIONS) {
-			const strict = await download(`${KUBERNETES}/v${release}-standalone-strict/${file}`);
+			const strict = await find(`${KUBERNETES}/v${release}-standalone-strict/${file}`);
 			// A schema that contains itself is only in the catalog with references.
-			const schema = strict ?? (await download(`${KUBERNETES}/v${release}-local/${file}`));
+			const schema = strict ?? (await find(`${KUBERNETES}/v${release}-local/${file}`));
 			if (schema !== undefined) {
 				await save(`v${release}/${file}`, schema);
 			}
@@ -107,11 +116,7 @@ async function update() {
 				);
 			}
 			if (schema === undefined) {
-				const custom = await download(`${DEFINITIONS}/${definition}`);
-				if (custom === undefined) {
-					throw new Error(`no source has a schema for ${apiVersion} ${kind}`);
-				}
-				await save(`definitions/${definition}`, custom);
+				await save(`definitions/${definition}`, await download(`${DEFINITIONS}/${definition}`));
 				break;
 			}
 		}
