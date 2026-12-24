@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { listTarget, parseListPage, parseWorkPage } from "~/shared/work-url";
-import { required } from "~/testing/required";
+import { parseWorkPage } from "~/shared/work-url";
 
 describe("parseWorkPage", () => {
 	it.each([
@@ -89,64 +88,5 @@ describe("the view a work page shows", () => {
 		["https://gitlab.example.test/g/p/-/merge_requests/4/pipelines", "overview"],
 	])("%s is the %s", (href, view) => {
 		expect(parseWorkPage(href)?.view).toBe(view);
-	});
-});
-
-describe("parseListPage", () => {
-	it.each([
-		["https://github.com/octo/repo/pulls", "GITHUB", "octo/repo", "PULL_REQUEST"],
-		["https://github.com/octo/repo/pulls?q=is%3Aopen", "GITHUB", "octo/repo", "PULL_REQUEST"],
-		["https://github.com/octo/repo/issues", "GITHUB", "octo/repo", "ISSUE"],
-		["https://gitlab.example.test/g/sub/p/-/merge_requests", "GITLAB", "g/sub/p", "MERGE_REQUEST"],
-		["https://gitlab.example.test/g/p/-/issues?state=opened", "GITLAB", "g/p", "ISSUE"],
-		["https://gitlab.example.test/g/p/-/work_items", "GITLAB", "g/p", "ISSUE"],
-	])("reads %s", (href, provider, repository, kind) => {
-		expect(parseListPage(href)).toStrictEqual({
-			provider,
-			origin: new URL(href).origin,
-			repository,
-			kind,
-		});
-	});
-
-	it.each([
-		"https://github.com/octo/repo",
-		"https://github.com/octo/repo/pulls/new",
-		"https://github.com/octo/repo/issues/7",
-		"https://github.com/pulls",
-		"https://github.com/octo/repo/constructor",
-		"https://gitlab.example.test/groups/g/-/work_items",
-		"https://gitlab.example.test/p/-/merge_requests",
-		"https://gitlab.example.test/g/p/-/merge_requests/4",
-		"https://gitlab.example.test/g/p/-/boards",
-		"not a url",
-	])("refuses %s", (href) => {
-		expect(parseListPage(href)).toBeUndefined();
-	});
-});
-
-describe("listTarget", () => {
-	const pulls = required(parseListPage("https://github.com/octo/repo/pulls?page=2"), "pulls");
-	const workItems = required(
-		parseListPage("https://gitlab.example.test/g/p/-/work_items"),
-		"work items",
-	);
-
-	it("accepts exactly a canonical work address of the same repository and kind", () => {
-		expect(listTarget(pulls, "https://github.com/octo/repo/pull/12")?.number).toBe(12);
-		expect(listTarget(workItems, "https://gitlab.example.test/g/p/-/work_items/5")?.number).toBe(5);
-		expect(listTarget(workItems, "https://gitlab.example.test/g/p/-/issues/5")?.number).toBe(5);
-	});
-
-	it.each([
-		"https://github.com/octo/other/pull/12",
-		"https://github.example.test/octo/repo/pull/12",
-		"https://github.com/octo/repo/issues/12",
-		"https://github.com/octo/repo/pull/12/files",
-		"https://github.com/octo/repo/pull/12?x=1",
-		"https://github.com/octo/repo/pull/12#top",
-		"http://github.com/octo/repo/pull/12",
-	])("refuses %s on the pull request list", (href) => {
-		expect(listTarget(pulls, href)).toBeUndefined();
 	});
 });

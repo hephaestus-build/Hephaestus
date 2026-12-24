@@ -1161,6 +1161,12 @@ It returns each refusal that a correction can answer, including one from the can
 These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
+A refusal that a correction can answer names every citation, quote or basis of the result that fails for its reason.
+If they fail for different reasons, the check returns each such refusal, and one correction can answer them all.
+A refusal that no correction can answer is not returned, and staging can still withhold the result for it.
+A refusal of the candidate parser comes alone, because no other check reads such a candidate.
+The stored detail of a withheld result holds at most 1000 characters of its refusal.
+
 When a check gets no answer, the runner sends it once more.
 A check that fails leaves the result to staging, and it is no server error of the attempt.
 If the server granted the correction but neither answer arrived, the grant is spent.

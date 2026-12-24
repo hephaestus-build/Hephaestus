@@ -660,6 +660,22 @@ It uses `practices:write` and is admin-only. **Stop practice** and **Resume prac
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when the tool does not stop and resume a practice.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
 
+## Update — 2026-12-22: a refusal carries the problem that HTTP answers
+
+**What happened.** A refusal was only text. A program had to read English to tell a stale `expectedVersionId` from a slug that is in use.
+
+**The change.** A refusal keeps `isError: true` and its reason as text. Its `_meta` also has the key `build.hephaestus/problem`, with the `type`, `status`, `title` and `detail` of the problem that the HTTP handler answers (decision 15), and the members that the handler adds.
+
+- **One registry.** The `type` comes from `ProblemType`, and MCP adds no code of its own. [API error handling](../contributor/api-error-handling.mdx) lists the types. A problem without a distinct kind has the type `about:blank`.
+- **Practice conflicts have types.** They are `practice-version-changed`, `practice-slug-conflict`, `practice-has-review-history` and `practice-not-a-draft`. The web API sends them too.
+- **Arguments.** The server checks the arguments against the input schema before the tool runs, as the SDK did, and answers a mismatch with status 400.
+- **Server errors.** The problem of a server error has status 500 and the same fixed text for every failure, so it names nothing internal.
+- **The scope challenge stays.** A write under a grant without `practices:write` still gets HTTP 403 before the tool runs (decision 14).
+
+**Rejected: the problem as `structuredContent`.** Each tool has an output schema. After a client lists the tools, version 1 of the TypeScript SDK checks `structuredContent` against that schema, also on an error, and throws a schema error. The client then loses the reason. `_meta` is not checked.
+
+**Confirmation.** `McpToolInvocationTest` fails when a refusal lacks its type or status, when a member of the handler's problem does not reach the client, when a refusal has structured content, or when a server error names its cause. `McpWriteToolsIntegrationTest` fails when a stale version, a slug in use or a practice in use lacks its type. `RemovePracticeToolTest` fails when the refusal that names `update_practice` loses its type.
+
 ## Update — 2026-12-23: a trial shows its full result to the admin who runs it
 
 **Status of this update:** Accepted (Felix, 2026-12-23).

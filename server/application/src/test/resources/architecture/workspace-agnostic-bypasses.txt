@@ -168,7 +168,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.findIsolation(
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.findLockBound()
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRepository
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper
-de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareService
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.absorbAccount(long, long)

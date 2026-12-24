@@ -295,7 +295,10 @@ public class LlmUsageRecorder {
         boolean settled = row.getCallState() == UsageCallState.SETTLED;
         if (!open && !settled) return false;
         if (usage == null) {
-            if (!open) return false;
+            if (!open) {
+                usageRepository.recordEnd(callId, workspaceId);
+                return false;
+            }
             usageRepository.measure(
                     callId,
                     workspaceId,

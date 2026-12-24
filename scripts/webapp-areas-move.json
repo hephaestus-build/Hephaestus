@@ -7,7 +7,6 @@
 			"use-leave-workspace",
 			"use-login-navigation",
 			"use-operator-statement",
-			"use-own-support-shares",
 			"use-passkey-settings",
 			"use-personal-ai-scope",
 			"use-sign-in-providers"
@@ -176,16 +175,14 @@
 		"practice-trace": ["RecordTable"]
 	},
 	"mentor": {
-		"components": ["admin/support-shares", "conversation", "support-share"],
+		"components": ["conversation"],
 		"hooks": [
 			"conversation-cache",
 			"use-conversation",
 			"use-conversation-live",
-			"use-conversation-read",
-			"use-support-share"
+			"use-conversation-read"
 		],
 		"lib": [
-			"carried-pages",
 			"composer-drafts",
 			"conversation-copy",
 			"conversation-entry",

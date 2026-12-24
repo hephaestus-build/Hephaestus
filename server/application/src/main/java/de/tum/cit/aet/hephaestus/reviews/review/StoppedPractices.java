@@ -1,0 +1,84 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * What stops the reviews of the practices that Hephaestus reviews, by the rules that stop them: {@link ReviewGate}'s
+ * for the workspace and for a practice's definition, and the review model that {@link ReviewPlanner} asks for. A
+ * practice that people or nobody review is not stopped: an admin chose that. What a definition stops is a review of an
+ * item of the practice's kind: a scan can still select the practice for the files of a repository.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class StoppedPractices {
+    /** A client reads a health report as one answer, so a problem names a few practices and counts all of them. */
+    static final int NAMED = 20;
+
+    private final WorkspaceQueries workspaces;
+    private final ReviewGate gate;
+    private final PracticeItemOptions items;
+    private final ReviewModelBindings models;
+
+    List<Problem> problems(long workspaceId, List<PracticeFacts> inUse) {
+        var descriptors = items.all().stream().collect(Collectors.toMap(ItemDescriptor::kind, Function.identity()));
+        var reviewed = new ArrayList<String>();
+        var fromActivity = new ArrayList<String>();
+        var onlyOnRequest = new ArrayList<String>();
+        var unoffered = new ArrayList<String>();
+        var uncapturable = new ArrayList<String>();
+        for (var practice : inUse) {
+            var refusal =
+                    gate.refusal(practice, descriptors.get(practice.kind())).orElse(null);
+            if (refusal == TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS) continue;
+            reviewed.add(practice.slug());
+            (gate.startsFromActivity(practice) ? fromActivity : onlyOnRequest).add(practice.slug());
+            if (refusal == TrialRefusal.UNOFFERED_CAPABILITIES) unoffered.add(practice.slug());
+            if (refusal == TrialRefusal.UNCAPTURABLE_READS) uncapturable.add(practice.slug());
+        }
+        if (reviewed.isEmpty()) return List.of();
+
+        var problems = new ArrayList<Problem>();
+        var workspace = workspaces.findById(workspaceId).orElseThrow();
+        boolean activity = gate.refusal(workspace, ReviewOrigin.EVENT).isEmpty();
+        boolean request = gate.refusal(workspace, ReviewOrigin.REQUEST).isEmpty();
+        if (!request) {
+            var off = activity ? onlyOnRequest : reviewed;
+            if (!off.isEmpty()) problems.add(problem(Code.REVIEWS_OFF, Severity.WARNING, off));
+        } else if (!activity && !fromActivity.isEmpty()) {
+            problems.add(problem(Code.AUTOMATIC_REVIEWS_OFF, Severity.WARNING, fromActivity));
+        }
+        // The model for work of nobody in particular: without it, no person's work has one either.
+        var model = models.models(workspaceId, Collections.singletonList(null)).getFirst();
+        if (model.model() == null) problems.add(problem(Code.NO_MODEL, Severity.CRITICAL, reviewed));
+        if (!unoffered.isEmpty()) problems.add(problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, unoffered));
+        if (!uncapturable.isEmpty()) problems.add(problem(Code.UNCAPTURABLE_READS, Severity.WARNING, uncapturable));
+        return problems;
+    }
+
+    private static Problem problem(Code code, Severity severity, List<String> slugs) {
+        return new Problem(
+                code,
+                severity,
+                new StoppedPracticesEvidenceDTO(
+                        slugs.size(), slugs.stream().limit(NAMED).toList()),
+                "list_practices");
+    }
+}

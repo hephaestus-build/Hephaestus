@@ -289,6 +289,22 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
 
+### practice-has-review-history
+
+The practice has recorded review history, so it cannot be deleted. A finished trial counts as review history. To stop the practice, use **Stop practice**.
+
+### practice-not-a-draft
+
+The practice is in use, and the request needs a draft practice.
+
+### practice-slug-conflict
+
+A practice in the workspace already has this slug. A draft practice holds its slug too.
+
+### practice-version-changed
+
+The practice changed after the client read it. `currentVersionId` names its current version. Read the practice again, then repeat the change.
+
 ### public-address-not-confirmed
 
 HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.

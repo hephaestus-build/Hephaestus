@@ -305,12 +305,6 @@ export function commandList({
 			"access requests",
 		]);
 		page(
-			"support-shares",
-			"Support shares",
-			group,
-			linkOptions({ to: "/admin/support-shares", search }),
-		);
-		page(
 			"research-datasets",
 			"Research datasets",
 			group,

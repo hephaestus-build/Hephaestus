@@ -1,6 +1,5 @@
 import {
 	CopyIcon,
-	LifeBuoyIcon,
 	MessageSquareReplyIcon,
 	ThumbsDownIcon,
 	ThumbsUpIcon,
@@ -27,8 +26,6 @@ export interface MessageActionsProps {
 	onReply?: () => void;
 	/** Offered on the developer's own messages. */
 	onDelete?: () => void;
-	/** Offered on a question and its answers: shares them with one instance admin, after a preview. */
-	onShareWithSupport?: () => void;
 }
 
 function Action({
@@ -110,7 +107,6 @@ export function MessageActions({
 	vote,
 	onReply,
 	onDelete,
-	onShareWithSupport,
 }: MessageActionsProps) {
 	return (
 		<div className="flex flex-row gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 no-hover:opacity-100">
@@ -140,11 +136,6 @@ export function MessageActions({
 			{onReply && (
 				<Action subject={subject} label="Reply in thread" onClick={onReply}>
 					<MessageSquareReplyIcon />
-				</Action>
-			)}
-			{onShareWithSupport && (
-				<Action subject={subject} label="Share with support" onClick={onShareWithSupport}>
-					<LifeBuoyIcon />
 				</Action>
 			)}
 			{onDelete && (

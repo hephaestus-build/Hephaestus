@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
@@ -474,7 +475,9 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409)
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PRACTICE_NOT_A_DRAFT.uri().toString());
     }
 
     @Test

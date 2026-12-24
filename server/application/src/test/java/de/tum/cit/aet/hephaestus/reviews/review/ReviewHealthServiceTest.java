@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetE
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
@@ -50,9 +52,10 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final PracticeReviewSettingsService settings = mock(PracticeReviewSettingsService.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
+    private final StoppedPractices stopped = mock(StoppedPractices.class);
     private final DefaultListableBeanFactory dispatch = new DefaultListableBeanFactory();
     private final ReviewHealthService health = new ReviewHealthService(
-            queue, timing, settings, practices, modes, dispatch.getBeanProvider(ReviewDispatchHolds.class));
+            queue, timing, settings, practices, modes, stopped, dispatch.getBeanProvider(ReviewDispatchHolds.class));
 
     @BeforeEach
     void startWithoutProblems() {
@@ -153,6 +156,21 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportWhatStopsThePracticesInUse() {
+        var inUse = List.of(ReviewTestData.practice(WORKSPACE, 1, "waits-for-a-model"));
+        when(practices.inUse(WORKSPACE)).thenReturn(inUse);
+        when(modes.effectiveModes(WORKSPACE, List.of(1L))).thenReturn(Map.of(1L, FeedbackMode.AUTOMATIC));
+        var noModel = new Problem(
+                Code.NO_MODEL,
+                Severity.CRITICAL,
+                new StoppedPracticesEvidenceDTO(1, List.of("waits-for-a-model")),
+                "list_practices");
+        when(stopped.problems(WORKSPACE, inUse)).thenReturn(List.of(noModel));
+
+        assertThat(health.health(CONTEXT, READER)).containsExactly(noModel);
+    }
+
+    @Test
     void shouldReportDeliveryOnlyWhilePaused() {
         assertThat(health.health(CONTEXT, READER)).isEmpty();
         settings(PracticeDeliveryStatus.PAUSED, 1, 2);
@@ -188,10 +206,11 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAStoppedPracticeOutOfTheFeedbackOffProblem() {
+    void shouldLeaveAStoppedPracticeOutOfTheHealthProblems() {
+        var active = ReviewTestData.practice(WORKSPACE, 1, "off");
         when(practices.inUse(WORKSPACE))
                 .thenReturn(List.of(
-                        ReviewTestData.practice(WORKSPACE, 1, "off"),
+                        active,
                         ReviewTestData.stopped(ReviewTestData.practice(WORKSPACE, 2, "stopped"))));
         lenient()
                 .when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L)))
@@ -201,6 +220,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(1, 1), "list_practices"));
+        verify(stopped).problems(WORKSPACE, List.of(active));
     }
 
     @Test

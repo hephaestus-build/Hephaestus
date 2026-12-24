@@ -5,16 +5,15 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeCatalogController;
-import de.tum.cit.aet.hephaestus.practices.PracticeEditedInRepositoryException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,12 +74,11 @@ class RemovePracticeTool implements McpTool {
         String slug = McpTools.requiredString(arguments, "slug");
         try {
             practices.deletePractice(WorkspaceContextHolder.getContext(), slug);
-        } catch (PracticeEditedInRepositoryException refused) {
-            throw refused;
         } catch (ResponseStatusException refused) {
-            if (refused.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
+            if (ProblemType.PRACTICE_HAS_REVIEW_HISTORY
+                    .uri()
+                    .equals(refused.getBody().getType())) {
+                throw ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
                         "This practice has recorded review history, such as a finished trial, and cannot be"
                                 + " deleted. Stop it instead with set_practice_state.",
                         refused);

@@ -151,7 +151,7 @@ Never write cleanup that another test depends on having run.
   `@RequireWorkspaceAdminMembership` for staff reads of review records,
   `@PreAuthorize("hasAuthority('app_admin')")` for instance-admin routes.
   No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
-  and `docs/contributor/instance-admin.mdx` § Support shares has its one exception. Admin mutations declare
+  and `docs/contributor/instance-admin.mdx` § Private content explains it. Admin mutations declare
   `@Audited` or `@AuditExempt` — an ArchUnit rule enforces it.
 - Express lifecycle transitions as HTTP methods (`PATCH /workspaces/{slug}/status`), not RPC verbs.
 - Every error is an RFC-7807 `ProblemDetail` produced by a `@RestControllerAdvice` — the rules are in

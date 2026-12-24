@@ -26,6 +26,11 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     public enum Code {
         QUEUE_STALLED,
         QUEUE_HELD_FOR_BUDGET,
+        REVIEWS_OFF,
+        AUTOMATIC_REVIEWS_OFF,
+        NO_MODEL,
+        UNOFFERED_CAPABILITIES,
+        UNCAPTURABLE_READS,
         DELIVERY_PAUSED,
         FEEDBACK_OFF,
         NOTHING_IN_SCOPE
@@ -42,6 +47,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             oneOf = {
                 QueueStallEvidenceDTO.class,
                 QueueBudgetEvidenceDTO.class,
+                StoppedPracticesEvidenceDTO.class,
                 DeliveryEvidenceDTO.class,
                 FeedbackModeEvidenceDTO.class,
                 ScopeEvidenceDTO.class
@@ -49,6 +55,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     public sealed interface Evidence
             permits QueueStallEvidenceDTO,
                     QueueBudgetEvidenceDTO,
+                    StoppedPracticesEvidenceDTO,
                     DeliveryEvidenceDTO,
                     FeedbackModeEvidenceDTO,
                     ScopeEvidenceDTO {}
@@ -84,6 +91,16 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
 
     public record QueueBudgetEvidenceDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long heldForBudget) implements Evidence {}
+
+    public record StoppedPracticesEvidenceDTO(
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "How many practices the problem stops, of those that Hephaestus reviews")
+            long practicesStopped,
+
+            @Schema(description = "The slugs of the first 20 of them") @NonNull
+            List<String> slugs)
+            implements Evidence {}
 
     public record DeliveryEvidenceDTO(@NonNull PracticeDeliveryStatus deliveryStatus) implements Evidence {}
 

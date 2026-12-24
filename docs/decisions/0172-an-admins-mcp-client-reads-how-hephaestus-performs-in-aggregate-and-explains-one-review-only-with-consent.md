@@ -108,10 +108,22 @@ Every problem is about Hephaestus's operation or the workspace's configuration, 
 | --- | --- | --- |
 | `QUEUE_STALLED` | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService` |
 | `QUEUE_HELD_FOR_BUDGET` | reviews are held for budget | `ReviewQueueService` |
+| `REVIEWS_OFF` | no review of the named practices can start: practice reviews or both switches are off, or requested reviews are off and the practice names no review event | `ReviewGate` |
+| `AUTOMATIC_REVIEWS_OFF` | work activity starts no review of the named practices, which have a review event, but requested, scheduled and backfill reviews start | `ReviewGate` |
+| `NO_MODEL` | no review model is ready for work of nobody in particular, so no person's work has one either | `ReviewModelBindings` |
+| `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists | `ReviewGate` |
+| `UNCAPTURABLE_READS` | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts | `ReviewGate` |
 | `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its published results | `PracticeInsightService` (decision 2) |
 | `DELIVERY_PAUSED` | feedback delivery is paused | `PracticeReviewSettingsService` (`deliveryStatus`) |
 | `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
 | `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `PracticeReviewSettingsService` (`scopeSummary`) |
+
+Five codes tell an admin what stops the reviews of a practice: `REVIEWS_OFF`, `AUTOMATIC_REVIEWS_OFF`, `NO_MODEL`, `UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS`.
+Their evidence counts the practices that the problem stops and names the first 20 by slug.
+`StoppedPractices` asks the gate and the model binding of review planning, and it states no rule of its own.
+`UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS` are about reviews of an item of the practice's kind. A scan of repository files can still select such a practice, and the report does not check the sources of a scan.
+These codes count only a practice in use that Hephaestus reviews. A practice that people or nobody review is an admin's choice, not a problem.
+A single practice with feedback mode Off is also a choice, and `list_practices` shows it.
 
 A threshold is a constant in `ReviewHealthService`, not configuration.
 A rule that needs a fact that no service computes, such as the runs of one practice that failed, waits for that fact. It does not add a store.
@@ -182,6 +194,7 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 
 - `McpInsightToolsIntegrationTest` checks workspace isolation, admin access and the absence of person fields. It rejects review, item and person filters and checks that the queue head omits `progress`.
 - `ReviewHealthServiceTest` checks the thresholds in decision 4. A hidden review can contribute to a stall without revealing when its wait began.
+- `StoppedPracticesTest` uses the real gate. It fails when the report leaves out a practice that a switch, a missing model or its definition stops, or names a practice that the same cause does not stop.
 - `McpListToolSizeTest` checks that the queue, timing and health results fit the 16 KiB limit.
 
 Not enforced. The changes that add practice insights and `explain_review` must add the checks below before either tool ships.
