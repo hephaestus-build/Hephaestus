@@ -754,8 +754,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         })
                         .documentSource(new ResourceDocumentSource(new ClassPathResource("graphql/github/operations/")))
                         .build());
-        var properties = mock(GitHubSyncProperties.class);
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
+        var timeout = Duration.ofSeconds(2);
+        var properties = new GitHubSyncProperties(timeout, timeout, timeout, Duration.ZERO, Duration.ofMinutes(5), 10);
         var service = new GitHubRepositorySyncService(
                 clients,
                 observations,

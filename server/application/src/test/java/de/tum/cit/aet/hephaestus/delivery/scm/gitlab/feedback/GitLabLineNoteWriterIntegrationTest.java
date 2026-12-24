@@ -30,13 +30,14 @@ import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -82,11 +83,12 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 workspace.getId(),
                 reviewId);
         var source = mock(ItemSource.class);
-        var snapshot = mock(ItemSnapshot.class);
         when(source.supports(any())).thenReturn(true);
-        when(source.pin(any(), any())).thenReturn(snapshot);
-        when(snapshot.integration())
-                .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L));
+        when(source.pin(any(), any()))
+                .thenAnswer(call -> ItemFixtures.snapshot(call.getArgument(0), Map.of())
+                        .version(call.getArgument(1))
+                        .integration(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L))
+                        .build());
         var resolution = new FeedbackTargetResolver(
                 basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)));
         assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))

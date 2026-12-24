@@ -163,15 +163,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /**
      * Reads that are gone for everyone while team mentoring is off: each answers 404 to a reader it answered while on,
      * the same to every admin, in the team or not. They say that team projects are not available, which an empty
-     * answer could not: the team project lists, and the admin's reads of a project's work end and of the workspace's
-     * team work retention.
+     * answer could not: the admin's reads of a project's work end and of the workspace's team work retention. The team
+     * project lists stay, so people can still leave a team and an admin can still remove them.
      */
-    private static final Set<String> GONE_WHILE_OFF = Set.of(
-            W + "/team-projects/mine",
-            W + "/admin/team-projects",
-            W + "/admin/team-projects/{teamId}/join-link",
-            W + "/admin/team-projects/{teamProjectId}/work-end",
-            W + "/admin/team-work/retention");
+    private static final Set<String> GONE_WHILE_OFF =
+            Set.of(W + "/admin/team-projects/{teamProjectId}/work-end", W + "/admin/team-work/retention");
 
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -191,7 +187,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "/admin/practice-catalog/practices/{slug}/release",
                     "The instance's practice catalog; no review content."),
-            Map.entry("/admin/support-shares/{shareId}", "Instance admin only: no reader of this sweep reaches it."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
             Map.entry("/public/usage/{period}", "Instance-wide counts that never name a review (ADR 0125)."),
@@ -310,9 +305,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
-            Map.entry(
-                    "/user/support-shares",
-                    "SupportShareDTO: a share's recipient, state and times, with no message text."),
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
@@ -1229,7 +1221,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         Workspace course = scenario.workspace();
         long ws = Objects.requireNonNull(course.getId());
-        // Team content exists only in a workspace with team mentoring on; off, every team route answers 404 to all.
+        // The routes serve team content only in a workspace with team mentoring on.
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", ws);
         long adminMember = account(course, WorkspaceRole.ADMIN);
         long adminOutside = account(course, WorkspaceRole.ADMIN);

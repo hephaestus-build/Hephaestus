@@ -15,21 +15,13 @@ import {
 	type ResultRow,
 	type ReadyContext,
 	type ReviewContext,
-	THE_PAGE,
 	type WorkComment,
 	type WorkFeedback,
 	type WorkspaceChoice,
-	type WorkSubject,
 } from "~/shared/review-context";
 import { OLDEST_SERVER_VERSION, serverTooOldText } from "~/shared/server-version";
 import { workLinks } from "~/shared/web-app-links";
-import {
-	listTarget,
-	parseListPage,
-	parseWorkPage,
-	type WorkPage,
-	workPageLabel,
-} from "~/shared/work-url";
+import { parseWorkPage, type WorkPage, workPageLabel } from "~/shared/work-url";
 
 /** The slices of `AuthenticatedApi` that the reads use, so a test can stand in for the server. */
 export interface SessionApi {
@@ -100,34 +92,7 @@ async function assertSamePage(
 	await env.api.assertCurrent();
 }
 
-/** A list's address as the tab showed it, filters and page included; only the fragment is ignored. */
-function listAddress(tabUrl: string): string {
-	const url = new URL(tabUrl);
-	url.hash = "";
-	return url.href;
-}
-
-/**
- * Reads the tab again and fails `stale` unless it still shows the very list the row was on: another
- * filter or page of the same repository is another list, and its rows are not this one's.
- */
-async function assertSameList(
-	env: ContextEnvironment<SessionApi>,
-	tabId: number,
-	address: string,
-): Promise<void> {
-	const current = await env.tabUrl(tabId);
-	if (
-		current === undefined ||
-		parseListPage(current) === undefined ||
-		listAddress(current) !== address
-	) {
-		throw stale();
-	}
-	await env.api.assertCurrent();
-}
-
-/** The work a request is about, and the check that the tab still shows it — or its list. */
+/** The work a request is about, and the check that the tab still shows it. */
 interface Located {
 	page: WorkPage;
 	stillThere: () => Promise<void>;
@@ -135,34 +100,19 @@ interface Located {
 
 export type ReadyItemContext = Omit<ReadyContext, "trace" | "fetchedAt">;
 
-/**
- * Which work a request is about, from the tab's actual address and nothing the frame says, except
- * which row of the tab's list: a list row counts only when it is exactly a canonical work address of
- * that same repository and kind.
- */
+/** Which work a request is about, from the tab's actual address and nothing the frame says. */
 async function locate(
 	env: ContextEnvironment<SessionApi>,
 	tabId: number,
-	subject: WorkSubject,
 ): Promise<Located | undefined> {
-	const tabUrl = await env.tabUrl(tabId);
-	if (subject.kind === "page") {
-		const page = parseWorkPage(tabUrl);
-		return page === undefined
-			? undefined
-			: { page, stillThere: async () => assertSamePage(env, tabId, page) };
-	}
-	const list = parseListPage(tabUrl);
-	const page = list === undefined ? undefined : listTarget(list, subject.url);
-	if (tabUrl === undefined || page === undefined) {
-		return undefined;
-	}
-	const address = listAddress(tabUrl);
-	return { page, stillThere: async () => assertSameList(env, tabId, address) };
+	const page = parseWorkPage(await env.tabUrl(tabId));
+	return page === undefined
+		? undefined
+		: { page, stillThere: async () => assertSamePage(env, tabId, page) };
 }
 
 /**
- * What Hephaestus knows about the work in one tab, or in one row of the list the tab shows. The
+ * What Hephaestus knows about the work in one tab. The
  * address goes to the server once; it answers for each workspace of the account that knows the work.
  * Two workspaces that both know it are a choice for the reader — never silently the first.
  */
@@ -170,9 +120,8 @@ export async function resolveContext(
 	env: ContextEnvironment,
 	tabId: number,
 	requestedSlug?: string,
-	subject: WorkSubject = THE_PAGE,
 ): Promise<ReviewContext> {
-	const resolved = await resolveLocated(env, tabId, requestedSlug, subject, async (url) =>
+	const resolved = await resolveLocated(env, tabId, requestedSlug, async (url) =>
 		env.reads.work(env.api, url),
 	);
 	if (resolved.located === undefined) {
@@ -198,10 +147,9 @@ async function resolveLocated(
 	env: ContextEnvironment,
 	tabId: number,
 	requestedSlug: string | undefined,
-	subject: WorkSubject,
 	read: ContextApi["work"],
 ): Promise<LocatedContext> {
-	const located = await locate(env, tabId, subject);
+	const located = await locate(env, tabId);
 	if (located === undefined) {
 		return { context: { status: "unsupported-page" } };
 	}
@@ -282,20 +230,15 @@ export interface ReadyFence {
 /**
  * Resolves afresh in the requested workspace, for an action on the work. The returned fence re-reads
  * the tab immediately before replying, so an action never reaches work the tab has navigated away
- * from — or a row of a list it has left.
+ * from.
  */
 export async function requireReady(
 	env: ContextEnvironment,
 	tabId: number,
 	workspaceSlug: string,
-	subject: WorkSubject = THE_PAGE,
 ): Promise<ReadyFence> {
-	const { context, located } = await resolveLocated(
-		env,
-		tabId,
-		workspaceSlug,
-		subject,
-		async (url) => env.api.work(url),
+	const { context, located } = await resolveLocated(env, tabId, workspaceSlug, async (url) =>
+		env.api.work(url),
 	);
 	if (context.status === "consent-required") {
 		throw consentRequired();
@@ -328,9 +271,8 @@ async function requireWork(
 	env: ContextEnvironment<DetailsApi>,
 	tabId: number,
 	workspaceSlug: string,
-	subject: WorkSubject = THE_PAGE,
 ) {
-	const located = await locate(env, tabId, subject);
+	const located = await locate(env, tabId);
 	if (located === undefined) {
 		throw stale();
 	}
@@ -470,9 +412,8 @@ export async function workFeedback(
 	env: ContextEnvironment<DetailsApi>,
 	tabId: number,
 	workspaceSlug: string,
-	subject: WorkSubject = THE_PAGE,
 ): Promise<WorkFeedback> {
-	const { item, pageUrl, stillShowing } = await requireWork(env, tabId, workspaceSlug, subject);
+	const { item, pageUrl, stillShowing } = await requireWork(env, tabId, workspaceSlug);
 	const answer = await env.api.workFeedback(workspaceSlug, pageUrl);
 	requireOnlyThisItem([answer.item?.id], item.id);
 	await stillShowing();

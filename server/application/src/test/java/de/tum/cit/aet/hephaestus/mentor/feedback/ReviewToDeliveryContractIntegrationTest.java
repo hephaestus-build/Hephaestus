@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.Application;
@@ -1489,6 +1488,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldRecordThePeopleOfItsJobsOnThePrivateFeedbackOfTheReviewsOwnComposer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             acceptsQuestions(review.work().reviewed().workspace());
+            // A note waits only for a person whom Hephaestus can answer.
+            mayHaveMentor(review);
             var response = admitStaged(review.identity(), request(review));
             var result = response.admitted().getFirst();
             var support = List.of(new FeedbackCompositionTrace.Support(
@@ -2680,8 +2681,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The mentor's work-place decision runs with no personal context: a canary in the author's advice, mentor memory,
-     * goal and conversation is absent from its input, the prompt that is the whole of the provider request. The review
+     * The mentor's work-place decision runs with no personal context: a canary in the author's mentor memory, goal
+     * and conversation is absent from its input, the prompt that is the whole of the provider request. The review
      * has a Not met public result, so the mentor has something to say.
      */
     @Test
@@ -2715,7 +2716,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /**
      * The mentor writes for a person on the terms of their review, also on a model that their own choice does not name
      * (ADR 0160, amendment of 2026-12-23). So the request for their practice page holds nothing that only the person's
-     * conversations with Hephaestus know: no advice, no memory, no goal and no message.
+     * conversations with Hephaestus know: no memory, no goal and no message.
      */
     @Test
     void shouldKeepWhatAPersonWithoutAChoiceToldTheMentorOutOfTheirPracticePagesRequest() {
@@ -2865,8 +2866,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A canary in the author's advice, mentor memory, goal and conversation, written as the table owner, which
-     * row-level security does not limit.
+     * A canary in the author's mentor memory, goal and conversation, written as the table owner, which row-level
+     * security does not limit.
      */
     private void seedPrivateContext(ClaimedReview review, String canary) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -2876,19 +2877,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)
                 ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words
                 """, account, UUID.randomUUID(), canary + "-goal");
-        long practice = Objects.requireNonNull(owner.queryForObject(
-                "SELECT id FROM practice WHERE workspace_id=? ORDER BY id LIMIT 1", Long.class, workspace));
-        UUID advice = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO practice_advice (id, workspace_id, person_account_id, practice_id, state, version,
-                    latest_revision, created_at)
-                VALUES (?, ?, ?, ?, 'CURRENT', 1, 1, now())
-                """, advice, workspace, account, practice);
-        owner.update("""
-                INSERT INTO practice_advice_revision (id, workspace_id, person_account_id, advice_id, number, text,
-                    review_id, cited_count, source_count, written_at)
-                VALUES (?, ?, ?, ?, 1, ?, ?, 1, 1, now())
-                """, UUID.randomUUID(), workspace, account, advice, canary + "-advice", review.reviewId());
         UUID conversation = UUID.randomUUID();
         owner.update("""
                 INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)
@@ -4794,8 +4782,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var ended = completedCompositionAwaitingReadback(review);
             // An ended run's attempt is final, so the release reads a limit that even a first attempt exceeds.
-            var capacity = spy(context.getBean(AgentCapacityProperties.class));
-            when(capacity.reviewRetries()).thenReturn(-1);
+            var limits = context.getBean(AgentCapacityProperties.class);
+            var capacity = new AgentCapacityProperties(
+                    limits.leaseTtl(),
+                    limits.turnLeaseTtl(),
+                    limits.turns(),
+                    limits.leaseRenewal(),
+                    -1,
+                    limits.bandAging(),
+                    limits.permitAging(),
+                    limits.sandboxStart(),
+                    limits.sandboxIdle(),
+                    limits.conversationSandboxIdle(),
+                    limits.modelOutageWindow());
             var release = new CompositionInputsRelease(
                     jobs,
                     new ReviewCompositionContinuation(

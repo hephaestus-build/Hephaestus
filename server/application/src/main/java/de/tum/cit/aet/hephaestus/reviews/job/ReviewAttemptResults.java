@@ -206,13 +206,13 @@ public class ReviewAttemptResults {
             return null;
         }
         if (ResultAdmissionService.isAdmitted(measured) && reviewRuns.composes(measured)) {
-            boolean handedOn =
-                    outputs.handOnToCompose(jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result));
+            boolean handedOn = outputs.handOnToCompose(
+                    jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result, receivedAt));
             if (unprepared) workspaceUnprepared(job, handedOn ? "STAGED_KEPT" : "OWNERSHIP_LOST");
             return null;
         }
 
-        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result);
+        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result, receivedAt);
         if (terminalStatus != null) forgetCompositionInputs(job);
         if (unprepared) workspaceUnprepared(job, terminalStatus == null ? "OWNERSHIP_LOST" : terminalStatus.name());
         return terminalStatus;

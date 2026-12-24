@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -60,6 +61,11 @@ class SlackNoticeAdapter implements ActionAdapter {
                 team,
                 new SlackPostAdapter.Destination(notice.channelId(), notice.threadTs(), notice.messageTs(), null),
                 message -> SlackConversationPosts.isNoticeOf(message, check.deliveryKey()));
+    }
+
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WITHHELD;
     }
 
     @Override

@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeper;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -15,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -265,9 +263,8 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         UUID request =
                 service.preview(administrator, person, List.of()).request().getId();
         delivery.deliver(request, administrator);
-        var act = mock(PersonAct.class);
-        when(act.requireSelf()).thenReturn(person);
-        String export = new String(delivery.render(request, act).orElseThrow(), StandardCharsets.UTF_8);
+        String export = new String(
+                delivery.render(request, PersonActFixture.self(person)).orElseThrow(), StandardCharsets.UTF_8);
 
         assertThat(export)
                 .contains("own words", own.getDocumentId())

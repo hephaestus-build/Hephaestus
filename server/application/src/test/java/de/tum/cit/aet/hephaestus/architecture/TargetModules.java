@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.RELEASED_MIGRATIONS;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -74,11 +73,9 @@ record TargetModules(List<String> order, Set<String> closed, Map<String, String>
         return lineOf(type).map(packages::get).filter(order::contains);
     }
 
-    /** The classes that start the server and the released migrations belong to no module. */
+    /** The classes that start the server belong to no module. */
     static boolean belongsToNoModule(String type) {
-        String name = type.substring(BASE_PACKAGE.length() + 1);
-        int dot = name.indexOf('.');
-        return dot < 0 || RELEASED_MIGRATIONS.contains(name.substring(0, dot));
+        return type.indexOf('.', BASE_PACKAGE.length() + 1) < 0;
     }
 
     boolean isBelow(String lower, String higher) {

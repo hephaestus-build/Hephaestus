@@ -156,6 +156,12 @@ The account that sent the request is not active, so it cannot approve an editor'
 
 The account picked too many wrong pairing codes. `Retry-After` tells when it can try again.
 
+### budget-choice-required
+
+A monthly LLM budget request did not make one choice. The answer is 422, and nothing changed.
+Send `monthlyBudgetUsd` with an amount for a limit, or `"unlimited": true` without an amount for no limit.
+A null amount alone does not remove a limit.
+
 ### journal-pending
 
 The server accepted a privacy change and put the affected data on hold. It returns `503` while
@@ -288,6 +294,22 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `reason` says why it cannot answer: `DISABLED`, `PRICE_INCOMPLETE` or `LIMITS_UNKNOWN`.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
+
+### practice-has-review-history
+
+The practice has recorded review history, so it cannot be deleted. A finished trial counts as review history. To stop the practice, set **Reviewed by** to **Nobody**.
+
+### practice-not-a-draft
+
+The practice is in use, and the request needs a draft practice.
+
+### practice-slug-conflict
+
+A practice in the workspace already has this slug. A draft practice holds its slug too.
+
+### practice-version-changed
+
+The practice changed after the client read it. `currentVersionId` names its current version. Read the practice again, then repeat the change.
 
 ### public-address-not-confirmed
 

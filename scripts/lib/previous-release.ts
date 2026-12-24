@@ -59,7 +59,7 @@ export function latestReleaseOf(head: string): string | undefined {
 	return latestRelease(tags("--merged", head, "--list", "v*"), tags("--points-at", head));
 }
 
-/** The release of the 1.0 baseline, where the 1.0 release history starts. */
+/** The first release candidate of 1.0, where the 1.0 release history starts. */
 export const BASELINE_RELEASE = "v1.0.0-rc.1";
 
 /**

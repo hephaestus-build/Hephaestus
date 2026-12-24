@@ -75,6 +75,13 @@ public class ScriptRun {
     @Column(name = "error", length = 500)
     private @Nullable String error;
 
+    /**
+     * When the practice started, by the server's clock. {@code null} when it did not start, when it was cut off before it
+     * ended, when no report says when, and for a row from before this column.
+     */
+    @Column(name = "started_at")
+    private @Nullable Instant startedAt;
+
     @Column(name = "duration_ms")
     private @Nullable Integer durationMs;
 
@@ -90,6 +97,7 @@ public class ScriptRun {
             @Nullable JsonNode calls,
             Instant finishedAt,
             @Nullable String error,
+            @Nullable Instant startedAt,
             @Nullable Integer durationMs) {
         this.id = new Id(jobId, attempt, practiceId);
         this.workspaceId = workspaceId;
@@ -100,6 +108,7 @@ public class ScriptRun {
         this.calls = calls == null ? null : calls.deepCopy();
         this.finishedAt = finishedAt;
         this.error = error;
+        this.startedAt = startedAt;
         this.durationMs = durationMs;
         if (workspaceId <= 0 || practiceId <= 0 || practiceVersionId <= 0 || attempt < 0) {
             throw new IllegalArgumentException("Invalid script execution identity");

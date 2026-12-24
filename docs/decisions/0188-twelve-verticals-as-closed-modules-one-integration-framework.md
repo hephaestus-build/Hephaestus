@@ -255,3 +255,8 @@ Reconsider a separate Feedback module if a second producer of feedback appears b
 - [Parnas, On the Criteria To Be Used in Decomposing Systems into Modules](https://experts.mcmaster.ca/scholarly-works/2169027) motivates keeping changeable storage decisions behind the responsible module.
 - [Spring Modulith verification](https://docs.spring.io/spring-modulith/reference/verification.html) defines the checks for cycles, exposed interfaces and permitted dependencies.
 - [Backstage extension points](https://backstage.io/docs/backend-system/architecture/extension-points/) show how the module being extended publishes a contract. Hephaestus can do this with ordinary Spring beans.
+
+## Update — 2026-12-23: no migration class stays outside its module
+
+[ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) removed the released changelogs that named the eight classes in `core` and `integration`, so those classes are gone.
+`src/migrations/java` stays: a changelog that reached main still names each class in it. A migration class belongs to the module that owns the rows.

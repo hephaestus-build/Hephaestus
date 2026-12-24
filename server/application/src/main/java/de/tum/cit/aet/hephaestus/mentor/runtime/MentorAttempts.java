@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -146,7 +145,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     workClass,
                     leased.get().getEpoch(),
                     token,
-                    leased.get().getLeasedUntil()));
+                    leased.get().getLeasedUntil(),
+                    leased.get().getClaims() >= MentorAttempt.MAX_CLAIMS));
         }
         // After the request locks above, so the claim keeps the request before the attempt.
         var _ = attempts.endStaleOrSkip(account);
@@ -186,6 +186,18 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         .isEmpty()) return false;
         return attempts.renew(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
                 == 1;
+    }
+
+    /**
+     * Gives back the claim of a lease whose call the provider or the gateway did not answer, so an outage ends the
+     * request only at its deadline. The lease stays: the next claim waits until it lapses.
+     */
+    @Transactional
+    public void returnClaim(AttemptLease lease) {
+        long account = lease.accountId();
+        owners.ofJob(account);
+        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return;
+        var _ = attempts.returnClaim(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
     }
 
     /**
@@ -237,8 +249,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
             var settlement = Settlement.of(row, state, reason, null);
             if (!settle(account, row, settlement)) continue;
             settled++;
-            // A review whose work was stored ends answered: the outage ended only its page.
-            exhausted.ended(new ReviewScope.Personal(account), Objects.requireNonNull(settlement.reason()));
             // A review writes nothing for the person here: it only reports that the work gets nothing more.
             if (rules != null && (writable || kind == MentorRequest.Kind.REVIEW)) rules.settled(row, state);
         }
@@ -637,7 +647,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         var found = attempts.dispatchTarget(account, credential.attemptId());
         if (found.isEmpty()) return false;
         var target = found.get();
-        var audience = audience(target);
+        var audience = new Audience(
+                Transport.valueOf(target.getAudienceTransport()),
+                target.getAudienceConnectionId(),
+                target.getAudienceContainerId(),
+                target.getAudienceThreadRoot());
         boolean checked = switch (audience.transport()) {
             case SLACK -> true;
             // No intake opens an app question yet. It refuses until the app intake (A1) brings its own checks.
@@ -740,14 +754,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private boolean storeShowsDeleted(DispatchTarget target) {
         return evidence.deleted(
                 target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
-    }
-
-    static Audience audience(DispatchTarget request) {
-        return new Audience(
-                Transport.valueOf(request.getAudienceTransport()),
-                request.getAudienceConnectionId(),
-                request.getAudienceContainerId(),
-                request.getAudienceThreadRoot());
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */

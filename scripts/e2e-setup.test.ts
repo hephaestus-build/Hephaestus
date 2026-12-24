@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
-import { definePractices, replaceScmToken } from "./e2e-setup.ts";
+import { definePractices, ensureProviderBudget, replaceScmToken } from "./e2e-setup.ts";
 import { asArray, asRecord, parseJson } from "./lib/json.ts";
 
 void test("E2E setup writes complete final definitions and preserves the optimistic version string", async () => {
@@ -74,4 +74,24 @@ void test("E2E setup replaces the token of the active connection to its own prov
 	assert.deepEqual(writes, [
 		{ method: "PUT", path: "/workspaces/test/connections/7/token", body: { token: "example" } },
 	]);
+});
+
+void test("E2E setup chooses no limit only for an unchosen provider cap", async () => {
+	for (const choice of ["NOT_CHOSEN", "LIMIT", "NO_LIMIT", "NO_LIMIT_NOT_CHOSEN_BY_PERSON"]) {
+		const writes: unknown[] = [];
+		await ensureProviderBudget(async (method, path, body) => {
+			if (method === "GET") {
+				assert.equal(path, "/workspaces/test/llm/usage");
+				return { ownProviderBudgetChoice: choice, instanceBudgetChoice: "NOT_CHOSEN" };
+			}
+			writes.push({ method, path, body });
+			return null;
+		}, "test");
+		assert.deepEqual(
+			writes,
+			choice === "NOT_CHOSEN"
+				? [{ method: "PUT", path: "/workspaces/test/llm/budget", body: { unlimited: true } }]
+				: [],
+		);
+	}
 });

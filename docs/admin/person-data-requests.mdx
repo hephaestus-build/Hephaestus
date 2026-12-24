@@ -39,7 +39,7 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 ## Answer an access request
 
 You deliver the records to the person's own data exports.
-You never receive them yourself ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
 1. [Preview the data](#preview-the-data) of the person's account.
    Add only identities that the account holds.
@@ -90,7 +90,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - **I could not confirm that every copy is gone**: the erasure completes.
      Hephaestus records that a copy can still exist.
      [Remove feedback from a provider](./remove-feedback-from-a-provider) tells when to select it.
-     An example is a Slack reply that you did not find.
+     Examples are a Slack reply that you did not find, and work that neither Hephaestus nor you can open.
      Keep the result for each copy in your incident record.
 5. Enter `ERASE`.
 6. Select **Erase data**.
@@ -125,10 +125,32 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - The provider login of a workspace that is installed on the person's own GitHub or GitLab account. It stays as the name of that workspace.
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
-A result about another developer goes only when its review copied the person's words, for example a comment on that work.
+
+A result about another developer also goes when its review copied the person's words or changes.
+An example is a comment or a commit of the person on that work.
+The copy record of the review names these people.
+It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
+
+A result whose record only marks the person stays, unless its text holds one of the person's names.
+The same rule applies to the person's mark in the record of feedback.
+
+Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
+It uses the names that it stores with the request.
+It does not find an earlier login or display name, a nickname, or a first name alone.
+It also does not find another name that the person used only on commits without a link.
+A name that is also a common word, such as "Main", can match a text about something else.
+That result then goes too.
+
+Git does not tell whether a committer also changed the commit of another author.
+So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
+The committer of a commit that a coding tool wrote counts as its author.
+
+The upgrade that adds this mark does not change earlier records.
+Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
+
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
-The feedback on a result that stays goes when the feedback's own record names the person.
+The feedback on a result that stays goes when the feedback's own record names the person without this mark.
 
 Erasing one person can still delete feedback of another developer that never used the person's words.
 This happens when the feedback has no complete record and its review read the person's words:
@@ -259,10 +281,13 @@ These limits apply:
 - A commit without a link to the person keeps their email, message and file list.
   On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
   Hephaestus asks only while it has no record of the people who contributed to the commit.
+  After an erasure removed the author, one answer of GitHub is enough.
   On GitLab, they stay.
 - One commit can hold the person more than once, for example as its author and as a co-author.
-  An entry that has an email but no link to the person can stay.
-  This happens when an entry with another role or another email has the link.
+  If the erasure removes the author, it also removes a committer with the same email, and the other way round.
+  This also applies when a later sync, push or capture brings that email.
+  A committer or author who is linked to another person stays.
+  An entry without a link to the person can stay if it is a co-author or has another email.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
@@ -505,9 +530,13 @@ After the server deletes a result, the query no longer lists its ID under `resul
 
 ### A purged workspace still holds an erased person's login
 
-**Cause:** An older release kept an erased person's login on a workspace installed on that person's own account.
-If that workspace was purged after the erasure, its slug, account login and connection names can still hold the login.
-The current release removes the login at the purge. It cannot find these older workspaces by itself.
+**Cause:** The purge of a workspace on an erased person's own account removes the login from its slug, account login and connection names.
+The purge can miss a workspace that Hephaestus did not mark. Examples:
+
+- An older release erased the person or purged the workspace.
+  The current release marks such a workspace only if GitHub reports its App installation again before the purge.
+- Someone connected the workspace to the person's account with a GitHub token after the erasure started.
+  After you purge such a workspace, do the steps below.
 
 **Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 3.
 
@@ -597,7 +626,7 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 ### A feedback copy has an unresolved provider write
 
 **Cause:** Hephaestus started to post a copy of feedback on GitHub or GitLab, and no receipt confirmed the post or proved it absent.
-The erasure cannot tell whether the comment is on the work, so it waits for the copy.
+The erasure cannot tell whether the comment is on the work, so it waits for a check of the copy.
 A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
 Feedback retention and the workspace purge wait for the copy in the same way.
 
@@ -619,22 +648,37 @@ The server log event `person_data.erasure.failed` holds the refusal in `person_d
 The refusal also names the review and the workspace of the copy.
 A person who deleted their own account sees only that an administrator must finish the deletion.
 
+When the erasure stops, Hephaestus checks the work for the comment by itself, also in a suspended workspace.
+A workspace purge that stops for the copy starts the same check.
+The check usually ends within ten minutes.
+It can prove a comment absent only one hour after the write, so it then takes longer.
+While silent mode is on, the check waits.
+
 **Fix:**
 
-1. Find the workspace from the workspace id of the listed copy.
-2. As an administrator of that workspace, open the named feedback and select **Check delivery**.
-   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
-   While the feedback says that Hephaestus is confirming whether a comment appeared, wait for that check to end.
-   If the feedback shows no **Check delivery** after that, report the ids from the refusal to the maintainers.
-3. Wait until the feedback no longer shows **Delivery unconfirmed**.
-   The check confirms the copy or proves it absent.
-   A confirmed copy then appears in the erasure report, for you to delete on the work.
-4. Select **Resume erasure…** on the stopped request.
-   While the copy is unresolved, Resume refuses and names the copy again.
+1. Wait until the check has ended, and select **Resume erasure…** on the stopped request.
+   While the check runs, Resume refuses and names the copy again.
    For a preview that you did not confirm, select **Preview data** again.
-5. The check can answer "No copy of this feedback has unknown visibility to recheck".
-   Then report the ids from the refusal to the maintainers.
+2. Read the list of copies again:
+   - The copy is gone from the list: the check proved it absent.
+   - The list shows a comment: the check found it. Delete it on the work.
+   - The line says that **Hephaestus could not check this work**: the provider gave no answer.
+     For example, GitHub suspended the app, or somebody uninstalled it.
+3. For work that Hephaestus could not check, open the link of the line.
+   Look for a comment of the Hephaestus app, and delete it.
+   A line without a link names only the copy. [Find every copy](./remove-feedback-from-a-provider#find-every-copy) finds its work.
+   If the provider answers again, a workspace administrator can open the feedback and select **Check delivery** instead.
+   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
+4. Select **Resume erasure…** again, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
+   If you cannot see the work, select **I could not confirm that every copy is gone**.
+   Hephaestus offers this choice for the copy only after its check got no answer.
+   Tell the person that a comment can still be on the work.
+5. If Resume still names the copy as unresolved after two hours, report the ids from the refusal to the maintainers.
    Do not edit the rows: the erasure, retention and purge rely on them.
+
+This choice is only for the erasure of a person.
+A purge and retention still wait for a copy that Hephaestus could not check.
+Restore the app's access or resume the workspace, and then select **Check delivery**.
 
 To find all such copies of migrated history before an erasure, run this read-only query:
 

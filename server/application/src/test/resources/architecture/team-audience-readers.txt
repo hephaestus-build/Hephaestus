@@ -42,7 +42,7 @@ FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a pie
 FeedbackCopyRepository#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention locks the copies it deletes and finds the feedback whose copy another transaction holds; ids only
 FeedbackCopyRepository#lockThreadsAndFindHeld ALL_ROWS NEVER_SERVED retention locks the threads it deletes and finds the feedback whose thread another transaction holds; ids only
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
-FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate asks which pieces have a copy being written; ids only
+FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
@@ -52,7 +52,6 @@ FeedbackPublicationRepository#itemOf ALL_ROWS NEVER_SERVED the delivery writer r
 FeedbackQueryRepository#contentDigest ALL_ROWS NEVER_SERVED the gate, preparation, repair and decisions compare a piece's content hash before they write; a hash, never shown
 FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
-FeedbackQueryRepository#repositoryReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under TeamFeedbackAudience.feedbackShown
 FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
 FeedbackRepository#awaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery selects only the feedback ids waiting in its workspace; no content is served
@@ -106,7 +105,6 @@ ProblemRepository#findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc CH
 ProblemRepository#findByWorkspaceIdAndResultIdOrderByPositionAsc CHECKED_IN_JAVA problems of one result that the caller already admitted or writes: presentation, proofs, review lineage after findForStaff, source authorization, scan comparison
 ProblemRepository#findCitations CHECKED_IN_JAVA citations of results that ResultEvidenceQueryService's caller already holds; no problem text
 ProblemRepository#findIdentities ALL_ROWS NEVER_SERVED the lineage writer and problem identities read the identity keys of problems; never shown
-ProblemRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED the advice writer key-locks the problems it names
 ProblemStandingRepository#findPracticeIdsOfProblems ALL_ROWS NEVER_SERVED the standing of cited problems asks which practices they belong to; it returns practice ids only, which reach no reader
 ProblemStandingRepository#findStandingByReviewKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
@@ -142,16 +140,15 @@ ResultRepository#findStoredIds ALL_ROWS NEVER_SERVED source authorization checks
 ResultRepository#forDevelopersSince CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.RESULT
 ResultRepository#list CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#lockByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock a result before they change it; the lock serves no row
-ResultRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention, the withdrawal job and advice redaction lock results in id order
+ResultRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention and the withdrawal job lock results in id order
 ResultRepository#ordered ALL_ROWS NEVER_SERVED ResultQueriesImpl.ordered has no production caller
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.REVIEW to the reviews it reads
 ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#problems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#resultSelection CHECKED_IN_JAVA the private WHERE builder of list and countMatching extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
-ResultRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED advice rows key-share-lock results in id order; the lock serves no row
+ResultRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED feedback writers key-share-lock the results they cite in id order; the lock serves no row
 ResultRepository#shareOfTeamInIdOrder ONE_REVIEW the team's own hold query share-locks that team's results
 ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job finds results that no feedback rests on; it returns ids only
-ResultSourceKindsChange#record ALL_ROWS NEVER_SERVED a Liquibase upgrade task records each stored result's source kinds; it serves no row
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
 ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED feedback preparation names everyone whom a result of the workspace copied when no receipt vouches for a piece; identities only, never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only

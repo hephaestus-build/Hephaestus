@@ -183,12 +183,20 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         AgentRunLease lease = leasedRun("calls-failure-late");
         UUID call = open(lease, lease.epoch(), PRICED);
         transactions.executeWithoutResult(tx -> runs.end(fence(lease), AgentRunStopReason.COMPLETED));
+        assertThat(endedAt(call)).as("nobody saw the call end yet").isNull();
         var failure = new ModelCallFailure("upstream_stalled", null);
         transactions.executeWithoutResult(tx -> recorder.complete(call, lease.workspaceId(), null, failure));
         Instant failed = failedAt(call);
         assertThat(row(call)).containsEntry("call_state", "SETTLED");
+        Instant ended = endedAt(call);
+        assertThat(ended).as("a call without usage ended too").isAfterOrEqualTo(failed);
+        transactions.executeWithoutResult(tx -> recorder.complete(call, lease.workspaceId(), null, failure));
+        assertThat(endedAt(call))
+                .as("a repeated end of a settled call cannot move the first")
+                .isEqualTo(ended);
 
         complete(lease, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
+        assertThat(endedAt(call)).as("late usage cannot move the end").isEqualTo(ended);
 
         assertThat(row(call))
                 .containsEntry("call_state", "ENDED")
@@ -210,8 +218,16 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("call_state", "OPEN")
                 .containsEntry("pricing_state", "PRICED")
                 .containsEntry("measurement_verification", "UNKNOWN");
+        assertThat(endedAt(call)).as("an open call has no end").isNull();
 
         complete(lease, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
+
+        Instant ended = endedAt(call);
+        assertThat(ended).isAfter(occurredAt(call));
+        complete(lease, call, new LlmUsageRecorder.CallUsage(1, 1, 0, 0, 0, 0));
+        assertThat(endedAt(call))
+                .as("a repeated completion cannot move the end")
+                .isEqualTo(ended);
 
         assertThat(row(call))
                 .containsEntry("call_state", "ENDED")
@@ -238,6 +254,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("pricing_state", "UNPRICED")
                 .containsEntry("unreported_calls", 1)
                 .containsEntry("cost_usd", null);
+        assertThat(endedAt(call)).isAfter(occurredAt(call));
     }
 
     @Test
@@ -1000,6 +1017,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "SELECT call_failure ->> 'kind', (call_failure ->> 'status')::integer FROM llm_usage_event WHERE id = ?",
                 (rs, number) -> new ModelCallFailure(rs.getString(1), rs.getObject(2, Integer.class)),
                 call));
+    }
+
+    private @Nullable Instant endedAt(UUID call) {
+        Timestamp ended =
+                jdbc.queryForObject("SELECT ended_at FROM llm_usage_event WHERE id = ?", Timestamp.class, call);
+        return ended == null ? null : ended.toInstant();
     }
 
     private Instant occurredAt(UUID call) {

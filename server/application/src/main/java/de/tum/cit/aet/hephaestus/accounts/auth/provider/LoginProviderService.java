@@ -200,6 +200,7 @@ public class LoginProviderService implements SystemSecretOwner {
      */
     @Transactional
     public LoginProvider update(String registrationId, Patch patch) {
+        repository.acquireProvidersLock();
         LoginProvider provider = repository
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -271,6 +272,7 @@ public class LoginProviderService implements SystemSecretOwner {
      */
     @Transactional
     public void delete(String registrationId) {
+        repository.acquireProvidersLock();
         LoginProvider provider = repository
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -348,7 +350,7 @@ public class LoginProviderService implements SystemSecretOwner {
                         registrationId);
                 return;
             }
-            repository.acquireSeedLock();
+            repository.acquireProvidersLock();
             if (repository.existsByRegistrationId(id)) {
                 return; // seed-once (see class javadoc)
             }

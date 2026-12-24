@@ -15,7 +15,9 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Leave team" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Leave Team Wayfinding?" });
-		await expect(dialog).toHaveAccessibleDescription(/What you contributed stays with the team/u);
+		await expect(dialog).toHaveAccessibleDescription(
+			/stays with the team, except the notes that you added/u,
+		);
 		await expect(args.onLeave).not.toHaveBeenCalled();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Leave team" }));
 		await expect(args.onLeave).toHaveBeenCalledOnce();

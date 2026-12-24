@@ -267,6 +267,7 @@ async function fixture() {
 		"lib/env.ts",
 		"lib/git-environment.ts",
 		"lib/json.ts",
+		"lib/model-attribution.ts",
 		"lib/process.ts",
 		"lib/push-gates.ts",
 		"release-note-rules.ts",
@@ -779,6 +780,38 @@ void test("a push runs exactly the checks that its plan lists", async () => {
 		assert.ok(reported.includes("lint of webapp/"));
 		const calls = await callsOf(f.calls);
 		assert.equal(calls.length, reported.length);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a push stops for a commit message that Validate PR refuses", async () => {
+	const f = await fixture();
+	const commit = (message: string) => {
+		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", message);
+	};
+	try {
+		commit("before the base\n\nGenerated with a tool");
+		f.git("tag", "base");
+		commit("named\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>");
+		const allowed = f.run(f.directory, "base");
+		assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+
+		commit("marked\n\nGenerated with a tool");
+		const marked = f.git("rev-parse", "--short", "HEAD").toString().trim();
+		commit("last");
+		const refused = f.run(f.directory, "base");
+		assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+		assert.deepEqual(refused.stderr.match(/^The message of commit .+$/gmu), [
+			`The message of commit ${marked} has a "Generated with" marker. Reword it.`,
+		]);
+
+		// The rule for this trailer reads the start of a line, also of the first one.
+		f.git("tag", "--force", "base");
+		commit("Claude-Session: abc");
+		const session = f.run(f.directory, "base");
+		assert.equal(session.status, 1, session.stdout + session.stderr);
+		assert.match(session.stderr, /has a Claude-Session trailer\. Reword it\./u);
 	} finally {
 		await rm(f.directory, { recursive: true, force: true });
 	}

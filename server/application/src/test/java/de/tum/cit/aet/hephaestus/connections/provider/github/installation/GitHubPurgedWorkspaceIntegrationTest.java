@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -252,7 +251,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationReconciler reconciler(long installationId, boolean suspended) {
         var tokens = mock(GitHubAppTokenService.class);
         when(tokens.isAppConfigured()).thenReturn(true);
-        when(tokens.isInstallationMarkedSuspended(anyLong())).thenReturn(false);
         String app = """
                 {"id": 1, "name": "Hephaestus", "slug": "hephaestus", "owner": {"login": "HephaestusTest"}}""";
         String installation = """

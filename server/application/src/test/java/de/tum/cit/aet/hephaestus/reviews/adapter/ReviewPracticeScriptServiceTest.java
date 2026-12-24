@@ -51,6 +51,7 @@ class ReviewPracticeScriptServiceTest extends BaseUnitTest {
                 calls,
                 Instant.EPOCH.plusSeconds(practiceId),
                 null,
+                null,
                 1000);
     }
 

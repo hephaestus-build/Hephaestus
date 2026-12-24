@@ -57,8 +57,8 @@ That run ends, and the repositories that it did not reach are not reviewed in th
 The next check starts a new run from the first repository.
 If later repositories stay unreached, raise the budget.
 
-A run also pauses when the workspace's monthly AI budget is used up, or when no review model can run.
-It continues from where it stopped when the budget resets, the cap is raised, or a review model is ready.
+A run also pauses when the workspace's monthly AI budget is used up or not chosen yet, or when no review model can run.
+It continues from where it stopped when the budget resets, the cap is raised, an admin chooses the budget, or a review model is ready.
 If the month's spend shows **Unavailable cost**, raising the cap does not resume the run, as [Set a cap on your own provider](./ai-models.mdx#set-a-cap-on-your-own-provider) describes.
 
 ## Read the report

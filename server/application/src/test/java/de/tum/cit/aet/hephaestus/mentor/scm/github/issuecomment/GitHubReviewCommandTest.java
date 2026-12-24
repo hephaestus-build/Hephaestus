@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
@@ -51,7 +52,13 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
-            contexts, mock(GitHubIssueProcessor.class), comments, pullRequests, items, events);
+            contexts,
+            mock(GitHubIssueProcessor.class),
+            comments,
+            pullRequests,
+            items,
+            events,
+            mock(GitHubWaitingEvents.class));
 
     @BeforeEach
     void workspaceItem() {

@@ -97,7 +97,7 @@ public class GitHubInstallationAdoptionService {
                     .orElseThrow(
                             () -> new ResponseStatusException(
                                     HttpStatus.CONFLICT,
-                                    "Hephaestus cannot adopt this installation. A deleted workspace used its GitHub account, an admin of its workspace disconnected it, or GitHub suspended it."));
+                                    "Hephaestus cannot adopt this installation. A deleted workspace used its GitHub account, or an admin of its workspace disconnected it."));
             // The role was checked when the request came, and it can have changed while GitHub answered.
             // The adoption locked the row of the workspace, so the row of the account comes after it.
             if (roles.hold(adminAccountId) != HeldRole.INSTANCE_ADMIN) {

@@ -2,7 +2,6 @@
 
 This Chrome MV3 extension uses WXT, React 19, and Tailwind 4.
 It puts a practice review report into the current tab's pull request, merge request, or issue page.
-On request, it previews one row of a repository's list.
 It supports desktop Chrome only. The architecture record is ADR 0049. Operator and
 user docs are `docs/admin/browser-extension.mdx` and `docs/user/browser-extension.mdx`.
 
@@ -12,7 +11,7 @@ user docs are `docs/admin/browser-extension.mdx` and `docs/user/browser-extensio
 |---|---|
 | `src/entrypoints/` | WXT entrypoints: `background.ts` (service worker), `provider.content.ts` (runtime-registered content script), `inline/` (the report frame), `action/` (the confirmation window) and `options/` pages |
 | `src/background/` | Everything with a credential or a network call: session store, generated-client calls, sign-in, context resolution, pending review actions, site access |
-| `src/content/` | Provider report slots and list-row hooks (`anchors.ts`), the report's generic host around its frame, and the list rows' inspect control. No data, no RPC |
+| `src/content/` | Provider report slots (`anchors.ts`) and the report's generic host around its frame. No data, no RPC |
 | `src/shared/` | Pure contracts: the RPC union and sender policy, the provider URL grammar, instance URL rules, polling |
 | `src/components/` | Presentational components with stories. Data arrives as props |
 | `src/views/` | Report, confirmation and settings containers that own queries and extension settings changes |
@@ -47,12 +46,6 @@ the type check on its own. Lint holds tests to the web app's Vitest policy: narr
   It may ask for the confirmation window. A content script may send nothing. No method or
   header field. The worker derives the work from the sender's tab at request time.
   It checks that every returned record concerns that exact work.
-- **A list row is a selector, never an authority.** A preview frame names its row's work in its URL
-  (`WORK_PARAMETER`), which the page can forge. The worker accepts it only on `get-context` and `get-work-feedback`.
-  It must be a canonical work address for the repository and list kind that the tab shows.
-  After every await, the worker reads the tab again.
-  Another list, filter, or page makes the request stale.
-  Results and review requests stay the work page's own.
 - **A review change is confirmed only in the extension's own window.**
   The provider page can cover or move the report frame.
   Thus, the frame never sends a review change. `action.html` is a top-level page that is not
@@ -67,9 +60,6 @@ the type check on its own. Lint holds tests to the web app's Vitest policy: narr
   the same in every state. Everything the report says lives in the extension-origin frame. The page and
   frame exchange readiness, size and theme messages, correlated to one mounting. Nothing from the page can open or configure the report.
   The worker keeps the reader's choices per tab.
-  A list row's preview shows at once, because the page could frame one itself.
-  Thus, it is one line that never wraps.
-  Its height follows the reader's font size, never its text.
 - **Only the reader's own records, and no feedback text.**
   Everyone, including admins, sees the comments Hephaestus recorded posting on the work for them (`getOwnDeliveredWorkFeedback`).
   The extension counts each provider comment once.
@@ -87,15 +77,8 @@ the type check on its own. Lint holds tests to the web app's Vitest policy: narr
   `manifest.json` after touching `wxt.config.ts`.
 - **Never call `GET …/practices/feedback/practice-page`** — reading it delivers feedback.
 - **Lookups start only after the reader allows the exact site.** On an allowed site, each recognized
-  work page's canonical address is sent to the instance when it opens. On a repository's list, only
-  the row whose Hephaestus button the reader presses. No other page, and never page content. The
+  work page's canonical address is sent to the instance when it opens. No other page, and never page content. The
   onboarding, options, privacy docs and store listing say so.
-- **List rows are found by the provider's own title hooks** (`LIST_TITLE` in `anchors.ts`).
-  Never find a list row by any link in a list item.
-  A row can carry other links, and a page can carry other lists.
-  The inspect control goes after the title's heading.
-  It stops the row's own click and key handlers.
-  Every sync reconciles it, because providers reuse rows for other work.
 
 ## An older server
 

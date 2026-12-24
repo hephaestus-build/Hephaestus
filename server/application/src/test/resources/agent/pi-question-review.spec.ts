@@ -368,7 +368,7 @@ void test("a prerequisite is a quote of whole words from the criteria, as admiss
 	}
 });
 
-void test("a duty quotes the criteria exactly or is a whole question, as admission reads it", () => {
+void test("a duty quotes the criteria's words or is a whole question, as admission reads it", () => {
 	const cases = z
 		.array(
 			z.object({

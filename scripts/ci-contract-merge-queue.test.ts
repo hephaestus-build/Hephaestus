@@ -1987,6 +1987,8 @@ void test("a pull-request workflow cancels its superseded runs and nothing else"
 		event: {
 			action: "synchronize",
 			number,
+			// ci-visual-review.yml starts only for this label, and another label's run has a lane of its own.
+			label: { name: "visual-review" },
 			pull_request: { number, head: { sha, ref: "patch-1", repo: { full_name: head } } },
 			repository: { default_branch: "main" },
 		},

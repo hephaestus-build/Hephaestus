@@ -215,7 +215,7 @@ export const WaitBelowMark = meta.story({
 	},
 });
 
-/** The budget is used up: the hold is marked, and its row waits last, after the work that can run. */
+/** The budget is used up or not chosen yet: the hold is marked, and its row waits last, after the work that can run. */
 export const OnHold = meta.story({
 	args: {
 		state: {

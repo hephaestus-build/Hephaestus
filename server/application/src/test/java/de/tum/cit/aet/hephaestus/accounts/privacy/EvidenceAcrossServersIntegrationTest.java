@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
@@ -118,7 +117,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -131,6 +129,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     private static final String RECORD = "{\"title\":\"COPIED-RECORD-CANARY\"}";
 
     private final AtomicLong sourceIds = new AtomicLong();
+
+    /** Together these names are longer than any path that Linux or macOS takes. */
+    private static final String LONG_NAME = "d".repeat(200);
+
+    private static final int LEVELS_OUT_OF_REACH = 25;
 
     @TempDir
     Path temporary;
@@ -531,27 +534,45 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var scope = spool.capture(job.getWorkspaceId(), fence::capture);
         try (scope) {
             copy = spool.directory(job.getWorkspaceId());
-            Files.writeString(copy.path().resolve("private.java"), SOURCE);
         }
         try (copy) {
-            var io = mockStatic(FileSystemUtils.class, invocation -> {
-                if (invocation.getMethod().getName().equals("deleteRecursively")
-                        && copy.path().equals(invocation.getArgument(0))) throw new IOException("volume unavailable");
-                return invocation.callRealMethod();
-            });
-            try (io) {
-                assertThatThrownBy(copy::close).isInstanceOf(IOException.class);
-                var acquired = new TransactionTemplate(transactions)
-                        .execute(status ->
-                                jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class));
-                assertThat(acquired).isFalse();
-                assertThat(copy.path().resolve("private.java")).hasContent(SOURCE);
-            }
+            Path folder = Files.createDirectory(copy.path().resolve("source"));
+            Files.writeString(folder.resolve("private.java"), SOURCE);
+            putOutOfReach(folder);
+
+            assertThatThrownBy(copy::close).isInstanceOf(IOException.class);
+            var held = new TransactionTemplate(transactions)
+                    .execute(status -> jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class));
+            assertThat(held).isFalse();
+
+            putInReach(folder);
+            assertThat(folder.resolve("private.java")).hasContent(SOURCE);
             assertThat(spool.reconcile()).isZero();
             assertThat(copy.path()).doesNotExist();
             var acquired = new TransactionTemplate(transactions)
                     .execute(status -> jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class));
             assertThat(acquired).isTrue();
+        }
+    }
+
+    /**
+     * Moves what {@code folder} holds below so many folders that its path is longer than the system takes. So nobody can
+     * remove it by its path, root included. Each move names a short path.
+     */
+    private void putOutOfReach(Path folder) throws IOException {
+        for (int level = 0; level < LEVELS_OUT_OF_REACH; level++) {
+            Path outer = Files.createDirectory(temporary.resolve("outer"));
+            Files.move(folder, outer.resolve(LONG_NAME));
+            Files.move(outer, folder);
+        }
+    }
+
+    private void putInReach(Path folder) throws IOException {
+        for (int level = 0; level < LEVELS_OUT_OF_REACH; level++) {
+            Path inner = temporary.resolve("inner");
+            Files.move(folder.resolve(LONG_NAME), inner);
+            Files.delete(folder);
+            Files.move(inner, folder);
         }
     }
 

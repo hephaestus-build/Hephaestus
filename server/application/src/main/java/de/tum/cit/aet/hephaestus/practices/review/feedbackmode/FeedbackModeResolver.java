@@ -19,6 +19,12 @@ public final class FeedbackModeResolver {
                 WorkspaceReviewDefaults.UNSET.defaultFeedbackMode(), FeedbackModeSource.INSTANCE);
     }
 
+    /** The mode that the practice sets, or else its group; null when both follow the default of the workspace. */
+    public static @Nullable FeedbackMode chosenMode(Practice practice) {
+        var resolved = resolvePractice(practice, null);
+        return resolved.source() == FeedbackModeSource.INSTANCE ? null : resolved.mode();
+    }
+
     public static EffectiveFeedbackMode resolvePractice(Practice practice, @Nullable FeedbackMode workspace) {
         PracticeGroup group = practice.getGroup();
         return resolve(practice.getFeedbackMode(), group == null ? null : group.getFeedbackMode(), workspace);

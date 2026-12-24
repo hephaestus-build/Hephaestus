@@ -221,6 +221,7 @@ erDiagram
         VARCHAR(255) subject "NOT NULL"
         VARCHAR(255) team_id
         BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN only_named "NOT NULL"
     }
 
     ReviewJob {
@@ -266,6 +267,7 @@ erDiagram
         TIMESTAMPTZ finished_at "NOT NULL"
         VARCHAR(500) error
         INTEGER duration_ms
+        TIMESTAMPTZ started_at
     }
 
     ReviewPractice {

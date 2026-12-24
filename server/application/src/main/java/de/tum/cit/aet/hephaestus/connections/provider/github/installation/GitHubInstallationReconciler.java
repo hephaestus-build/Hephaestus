@@ -162,12 +162,10 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
         if (installation.suspendedAt() != null) {
             log.info("Skipped installation sync: reason=suspended, installationId={}", installation.id());
-            gitHubAppTokenService.markInstallationSuspended(installation.id());
             // A workspace already paused by an admin must also remember the provider pause.
             binding.reportSuspension(installation.id(), true);
             return;
         }
-        gitHubAppTokenService.markInstallationActive(installation.id());
 
         long installationId = installation.id();
         var account = installation.account();
@@ -186,20 +184,19 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             return;
         }
 
-        // The mark shows a suspend event that arrived during the bind.
-        if (!gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
-            binding.reportSuspension(installationId, false);
-        }
         Long workspaceId = reported.workspaceId();
         if (workspaceId == null) {
             log.info("Skipped installation sync: reason=noWorkspace, installationId={}", installationId);
-            return;
+        } else {
+            // The bind leaves a workspace that reads GitHub with a stored token as it is, so only this renames it.
+            workspaceService.updateAccountLogin(workspaceId, account.login());
+            log.info("Configured organization sync via webhooks: workspaceId={}", workspaceId);
         }
 
-        // The bind leaves a workspace that reads GitHub with a stored token as it is, so only this renames it.
-        workspaceService.updateAccountLogin(workspaceId, account.login());
-
-        log.info("Configured organization sync via webhooks: workspaceId={}", workspaceId);
+        // GitHub can suspend the installation after it answered with the list, and the event can come before this.
+        if (!gitHubAppTokenService.isInstallationSuspended(installationId)) {
+            binding.reportSuspension(installationId, false);
+        }
     }
 
     private @Nullable RepositorySelection convertRepositorySelection(@Nullable String selection) {

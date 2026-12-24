@@ -92,8 +92,8 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
                     leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), t.deadline)
                 FROM due WHERE t.id = due.id AND t.workspace_id = :workspace AND t.team_id = :team
                     AND t.owner_kind = 'TEAM'
-                RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until)
-            SELECT epoch, leased_until AS "leasedUntil" FROM leased
+                RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until, t.claims AS claims)
+            SELECT epoch, leased_until AS "leasedUntil", claims FROM leased
             """, nativeQuery = true)
     Optional<MentorAttemptRepository.Leased> leaseOrSkip(
             @Param("workspace") long workspace,

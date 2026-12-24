@@ -17,6 +17,7 @@
 				"truncatedReads": 0,
 				"failedReads": 0
 			},
+			"startedAgoMs": 99000,
 			"durationMs": 0
 		},
 		{
@@ -35,6 +36,7 @@
 				"truncatedReads": 0,
 				"failedReads": 0
 			},
+			"startedAgoMs": null,
 			"durationMs": null
 		},
 		{
@@ -53,6 +55,7 @@
 				"truncatedReads": 1,
 				"failedReads": 0
 			},
+			"startedAgoMs": 98000,
 			"durationMs": 61234
 		},
 		{
@@ -71,6 +74,7 @@
 				"truncatedReads": 0,
 				"failedReads": 0
 			},
+			"startedAgoMs": 97000,
 			"durationMs": 38410
 		},
 		{
@@ -89,6 +93,7 @@
 				"truncatedReads": 0,
 				"failedReads": 0
 			},
+			"startedAgoMs": 36000,
 			"durationMs": 212
 		},
 		{
@@ -108,6 +113,7 @@
 				"truncatedReads": 0,
 				"failedReads": 0
 			},
+			"startedAgoMs": 35500,
 			"durationMs": 35
 		},
 		{
@@ -126,6 +132,7 @@
 				"truncatedReads": 0,
 				"failedReads": 0
 			},
+			"startedAgoMs": 35000,
 			"durationMs": 29877
 		}
 	],

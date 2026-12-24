@@ -30,7 +30,10 @@ Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
 A suspended workspace admits only an event with `whilePaused`. The adapter sets it for the press of a button in Slack, because a person can withdraw at any time.
 It also sets it for an event with `onlyRemoves`. Such an event ends the access of Hephaestus or removes stored data, and its handler asks the tool nothing.
 Slack has five: the removal notices `app_uninstalled` and `tokens_revoked`, and the deletions `message_deleted`, `channel_deleted` and `group_deleted`.
-GitLab and Outline have none. A GitHub deletion does not have the mark either.
+GitHub has four: the action `deleted` of the events `issues`, `issue_comment`, `pull_request_review_comment` and `repository`. The deletion of a label, a milestone or a team does not have the mark.
+Outline has three: `documents.delete` and `documents.permanent_delete` with the time of the document's last change, and `collections.delete`.
+`OutlineDeletion` reads them. A deletion of a document without that time has no mark, because its handler reads the document in Outline.
+GitLab has none.
 A suspended workspace still holds the token that a removal notice deletes, and the data that these events remove.
 A concurrent disconnect or workspace suspension commits before this check or waits until the inbox insert commits.
 A refused connection adds no payload or dedupe row. Its refusal reason is recorded in `webhook.rejected` and the admission log.
@@ -186,7 +189,14 @@ The other is the review of a Slack thread. No event starts it: `SlackThreadEvent
 A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endByHeader`.
 Such a row becomes DONE with an empty payload, so Slack cannot deliver the message again.
 The deletion first waits for an open step that stores the message. It then finds the message and erases it.
-If a later deletion is stored but still waits, a direct message or its edit changes nothing and gets no answer.
+A GitHub deletion does the same through `GitHubWaitingEvents`. The header `Hephaestus-GitHub-Items` of a stored event names its repositories, and each issue and comment that the event has as a whole. A pinned comment of an issue is one of them. The `issues.opened` event of a transferred issue does not name the old issue, because the new one has the same words.
+So the deletion of an issue also ends the waiting events of its comments. The deletion of a repository ends all its events, but no other deletion.
+GitHub can restore a repository with its ID, so a deletion does not name its repository. A second deletion of the restored repository is thus still handled.
+A deletion also does not name a pinned comment, so the deletion of that comment does not end the deletion of its issue.
+An Outline deletion does the same for the events of its document or collection.
+It does not end another deletion: a person can restore a document and delete it again under the same ID.
+So `OutlineSubjectKeyDeriver` gives a deletion no document or collection header. It also stores only the IDs and times of a deletion, because Outline sends the whole document with it.
+If a later Slack deletion is stored but still waits, a direct message or its edit changes nothing and gets no answer.
 
 An edit of a Slack direct message has the scope of its message. If the message waits, the edit fails and waits too.
 The message is then stored with the text of the edit that arrived last. An edit with a later open edit behind it changes nothing.
@@ -251,7 +261,7 @@ So a turn there cannot store a tool result that read erased data
 A named write step holds copy admission, the workspace and the event until commit, in this order.
 The two row locks are key-share locks. Lease renewal and an update of the workspace remain possible.
 A purge of a team workspace does not wait at the workspace row. It waits at the event, because it deletes the inbox first.
-Channel events, new messages of a Slack channel, and deletions of a Slack message are an exception: they share the workspace row before their step, so the purge waits there ([Concurrent writers](./transactions.mdx#6-concurrent-writers)).
+Channel events, new messages of a Slack channel, and deletions of a Slack message or a GitHub item are an exception. They share the workspace row before their step, so the purge waits there ([Concurrent writers](./transactions.mdx#6-concurrent-writers)).
 An edit of a stored message follows the general rule.
 The step also reads the status of the workspace under its lock. The claim only filters, because it commits before the handler starts.
 If the workspace was suspended after the claim, the step writes nothing. The event returns to the queue without a spent attempt and waits for the resume.
@@ -299,7 +309,7 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 | Slack app-uninstalled and tokens-revoked handlers | Claim the connection transition, the deletion of the token and the erasure date in the removal transaction. `ConnectionDataSweeper` erases the data on that date in a transaction of its own. |
 | Slack direct-message conversation and session-stopped handlers | Claim submission, edit, deletion and stop writes inside the active-connection transaction. The turn request id remains a natural idempotency key. |
 | Slack App Home handler | Reads database state and publishes the remote view. It has no database write step. |
-| Outline webhook handler | Mirror document writes and event recording have separate `REQUIRES_NEW` steps. A retry after the mirror commit finishes the missing event before the equal-version fast path. Collection writes use stable collection ids and a purpose. Each attempt still counts its own failure. |
+| Outline webhook handler | Mirror document writes and event recording have separate `REQUIRES_NEW` steps. A retry after the mirror commit finishes the missing event before the equal-version fast path. Collection writes use stable collection ids and a purpose. A deletion that only removes first ends the waiting events of its document or collection. It then clears the stored copies, without a grant (`OutlineMirrorRetentionService#applyDeletion`). Each attempt still counts its own failure. |
 
 A listener that writes inside the publisher's transaction joins its inbox step.
 An `AFTER_COMMIT` listener cannot roll back that step.

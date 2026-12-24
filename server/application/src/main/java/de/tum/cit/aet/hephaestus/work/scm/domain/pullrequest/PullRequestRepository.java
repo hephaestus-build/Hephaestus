@@ -330,7 +330,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merge_commit_sha = COALESCE(EXCLUDED.merge_commit_sha, issue.merge_commit_sha),
             -- Resurrect: upstream just handed us this PR, so any tombstone on it is wrong. This is
             -- what makes a deletion-sweep tombstone reversible. An incremental sync reads only changed
-            -- items, so a pull request that nobody touches can stay hidden.
+            -- items. A later deletion sweep shows the others again when its complete listing names them.
             -- Keep this comment free of the apostrophe character: Hibernate reads one as the start of
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.

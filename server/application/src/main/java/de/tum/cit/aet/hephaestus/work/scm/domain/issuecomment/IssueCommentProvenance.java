@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import java.net.URI;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -26,15 +24,6 @@ public class IssueCommentProvenance {
 
     public Set<Long> deliveredIds(long issueId) {
         return nativeIds(deliveries.findForIssue(issueId, ScmItemEvents.ISSUE));
-    }
-
-    /** {@link #deliveredIds} for every issue of a repository the workspace monitors, read at once. */
-    public Map<Long, Set<Long>> deliveredIdsByIssue(long workspaceId, long repositoryId) {
-        Map<Long, Set<Long>> ids = new HashMap<>();
-        deliveries
-                .findForRepository(workspaceId, repositoryId, ScmItemEvents.ISSUE)
-                .forEach((issue, found) -> ids.put(issue, nativeIds(found)));
-        return Map.copyOf(ids);
     }
 
     private static Set<Long> nativeIds(List<DeliveredIssueCommentLookup.DeliveredComment> found) {

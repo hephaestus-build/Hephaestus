@@ -265,7 +265,8 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 providerSyncLocks,
                 workspaceMembershipService,
                 workspace,
-                Set.of(Objects.requireNonNull(member.getId())));
+                Set.of(Objects.requireNonNull(member.getId())),
+                Set.of());
         User newcomer = persistUser("sync-notice-newcomer");
         verified(accountId(owner));
         verified(accountId(member));
