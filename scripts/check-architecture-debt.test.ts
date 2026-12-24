@@ -12,11 +12,28 @@ import {
 	DEBT_MARKER,
 	isDebt,
 	leanness,
+	measure,
 } from "./check-architecture-debt.ts";
+import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { frozenRoot } from "./verticals/paths.ts";
 import { main, packageName, plan, root, type Sources } from "./verticals/plan.ts";
 import { rewrite } from "./verticals/rewrite.ts";
+
+// CI sets the base of the pull request, which no fixture has.
+process.env.PR_BASE_SHA = "";
+
+/** The gate's answer about a checkout, from the calls that its command line makes. */
+function gateOn(cwd: string) {
+	try {
+		const counts = measure(cwd, debtBase(BASELINE_DIRECTORY, cwd));
+		const problems = counts.flatMap((count) => count.problems);
+		const totals = counts.map((count) => `${count.baseline}: ${String(count.total)}`);
+		return { passed: problems.length === 0, output: [...totals, ...problems].join("\n") };
+	} catch (error) {
+		return { passed: false, output: String(error) };
+	}
+}
 
 for (const name of [
 	"private-scm-review-members.txt",
@@ -145,7 +162,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		git("add", "--all");
 		git("commit", "--quiet", "--allow-empty", "-m", message);
 	};
-	const gate = (base?: string) =>
+	const commandLine = (base?: string) =>
 		spawnSync(
 			process.execPath,
 			[fileURLToPath(new URL("check-architecture-debt.ts", import.meta.url))],
@@ -165,22 +182,24 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		git("switch", "--quiet", "work");
 		commit("unrelated work");
 
-		const stale = gate();
+		const stale = commandLine();
 		assert.equal(stale.status, 0, stale.stderr);
 		assert.match(stale.stdout, /calls: 5/u);
-		const named = gate("refs/remotes/origin/main");
+		const named = commandLine("refs/remotes/origin/main");
 		assert.equal(named.status, 1, "PR_BASE_SHA has priority");
 		assert.match(named.stderr, /removed \(0 -> 1\)/u);
 
 		baseline("kept", "lowered x4", "removed", "added");
-		const grown = gate();
+		const grown = commandLine();
 		assert.equal(grown.status, 1);
 		assert.match(grown.stderr, /lowered \(3 -> 4\)/u);
 		assert.match(grown.stderr, /added \(0 -> 1\)/u);
 		assert.doesNotMatch(grown.stderr, /removed/u);
 
+		const gate = () => gateOn(checkout);
+
 		baseline("kept", "lowered x4 | reason", "removed");
-		assert.match(gate().stderr, /calls.txt grew from 5 to 6/u);
+		assert.match(gate().output, /calls.txt grew from 5 to 6/u);
 		baseline("kept", "lowered x3", "removed");
 
 		const keys = path.join(checkout, BASELINE_DIRECTORY, "split-foreign-keys.txt");
@@ -203,15 +222,15 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		};
 		land(11);
 		listed(11, "new: a -> c");
-		assert.match(gate().stderr, /new: a -> c \(0 -> 1\)/u);
+		assert.match(gate().output, /new: a -> c \(0 -> 1\)/u);
 		listed(11, "new: a -> c | A and B form a cycle.");
-		assert.match(gate().stderr, /new: a -> c repeats the reason/u);
+		assert.match(gate().output, /new: a -> c repeats the reason/u);
 		listed(11, "new: a -> c | c stores a", "next: a -> d | c stores a");
-		assert.match(gate().stderr, /next: a -> d repeats the reason/u);
+		assert.match(gate().output, /next: a -> d repeats the reason/u);
 		listed(11, "new: a -> c | c stores a");
 		const explained = gate();
-		assert.equal(explained.status, 0, explained.stderr);
-		assert.match(explained.stdout, /split-foreign-keys: 12/u);
+		assert.ok(explained.passed, explained.output);
+		assert.match(explained.output, /split-foreign-keys: 12/u);
 
 		const modules = (list: string, ...names: string[]) =>
 			writeFileSync(
@@ -225,23 +244,23 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		modules("moved-cycle-modules.txt", "integration.slack", "work");
 		assert.match(
-			gate().stderr,
+			gate().output,
 			/moved-cycle-modules\.txt:3: .*cannot take integration\.slack/u,
 			"still open",
 		);
 		modules("open-modules.txt", "integration.core");
 		const closed = gate();
-		assert.equal(closed.status, 0, closed.stderr);
-		assert.match(closed.stdout, /moved-cycle-modules: 2\nopen-modules: 1/u);
+		assert.ok(closed.passed, closed.output);
+		assert.match(closed.output, /moved-cycle-modules: 2\nopen-modules: 1/u);
 		modules("hidden-types.txt", "A -> B x2", "A -> integration.slack.B");
-		assert.match(gate().stderr, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
+		assert.match(gate().output, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
 		modules("hidden-types.txt", "A -> B x3");
-		assert.match(gate().stderr, /hidden-types\.txt:3: .*cannot take A -> B/u);
+		assert.match(gate().output, /hidden-types\.txt:3: .*cannot take A -> B/u);
 		modules("hidden-types.txt", "A -> B x1");
-		assert.equal(gate().status, 0, "a lower count");
+		assert.ok(gate().passed, "a lower count");
 		modules("moved-cycle-modules.txt", "practices", "work");
 		assert.match(
-			gate().stderr,
+			gate().output,
 			/moved-cycle-modules\.txt:3: .*cannot take practices/u,
 			"a module that closes pays for no other name",
 		);
@@ -250,16 +269,16 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		modules("open-modules.txt", "integration.core", "integration.slack");
 		assert.match(
-			gate().stderr,
+			gate().output,
 			/open-modules\.txt:4: .*cannot take integration\.slack/u,
 			"no way back",
 		);
 
 		land(10);
 		listed(10, "new: a -> c | c stores a");
-		assert.match(gate().stderr, /split-foreign-keys.txt grew from 10 to 11/u);
+		assert.match(gate().output, /split-foreign-keys.txt grew from 10 to 11/u);
 		git("update-ref", "-d", "refs/remotes/origin/main");
-		const missing = gate();
+		const missing = commandLine();
 		assert.notEqual(missing.status, 0);
 		assert.match(missing.stderr, /base origin\/main is unavailable/u);
 	} finally {
@@ -306,14 +325,7 @@ function moveGate(t: TestContext, before: Sources, lists: Record<string, string>
 	for (const [file, body] of rewrite(before, planned)) {
 		write(file, body);
 	}
-	const gate = () => {
-		const { status, stdout, stderr } = spawnSync(
-			process.execPath,
-			[fileURLToPath(new URL("check-architecture-debt.ts", import.meta.url))],
-			{ cwd, encoding: "utf8", env },
-		);
-		return { passed: status === 0, output: stdout + stderr };
-	};
+	const gate = () => gateOn(cwd);
 	const removeList = (name: string) => rmSync(path.join(cwd, BASELINE_DIRECTORY, name));
 	return { gate, list, removeList, write };
 }

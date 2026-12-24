@@ -30,8 +30,9 @@ public record OutlineDeletion(
     }
 
     /**
-     * The deletion in a verified delivery. Empty for another event, and for the deletion of a document without its time: a
-     * replay of it could not be told from a new one, so its handler reads the document in Outline first.
+     * The deletion in a verified delivery. Empty for another event, and for a document that the delivery does not show as
+     * deleted at a time. Outline describes a document as it is when it sends the delivery, so one that was restored since
+     * then is not deleted here, and one that was removed for good is absent. The handler reads the document in Outline then.
      */
     public static Optional<OutlineDeletion> in(JsonNode delivery) {
         String event = delivery.path("event").asString("");
@@ -41,7 +42,9 @@ public record OutlineDeletion(
         if (COLLECTION_EVENT.equals(event))
             return Optional.of(new OutlineDeletion(OutlineEventType.COLLECTION, id, time(delivery.path("createdAt"))));
         if (!isOfDocument(event)) return Optional.empty();
-        return Optional.ofNullable(time(payload.path("model").path("updatedAt")))
+        JsonNode document = payload.path("model");
+        if (time(document.path("deletedAt")) == null) return Optional.empty();
+        return Optional.ofNullable(time(document.path("updatedAt")))
                 .map(at -> new OutlineDeletion(OutlineEventType.DOCUMENT, id, at));
     }
 

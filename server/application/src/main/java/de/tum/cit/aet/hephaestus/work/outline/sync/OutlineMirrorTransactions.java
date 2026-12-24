@@ -180,7 +180,9 @@ public class OutlineMirrorTransactions {
      * Clears our copy of a deleted document. It needs no grant, because it stores nothing new: the workspace can be
      * suspended, and Outline can refuse the key.
      *
-     * @param deletedAt when it was deleted: only an older copy is cleared. {@code null} clears every copy.
+     * @param deletedAt when it was deleted: a newer copy stays. A copy with the same time is cleared,
+     *     because an earlier notice that Outline sent late already has the time of the deletion. {@code null} clears every
+     *     copy.
      * @param collectionId the collection that was deleted with the document in it, or {@code null} when the document
      *     itself was deleted. A document that is in another collection by now stays, and one that is cleared keeps its
      *     version, because {@code deletedAt} is not a change of the document.
@@ -198,8 +200,7 @@ public class OutlineMirrorTransactions {
                 source.connectionId(),
                 documentId,
                 doc -> !doc.isDeleted()
-                        && (deletedAt == null
-                                || !ProviderStateVersion.cannotReplace(deletedAt, doc.getOutlineUpdatedAt()))
+                        && (deletedAt == null || !ProviderStateVersion.isOlder(deletedAt, doc.getOutlineUpdatedAt()))
                         && (collectionId == null || collectionId.equals(doc.getCollectionId())),
                 doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), collectionId == null ? deletedAt : null),
                 attempt);

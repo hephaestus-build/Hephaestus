@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { parseCompositions } from "./feedback-eval/compositions.ts";
 import { wilson95 } from "./feedback-eval/statistics.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
-import { parseJson } from "./lib/json.ts";
+import { asRecord, asStringArray, parseJson } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 const corpus = readFileSync(new URL("feedback-eval/compositions.json", import.meta.url), "utf8");
@@ -31,35 +31,32 @@ const privatePanel = readFileSync(
 	"utf8",
 );
 
-const temporaryDirectories: string[] = [];
-after(() => {
-	for (const directory of temporaryDirectories) {
-		rmSync(directory, { recursive: true, force: true });
-	}
-});
+const environment = environmentForGitFixture();
+const rubric = readFileSync(
+	new URL("../docs/contributor/composition-label-rubric.mdx", import.meta.url),
+);
 
-function fixture() {
-	const cwd = mkdtempSync(path.join(tmpdir(), "release-feedback-eval-"));
-	temporaryDirectories.push(cwd);
-	const environment = environmentForGitFixture();
-	writeFileSync(path.join(cwd, ".gitignore"), "results/\nlabels.json\n");
-	mkdirSync(path.join(cwd, "scripts/feedback-eval"), { recursive: true });
-	writeFileSync(path.join(cwd, "scripts/feedback-eval/compositions.json"), corpus);
-	mkdirSync(path.join(cwd, "docs/contributor"), { recursive: true });
-	const rubric = readFileSync(
-		new URL("../docs/contributor/composition-label-rubric.mdx", import.meta.url),
-	);
-	writeFileSync(path.join(cwd, "docs/contributor/composition-label-rubric.mdx"), rubric);
-	writeFileSync(path.join(cwd, "scripts/feedback-eval/private-cases.json"), privatePanel);
-	writeFileSync(path.join(cwd, "scripts/feedback-eval/occasion-cases.json"), occasionPanel);
-	mkdirSync(path.join(cwd, "server/application/src/test/resources/practices"), { recursive: true });
+/** The commit that every measurement is about. The results and the labels are ignored files in it. */
+const { cwd, commit } = (() => {
+	const directory = mkdtempSync(path.join(tmpdir(), "release-feedback-eval-"));
+	after(() => rmSync(directory, { recursive: true, force: true }));
+	writeFileSync(path.join(directory, ".gitignore"), "results/\nlabels.json\n");
+	mkdirSync(path.join(directory, "scripts/feedback-eval"), { recursive: true });
+	writeFileSync(path.join(directory, "scripts/feedback-eval/compositions.json"), corpus);
+	mkdirSync(path.join(directory, "docs/contributor"), { recursive: true });
+	writeFileSync(path.join(directory, "docs/contributor/composition-label-rubric.mdx"), rubric);
+	writeFileSync(path.join(directory, "scripts/feedback-eval/private-cases.json"), privatePanel);
+	writeFileSync(path.join(directory, "scripts/feedback-eval/occasion-cases.json"), occasionPanel);
+	mkdirSync(path.join(directory, "server/application/src/test/resources/practices"), {
+		recursive: true,
+	});
 	writeFileSync(
-		path.join(cwd, "server/application/src/test/resources/practices/criteria-cases.json"),
+		path.join(directory, "server/application/src/test/resources/practices/criteria-cases.json"),
 		criteriaCorpus,
 	);
 	const git = (args: string[]) =>
 		execFileSync("git", args, {
-			cwd,
+			cwd: directory,
 			encoding: "utf8",
 			env: environment,
 			maxBuffer: CAPTURE_LIMIT_BYTES,
@@ -78,7 +75,11 @@ function fixture() {
 		"-m",
 		"fixture",
 	]);
-	const commit = git(["rev-parse", "HEAD"]);
+	return { cwd: directory, commit: git(["rev-parse", "HEAD"]) };
+})();
+
+/** A complete measurement without a finding. A test changes it, and `score` writes and scores it. */
+function measurement() {
 	const cases = set.cases.map((item) => {
 		const reference = item.compositions.find((each) => each.id === "reference");
 		assert.ok(reference);
@@ -207,6 +208,7 @@ function fixture() {
 		occasions: occasionCases.map((row) => ({ id: row.id, status: 0 })),
 	};
 	const score = (candidate: unknown = run, staleLabels = false) => {
+		rmSync(path.join(cwd, "results"), { recursive: true, force: true });
 		mkdirSync(path.join(cwd, "results"), { recursive: true });
 		writeFileSync(
 			path.join(cwd, "results/occasions.json"),
@@ -232,87 +234,124 @@ function fixture() {
 			{ cwd, encoding: "utf8", env: environment, maxBuffer: CAPTURE_LIMIT_BYTES },
 		);
 	};
-	return { cwd, run, labels, score, occasionCases, execution };
+	return { run, labels, score, occasionCases, execution };
 }
 
-void test("a complete fixed panel records its commit, model, rates and interval limits", () => {
-	const f = fixture();
+const report = () => readFileSync(path.join(cwd, "results/results.json"), "utf8");
+
+/** Every finding of the last score. The status is `findings` exactly when there is one. */
+function findings(): readonly string[] {
+	const { status, problems } = asRecord(parseJson(report()), "results.json");
+	const found = asStringArray(problems, "problems");
+	assert.equal(status, found.length > 0 ? "findings" : "no-findings-on-panel");
+	return found;
+}
+
+void test("a complete fixed panel records its commit, model, rates and interval limits, and keeps its endpoint", () => {
+	const f = measurement();
 	const result = f.score();
 	assert.equal(result.status, 0, result.stderr);
-	const report = readFileSync(path.join(f.cwd, "results/results.json"), "utf8");
-	assert.match(report, /no-findings-on-panel/u);
-	assert.match(report, /not deployment confidence bounds/u);
-	assert.match(report, /practice-page/u);
-	assert.match(report, new RegExp(f.run.commit, "u"));
+	assert.deepEqual(findings(), []);
+	assert.match(report(), /no-findings-on-panel/u);
+	assert.match(report(), /not deployment confidence bounds/u);
+	assert.match(report(), /practice-page/u);
+	assert.match(report(), new RegExp(commit, "u"));
 	assert.deepEqual(wilson95(0, 60)?.[0], 0);
 	assert.ok((wilson95(0, 60)?.[1] ?? 1) > 0.05);
 	assert.equal(wilson95(60, 60)?.[1], 1);
+
+	// A changed endpoint or requested model is refused before the evidence of the occasions is replaced.
+	const before = readFileSync(path.join(cwd, "results/occasions.json"), "utf8");
+	const changed = spawnSync(
+		process.execPath,
+		[fileURLToPath(new URL("release-feedback-eval.ts", import.meta.url)), "--output", "results"],
+		{
+			cwd,
+			encoding: "utf8",
+			maxBuffer: CAPTURE_LIMIT_BYTES,
+			env: {
+				...environment,
+				HEPHAESTUS_LIVE_LLM_API_KEY: "fixture-key",
+				HEPHAESTUS_LIVE_LLM_MODEL: "another-model",
+				HEPHAESTUS_LIVE_LLM_BASE_URL: "https://fixture.invalid",
+			},
+		},
+	);
+	assert.equal(changed.status, 1, "a changed endpoint or model");
+	assert.match(changed.stderr, /another commit, model or endpoint/u);
+	assert.equal(readFileSync(path.join(cwd, "results/occasions.json"), "utf8"), before);
 });
 
-void test("missing cases, another commit, and bad labels cannot pass a release eval", () => {
-	for (const failure of [
-		"missing",
-		"commit",
-		"quality",
-		"provider",
-		"private-missing",
-		"occasion-missing",
-		"occasion-wrong",
-		"occasion-mixed-model",
-		"label-source",
+void test("each missing, failed or foreign part of a measurement is a finding of its own", () => {
+	const f = measurement();
+	const [bad, refused, unserved] = f.run.cases;
+	const [wrong, mixed] = f.occasionCases;
+	const [label] = f.labels.labels;
+	const [failedLive] = f.execution.compositions;
+	assert.ok(bad && refused && unserved && wrong && mixed && label && failedLive);
+	assert.equal(label.caseId, bad.id);
+	label.good = false;
+	label.codes = ["T1"];
+	refused.accepted = false;
+	unserved.servedModels = [];
+	wrong.actual = { "declares-permissions-truthfully-at-point-of-use": "NOT_MET" };
+	mixed.runnerModel = "another-runner-model";
+	failedLive.status = 1;
+	const missing = f.run.cases.pop();
+	f.labels.labels = f.labels.labels.filter((each) => each.caseId !== missing?.id);
+	f.run.privateCases.pop();
+	f.occasionCases.pop();
+	f.run.commit = "0".repeat(40);
+	const result = f.score({ ...f.run, model: null });
+	assert.equal(result.status, 1, result.stderr);
+	const found = findings();
+	for (const [defect, finding] of [
+		["a missing case", "Missing, repeated or unknown composition cases"],
+		["another commit", "Run commit does not match the checked-out commit"],
+		["a bad label", `${bad.id}: T1: Fixture reference.`],
+		["a refused composition", `${refused.id}: refused by main's check: `],
+		["a missing private case", "Missing, repeated or unknown private composition cases"],
+		["a missing occasion", "Missing, repeated or unknown occasion cases"],
+		[
+			"a wrong occasion",
+			`${wrong.id}: occasion outcome or severity differs from its expected assessment`,
+		],
+		["mixed runner models", "Occasion rows have missing or mixed runner models"],
+		["a failed live case", "compositions: missing or failed live execution evidence"],
+		["a missing model", "Missing live model identity or settings"],
+		["a missing served model", `${unserved.id}: missing or mixed served model identities`],
 	] as const) {
-		const f = fixture();
-		if (failure === "missing") {
-			f.run.cases.pop();
-			f.labels.labels = f.labels.labels.filter(
-				(label) =>
-					f.run.cases.some((item) => item.id === label.caseId) || label.caseId.includes("/"),
-			);
-		}
-		if (failure === "private-missing") {
-			f.run.privateCases.pop();
-		}
-		if (failure === "occasion-missing") {
-			f.occasionCases.pop();
-		}
-		if (failure === "occasion-mixed-model") {
-			const row = f.occasionCases[0];
-			assert.ok(row);
-			row.runnerModel = "another-runner-model";
-		}
-		if (failure === "occasion-wrong") {
-			const row = f.occasionCases[0];
-			assert.ok(row);
-			row.actual = { "declares-permissions-truthfully-at-point-of-use": "NOT_MET" };
-		}
-		if (failure === "label-source") {
+		assert.ok(found.includes(finding), `${defect}: ${finding}\nfound:\n${found.join("\n")}`);
+	}
+});
+
+void test("labels that an independent labeller did not draft for this output are a finding", () => {
+	for (const variant of ["human", "stale-labels", "same-labeller", "wrong-rubric"] as const) {
+		const f = measurement();
+		if (variant === "human") {
 			f.labels.source = "human";
 		}
-		if (failure === "commit") {
-			f.run.commit = "0".repeat(40);
+		if (variant === "same-labeller") {
+			f.labels.labeller.model = f.run.model.id;
 		}
-		if (failure === "quality") {
-			const label = f.labels.labels[0];
-			assert.ok(label);
-			label.good = false;
-			label.codes = ["T1"];
+		if (variant === "wrong-rubric") {
+			f.labels.labeller.rubricSha256 = "0".repeat(64);
 		}
-		if (failure === "provider") {
-			const entry = f.run.cases[0];
-			assert.ok(entry);
-			entry.accepted = false;
-		}
-		const result = f.score();
-		assert.equal(result.status, 1, `${failure}: ${result.stderr}`);
-		assert.match(
-			readFileSync(path.join(f.cwd, "results/results.json"), "utf8"),
-			/"status": "findings"/u,
+		const result = f.score(f.run, variant === "stale-labels");
+		assert.equal(result.status, 1, `${variant}: ${result.stderr}`);
+		assert.deepEqual(
+			findings(),
+			[
+				"AI-drafted labels must bind to the output and rubric SHA-256 and name an independent labeller",
+			],
+			variant,
 		);
 	}
 });
 
 void test("a malformed refused draft remains a recorded finding rather than aborting the report", () => {
-	const f = fixture();
+	const f = measurement();
+	const [malformed] = f.run.cases;
 	const candidate = {
 		...f.run,
 		cases: f.run.cases.map((entry, index) =>
@@ -321,106 +360,52 @@ void test("a malformed refused draft remains a recorded finding rather than abor
 	};
 	const result = f.score(candidate);
 	assert.equal(result.status, 1, result.stderr);
-	assert.match(
-		readFileSync(path.join(f.cwd, "results/results.json"), "utf8"),
-		/"status": "findings"/u,
-	);
+	assert.ok(findings().includes(`${malformed?.id ?? ""}: refused by main's check: `));
 });
 
 void test("untracked source cannot acquire the committed checkout's provenance", () => {
-	const f = fixture();
-	writeFileSync(path.join(f.cwd, "uncommitted.ts"), "export const changed = true;\n");
-	const result = f.score();
-	assert.equal(result.status, 1);
-	assert.match(result.stderr, /Commit the source before measuring a release/u);
+	const untracked = path.join(cwd, "uncommitted.ts");
+	writeFileSync(untracked, "export const changed = true;\n");
+	try {
+		const result = measurement().score();
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /Commit the source before measuring a release/u);
+	} finally {
+		rmSync(untracked);
+	}
 });
 
 void test("missing assessment output stays separate from an incorrect assessment", () => {
-	const f = fixture();
+	const f = measurement();
 	f.occasionCases.pop();
 	const result = f.score();
 	assert.equal(result.status, 1);
-	const report = readFileSync(path.join(f.cwd, "results/results.json"), "utf8");
-	assert.match(report, /no assessment result; execution did not complete/u);
-	assert.match(report, /"completed":\s*\{\s*"successes": 5,\s*"total": 6/u);
-	assert.match(report, /"correct":\s*\{\s*"successes": 5,\s*"total": 5/u);
+	assert.match(report(), /no assessment result; execution did not complete/u);
+	assert.match(report(), /"completed":\s*\{\s*"successes": 5,\s*"total": 6/u);
+	assert.match(report(), /"correct":\s*\{\s*"successes": 5,\s*"total": 5/u);
 });
 
-void test("scoring retains execution failures and rejects stale or incomplete provenance", () => {
-	for (const variant of [
-		"failed-live",
-		"stale-labels",
-		"missing-model",
-		"same-labeller",
-		"wrong-rubric",
-		"missing-served",
-	] as const) {
-		const f = fixture();
-		if (variant === "failed-live") {
-			const row = f.execution.compositions[0];
-			assert.ok(row);
-			row.status = 1;
-		}
-		if (variant === "same-labeller") {
-			f.labels.labeller.model = f.run.model.id;
-		}
-		if (variant === "wrong-rubric") {
-			f.labels.labeller.rubricSha256 = "0".repeat(64);
-		}
-		if (variant === "missing-served") {
-			const row = f.run.cases[0];
-			assert.ok(row);
-			row.servedModels = [];
-		}
-		const candidate = variant === "missing-model" ? { ...f.run, model: null } : f.run;
-		const result = f.score(candidate, variant === "stale-labels");
-		assert.equal(result.status, 1, `${variant}: ${result.stderr}`);
-	}
-});
 void test("private decisions and mechanical defects cannot be hidden by good labels", () => {
-	for (const variant of ["withhold-all", "empty", "long-url"] as const) {
-		const f = fixture();
-		for (const entry of f.run.privateCases) {
-			entry.review.feedback =
-				variant === "empty"
-					? []
-					: entry.review.feedback.map((piece) => ({
-							...piece,
-							...(variant === "withhold-all"
-								? { action: "WITHHOLD" }
-								: { body: `${"x".repeat(601)} https://example.com` }),
-						}));
-		}
-		const result = f.score();
-		assert.equal(result.status, 1, result.stderr);
-		const report = readFileSync(path.join(f.cwd, "results/results.json"), "utf8");
-		assert.match(
-			report,
-			variant === "long-url" ? /omits mechanical codes Q6, Q9/u : /private action differs/u,
-		);
-	}
-});
-
-void test("a changed endpoint or requested model is refused before occasion evidence is replaced", () => {
-	const f = fixture();
-	assert.equal(f.score().status, 0);
-	const before = readFileSync(path.join(f.cwd, "results/occasions.json"), "utf8");
-	const result = spawnSync(
-		process.execPath,
-		[fileURLToPath(new URL("release-feedback-eval.ts", import.meta.url)), "--output", "results"],
-		{
-			cwd: f.cwd,
-			encoding: "utf8",
-			maxBuffer: CAPTURE_LIMIT_BYTES,
-			env: {
-				...environmentForGitFixture(),
-				HEPHAESTUS_LIVE_LLM_API_KEY: "fixture-key",
-				HEPHAESTUS_LIVE_LLM_MODEL: "another-model",
-				HEPHAESTUS_LIVE_LLM_BASE_URL: "https://fixture.invalid",
-			},
-		},
+	const f = measurement();
+	const [, withheld, empty, long] = f.run.privateCases;
+	assert.ok(withheld && empty && long);
+	withheld.review.feedback = withheld.review.feedback.map((piece) => ({
+		...piece,
+		action: "WITHHOLD",
+	}));
+	empty.review.feedback = [];
+	long.review.feedback = long.review.feedback.map((piece) => ({
+		...piece,
+		body: `${"x".repeat(601)} https://example.com`,
+	}));
+	const result = f.score();
+	assert.equal(result.status, 1, result.stderr);
+	assert.deepEqual(
+		findings().toSorted(),
+		[
+			`${empty.id}: private action differs from its expected decision`,
+			`${long.id}: label omits mechanical codes Q6, Q9`,
+			`${withheld.id}: private action differs from its expected decision`,
+		].toSorted(),
 	);
-	assert.equal(result.status, 1);
-	assert.match(result.stderr, /another commit, model or endpoint/u);
-	assert.equal(readFileSync(path.join(f.cwd, "results/occasions.json"), "utf8"), before);
 });

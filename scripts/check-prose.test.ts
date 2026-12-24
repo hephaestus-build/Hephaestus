@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { globSync } from "node:fs";
 import {
 	readFile,
 	mkdtemp,
@@ -51,7 +52,33 @@ import {
 	prepareVale,
 	parseValeAlerts,
 	valeAlerts,
+	type ValeAlert,
 } from "./lib/vale.ts";
+
+const samples = globSync(".vale/fixtures/**/*.{md,mdx}").map((file) => file.replaceAll("\\", "/"));
+const sampleRuns = new Map<string, Promise<Map<string, ValeAlert[]>>>();
+
+/** The alerts of one committed sample. Vale reads all samples in one run for each level. */
+async function sampleAlerts(
+	file: string,
+	level: "error" | "suggestion" = "error",
+): Promise<ValeAlert[]> {
+	// A run says nothing about a file that it did not read.
+	assert.ok(samples.includes(file), `${file} is a committed sample`);
+	const run =
+		sampleRuns.get(level) ??
+		(async () => {
+			const vale = await prepareVale();
+			try {
+				return valeAlerts(vale, samples, level);
+			} finally {
+				await vale.dispose();
+			}
+		})();
+	sampleRuns.set(level, run);
+	const alerts = await run;
+	return alerts.get(file) ?? [];
+}
 
 await test("STE paths are explicit, unique, and grow only", () => {
 	assert.deepEqual(parsePaths('["docs/user/test.mdx"]'), ["docs/user/test.mdx"]);
@@ -479,111 +506,83 @@ for (const scenario of [
 }
 
 await test("word replacements apply to decision records", async () => {
-	const vale = await prepareVale();
-	try {
-		const filename = ".vale/fixtures/docs/decisions/words.md";
-		const alerts = (valeAlerts(vale, [filename], "error").get(filename) ?? []).filter(
-			(alert) => alert.Check === "STE.Words",
-		);
-		assert.equal(alerts.length, 1);
-		assert.equal(alerts[0]?.Line, 2);
-	} finally {
-		await vale.dispose();
-	}
+	const all = await sampleAlerts(".vale/fixtures/docs/decisions/words.md");
+	const alerts = all.filter((alert) => alert.Check === "STE.Words");
+	assert.equal(alerts.length, 1);
+	assert.equal(alerts[0]?.Line, 2);
 });
 
 await test("each Vale rule has a passing sample, a failing sample, and a repair message", async () => {
-	const vale = await prepareVale();
-	try {
-		const rules = [
-			"SentenceLength",
-			"ProcedureLength",
-			"ParagraphLength",
-			"Words",
-			"Contractions",
-			"Semicolons",
-			"PassiveVoice",
-			"IngForms",
-			"Vocabulary",
-			"Timeless",
-		];
-		for (const rule of rules) {
-			const good = `.vale/fixtures/${rule}-good.md`;
-			const bad = `.vale/fixtures/${rule}-bad.md`;
-			assert.equal(
-				(valeAlerts(vale, [good]).get(good) ?? []).some((alert) => alert.Check === `STE.${rule}`),
-				false,
-				`${rule}: good sample`,
-			);
-			const alerts = valeAlerts(vale, [bad]).get(bad) ?? [];
-			const alert = alerts.find((item) => item.Check === `STE.${rule}`);
-			assert.ok(alert, `${rule}: bad sample`);
-			assert.match(alert.Message, /Write|write|Use|use|Name|Split/u);
-			assert.equal(
-				alert.Severity,
-				["PassiveVoice", "IngForms", "Vocabulary", "Timeless"].includes(rule)
-					? "suggestion"
-					: "error",
-			);
-		}
-		assert.deepEqual(
-			[...valeAlerts(vale, [".vale/fixtures/markup-good.mdx"], "error").values()].flat(),
-			[],
-		);
-		assert.ok(
-			[...valeAlerts(vale, [".vale/fixtures/markup-bad.mdx"], "error").values()]
-				.flat()
-				.some((alert) => alert.Check === "STE.Words"),
-		);
+	const rules = [
+		"SentenceLength",
+		"ProcedureLength",
+		"ParagraphLength",
+		"Words",
+		"Contractions",
+		"Semicolons",
+		"PassiveVoice",
+		"IngForms",
+		"Vocabulary",
+		"Timeless",
+	];
+	for (const rule of rules) {
+		const good = await sampleAlerts(`.vale/fixtures/${rule}-good.md`, "suggestion");
 		assert.equal(
-			[...valeAlerts(vale, [".vale/fixtures/markup-bad.mdx"], "error").values()]
-				.flat()
-				.filter((alert) => alert.Check === "STE.Words").length,
-			4,
+			good.some((alert) => alert.Check === `STE.${rule}`),
+			false,
+			`${rule}: good sample`,
 		);
-		const license = await readFile(".vale/OpenSTE-LICENSE.txt", "utf8");
-		assert.match(license, /MIT License/u);
-		assert.match(license, /Copyright \(c\) 2026 openSTE.org/u);
-	} finally {
-		await vale.dispose();
+		const bad = await sampleAlerts(`.vale/fixtures/${rule}-bad.md`, "suggestion");
+		const alert = bad.find((item) => item.Check === `STE.${rule}`);
+		assert.ok(alert, `${rule}: bad sample`);
+		assert.match(alert.Message, /Write|write|Use|use|Name|Split/u);
+		assert.equal(
+			alert.Severity,
+			["PassiveVoice", "IngForms", "Vocabulary", "Timeless"].includes(rule)
+				? "suggestion"
+				: "error",
+			`${rule}: severity`,
+		);
 	}
+	assert.deepEqual(await sampleAlerts(".vale/fixtures/markup-good.mdx"), []);
+	const markup = await sampleAlerts(".vale/fixtures/markup-bad.mdx");
+	assert.equal(markup.filter((alert) => alert.Check === "STE.Words").length, 4);
+	const license = await readFile(".vale/OpenSTE-LICENSE.txt", "utf8");
+	assert.match(license, /MIT License/u);
+	assert.match(license, /Copyright \(c\) 2026 openSTE.org/u);
 });
+
+const sampleChecks = async (file: string) => {
+	const alerts = await sampleAlerts(file);
+	return alerts.map(({ Check }) => Check);
+};
 
 await test("user docs allow positive contractions and refuse negative ones, apologies and exclamations", async () => {
-	const vale = await prepareVale();
-	try {
-		const checks = (file: string) =>
-			(valeAlerts(vale, [file], "error").get(file) ?? []).map(({ Check }) => Check);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/NegativeContractions-good.md"), []);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/NegativeContractions-bad.md"), [
-			"STE.NegativeContractions",
-		]);
-		assert.deepEqual(checks(".vale/fixtures/Contractions-bad.md"), ["STE.Contractions"]);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/ProductVoice-good.md"), []);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/ProductVoice-bad.md"), [
-			"STE.Exclamation",
-			"STE.ProductVoice",
-			"STE.Please",
-			"STE.Exclamation",
-		]);
-	} finally {
-		await vale.dispose();
-	}
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/NegativeContractions-good.md"), []);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/NegativeContractions-bad.md"), [
+		"STE.NegativeContractions",
+	]);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/Contractions-bad.md"), ["STE.Contractions"]);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/ProductVoice-good.md"), []);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/ProductVoice-bad.md"), [
+		"STE.Exclamation",
+		"STE.ProductVoice",
+		"STE.Please",
+		"STE.Exclamation",
+	]);
 });
 
+const providerWordLines = async (file: string) => {
+	const alerts = await sampleAlerts(file);
+	return alerts
+		.filter(({ Check }) => Check === "ProductCopy.ProviderWords")
+		.map(({ Line }) => Line);
+};
+
 await test("a workspace of Slack or Outline is not called a team, except in a decision record", async () => {
-	const vale = await prepareVale();
-	try {
-		const lines = (file: string) =>
-			(valeAlerts(vale, [file], "error").get(file) ?? [])
-				.filter(({ Check }) => Check === "ProductCopy.ProviderWords")
-				.map(({ Line }) => Line);
-		assert.deepEqual(lines(".vale/fixtures/ProviderWords-good.md"), []);
-		assert.deepEqual(lines(".vale/fixtures/ProviderWords-bad.md"), [1, 3, 5]);
-		assert.deepEqual(lines(".vale/fixtures/docs/decisions/provider-words.md"), []);
-	} finally {
-		await vale.dispose();
-	}
+	assert.deepEqual(await providerWordLines(".vale/fixtures/ProviderWords-good.md"), []);
+	assert.deepEqual(await providerWordLines(".vale/fixtures/ProviderWords-bad.md"), [1, 3, 5]);
+	assert.deepEqual(await providerWordLines(".vale/fixtures/docs/decisions/provider-words.md"), []);
 });
 
 await test("catalog messages use the product voice, and only a support reply may say please", async () => {
@@ -794,17 +793,11 @@ await test("skill metadata checks its abstract and ignores machine fields", asyn
 });
 
 await test("an exact-source exception affects only its named rule and span", async () => {
-	const vale = await prepareVale();
-	try {
-		const alerts = valeAlerts(vale, [".vale/fixtures/quoted-source-scope.md"], "error");
-		const list = [...alerts.values()].flat();
-		assert.equal(list.filter(({ Check }) => Check === "STE.Contractions").length, 1);
-		assert.equal(list.find(({ Check }) => Check === "STE.Contractions")?.Line, 11);
-		assert.equal(list.filter(({ Check }) => Check === "STE.Words").length, 1);
-		assert.equal(list.find(({ Check }) => Check === "STE.Words")?.Line, 7);
-	} finally {
-		await vale.dispose();
-	}
+	const list = await sampleAlerts(".vale/fixtures/quoted-source-scope.md");
+	assert.equal(list.filter(({ Check }) => Check === "STE.Contractions").length, 1);
+	assert.equal(list.find(({ Check }) => Check === "STE.Contractions")?.Line, 11);
+	assert.equal(list.filter(({ Check }) => Check === "STE.Words").length, 1);
+	assert.equal(list.find(({ Check }) => Check === "STE.Words")?.Line, 7);
 });
 
 void test("retired terms fail on shipped docs, UI text, and server messages", async () => {
