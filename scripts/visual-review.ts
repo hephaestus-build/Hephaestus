@@ -542,9 +542,8 @@ export async function checkRenders(
 		stories.map(({ id }) => id),
 		concurrency,
 	);
-	const blocking = failed.filter((failure) => failure.blocking);
-	if (blocking.length > 0) {
-		throw new Error(blocking.map(describeResult).join("\n"));
+	if (failed.length > 0) {
+		throw new Error(failed.map(describeResult).join("\n"));
 	}
 }
 

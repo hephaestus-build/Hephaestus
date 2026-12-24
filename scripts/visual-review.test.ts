@@ -43,11 +43,13 @@ void test("the required check judges a play at the story's own width, never at a
 					widths.push(width);
 				},
 				events: async () => events(width),
-				viewport: async () => ({
-					key,
-					options: { wide: { styles: { width: "700px", height: "600px" } } },
-				}),
-				clearStorage: async () => undefined,
+				select: async () => undefined,
+				viewports: async (all) =>
+					all.map(() => ({
+						key,
+						options: { wide: { styles: { width: "700px", height: "600px" } } },
+					})),
+				leave: async () => ({ overlay: false, leftovers: [] }),
 				watchRequests: () => () => undefined,
 				watchConsole: () => () => undefined,
 			}),
@@ -64,7 +66,8 @@ void test("the required check judges a play at the story's own width, never at a
 		"http://localhost",
 		1,
 	);
-	assert.deepEqual(widths, [1440]);
+	// The first document only reads the sizes.
+	assert.deepEqual(widths, [1440, 1440]);
 	widths.length = 0;
 	await checkRenders(
 		stories,

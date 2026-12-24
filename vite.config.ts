@@ -558,10 +558,8 @@ export default defineConfig({
 				"verification:extension-tests",
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
-			// One quarter of the built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
-			"ci:webapp-story-plays": run(
-				`node scripts/check-story-plays.ts webapp/storybook-static --shard ${webappTestShard}`,
-			),
+			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
+			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
 			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
