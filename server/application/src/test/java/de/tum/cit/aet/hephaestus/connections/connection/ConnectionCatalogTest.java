@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
@@ -364,16 +363,19 @@ class ConnectionCatalogTest extends BaseUnitTest {
     }
 
     @Test
-    void catalogAsksForTheEffectsOfADisconnectThatAlsoRevokesTheToken() {
+    void catalogLeavesNoStepAtTheProviderWhenTheDisconnectAlsoRevokesTheToken() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         var row = active(IntegrationKind.GITLAB, false);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(row));
         when(endingTokens.endsWith(row.id(), row.kind(), row.config())).thenReturn(true);
         offer(IntegrationKind.GITLAB);
 
-        catalog.catalog(1L);
-
-        verify(erasures).effects(IntegrationKind.GITLAB, false, false, true);
+        assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
+            assertThat(entry.disconnectEffects())
+                    .isEqualTo(new DisconnectEffectsDTO(
+                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+            assertThat(entry.connectionEtag()).isEqualTo("\"3-token-ends\"");
+        });
     }
 
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
@@ -521,7 +523,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 .thenAnswer(call -> Optional.of(new DisconnectEffects(
                         List.of(Erased.PRACTICE_RESULTS),
                         List.of(Kept.WORKSPACE),
-                        call.<Boolean>getArgument(1)
+                        call.<Boolean>getArgument(1) || call.<Boolean>getArgument(3)
                                 ? List.of()
                                 : List.copyOf(
                                         new FakeStrategy(kind).stepsAfterDisconnect(call.<Boolean>getArgument(2))))));
