@@ -19,8 +19,8 @@ import org.jspecify.annotations.Nullable;
  * DTO for creating a new workspace.
  *
  * <p>The workspace reads its work with {@code accessToken}. Which fields a {@code kind} allows is for its tool to say, so
- * {@code WorkspaceCreationService} asks it. This record checks only that its own fields agree. An installation of the
- * GitHub App starts its workspace without this request.
+ * {@code WorkspaceCreationService} asks it. Between its fields, this record compares only the choice of projects with
+ * the project IDs. An installation of the GitHub App starts its workspace without this request.
  */
 @Schema(description = "Request to create a new workspace")
 public record CreateWorkspaceRequestDTO(

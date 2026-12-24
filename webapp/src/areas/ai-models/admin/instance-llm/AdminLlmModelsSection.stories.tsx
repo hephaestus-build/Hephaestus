@@ -112,6 +112,7 @@ const meta = preview.meta({
 		onAdd: fn(),
 		onEdit: fn(),
 		onManageAccess: fn(),
+		onCompleteCacheRates: fn(),
 		onDelete: fn(),
 	},
 });
@@ -140,6 +141,17 @@ export const Default = meta.story({
 		await expect(missing?.querySelector("svg")).not.toBeNull();
 		await expect(canvas.getAllByText("Ready")[0]?.closest("[data-slot=badge]")).toBeNull();
 		await expect(canvas.getByRole("cell", { name: "GPT-5" }).querySelector("img")).not.toBeNull();
+	},
+});
+
+/** The table says which current prices lack a cache rate. The button also reaches the past prices. */
+export const CacheRates = meta.story({
+	play: async ({ canvas, args }) => {
+		await expect(
+			canvas.getByRole("button", { name: "Cache rates for Local Llama (self-hosted)" }),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Cache rates missing for GPT-5" }));
+		await expect(args.onCompleteCacheRates).toHaveBeenCalledWith(mockModels[1]);
 	},
 });
 

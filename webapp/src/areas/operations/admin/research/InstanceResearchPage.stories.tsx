@@ -28,6 +28,14 @@ const meta = preview.meta({
 			onRecordRemoved: fn(),
 			onClose: fn(),
 		},
+		reservedDays: {
+			state: { status: "unchecked" },
+			workspaces: [{ id: "2", label: "Intro Course (intro-course)" }],
+			pending: false,
+			onCheck: fn(),
+			onReserve: fn(),
+			onNarrow: fn(),
+		},
 	},
 });
 
@@ -166,7 +174,7 @@ export const OverlappingDays = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Choose days that no earlier export/u)).toBeVisible();
+		await expect(canvas.getByText(/Choose other days for this workspace/u)).toBeVisible();
 		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
 	},
 });

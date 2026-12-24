@@ -22,7 +22,7 @@ class ConversationPracticeQueryServiceTest extends BaseUnitTest {
         var versions = mock(PracticeVersionService.class);
         var defaults = mock(WorkspaceReviewDefaultsProvider.class);
         var group = new PracticeGroup();
-        group.setFeedbackMode(FeedbackMode.APPROVE_FIRST);
+        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
         var hidden = new PracticeGroup();
         hidden.setShownToPeople(false);
         hidden.setFeedbackMode(FeedbackMode.AUTOMATIC);

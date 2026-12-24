@@ -162,7 +162,8 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
         }
     }
 
-    private static boolean isRemote(String owner, String method) {
+    /** Whether the call leaves the process for another system or a model. */
+    static boolean isRemote(String owner, String method) {
         if (method.startsWith("<")) return false;
         if (EGRESS_TYPES.contains(owner)) return true;
         return switch (owner) {

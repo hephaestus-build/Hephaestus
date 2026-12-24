@@ -187,10 +187,12 @@ await test("candidate notes and stopped upgrades keep the full 1.0 cutover instr
 	assert.doesNotMatch(notes, /Stable\./u);
 	const guide =
 		"### Next release\n\n### v1.0.0-rc.2\n\n#### 🔴 Stop every role for candidate correction\n\n### v1.0.0-rc.1\n\n#### 🔴 Stop every role for full cutover\n\n### v0.95.1\n\n";
-	assert.equal(stopEveryRoleEntries(guide, [], "0.95.1").length, 2);
+	assert.equal(stopEveryRoleEntries(guide, [], "0.95.1").length, 3);
 	assert.deepEqual(stopEveryRoleEntries(guide, [], "1.0.0-rc.1"), [
+		"each upgrade from a release before 1.0.0 is a stopped upgrade",
 		"#### 🔴 Stop every role for candidate correction",
 	]);
+	assert.deepEqual(stopEveryRoleEntries(guide, [], "1.0.0"), []);
 });
 
 await test("release channels accept numbered candidates and refuse candidate downgrades", async () => {

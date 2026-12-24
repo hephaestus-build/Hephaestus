@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CredentialToRotate;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -55,34 +54,38 @@ public class CredentialReencryptionJob {
     @Transactional
     @WorkspaceAgnostic("Rotates integration credentials across all workspaces")
     public void rotateBatch() {
-        List<Long> ids = connectionRepository.lockCredentialRotationBatch(
+        var batch = connectionRepository.lockCredentialRotationBatch(
                 converter.activeKeyVersion(), properties.credentialRotationBatchSize());
-        if (ids.isEmpty()) {
+        if (batch.isEmpty()) {
             return;
         }
         List<Quarantined> quarantined = new ArrayList<>();
-        for (Connection connection : connectionRepository.findAllById(ids)) {
-            CredentialBundle credentials;
+        for (CredentialToRotate stored : batch) {
+            var context = Connection.encryptionContextOf(stored, stored.getKind());
+            byte[] credential;
             // The decrypt call is inside the try and the re-encrypt below is not: a failure to
             // re-encrypt is an instance fault and must roll the batch back.
             try {
-                credentials = connection.credentials(converter).orElseThrow();
+                credential = converter.decryptJson(stored.getCiphertext(), context, stored.getKeyVersion());
             } catch (MissingCredentialKeyException unconfiguredKey) {
                 // A key version this instance holds no key for is an instance fault as well; rolling
                 // back leaves its rows unmarked for a later tick, once the key is configured.
                 throw unconfiguredKey;
             } catch (EncryptionException undecryptable) {
-                connection.markCredentialRotationFailed(clock.instant());
+                connectionRepository.markCredentialsUnreadable(
+                        stored.getId(), stored.getWorkspaceId(), stored.getCiphertext(), clock.instant());
                 quarantined.add(new Quarantined(
-                        connection.getId(),
-                        connection.getWorkspaceId(),
-                        connection.getKind(),
-                        undecryptable.getMessage()));
+                        stored.getId(), stored.getWorkspaceId(), stored.getKind(), undecryptable.getMessage()));
                 continue;
             }
-            connection.reencryptCredentials(credentials, converter);
+            connectionRepository.storeReencrypted(
+                    stored.getId(),
+                    stored.getWorkspaceId(),
+                    converter.encryptJson(credential, context),
+                    CredentialBundleConverter.ALGORITHM_TAG,
+                    converter.activeKeyVersion());
         }
-        afterCommit(() -> report(ids.size() - quarantined.size(), quarantined));
+        afterCommit(() -> report(batch.size() - quarantined.size(), quarantined));
     }
 
     private void report(int rotated, List<Quarantined> quarantined) {
@@ -102,10 +105,10 @@ public class CredentialReencryptionJob {
                 converter.activeKeyVersion());
     }
 
-    /** Carries only values, because the log line runs after the transaction closed its entities. */
+    /** Carries only values, because the log line runs after the transaction. */
     private record Quarantined(
             Long connectionId,
             Long workspaceId,
-            IntegrationKind kind,
+            String kind,
             @Nullable String reason) {}
 }

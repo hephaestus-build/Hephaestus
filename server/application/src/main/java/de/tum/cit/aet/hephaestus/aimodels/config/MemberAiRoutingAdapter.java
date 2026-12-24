@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Which model serves whom. A practice review job of a team workspace is authorized by the workspace: it runs on the
  * workspace's assignment, and of a person only erasure and No AI keep their work from it. Everything else is a person's
  * own scope, where their AI choice is a ceiling and a missing choice serves nothing: their conversations, the mentor
- * work for them alone, and the reviews of a personal workspace.
+ * work for them alone, and the reviews of a personal workspace. {@link AiModelScope} owns which kinds of model each of
+ * the two scopes allows.
  */
 @Service
 @RequiredArgsConstructor
@@ -91,7 +95,9 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         if (routePeople(workspaceId, purpose, people).isPresent()) return false;
         // A choice can enable Ask only if a personal ceiling reaches an assignment.
         if (purpose == ModelPurpose.CONVERSATION)
-            return loosestWithin(bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose), DataHandlingTier.CLOUD)
+            return loosestOf(
+                            bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose),
+                            AiModelScope.PERSON.models(AiChoice.CLOUD))
                     .isPresent();
         return routePeople(workspaceId, purpose, Collections.singletonList(null))
                 .isPresent();
@@ -101,17 +107,15 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
             long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
         if (people.isEmpty())
             throw new IllegalArgumentException("A review must declare its subjects, including nobody");
-        boolean institutional = institutional(workspaceId, purpose);
+        var scope = scope(workspaceId, purpose);
         boolean noPerson = people.stream().allMatch(Objects::isNull);
         // The conversation assignment without a person identifies the team model, even if Ask cannot use it.
         boolean teamModel = noPerson && purpose == ModelPurpose.CONVERSATION;
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
-                .filter(row ->
-                        institutional || teamModel || row.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
+                .filter(row -> teamModel || scope.modelsForNobody().contains(row.getDataHandlingTier()))
                 .filter(this::ready)
                 .filter(row -> people.stream()
-                        .allMatch(
-                                person -> permitsModel(workspaceId, person, models.connectionRef(row), institutional)));
+                        .allMatch(person -> permitsModel(workspaceId, person, models.connectionRef(row), scope)));
         var ordered = candidates
                 .sorted(Comparator.comparingInt(row -> switch (row.getDataHandlingTier()) {
                     case IN_HOUSE -> 0;
@@ -122,15 +126,23 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         // The workspace's own assignment serves every member. Within people's ceilings, the loosest one serves them.
         return ordered.isEmpty()
                 ? Optional.empty()
-                : Optional.of(institutional || noPerson ? ordered.getFirst() : ordered.getLast());
+                : Optional.of(scope == AiModelScope.WORKSPACE || noPerson ? ordered.getFirst() : ordered.getLast());
     }
 
-    private boolean institutional(long workspaceId, ModelPurpose purpose) {
-        return purpose == ModelPurpose.PRACTICE_REVIEW
-                && workspaces
-                        .findById(workspaceId)
-                        .filter(workspace -> workspace.context().kind() == WorkspaceKind.TEAM)
-                        .isPresent();
+    private AiModelScope scope(long workspaceId, ModelPurpose purpose) {
+        return switch (purpose) {
+            case PRACTICE_REVIEW -> reviewScope(workspaceId);
+            case CONVERSATION -> AiModelScope.PERSON;
+        };
+    }
+
+    private AiModelScope reviewScope(long workspaceId) {
+        // A workspace that is gone decides nothing, so the person's choice is the ceiling.
+        var kind = workspaces
+                .findById(workspaceId)
+                .map(workspace -> workspace.context().kind())
+                .orElse(WorkspaceKind.PERSONAL);
+        return ServingUse.REVIEW.scope(kind);
     }
 
     // Self-invocation bypasses Spring's transactional proxy; route within the caller's transaction.
@@ -138,9 +150,10 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
             long workspaceId, ModelPurpose purpose, @Nullable Long developerId) {
         if (developerId == null) return routePeople(workspaceId, purpose, Collections.singletonList(null));
         if (suppression.isAccountSuppressed(developerId)) return Optional.empty();
-        return Optional.ofNullable(preferences.forDeveloper(developerId).choice())
-                .flatMap(MemberAiRoutingAdapter::ceiling)
-                .flatMap(ceiling -> loosestWithin(bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose), ceiling));
+        var allowed =
+                AiModelScope.PERSON.models(preferences.forDeveloper(developerId).choice());
+        if (allowed.isEmpty()) return Optional.empty();
+        return loosestOf(bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose), allowed);
     }
 
     /**
@@ -159,16 +172,18 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         var served = new EnumMap<ModelPurpose, Map<DataHandlingTier, List<DataHandlingTier>>>(ModelPurpose.class);
         rows.forEach((purpose, own) -> {
             var bySlot = new EnumMap<DataHandlingTier, List<DataHandlingTier>>(DataHandlingTier.class);
-            if (institutional(workspaceId, purpose)) {
+            if (scope(workspaceId, purpose) == AiModelScope.WORKSPACE) {
                 routePeople(workspaceId, purpose, Collections.singletonList(null))
                         .ifPresent(binding ->
                                 bySlot.put(binding.getDataHandlingTier(), List.of(DataHandlingTier.values())));
             } else {
-                for (var ceiling : List.of(DataHandlingTier.IN_HOUSE, DataHandlingTier.CLOUD))
-                    loosestWithin(own, ceiling)
+                for (var choice : List.of(AiChoice.IN_HOUSE_ONLY, AiChoice.CLOUD)) {
+                    var allowed = AiModelScope.PERSON.models(choice);
+                    loosestOf(own, allowed)
                             .ifPresent(binding -> bySlot.computeIfAbsent(
                                             binding.getDataHandlingTier(), slot -> new ArrayList<>())
-                                    .add(ceiling));
+                                    .add(Collections.max(allowed)));
+                }
             }
             served.put(purpose, bySlot);
         });
@@ -178,29 +193,24 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     /** Whether {@code model} is within the person's own scope: their conversation, or mentor work for them alone. */
     @Transactional(readOnly = true)
     public boolean allows(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
-        return permitsModel(workspaceId, developerId, model, false);
+        return permitsModel(workspaceId, developerId, model, AiModelScope.PERSON);
     }
 
     /** Whether a practice review job may put the person's work on {@code model}. */
     @Transactional(readOnly = true)
     public boolean allowsInReview(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
-        return permitsModel(workspaceId, developerId, model, institutional(workspaceId, ModelPurpose.PRACTICE_REVIEW));
+        return permitsModel(workspaceId, developerId, model, reviewScope(workspaceId));
     }
 
     private boolean permitsModel(
-            long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model, boolean institutional) {
+            long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model, AiModelScope scope) {
         if (developerId != null && suppression.isAccountSuppressed(developerId)) return false;
         if (model.workspaceId() == null || model.workspaceId() != workspaceId) return false;
+        // Routing chose the kind of a model that serves no person.
         if (developerId == null) return models.dataHandlingTier(model).isPresent();
-        var choice = preferences.forDeveloper(developerId).choice();
-        if (choice == AiChoice.NO_AI) return false;
-        if (institutional) return models.dataHandlingTier(model).isPresent();
-        if (choice == null) return false;
-        var tier = models.dataHandlingTier(model);
-        return ceiling(choice)
-                .map(ceiling ->
-                        tier.filter(current -> current.isWithin(ceiling)).isPresent())
-                .orElse(false);
+        var allowed = scope.models(preferences.forDeveloper(developerId).choice());
+        if (allowed.isEmpty()) return false;
+        return models.dataHandlingTier(model).filter(allowed::contains).isPresent();
     }
 
     @Override
@@ -216,7 +226,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         var choices = List.of(AiChoice.IN_HOUSE_ONLY, AiChoice.CLOUD);
         var options = new ArrayList<Option>();
         for (var choice : choices) {
-            var conversation = ceiling(choice).flatMap(ceiling -> loosestWithin(conversationRows, ceiling));
+            var conversation = loosestOf(conversationRows, AiModelScope.PERSON.models(choice));
             var models =
                     conversation.flatMap(MemberAiRoutingAdapter::model).stream().toList();
             options.add(new Option(choice, reviewsReady, conversation.isPresent(), models));
@@ -245,23 +255,15 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return Optional.empty();
     }
 
-    private Optional<WorkspaceModelAssignment> loosestWithin(
-            List<WorkspaceModelAssignment> rows, DataHandlingTier ceiling) {
+    private Optional<WorkspaceModelAssignment> loosestOf(
+            List<WorkspaceModelAssignment> rows, Set<DataHandlingTier> allowed) {
         return rows.stream()
-                .filter(binding -> binding.getDataHandlingTier().isWithin(ceiling))
+                .filter(binding -> allowed.contains(binding.getDataHandlingTier()))
                 .filter(this::ready)
                 .max(Comparator.comparing(WorkspaceModelAssignment::getDataHandlingTier));
     }
 
     private boolean ready(WorkspaceModelAssignment binding) {
         return binding.isEnabled() && models.isAvailable(binding);
-    }
-
-    private static Optional<DataHandlingTier> ceiling(AiChoice choice) {
-        return switch (choice) {
-            case NO_AI -> Optional.empty();
-            case IN_HOUSE_ONLY -> Optional.of(DataHandlingTier.IN_HOUSE);
-            case CLOUD -> Optional.of(DataHandlingTier.CLOUD);
-        };
     }
 }

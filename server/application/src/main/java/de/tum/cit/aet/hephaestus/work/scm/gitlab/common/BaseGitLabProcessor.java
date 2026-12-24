@@ -25,6 +25,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Base class for GitLab entity processors with shared helper methods.
@@ -37,6 +38,7 @@ import org.slf4j.LoggerFactory;
  * collisions. Synthetic label IDs use negative deterministic hashes to avoid
  * colliding with real provider-assigned IDs.
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 public abstract class BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(BaseGitLabProcessor.class);

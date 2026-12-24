@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -117,7 +116,7 @@ public interface InlineFeedbackContract {
         repo.setProviderId(1L);
         when(providers.findById(1L))
                 .thenReturn(Optional.of(
-                        new IdentityProviderLookup.Provider(1L, IdentityProviderType.from(kind()), scenario.origin())));
+                        new IdentityProviderLookup.Provider(1L, kind().scmProviderType(), scenario.origin())));
         long source = Objects.requireNonNull(item.sourceId());
         var pull = TestEntities.pullRequest(source, 42, "Change");
         pull.setRepository(repo);

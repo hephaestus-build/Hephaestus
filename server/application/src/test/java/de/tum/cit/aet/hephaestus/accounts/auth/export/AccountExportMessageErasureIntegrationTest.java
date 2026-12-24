@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -319,18 +320,18 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('account_export_id_seq')", Long.class));
         transactions.executeWithoutResult(ignored -> {
             ownerScope.ofJob(owner);
-            // A heap scan visits the higher ID first.
             jdbc.update(
                     ReadyExportFence.CTE
                             + "INSERT INTO account_export(id, account_id, status, expires_at, payload)"
                             + " SELECT id, ?, 'READY', now() + interval '1 day', '\\x01'"
-                            + " FROM fence CROSS JOIN (VALUES (0, ?::bigint), (1, ?::bigint)) exports(position, id)"
-                            + " ORDER BY position",
+                            + " FROM fence CROSS JOIN (VALUES (?::bigint), (?::bigint)) exports(id)",
                     owner,
                     owner,
-                    second,
-                    first);
+                    first,
+                    second);
         });
+        // A heap scan visits the higher ID first.
+        HeapOrder.store("account_export", List.of(second, first));
 
         var store = personData.stores().stream()
                 .filter(candidate -> candidate.store().equals("account_export"))

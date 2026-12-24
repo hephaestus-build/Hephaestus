@@ -69,9 +69,9 @@ public final class FeedbackTextPolicy {
     private @Nullable Set<String> supplied;
     private @Nullable Set<String> suppliedCounts;
 
-    /** The policy of a composition from every admitted result: their cited quotes supply its links. */
-    public FeedbackTextPolicy(List<AdmittedResultSnapshot> admitted) {
-        this(() -> admitted.stream()
+    /** The policy of a text composed from these results: their cited quotes supply its links. */
+    public FeedbackTextPolicy(List<AdmittedResultSnapshot> results) {
+        this(() -> results.stream()
                 .flatMap(row -> Stream.concat(
                         row.candidate().evidence().citations().stream(),
                         row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))

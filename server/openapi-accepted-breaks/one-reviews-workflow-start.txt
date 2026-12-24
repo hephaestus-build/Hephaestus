@@ -1,0 +1,2 @@
+# A project has one Reviews workflow (ADR 0167), so `POST /practices/reviews` replaces this route. Only the Scans page of the web app called it. A browser tab of the previous release shows an error there until it reloads.
+in API POST /workspaces/{workspaceSlug}/practices/scans api path removed without deprecation

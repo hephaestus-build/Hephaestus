@@ -73,7 +73,6 @@ import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
 	FEEDBACK_MODE_ORDER,
-	type CountedFeedbackMode,
 	type FeedbackMode,
 	type FeedbackModeLevel,
 	feedbackModeCounts,
@@ -539,7 +538,7 @@ function FeedbackModeSummary({
 	workCopyOff,
 	overrides,
 }: {
-	counts: Record<CountedFeedbackMode, number>;
+	counts: Record<FeedbackMode, number>;
 	workCopyOff: number;
 	overrides: { practices: number; groups: number };
 }) {

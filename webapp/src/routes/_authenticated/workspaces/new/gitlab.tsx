@@ -288,10 +288,11 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		onSuccess: (data) => {
 			queryClient.setQueryData<WorkspaceListItem[]>(listWorkspacesQueryKey(), (workspaces) => [
 				...(workspaces ?? []),
-				// Nothing is public yet; the refetch below says what the server reads.
+				// Nothing is public yet, and the creator is its first owner; the refetch below says what the server reads.
 				{
 					...data,
 					publishesPublicActivity: false,
+					onlyOwner: true,
 					linkHosts: [],
 				},
 			]);

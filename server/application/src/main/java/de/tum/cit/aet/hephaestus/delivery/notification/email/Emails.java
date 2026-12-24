@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.notification.email;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.LastAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
@@ -19,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class Emails {
-    /** Attempts that the relay refused before accepting; with the backoff they span most of a day. */
+    /** Attempts that the relay refused before accepting; with the backoff they span about 17 hours. */
     static final int MAX_ATTEMPTS = 24;
 
     private final Optional<JavaMailSender> mailSender;
@@ -31,6 +32,11 @@ public class Emails {
     /** Whether this instance can send email at all: a relay host and a sender address are both set. */
     public boolean configured() {
         return mailSender.isPresent() && properties.hasFrom();
+    }
+
+    /** The newest email that this instance tried to send. */
+    Optional<LastAttempt> lastAttempt() {
+        return actions.lastAttempt(ActionKind.EMAIL);
     }
 
     /** Enqueues the email the event asks for, or records why it is withheld. */

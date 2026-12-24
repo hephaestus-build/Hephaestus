@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -366,8 +365,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     () -> context.getBean(WebClient.Builder.class).exchangeFunction(pages.replies()));
             var clients = new GitLabGraphQlClientProvider(gitlab) {
                 @Override
-                public HttpGraphQlClient forReads(GitLabCalls.Access access, Duration longest) {
-                    return pages.recorded(super.forReads(access, longest));
+                public HttpGraphQlClient forScope(Long workspaceId, Duration longest) {
+                    return pages.recorded(super.forScope(workspaceId, longest));
                 }
             };
             var service = new GitLabMilestoneSyncService(

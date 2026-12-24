@@ -13,14 +13,17 @@ import { parseDiff } from "../../kits/scm/diff-parser.ts";
 import { stagePracticeScripts } from "../../stage.ts";
 import {
 	executionEntrySchema,
+	INPUTS_FILE_SUFFIX,
 	NOT_A_DEFINITION_ERROR,
+	practiceInputsSchema,
 	type Candidate,
 	type ReviewOptions,
 } from "./contract.ts";
 import { EvidenceReader, noReceipts, type EvidenceSources } from "./evidence-reader.ts";
-import { MAX_IPC_MESSAGE_BYTES, type ReadRequest } from "./ipc.ts";
+import { MAX_IPC_MESSAGE_BYTES, type HostMessage, type ReadRequest } from "./ipc.ts";
 import { resolveLeads } from "./leads.ts";
 import { UnratedError } from "./practice-script.ts";
+import { programContext } from "./program-context.ts";
 import {
 	notReached,
 	programDigest,
@@ -400,6 +403,61 @@ void describe("a practice's result", () => {
 			coverage: { source: "host", truncatedReads: 0, failedReads: 0, complete: true },
 		});
 		reportEntry("direct", outcome);
+	});
+
+	void test("a script gets only the inputs that its type declares", async () => {
+		const ws = await workspace({
+			inputs: program(
+				"definePracticeScript",
+				`{ meta: {}, run: async (ctx) => {
+					ctx.log(JSON.stringify(Object.keys(ctx).sort()));
+					return ctx.review();
+				} }`,
+			),
+		});
+		const file = path.join(ws.practices, `inputs${INPUTS_FILE_SUFFIX}`);
+		const frozen = practiceInputsSchema.parse(JSON.parse(await readFile(file, "utf8")));
+		const jobs: Extract<HostMessage, { kind: "job" }>["job"][] = [];
+		const { outcome, logs } = await run(ws, "inputs", {
+			start: (options) => {
+				const child = forkedProgram(options);
+				const { send } = child;
+				return Object.assign(child, {
+					send(message: HostMessage) {
+						if (message.kind === "job") {
+							jobs.push(message.job);
+						}
+						send(message);
+					},
+				});
+			},
+		});
+		assert.equal(outcome.status, "ok", outcome.error);
+		const declared = ["about", "contractVersion", "item", "kind", "practice", "review", "scope"];
+		assert.deepEqual(
+			jobs.map((job) => Object.keys(job.inputs).toSorted()),
+			[declared],
+		);
+		const added = ["abortSignal", "evidence", "log", "now"];
+		assert.ok(logs.includes(JSON.stringify([...declared, ...added].toSorted())), logs.join("\n"));
+		// A field that a later contract adds stays out until the type of the script declares it.
+		const later = { ...frozen, later: "not declared" };
+		const context = programContext(
+			{
+				slug: "inputs",
+				inputs: later,
+				files: null,
+				now: "2026-01-01T00:00:00Z",
+				deadline: Date.now() + 60_000,
+			},
+			{
+				read: async () => assert.fail("the context reads nothing by itself"),
+				review: async () => assert.fail("the context starts no review by itself"),
+				log: (text) => assert.fail(text),
+				abortSignal: new AbortController().signal,
+			},
+		);
+		assert.deepEqual(Object.keys(context).toSorted(), [...declared, ...added].toSorted());
 	});
 
 	void test("a program result that types its own coverage is refused", async () => {

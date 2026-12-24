@@ -37,10 +37,15 @@ public final class FeedbackDraftBuilder {
 
     private FeedbackDraftBuilder() {}
 
+    /**
+     * @param publicResults the admitted results that may speak on the work: only their quotes supply a link or a count to
+     *     a text there, so that no text on the work shows what a private result found
+     */
     public static List<FeedbackDraft> build(
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> admitted,
+            Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
         return build(
@@ -52,6 +57,7 @@ public final class FeedbackDraftBuilder {
                         SealedAdmissions.composerModel(job)),
                 request,
                 admitted,
+                publicResults,
                 historical,
                 anchors);
     }
@@ -60,6 +66,7 @@ public final class FeedbackDraftBuilder {
             Source job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> admitted,
+            Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
         var allowedResults = Set.copyOf(request.basisResultIds());
@@ -67,10 +74,14 @@ public final class FeedbackDraftBuilder {
         var byId = admitted.stream().collect(Collectors.toMap(AdmittedResultSnapshot::id, Function.identity()));
         var historyById =
                 historical.stream().collect(Collectors.toMap(ResultHistoryEntry::resultId, Function.identity()));
-        var texts = new FeedbackTextPolicy(admitted);
+        var privateTexts = new FeedbackTextPolicy(admitted);
+        var publicTexts = new FeedbackTextPolicy(admitted.stream()
+                .filter(row -> publicResults.contains(row.id()))
+                .toList());
         var drafts = new ArrayList<FeedbackDraft>();
         for (var piece : request.composition()) {
             if (!allowedResults.containsAll(piece.resultIds())) throw new AdmissionConflictException();
+            var texts = piece.destination() == FeedbackDestination.ON_WORK ? publicTexts : privateTexts;
             var refusal = texts.refusal(piece, verifiedCounts(piece, byId, historical));
             if (refusal != null) {
                 log.info(

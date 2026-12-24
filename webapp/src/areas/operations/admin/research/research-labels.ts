@@ -1,5 +1,10 @@
-import type { CloseResearchDisclosure, ResearchRemovalObligation } from "@/api/types.gen";
+import type {
+	CloseResearchDisclosure,
+	ResearchDays,
+	ResearchRemovalObligation,
+} from "@/api/types.gen";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { formatCalendarDate, formatUtcDayRange } from "@/lib/dates";
 
 /** Why the research team must remove a participant's rows from a copy. The one owner of these words. */
 export const REMOVAL_REASON_LABELS = {
@@ -30,3 +35,9 @@ export const CLOSURE_LABELS = {
 		description: "What remains can no longer be linked to any participant, even with other data.",
 	},
 } satisfies Record<CloseResearchDisclosure["closure"], { label: string; description: string }>;
+
+/** A period in UTC days, its last day included. Without a first day it has no beginning. */
+export const reservedDaysLabel = ({ firstDay, lastDay }: ResearchDays): string =>
+	firstDay === undefined
+		? `Every day through ${formatCalendarDate(lastDay)}`
+		: formatUtcDayRange(firstDay, lastDay);

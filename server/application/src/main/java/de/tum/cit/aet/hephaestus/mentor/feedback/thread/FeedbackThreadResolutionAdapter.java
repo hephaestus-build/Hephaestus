@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -34,6 +36,12 @@ class FeedbackThreadResolutionAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(FeedbackThreadResolver.Payload.class);
+    }
+
+    /** {@link FeedbackThreadSteps#begin} checks the ask and holds its row while the write starts. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
     }
 
     @Override

@@ -51,7 +51,7 @@ export const Leaving = meta.story({
 export const LastOwner = meta.story({
 	args: {
 		leaveError:
-			"Applied Software Engineering needs an owner. Make another member an owner first, or delete the workspace.",
+			"Applied Software Engineering needs an owner who can sign in. Make another member who has signed in an owner first, or delete the workspace.",
 		onLeave: fn(async () => {
 			throw new Error("409");
 		}),

@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -72,6 +74,47 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldEndWithdrawnWhenTheSourceRefusesWhateverTheAdapterReturns() {
+        askTheSource();
+        var adapter = mock(ActionAdapter.class);
+        when(adapter.execute(any())).thenAnswer(call -> {
+            assertThat(call.<ActionAttempt>getArgument(0).fence().beginWrite()).isFalse();
+            return new ActionResult.Abandoned();
+        });
+
+        assertThat(executor(attempt -> new ActionResult.Done(null)).run(claim(false), adapter))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+    }
+
+    @Test
+    void shouldTellTheAdapterAboutAWriteThatTheSameAttemptStarted() {
+        askTheSource();
+        var adapter = mock(ActionAdapter.class);
+        when(adapter.sourceIsCurrent(any(), any(), anyBoolean())).thenReturn(true);
+        when(adapter.execute(any())).thenAnswer(call -> {
+            var fence = call.<ActionAttempt>getArgument(0).fence();
+            assertThat(fence.beginWrite()).isTrue();
+            assertThat(fence.beginWrite()).isTrue();
+            return new ActionResult.Done(null);
+        });
+
+        assertThat(executor(attempt -> new ActionResult.Done(null)).run(claim(false), adapter))
+                .isEqualTo(new ActionResult.Done(null));
+
+        var order = inOrder(adapter);
+        order.verify(adapter).sourceIsCurrent(any(), any(), eq(false));
+        order.verify(adapter).sourceIsCurrent(any(), any(), eq(true));
+    }
+
+    /** The store asks the source as its transaction does. */
+    private void askTheSource() {
+        when(store.beginWrite(any(), any(), any(), any())).thenAnswer(call -> {
+            if (!call.<BooleanSupplier>getArgument(2).getAsBoolean()) throw new ActionStore.SourceWithdrawn();
+            return true;
+        });
+    }
+
+    @Test
     void shouldRetryWhenTheAdapterThrowsBeforeAnyWrite() {
         try (var logs = new LogCapture(ActionExecutor.class)) {
             ActionResult result = executor(attempt -> {
@@ -120,19 +163,23 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldShowEveryUncertainEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
+    void shouldShowEveryAlertedEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
         var meters = new SimpleMeterRegistry();
         new ActionExecutor(
                 store, JsonMapper.builder().build(), adapters(attempt -> new ActionResult.Done(null)), meters);
 
         assertThat(meters.get(CoreMetrics.ACTION_ENDED).tag("kind", "EMAIL").counters())
-                .as("no series for a reason that cannot end an action uncertain")
-                .allSatisfy(series -> {
-                    assertThat(series.getId().getTag("state")).isEqualTo("UNCERTAIN");
-                    assertThat(series.count()).isZero();
-                })
-                .extracting(series -> series.getId().getTag("reason"))
-                .containsExactlyInAnyOrder("WRITE_UNCONFIRMED", "LEASE_LOST_AFTER_WRITE", "RESTORE_UNPROVEN");
+                .as("no series for an end that no alert reads")
+                .allSatisfy(series -> assertThat(series.count()).isZero())
+                .extracting(series ->
+                        series.getId().getTag("state") + " " + series.getId().getTag("reason"))
+                .containsExactlyInAnyOrder(
+                        "UNCERTAIN WRITE_UNCONFIRMED",
+                        "UNCERTAIN LEASE_LOST_AFTER_WRITE",
+                        "UNCERTAIN RESTORE_UNPROVEN",
+                        "FAILED REJECTED",
+                        "FAILED NOT_CONFIGURED",
+                        "FAILED ATTEMPTS_EXHAUSTED");
     }
 
     @Test

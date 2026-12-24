@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -154,6 +155,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     @Autowired
     private MeterRegistry meters;
 
+    @Autowired
+    private ResultRetentionService retention;
+
     /** Slack's next answers to the deletes of Hephaestus's own replies; "deleted" when none is left. */
     private final Deque<SlackReplyDeletion.Outcome> slack = new ArrayDeque<>();
 
@@ -199,7 +203,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isZero();
     }
 
-    /** The developer's own account deletion finishes; before, it answered 409 for good. */
+    /** The developer's own account deletion finishes, and waits for no instance admin. */
     @Test
     void shouldFinishTheDevelopersAccountDeletionWhenTheirAppAnswerStopped() {
         Asked asked = ask(main, ConversationTurn.Surface.APP);
@@ -208,7 +212,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         personData.eraseForAccount(developer);
 
         assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
@@ -304,7 +308,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
                 + SlackReplyDeletion.DM_UNRECORDED;
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         finishErasure(request);
 
@@ -380,6 +384,31 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
+     * #5584: the feedback and its copy passed the retention, and the reply that showed them is still in a teammate's DM.
+     * Only the kept place names it, because an erasure finds the answers in the person's own DMs without a copy.
+     */
+    @Test
+    void shouldDeleteASlackReplyWhoseFeedbackRetentionDeletedBefore() {
+        long mate = teammate("D0RETAINED");
+        Asked asked = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0RETAINED", developer);
+        retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
+                .isZero();
+
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply("D0RETAINED", asked), CopyHandler.HEPHAESTUS));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply("D0RETAINED", asked));
+    }
+
+    /**
      * #5447 A1: a Slack answer in a teammate's DM showed feedback about the developer, and Slack confirmed the post. The
      * erasure names the reply in that DM, by the timestamp Slack confirmed.
      */
@@ -410,7 +439,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     void shouldFinishTheAccountDeletionAfterHephaestusDeletesTheDeliveredReply() {
         Asked asked = delivered(main);
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         personData.eraseForAccount(developer);
         assertThat(personData.get(request).request().getWaitingFor())
@@ -1969,7 +1998,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The developer deletes their account, and the request that waits for an administrator. */
     private UUID admitAccountDeletionThatWaitsForAnAdministrator() {
-        assertThat(deletions.needsAdministrator(developer)).isTrue();
+        client.delete()
+                .uri("/user")
+                .header("X-Confirm-Delete", Long.toString(developer))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developer))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(Void.class);
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?"
                         + " ORDER BY created_at DESC LIMIT 1",

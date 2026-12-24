@@ -328,7 +328,11 @@ The apply omits `--rollback-on-failure` when the target adds a migration guide e
 The previous workloads cannot use the database after such an entry.
 The journal then names each new entry.
 
-A host that follows commits does not wait for stopped writers, because it takes each entry when the change merges.
+A host that follows commits starts the new server beside the old one, also when the commit adds a **Stop every role** entry.
+The old server runs until the new server is ready and its own work has drained.
+In that time, requests and jobs of the old server can fail. It can also write data that the new release cannot read or that stays wrong.
+Use such a host only for data that you can lose or repair.
+
 After a failure, its next tick tries the upgrade again.
 After an interrupted upgrade, or if `main` reverts the entry, [recover the host](#recover-a-host-that-follows-commits).
 
@@ -353,6 +357,13 @@ On a host that follows releases, two kinds of change are a [stopped upgrade](./u
 
 - A change of major release.
 - A release that adds a migration guide entry that starts with **Stop every role**. An entry of a release that you skip counts too.
+
+[Before 1.0.0, every upgrade is stopped](./upgrade#choose-a-rolling-or-a-stopped-upgrade).
+If the target adds no such entry, the reconciler does not check that the server is stopped.
+Pause the timer and do the steps below for that release too.
+For such a release, the reconciler keeps the automatic rollback: a failed upgrade returns to the newest revision that Helm deployed.
+Thus, before you start the timer for phase 2, check that `helm history` shows the stopped revision of phase 1 as `deployed`.
+If phase 1 timed out, repeat it after every old Pod is gone.
 
 If the installed release has such an entry and the target does not, the reconciler refuses the target.
 This is true after a failed upgrade too. [Recover the stopped cutover](#recover-a-stopped-cutover) first.

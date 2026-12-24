@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import java.io.Serial;
 import java.time.Instant;
@@ -49,13 +48,10 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     /** The notes whose positions are read at the same time. */
     static final int CONCURRENT_POSITION_READS = 8;
 
-    private final GitLabGraphQlClientProvider provider;
     private final ScmFeedbackTargetResolver targets;
     private final GitLabCalls gitlab;
 
-    public GitLabFeedbackCopyReader(
-            GitLabGraphQlClientProvider provider, ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
-        this.provider = provider;
+    public GitLabFeedbackCopyReader(ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
         this.targets = targets;
         this.gitlab = gitlab;
     }
@@ -91,7 +87,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                     .map(copy -> GitLabSyncConstants.extractNumericId(copy.externalRef()))
                     .toList();
             var access = gitlab.ofWorkspace(workspace);
-            var client = provider.forReads(access, GRAPHQL_TIMEOUT);
+            var client = access.graphQl(GRAPHQL_TIMEOUT);
             String cursor = null;
             boolean complete = false;
             String author = null;

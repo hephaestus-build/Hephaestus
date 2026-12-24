@@ -99,7 +99,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -206,9 +205,11 @@ jobs:
         # job limit cancels the run, which can lose its log. The step takes 5 to 11 minutes.
         run: |
           deadline() { node scripts/ci-deadline.ts 900 "$@"; }
+          # A half of the tooling tests runs one suite after the other: beside each other, half of the runner waits
+          # once the shorter one ends. A failure in one suite does not hide the result of the other.
           case "$LEG" in
             server) deadline vp run ci:server ;;
-            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then deadline vp run ci:tooling-tests; else deadline vp run ci:tooling; fi ;;
+            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then VP_RUN_CONCURRENCY_LIMIT=1 deadline vp run --no-bail ci:tooling-tests; else deadline vp run ci:tooling; fi ;;
             webapp) deadline vp run ci:webapp ;;
             webapp-tests) deadline vp run ci:webapp-tests ;;
             webapp-report) deadline vp run ci:webapp-test-report ;;
@@ -265,7 +266,7 @@ jobs:
             echo "::error::commit-msg accepted a message commitlint rejects"
             exit 1
           fi
-          git commit --allow-empty --quiet -m "chore(ci): probe the commit-msg hook"
+          git commit --allow-empty --quiet -m "chore: probe the commit-msg hook"
 
       # The hook launcher prepends node_modules/.bin to PATH, so the launcher is shadowed there; the
       # gate itself must not run a second time.
@@ -367,7 +368,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -384,7 +384,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -401,7 +400,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -418,7 +416,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -438,7 +435,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -455,7 +451,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -472,7 +467,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -489,7 +483,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -506,7 +499,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -523,7 +515,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -689,7 +680,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -722,9 +712,10 @@ jobs:
       - name: Check affected story renders
         if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         env:
+          # A merge group diffs from where it leaves main: a group that passes also merges the entries ahead of it.
           # A pull request has no value here and diffs from HEAD^1, the base its merge commit merged into. Its
           # base.sha stays where the base stood at the last base update, and its `before` is the previous head.
-          BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}
+          BASE_SHA: ${{ inputs.merge_group_base || github.event_name == 'push' && github.event.before || '' }}
         run: |
           set -euo pipefail
           mkdir -p .context

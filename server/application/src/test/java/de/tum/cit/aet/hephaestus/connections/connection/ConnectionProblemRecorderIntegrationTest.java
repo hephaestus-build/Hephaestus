@@ -440,7 +440,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Optional<ConnectionProblem> problemOf(Connection connection) {
-        var problem = connections.findSummaryRows(connection.getWorkspaceId()).stream()
+        var problem = connections.findSummaryRows(connection.getWorkspaceId(), Set.of(connection.getKind())).stream()
                 .filter(row -> row.id() == connection.getId())
                 .findFirst()
                 .map(ConnectionRepository.SummaryRow::problem);

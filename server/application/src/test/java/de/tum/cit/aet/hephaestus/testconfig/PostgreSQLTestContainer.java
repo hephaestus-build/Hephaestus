@@ -422,16 +422,13 @@ public final class PostgreSQLTestContainer {
     }
 
     /**
-     * Two privileges that only tests give the application role. The cleanup between tests empties every table of the
-     * default database. A fixture writes rows that the triggers and foreign keys would refuse, in the test's own
-     * transaction, with {@code SET LOCAL session_replication_role = replica}.
+     * A privilege that only tests give the application role. A fixture writes rows that the triggers and foreign keys
+     * would refuse, in the test's own transaction, with {@code SET LOCAL session_replication_role = replica}.
      */
     private static void grantTestFixtures(PostgreSQLContainer postgres) {
         try (Connection connection = DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
-            statement.execute("ALTER DEFAULT PRIVILEGES FOR ROLE " + OWNER_USER
-                    + " IN SCHEMA public GRANT TRUNCATE ON TABLES TO " + APP_USER);
             statement.execute("GRANT SET ON PARAMETER session_replication_role TO " + APP_USER);
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to grant the test fixtures", exception);

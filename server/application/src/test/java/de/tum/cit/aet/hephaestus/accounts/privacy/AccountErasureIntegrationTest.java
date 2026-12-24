@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -851,6 +852,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("auth_rate_limit_bucket").toString())
                 .doesNotContain("state");
         assertThat(export.path("stores").path("installation_account"))
+                .allSatisfy(row -> assertThat(row.hasNonNull("account_id"))
+                        .as("an installation of the app is not the account")
+                        .isFalse())
                 .extracting(row ->
                         row.path("id").asLong() + " " + row.path("display_name").asString())
                 .containsExactlyInAnyOrder(
@@ -1182,6 +1186,62 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("erased", true)
                 .containsEntry("pending", false)
                 .containsEntry("awaiting", 0L);
+    }
+
+    /** The settings of a token connection hold the provider's ID of the person's account, which names the login. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEraseTheAccountIdThatATokenConnectionOfAPurgedPersonalWorkspaceStores(boolean purgedFirst) {
+        String slug = "token-account-" + purgedFirst;
+        long connection = erasableInstallation(4747L, "token-account", slug);
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4747L));
+        connections.saveAndFlush(token);
+        String settings = "SELECT config::text FROM connection WHERE id=?";
+        assertThat(jdbc.queryForObject(settings, String.class, connection)).contains("4747");
+        if (purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
+        UUID requestId = previewErasure();
+        var export = PersonDataBundles.of(
+                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+        assertThat(export.path("stores").path("installation_account"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("account_id").asString()).isEqualTo("4747"));
+
+        eraseAndComplete(requestId);
+        if (!purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
+
+        assertThat(namespace(connection)).containsEntry("erased", true);
+        assertThat(jdbc.queryForObject(settings, String.class, connection))
+                .contains("GITHUB_PAT")
+                .doesNotContain("4747");
+    }
+
+    @Test
+    void shouldExportTheAccountIdBesideAConnectionThatThisVersionCannotRead() {
+        long connection = erasableInstallation(4646L, "token-beside", "token-beside-install");
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4646L));
+        connections.saveAndFlush(token);
+        jdbc.update(
+                "INSERT INTO connection(workspace_id, kind, credentials_associated_data, state, config)"
+                        + " SELECT workspace_id, 'FIGMA', 'unreadable', 'ACTIVE', '{\"mode\":\"FIGMA\"}'"
+                        + " FROM connection WHERE id=?",
+                connection);
+
+        try {
+            var export = PersonDataBundles.of(
+                    personData, Objects.requireNonNull(transactions.getTransactionManager()), previewErasure());
+
+            assertThat(export.path("stores").path("installation_account"))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.path("id").asLong()).isEqualTo(connection);
+                        assertThat(row.path("account_id").asString()).isEqualTo("4646");
+                    });
+        } finally {
+            // No query that loads the settings of this row works, also in the cleanup of other tests.
+            jdbc.update("DELETE FROM connection WHERE kind = 'FIGMA'");
+        }
     }
 
     /** #6172: a row key names the workspace too, so a connection deleted before the step still marks it. */
@@ -2516,7 +2576,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "workspace_onboarding_settings",
                 // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
                 // UnconfirmedConversationCopyErasureIntegrationTest erases a person with frozen replies.
-                SlackReplyDeletion.STORE);
+                SlackReplyDeletion.STORE,
+                // An administrator must resolve a place outside Hephaestus, so this erasure holds none.
+                // FeedbackCopyLocationIntegrationTest erases a person with one.
+                "feedback_copy_location");
         assertThat(counts.entrySet().stream()
                         .filter(entry -> !nonPersonalProjections.contains(entry.getKey()) && entry.getValue() == 0)
                         .map(Map.Entry::getKey)

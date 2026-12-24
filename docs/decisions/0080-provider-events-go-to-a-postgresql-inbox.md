@@ -145,4 +145,5 @@ The log records `provider-limit` in `integration.dead_reason` when the window st
 
 The settings are now under `hephaestus.connections.inbox`.
 The limits of a retry are under `retry` instead of `poison`.
-`replay-window` is now `handled-retention`, and `dead-retention` is now `dead-letter-retention`.
+`replay-window` is now `handled-retention`, and `dead-retention` is now `failed-event-retention`.
+The log field `integration.dead_reason` is now `integration.failed_reason`.

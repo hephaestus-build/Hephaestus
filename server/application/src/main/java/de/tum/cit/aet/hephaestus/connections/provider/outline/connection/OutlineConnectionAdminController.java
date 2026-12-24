@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -42,6 +44,7 @@ public class OutlineConnectionAdminController {
         this.adminService = adminService;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/api-key")
     @Operation(
             operationId = "getOutlineApiKeyStatus",

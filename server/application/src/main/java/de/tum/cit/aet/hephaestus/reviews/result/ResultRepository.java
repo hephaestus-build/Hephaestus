@@ -126,14 +126,16 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
-    /** An item's results, newest first, without those of a team review: a team's content reads only on its routes. */
+    /** The item's results that {@link #findForStaff} finds, newest first. */
     @Query(value = """
-        SELECT r.* FROM result r
-        JOIN review source ON source.id=r.review_id AND source.workspace_id=r.workspace_id
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND source.audience IS DISTINCT FROM 'TEAM'
-        ORDER BY r.recorded_at DESC, r.id DESC
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND\s""" + TeamAudience.STAFF_RESULT + """
+         ORDER BY r.recorded_at DESC, r.id DESC
         """, nativeQuery = true)
-    List<Result> findOutsideTeamReviews(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    List<Result> findOfItemForStaff(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     List<Result> findByWorkspaceIdAndItemIdAndEndedAtIsNull(long workspaceId, long itemId);
 

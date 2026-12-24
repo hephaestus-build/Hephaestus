@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
@@ -72,8 +73,23 @@ public class InstanceSettingsService implements SilentModeQuery, OperatorStateme
         return repository.readSilentModeEngaged();
     }
 
+    /** An admin turns silent mode off: every workspace can write to people again, so a stale session cannot do it. */
+    @Transactional
+    @RequiresRecentSignIn(refusal = "SILENT_MODE_CHANGED")
+    public InstanceSettings releaseSilentMode(long actor, @Nullable EntityTagPrecondition precondition) {
+        return changeSilentMode(false, null, actor, precondition);
+    }
+
     @Transactional
     public InstanceSettings updateSilentMode(
+            boolean engaged,
+            @Nullable String reason,
+            @Nullable Long actor,
+            @Nullable EntityTagPrecondition precondition) {
+        return changeSilentMode(engaged, reason, actor, precondition);
+    }
+
+    private InstanceSettings changeSilentMode(
             boolean engaged,
             @Nullable String reason,
             @Nullable Long actor,

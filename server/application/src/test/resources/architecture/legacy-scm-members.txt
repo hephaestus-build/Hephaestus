@@ -17,10 +17,7 @@ work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.id
 work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$NoAccount | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Batch | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$CredentialGeneration | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Pause | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Question | GitHub uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.github.commit.GitHubCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Stop | The identity batch carries the reason to stop the lookup.
 work.scm.github.commit.GitHubPushEventHandler -> work.scm.domain.commit.CommitDetailsPersister$Origin | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
 work.scm.github.commit.GitHubPushEventHandler -> work.scm.domain.commit.CommitDetailsPersister$Outcome | GitHub uses the shared CommitDetailsPersister contract while the mirror is open.
 work.scm.github.common.BaseGitHubProcessor -> work.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
@@ -69,11 +66,7 @@ work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.id
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$NoAccount | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Batch | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$CredentialGeneration | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$CredentialLost | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Pause | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Question | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
-work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Stop | The identity batch carries the reason to stop the lookup.
 work.scm.gitlab.commit.GitLabCommitSyncService -> work.scm.domain.commit.CommitContributor$Role | GitLab uses the shared CommitContributor contract while the mirror is open.
 delivery.scm.gitlab.feedback.GitLabDiffVersionReader -> work.scm.domain.capture.ScmDiffVersionSource$Version | GitLab uses the shared ScmDiffVersionSource contract while the mirror is open.
 work.scm.gitlab.issue.GitLabIssueProcessor -> work.scm.domain.issue.Issue$State | GitLab uses the shared Issue contract while the mirror is open.

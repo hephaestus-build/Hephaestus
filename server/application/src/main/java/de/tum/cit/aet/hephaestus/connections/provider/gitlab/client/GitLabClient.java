@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -26,7 +27,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -54,6 +54,7 @@ public class GitLabClient implements GitLabCalls {
             GitLabLimits limits,
             ProviderReads reads,
             GraphQlMutations mutations,
+            GitLabGraphQlModel model,
             MeterRegistry meters,
             GitLabWebClients webClients) {
         this.connections = connections;
@@ -66,7 +67,13 @@ public class GitLabClient implements GitLabCalls {
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MAX_RESPONSE_BYTES))
                 .build();
         this.graphQl = new GitLabGraphQl(
-                http, limits, reads, mutations, meters.counter(GitLabConnectionMetricNames.LIMITS), this::observe);
+                http,
+                model,
+                limits,
+                reads,
+                mutations,
+                meters.counter(GitLabConnectionMetricNames.LIMITS),
+                this::observe);
     }
 
     @Override
@@ -106,7 +113,12 @@ public class GitLabClient implements GitLabCalls {
                 serverUrl,
                 () -> stored(
                         workspaceId,
-                        connections.follow(workspaceId, began.connectionId(), began.lifecycleGeneration(), purpose),
+                        connections.follow(
+                                workspaceId,
+                                IntegrationKind.GITLAB,
+                                began.connectionId(),
+                                began.lifecycleGeneration(),
+                                purpose),
                         recordedOn));
     }
 
@@ -211,13 +223,13 @@ public class GitLabClient implements GitLabCalls {
             }
 
             @Override
-            public HttpGraphQlClient graphQl(Duration longest, DocumentSource documents) {
-                return graphQl.client(credentials, longest, documents, null);
+            public HttpGraphQlClient graphQl(Duration longest) {
+                return graphQl.client(credentials, longest, null);
             }
 
             @Override
-            public HttpGraphQlClient graphQl(Duration longest, DocumentSource documents, ProviderWriteGuard guard) {
-                return graphQl.client(credentials, longest, documents, guard);
+            public HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard) {
+                return graphQl.client(credentials, longest, guard);
             }
         };
     }

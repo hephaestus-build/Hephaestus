@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -57,14 +56,6 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
             + "WHERE g.id.modelId = m.id AND g.id.workspaceId = :workspaceId)) "
             + "ORDER BY m.id")
     List<LlmModel> findVisibleEnabledModels(@Param("workspaceId") Long workspaceId);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE LlmModel m SET m.callPoolId = NULL WHERE m.callPoolId = :poolId")
-    int leaveCallPool(@Param("poolId") Long poolId);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE LlmModel m SET m.callPoolId = :poolId WHERE m.id IN :ids")
-    int joinCallPool(@Param("poolId") Long poolId, @Param("ids") Collection<Long> ids);
 
     /** Sets only the discovered limits: an admin's columns are not part of the statement. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

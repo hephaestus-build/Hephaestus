@@ -101,7 +101,7 @@ const meta = preview.meta({
 /** The review put nothing on the work. */
 export const NoCopy = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This review put no copy on the work.")).toBeVisible();
+		await expect(canvas.getByText("There is no copy on the work to show.")).toBeVisible();
 	},
 });
 

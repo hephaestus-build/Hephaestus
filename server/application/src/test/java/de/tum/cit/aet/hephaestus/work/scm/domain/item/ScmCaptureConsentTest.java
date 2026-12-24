@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSour
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -58,6 +59,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -93,7 +95,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdWhenAnotherContributorDeclinesRegardlessOfTheAboutHolder() {
+    void shouldRefuseTheCaptureWhenOneOfTheSubjectsChoseNoAi() {
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(AccountDirectory.class);
         var suppression = mock(PersonProcessingSuppression.class);
@@ -489,6 +491,140 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                             1L, new IdentityProviderLookup.Provider(1L, provider.getType(), provider.getServerUrl())));
         }
         return lookup;
+    }
+
+    @Test
+    void shouldLeaveOutOnlyTheWordsOfACommenterWhoChoseNoAiAndReadABlockedOne() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var refusing = people.add(22, Account.Status.ACTIVE, AiChoice.NO_AI);
+        var blocked = people.add(33, Account.Status.BLOCKED, AiChoice.CLOUD);
+        var merger = people.add(44, Account.Status.ACTIVE, AiChoice.NO_AI);
+        when(people.users.findAllById(List.of(22L, 33L))).thenReturn(List.of(refusing, blocked));
+        when(people.queries.reviewCommentAuthors(456)).thenReturn(List.of(22L, 33L));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        work.setMergedBy(merger);
+        work.getAssignees().add(merger);
+
+        var leftOut = people.contributors().require(work, null, Set.of(PullRequestContentSource.COMMENTS), List.of());
+
+        assertThat(leftOut).containsExactly(22L);
+        verify(people.copies, never()).recordIdentity(people.copyOf(refusing));
+        // A merger who chose No AI is only named: the capture runs, and the receipt lets an erasure find the name.
+        verify(people.copies).recordIdentity(people.copyOf(merger));
+        verify(people.copies).recordIdentity(people.copyOf(blocked));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ACTIVE,NO_AI", "BLOCKED,CLOUD", "DELETING,CLOUD", "DELETED,CLOUD"})
+    void shouldRefuseTheCaptureOfWorkWhoseAuthorRefusesOrIsBlocked(Account.Status status, AiChoice choice) {
+        var people = new People();
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(people.add(11, status, choice));
+
+        assertThatThrownBy(() ->
+                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        verify(people.copies, never()).recordIdentity(any());
+    }
+
+    /** On a submitted review the reviewer is the subject; the pull request's author wrote context for it. */
+    @Test
+    void shouldLeaveOutThePullRequestAuthorsWordsOnAReviewSomeoneElseSubmitted() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.NO_AI);
+        var reviewer = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        var review = new PullRequestReview();
+        review.setAuthor(reviewer);
+
+        var leftOut = people.contributors().require(work, review, Set.of(PullRequestContentSource.CORE), List.of());
+
+        assertThat(leftOut).containsExactly(11L);
+    }
+
+    @Test
+    void shouldRefuseACaptureThatNamesAMergerWhoseCopyNoErasureCouldFind() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var merger = person(people.provider, 44);
+        when(people.identities.accountFor(new PersonIdentity(1L, "44", null)))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        work.setMergedBy(merger);
+
+        assertThatThrownBy(() ->
+                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        verify(people.copies, never()).recordIdentity(people.copyOf(merger));
+    }
+
+    @Test
+    void shouldStillRefuseACaptureThatOnlyNamesAnErasedMerger() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var merger = person(people.provider, 44);
+        when(people.suppression.isSuppressed(1L, "11", null)).thenReturn(false);
+        when(people.suppression.isSuppressed(1L, "44", null)).thenReturn(true);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        work.setMergedBy(merger);
+
+        assertThatThrownBy(() ->
+                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+    }
+
+    /** Mirror people on one GitHub provider, each with an account of the given state and AI choice. */
+    private final class People {
+        final IdentityProvider provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
+        final AccountDirectory accounts = mock(AccountDirectory.class);
+        final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+        final PersonDataCopyRecorder copies = mock(PersonDataCopyRecorder.class);
+        final UserRepository users = mock(UserRepository.class);
+        final ScmContributorQueryRepository queries = mock(ScmContributorQueryRepository.class);
+
+        People() {
+            provider.setId(1L);
+        }
+
+        User add(long id, Account.Status status, AiChoice choice) {
+            var user = person(provider, id);
+            user.setId(id);
+            when(identities.accountFor(new PersonIdentity(1L, Long.toString(id), null)))
+                    .thenReturn(Optional.of(100 + id));
+            when(accounts.find(100 + id))
+                    .thenReturn(Optional.of(
+                            new AccountDirectory.AccountView(100 + id, status, "Person", choice, Instant.now(), true)));
+            return user;
+        }
+
+        ScmCaptureContributors contributors() {
+            return new ScmCaptureContributors(
+                    users,
+                    new ScmCaptureConsent(identities, accounts, suppression, copies, providers(provider)),
+                    queries);
+        }
+
+        PersonCopyIdentity copyOf(User user) {
+            return new PersonCopyIdentity(
+                    provider.getType().name(), provider.getServerUrl(), Long.toString(user.getNativeId()), null);
+        }
     }
 
     private User person(IdentityProvider provider, long nativeId) {

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -48,6 +50,7 @@ public class WorkspaceLlmModelController {
     private final LlmCallPoolService callPools;
     private final LlmModelToolChoiceTests toolChoiceTests;
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PostMapping("/connections/{connectionId}/models")
     @Operation(summary = "Create a model on your AI provider", operationId = "workspaceCreateLlmModel")
     @ApiResponse(responseCode = "201", description = "Model created; URL in the Location header")
@@ -83,6 +86,7 @@ public class WorkspaceLlmModelController {
                 .toList());
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PatchMapping("/models/{id}")
     @Operation(summary = "Update a model on your AI provider", operationId = "workspaceUpdateLlmModel")
     @ApiResponse(
@@ -112,6 +116,7 @@ public class WorkspaceLlmModelController {
         return ResponseEntity.ok(toDTO(modelService.get(workspaceContext, id), testError));
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PutMapping("/models/{id}/capabilities")
     @Operation(
             summary = "Probe the model's forced tool-choice capability",

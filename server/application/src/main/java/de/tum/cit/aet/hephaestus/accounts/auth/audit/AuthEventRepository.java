@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Insert-mostly repository for {@link AuthEvent}. The table is append-only at the SQL-grant
@@ -93,4 +94,9 @@ public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.
             @Param("results") @Nullable List<AuthEvent.Result> results,
             @Param("from") @Nullable Instant from,
             @Param("to") @Nullable Instant to);
+
+    /** Creates the next months and drops the expired ones. Raises an error when pg_partman skipped the table. */
+    @Transactional
+    @Query(value = "SELECT 1 FROM (SELECT maintain_auth_event_partitions()) maintained", nativeQuery = true)
+    int maintainPartitions();
 }

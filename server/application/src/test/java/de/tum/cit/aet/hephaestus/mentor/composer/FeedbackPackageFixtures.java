@@ -118,7 +118,8 @@ public final class FeedbackPackageFixtures {
                                     destination,
                                     resultIds.stream()
                                             .filter(answered::contains)
-                                            .toList())));
+                                            .toList()),
+                            null));
         }
         return server;
     }

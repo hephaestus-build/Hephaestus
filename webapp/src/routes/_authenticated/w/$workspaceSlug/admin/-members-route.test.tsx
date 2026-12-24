@@ -540,8 +540,13 @@ describe("workspace members route", () => {
 		let assigned: AssignRoleRequest | undefined;
 		let members = [ADA, SAM];
 		let reads = 0;
+		const roleAtWorkspacesRead: (string | undefined)[] = [];
 		mockMembersRoute();
 		server.use(
+			http.get("*/workspaces", () => {
+				roleAtWorkspacesRead.push(assigned?.role);
+				return HttpResponse.json([WORKSPACE]);
+			}),
 			http.get("*/workspaces/:workspaceSlug/members", () => {
 				reads += 1;
 				return HttpResponse.json(membershipPage(members));
@@ -566,6 +571,8 @@ describe("workspace members route", () => {
 
 		await waitFor(() => expect(assigned).toStrictEqual({ accountId: "8", role: "ADMIN" }));
 		await waitFor(() => expect(reads).toBe(2));
+		// The list carries whether the reader is the only owner, which the account deletion shows.
+		await waitFor(() => expect(roleAtWorkspacesRead.at(-1)).toBe("ADMIN"));
 		await waitFor(() =>
 			within(screen.getByRole("combobox", { name: "Role of Sam Unclaimed" })).getByText("Admin"),
 		);
@@ -836,9 +843,14 @@ async function chooseRemove(user: ReturnType<typeof userEvent.setup>, name: stri
 describe("removing a member", () => {
 	it("removes a member by account id only once confirmed, then shows them as left", async () => {
 		const removed: string[] = [];
+		const removedAtWorkspacesRead: number[] = [];
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
+			http.get("*/workspaces", () => {
+				removedAtWorkspacesRead.push(removed.length);
+				return HttpResponse.json([WORKSPACE]);
+			}),
 			http.get("*/workspaces/:workspaceSlug/members", () =>
 				HttpResponse.json(membershipPage(members)),
 			),
@@ -863,6 +875,7 @@ describe("removing a member", () => {
 
 		await screen.findByText("You removed Sam Unclaimed from this workspace");
 		expect(removed).toStrictEqual(["8"]);
+		await waitFor(() => expect(removedAtWorkspacesRead.at(-1)).toBe(1));
 		// Focus returns to the member's Actions menu, which stays focusable while the removal is out.
 		await waitFor(() =>
 			expect(document.activeElement).toBe(

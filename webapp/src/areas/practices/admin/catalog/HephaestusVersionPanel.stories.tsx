@@ -101,7 +101,7 @@ export const BuiltInScript = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
 		await expect(await canvas.findByText("Built-in")).toBeVisible();
-		await expect(canvas.getByText("Not included in scans")).toBeVisible();
+		await expect(canvas.getByText("Not used in repository reviews")).toBeVisible();
 	},
 });
 

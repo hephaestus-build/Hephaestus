@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileCheckDTO;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeFileController {
     private final PracticeFileService files;
 
+    @RateLimited(RateLimit.FILE_EXPORT)
     @GetMapping(value = "/files", produces = "application/zip")
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "downloadPracticeFiles", summary = "Download a practice as a folder of files")

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.clientsession;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -74,17 +77,35 @@ public class ClientSessionController {
             @NotNull @Pattern(regexp = Pkce.SECRET_PATTERN) String code,
 
             @NotNull @Pattern(regexp = Pkce.VERIFIER_PATTERN)
-            String codeVerifier) {}
+            String codeVerifier) {
+        @Override
+        public String toString() {
+            return "ClientTokenRequestDTO[clientId=" + clientId + ", redirectUri=" + redirectUri
+                    + ", code=***, codeVerifier=***]";
+        }
+    }
 
     public record ClientRefreshRequestDTO(
-            @NotNull @Pattern(regexp = Pkce.SECRET_PATTERN) String refreshToken) {}
+            @NotNull @Pattern(regexp = Pkce.SECRET_PATTERN) String refreshToken) {
+        @Override
+        public String toString() {
+            return "ClientRefreshRequestDTO[refreshToken=***]";
+        }
+    }
 
     public record ClientSessionTokensDTO(
             @NonNull String accessToken,
             @NonNull Instant accessTokenExpiresAt,
             @NonNull String refreshToken,
-            @NonNull Instant sessionExpiresAt) {}
+            @NonNull Instant sessionExpiresAt) {
+        @Override
+        public String toString() {
+            return "ClientSessionTokensDTO[accessToken=***, accessTokenExpiresAt=" + accessTokenExpiresAt
+                    + ", refreshToken=***, sessionExpiresAt=" + sessionExpiresAt + "]";
+        }
+    }
 
+    @RateLimitExempt(reason = "answers a document from memory")
     @GetMapping("/configuration")
     @Operation(
             summary = "Whether this instance lets the given installed client sign in",
@@ -109,6 +130,7 @@ public class ClientSessionController {
                 .body(new ClientSignInConfigurationDTO(registry.isRegistered(clientId)));
     }
 
+    @RateLimited(RateLimit.CLIENT_SESSION)
     @PostMapping("/token")
     @Operation(summary = "Redeem a sign-in handoff code with its PKCE verifier", operationId = "exchangeClientSignIn")
     @ApiResponse(
@@ -148,6 +170,7 @@ public class ClientSessionController {
                         HttpStatus.BAD_REQUEST, "The server could not complete the sign-in."));
     }
 
+    @RateLimited(RateLimit.CLIENT_SESSION)
     @PostMapping("/refresh")
     @Operation(summary = "Rotate the session's access token and refresh secret", operationId = "refreshClientSession")
     @ApiResponse(
@@ -192,6 +215,7 @@ public class ClientSessionController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The session has ended."));
     }
 
+    @RateLimited(RateLimit.CLIENT_SESSION)
     @PostMapping("/logout")
     @Operation(summary = "End the session its refresh secret belongs to", operationId = "logoutClientSession")
     @ApiResponse(responseCode = "204", description = "Signed out, or the secret was already unknown")

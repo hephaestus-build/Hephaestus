@@ -140,7 +140,7 @@ export const PROBLEM_COPY = {
 	WEBHOOK_UNAVAILABLE: ({ name }, projects) =>
 		projects
 			? {
-					title: "New work in some projects shows only after a sync",
+					title: `New work in ${projects.length === 1 ? "1 project" : "some projects"} shows only after a sync`,
 					happened: `Hephaestus could not confirm ${webhooksOf(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
 					repair: `Give the token the Maintainer role on ${projects.length === 1 ? "this project, or stop monitoring it" : "these projects, or stop monitoring them"}. If the token already has the role, ask your instance operator to check the server log.`,
 					afterwards: RETRIED_WEBHOOK,

@@ -76,7 +76,6 @@ void test("the docs kit reads and cites captured body bytes without inventing ab
 					origin: "REQUEST",
 					startedAt: now,
 				},
-				previous: null,
 			},
 		},
 		{

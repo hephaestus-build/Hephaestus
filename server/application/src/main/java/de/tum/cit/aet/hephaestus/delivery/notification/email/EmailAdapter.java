@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
@@ -158,17 +159,37 @@ public class EmailAdapter implements ActionAdapter {
         return ActionVariants.tagged(PAYLOAD_KIND, PAYLOAD_EVENT, events);
     }
 
+    /** The write passes its own check, which also knows the address of the composed email ({@link #stillFor}). */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         EmailKind kind = EmailKind.valueOf(attempt.payload().path(PAYLOAD_KIND).asString());
         EmailNotice<?> notice = notices.get(kind);
         if (notice == null) throw new IllegalStateException("No notice writes " + kind);
-        Delivery delivery = switch (prepare(notice, attempt.payload().path(PAYLOAD_EVENT))) {
-            case EmailNotice.Prepared.Withhold withheld -> withheld(withheld.outcome());
-            case EmailNotice.Prepared.Send send -> deliver(send.message(), attempt);
-        };
+        Delivery delivery = attempt(notice, attempt);
         if (delivery.outcome() != null) metrics.record(kind, delivery.outcome());
         return delivery.result();
+    }
+
+    private Delivery attempt(EmailNotice<?> notice, ActionAttempt attempt) {
+        return switch (prepare(notice, attempt.payload().path(PAYLOAD_EVENT))) {
+            case EmailNotice.Prepared.Withhold withheld -> withheld(withheld.outcome());
+            case EmailNotice.Prepared.Send send -> deliver(notice, send.message(), attempt);
+        };
+    }
+
+    /**
+     * Whether the notice still sends this email to this address. The rate limit and the composition lie between the
+     * first answer and the write. It takes no lock: a change that commits after this check is the same to the reader as
+     * one that commits after the email left.
+     */
+    private boolean stillFor(EmailNotice<?> notice, ActionAttempt attempt, EmailMessage message) {
+        return prepare(notice, attempt.payload().path(PAYLOAD_EVENT)) instanceof EmailNotice.Prepared.Send send
+                && send.message().to().equals(message.to());
     }
 
     /** The message as the notice builds it now: a retry rechecks who still wants it. */
@@ -215,7 +236,7 @@ public class EmailAdapter implements ActionAdapter {
     /** The outcome for the delivery metric, absent when the attempt lost its lease, and the attempt's result. */
     private record Delivery(@Nullable Outcome outcome, ActionResult result) {}
 
-    private Delivery deliver(EmailMessage message, ActionAttempt attempt) {
+    private Delivery deliver(EmailNotice<?> notice, EmailMessage message, ActionAttempt attempt) {
         JavaMailSender sender = mailSender.orElse(null);
         String from = properties.from();
         if (sender == null || from == null || !properties.hasFrom()) {
@@ -263,9 +284,14 @@ public class EmailAdapter implements ActionAdapter {
                     e.getClass().getName());
             return new Delivery(Outcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
         }
-        if (!attempt.fence().beginWrite()) {
-            return new Delivery(null, new ActionResult.Abandoned());
-        }
+        var changed = new AtomicBoolean();
+        boolean begun = attempt.fence().beginWrite(() -> {
+            changed.set(!stillFor(notice, attempt, message));
+            return !changed.get();
+        });
+        // The notice says why nothing is sent any more, or writes to the new address.
+        if (changed.get()) return attempt(notice, attempt);
+        if (!begun) return new Delivery(null, new ActionResult.Abandoned());
         try {
             sender.send(mimeMessage);
         } catch (MailException e) {

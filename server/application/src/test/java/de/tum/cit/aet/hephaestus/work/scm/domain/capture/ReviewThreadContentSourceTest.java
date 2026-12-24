@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -431,6 +432,52 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(decision.get("author").asString()).isEqualTo("reviewer-a");
         // submittedAt is emitted raw so the agent (not this connector) can compute supersession.
         assertThat(decision.get("submittedAt").asString()).isEqualTo("2025-06-01T10:00:00Z");
+    }
+
+    @Test
+    void shouldNameNobodyOnARefusingReviewersDecisionThatHasNoBody() throws Exception {
+        PullRequestReview refused =
+                review(PullRequestReview.State.APPROVED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
+        Objects.requireNonNull(refused.getAuthor()).setId(22L);
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+                .thenReturn(List.of(refused));
+
+        var captured =
+                provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
+
+        JsonNode decision = objectMapper
+                .readTree(captured.files().get(FILE_KEY))
+                .path("reviewDecisions")
+                .get(0);
+        assertThat(decision.propertyNames()).containsExactly("state");
+        // Who approved and when are left out, so no result may say that an approval came too late or never came.
+        assertThat(captured.completeness()).containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.PARTIAL);
+        assertThat(captured.captureLimitations())
+                .containsEntry(ReviewThreadContentSource.KIND, List.of(LeftOutWords.LIMITATION));
+    }
+
+    @Test
+    void shouldKeepARefusingReviewersDecisionWithoutTheirWordsAndName() throws Exception {
+        PullRequestReview refused =
+                review(PullRequestReview.State.CHANGES_REQUESTED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
+        refused.setBody("The retry loses the cause.");
+        Objects.requireNonNull(refused.getAuthor()).setId(22L);
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+                .thenReturn(List.of(refused));
+
+        var captured =
+                provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
+
+        JsonNode decision = objectMapper
+                .readTree(captured.files().get(FILE_KEY))
+                .path("reviewDecisions")
+                .get(0);
+        assertThat(decision.path("state").asString()).isEqualTo("CHANGES_REQUESTED");
+        assertThat(decision.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(decision.propertyNames()).containsExactlyInAnyOrder("state", "body");
+        assertThat(captured.completeness()).containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.PARTIAL);
+        assertThat(captured.captureLimitations())
+                .containsEntry(ReviewThreadContentSource.KIND, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test

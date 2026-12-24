@@ -12,13 +12,14 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -41,6 +42,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,6 +81,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeTrialService trials;
+
+    @Autowired
+    PracticeTrials history;
 
     @Autowired
     AccountRepository accounts;
@@ -211,6 +216,73 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountACompletedTrialAfterItsReportExpired() {
+        long workspace = scenario.workspace().getId();
+        long version =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var tried = endedTrial(Instant.now().minus(Duration.ofDays(40)));
+        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", tried);
+
+        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
+        retention.purge();
+
+        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, tried))
+                .isTrue();
+        assertThat(history.finished(workspace, Set.of(version), requester))
+                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(tried)));
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
+        // Another admin sees that the version ran, and never whose trial it was.
+        assertThat(history.finished(workspace, Set.of(version), requester + 1))
+                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(null)));
+        long other = data.inAnotherWorkspace(scenario).workspace().getId();
+        assertThat(history.finished(other, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(other, Set.of(version))).isFalse();
+    }
+
+    @Test
+    void shouldNotCallATrialFinishedWhenAdmissionRefusedItsCandidate() {
+        long workspace = scenario.workspace().getId();
+        long version =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var refused = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+        jdbc.update(
+                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD',completed_at=now() WHERE id=?",
+                refused);
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", refused);
+
+        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
+    }
+
+    @Test
+    void shouldNameTheRequestersLatestTrialAndCountNoRequestedReview() {
+        long workspace = scenario.workspace().getId();
+        long version =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var requested =
+                admissions.pending(scenario, Instant.now(), null).review().getId();
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", requested);
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", requested);
+        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
+
+        var latest = endedTrial(Instant.now().minus(Duration.ofDays(2)));
+        var earlier = endedTrial(Instant.now().minus(Duration.ofDays(5)));
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id IN (?,?)", latest, earlier);
+
+        assertThat(history.finished(workspace, Set.of(version), requester))
+                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(latest)));
+    }
+
+    @Test
     void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
         var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
         assertThat(getTrial(first).questions()).isEmpty();
@@ -282,7 +354,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReads reads) {
+    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReviews reads) {
         long workspace = scenario.workspace().getId();
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
         var pending = admissions.pending(
@@ -298,13 +370,13 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(scenario.account().getId());
         var practices = reads.practices(workspace, id);
         assertThat(practices)
-                .extracting(TrialReads.TrialPractice::practiceId)
+                .extracting(TrialReviews.TrialPractice::practiceId)
                 .hasSize(2)
                 .isSorted();
         assertThat(practices.getFirst().practiceId())
                 .isEqualTo(scenario.practice().getId());
         assertThat(reads.items(workspace, id))
-                .extracting(TrialReads.TrialItem::state)
+                .extracting(TrialReviews.TrialItem::state)
                 .containsExactly(ReviewItemState.LISTED, ReviewItemState.WITHHELD);
 
         assertThat(reads.find(other, id)).isEmpty();
@@ -342,57 +414,45 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0110, update of 2026-11-16: an admin's MCP client reads the trial output only of a trial that the admin started,
-     * and only of work whose people chose Cloud.
+     * ADR 0110, update of 2026-12-23: the admin who started a trial reads its full result through an MCP client, whoever
+     * the work is about and whatever that person chose.
      */
     @Test
-    void shouldLetAnMcpClientReadTheDetailOnlyOfItsOwnTrialOfWorkWhosePeopleChoseCloud() {
-        long developer = Objects.requireNonNull(scenario.account().getId());
-        long requester = developer;
-        var unattributed = admissions.pending(
-                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        var attributed = admissions.pending(
-                scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        long workspaceId = scenario.workspace().getId();
-        UUID trial = attributed.review().getId();
-
-        choose(developer, AiChoice.IN_HOUSE_ONLY);
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester)).isFalse();
-
-        choose(developer, AiChoice.CLOUD);
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester)).isTrue();
-        // Another admin did not start this trial.
-        assertThat(trials.mayReadDetail(workspaceId, trial, requester + 1)).isFalse();
-        // Work that the review attributes to nobody has no one who chose Cloud.
-        assertThat(trials.mayReadDetail(workspaceId, unattributed.review().getId(), requester))
-                .isFalse();
-        // A review of another origin is no trial.
-        var request = admissions.pending(scenario, Instant.now(), developer);
-        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), requester))
-                .isFalse();
-    }
-
-    /**
-     * ADR 0110, update of 2026-12-15: on one person's work, the detail would tell an admin that person's AI choice,
-     * which no staff path may show (ADR 0125 decision 1). The admin gets the same answer whatever the person chose.
-     */
-    @Test
-    void shouldGiveTheDetailOfOnePersonsWorkOnlyToThatPerson() {
+    void shouldLetAnMcpClientReadTheFullResultOnlyOfTheAdminsOwnTrial() {
         long admin = Objects.requireNonNull(scenario.account().getId());
         long person =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
         long workspaceId = scenario.workspace().getId();
-        UUID trial = admissions
-                .pending(scenario, Instant.now(), person, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
+        UUID own = pendingTrial(admin);
+        UUID ofAnother = pendingTrial(person);
+        UUID unattributed = pendingTrial(null);
 
         for (var choice : AiChoice.values()) {
+            choose(admin, choice);
             choose(person, choice);
-            assertThat(trials.mayReadDetail(workspaceId, trial, admin))
-                    .as(choice.name())
-                    .isFalse();
+            for (var trial : List.of(own, ofAnother, unattributed)) {
+                assertThat(trials.mayReadDetail(workspaceId, trial, admin))
+                        .as(choice.name())
+                        .isTrue();
+                // Neither another admin nor the person started this trial.
+                assertThat(trials.mayReadDetail(workspaceId, trial, person)).isFalse();
+            }
         }
+        // A review of another origin is no trial.
+        var request = admissions.pending(scenario, Instant.now(), admin);
+        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), admin))
+                .isFalse();
+        // The report stays after its source no longer shows the work.
+        jdbc.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
+        assertThat(trials.mayReadDetail(workspaceId, ofAnother, admin)).isTrue();
+        assertThat(trials.mayReadDetail(workspaceId, ofAnother, person)).isFalse();
+    }
+
+    private UUID pendingTrial(@Nullable Long developer) {
+        return admissions
+                .pending(scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
     }
 
     @ParameterizedTest

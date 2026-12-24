@@ -60,7 +60,7 @@ class GraphQlWriteTest extends BaseUnitTest {
                                     .build());
                 })
                 .ofWorkspace(1L)
-                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS, write);
+                .graphQl(Duration.ofSeconds(5), write);
         return write.send(client.document("mutation UpdateThing { updateThing { id } }"));
     }
 }

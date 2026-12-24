@@ -233,7 +233,7 @@ A move to such a version is a downgrade, which Hephaestus does not support.
 - A feature that is not yet part of 1.0.0 ships switched off.
 - Each candidate has [signed images, provenance and SBOMs](./release-image-lock) that you can verify.
 - Each candidate passes an [upgrade test with seeded data](../contributor/database-migration#ci-validation) before publication.
-- The upgrade to the next candidate is rolling, unless the [upgrade table](./upgrade#choose-a-rolling-or-a-stopped-upgrade) selects a stopped one.
+- The upgrade to the next candidate is a [stopped upgrade](./upgrade#stopped-schema-upgrades). A return to the previous candidate needs the backup from before the upgrade.
 - The compatibility promise of 1.x starts at 1.0.0.
 - The upgrade from the last candidate to 1.0.0 is one [stopped upgrade](./upgrade-to-1-0).
 

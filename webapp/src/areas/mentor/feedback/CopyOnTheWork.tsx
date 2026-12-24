@@ -123,7 +123,7 @@ export function CopyOnTheWork({
 
 /** The card read found none for this feedback, such as feedback about a document. */
 export function NoCopyOnTheWork() {
-	return <p className="text-sm">There is no copy on the work to show.</p>;
+	return <p className="text-sm">{COPY_STATE_TEXT.NONE}</p>;
 }
 
 function ReadyCopy({

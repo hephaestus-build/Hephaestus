@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -40,15 +41,18 @@ final class ComposerTurns {
         return List.copyOf(slugs);
     }
 
-    /** The practices the review took on and admitted no result for: not settled, so nothing is said about them. */
-    static List<String> notReached(JsonNode practiceIndex, Admission state) {
+    /** The practices the review took on that have no result in {@code settled}, so nothing is said about them. */
+    static List<String> notReached(JsonNode practiceIndex, Set<String> settled) {
         return Js.listOf(practiceIndex).stream()
                 .map(practice -> Evidence.text(practice.path("slug")))
-                .filter(slug -> !state.admittedPractices().contains(slug))
+                .filter(slug -> !settled.contains(slug))
                 .toList();
     }
 
-    /** The legacy review on the work: its turn from the admission's results and the request's copy forms. */
+    /**
+     * The legacy review on the work: its turn from the admission's results and the request's copy forms. A practice whose
+     * only result is private is "not reached" here, so the turn does not show that such a result exists.
+     */
     static ReviewCompositionTurn reviewTurn(
             ComposerFiles files,
             CapturedWork captured,
@@ -57,7 +61,6 @@ final class ComposerTurns {
             Admission state,
             PrivateFeedback.Request request,
             JsonNode read,
-            List<String> notReached,
             PrimarySource.Reader reader) {
         return OnWorkTurn.render(
                 files,
@@ -67,7 +70,7 @@ final class ComposerTurns {
                 state.results(),
                 request.onWorkCopyForms,
                 read,
-                notReached,
+                notReached(practiceIndex, state.publicPractices()),
                 reader);
     }
 

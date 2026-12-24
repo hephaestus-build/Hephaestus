@@ -291,7 +291,7 @@ class GitLabEventInterceptorTest {
         void shouldFailTheDeliveryWhenTheTokenThatReadGitLabForItWasReplaced() {
             when(projectAdmission.held(originalConnection)).thenReturn(false);
 
-            // The inbox delivers a failed event again; an acknowledged one is lost.
+            // The inbox tries an event again after a failed attempt; an acknowledged one is lost.
             assertThatThrownBy(() -> interceptor.admit(
                             WORKSPACE_ID,
                             attempt(message(NEUTRAL_EVENT, h -> {})),

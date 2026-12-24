@@ -374,7 +374,8 @@ try {
 		"CREATE TABLE restore_probe(value text PRIMARY KEY); INSERT INTO restore_probe VALUES ('before')",
 	);
 	phase("taking and verifying a full backup");
-	sidecar("ro", false, "--type=full", "backup");
+	// Without start-fast, pgBackRest waits until PostgreSQL's next regular checkpoint: minutes that prove nothing here.
+	sidecar("ro", false, "--type=full", "--start-fast", "backup");
 	sidecar("ro", true, "verify");
 	let readerWriteRejected = false;
 	try {

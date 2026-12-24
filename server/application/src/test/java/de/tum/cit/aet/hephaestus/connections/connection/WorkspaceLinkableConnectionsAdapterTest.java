@@ -11,17 +11,25 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
 
+    private static final Set<IntegrationKind> KINDS =
+            Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+
     @Mock
     private ConnectionRepository connections;
 
+    @Mock
+    private IntegrationCatalog tools;
+
     @Test
     void slackAndOutlineConnectionsAreLinkableAndSourceConnectionsAreNot() {
-        when(connections.findSettingsRows(1L))
+        when(tools.readableKinds()).thenReturn(KINDS);
+        when(connections.findSettingsRows(1L, KINDS))
                 .thenReturn(List.of(
                         new SettingsRow(
                                 7L,
@@ -45,7 +53,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                                 "team",
                                 null)));
 
-        assertThat(new WorkspaceLinkableConnectionsAdapter(connections).of(1L))
+        assertThat(new WorkspaceLinkableConnectionsAdapter(connections, tools).of(1L))
                 .containsExactly(
                         new LinkableConnection(
                                 8L,

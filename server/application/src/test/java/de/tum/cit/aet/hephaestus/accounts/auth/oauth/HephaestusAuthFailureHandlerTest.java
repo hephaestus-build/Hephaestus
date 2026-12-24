@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -30,7 +31,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
  * Pins the {@code LOGIN_FAILED} audit emission on the {@code oauth2Login} failure path — a
  * security-relevant signal a bare failure redirect would silently drop. Fails if the emitter is
  * removed, mis-tagged, or starts recording the exception message (potential PII / token leakage)
- * instead of only the exception type.
+ * instead of the exception type, or the code of a refusal that the person is told about.
  */
 class HephaestusAuthFailureHandlerTest extends BaseUnitTest {
 
@@ -115,6 +116,27 @@ class HephaestusAuthFailureHandlerTest extends BaseUnitTest {
                         new OAuth2AuthenticationException(AccountProvisioningService.ACCOUNT_BLOCKED));
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/error?code=account_blocked");
+    }
+
+    @Test
+    void shouldNameTheRefusalOfAnUncertainIdentityToThePersonTheClientAndTheAudit() throws Exception {
+        var refusal = new OAuth2AuthenticationException(AccountProvisioningService.IDENTITY_UNCERTAIN);
+        AuthEventWriter writer = mock(AuthEventWriter.class);
+        var handler = new HephaestusAuthFailureHandler(
+                new AuthEventLogger(writer), intentCookie, registry(List.of(EXTENSION_ID)), "");
+        MockHttpServletResponse browser = new MockHttpServletResponse();
+        MockHttpServletResponse client = new MockHttpServletResponse();
+
+        handler.onAuthenticationFailure(new MockHttpServletRequest(), browser, refusal);
+        handler.onAuthenticationFailure(requestWithClientIntent(), client, refusal);
+
+        assertThat(browser.getRedirectedUrl()).isEqualTo("/auth/error?code=identity_uncertain");
+        assertThat(client.getRedirectedUrl()).isEqualTo(CALLBACK + "?error=identity_uncertain&state=state-1");
+        ArgumentCaptor<AuthEventData> event = ArgumentCaptor.forClass(AuthEventData.class);
+        verify(writer, times(2)).write(event.capture());
+        assertThat(event.getAllValues())
+                .extracting(AuthEventData::failureReason)
+                .containsOnly("identity_uncertain");
     }
 
     @Test

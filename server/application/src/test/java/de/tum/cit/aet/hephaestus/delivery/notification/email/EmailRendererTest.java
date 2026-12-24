@@ -72,6 +72,14 @@ class EmailRendererTest extends BaseUnitTest {
                                 "/admin/audit",
                                 "workspaceSlug",
                                 "delivery-team");
+                    case WORKSPACE_CLOSED ->
+                        Map.of(
+                                "summary",
+                                "The workspace “Delivery team” closed on 10 November 2026 at 14:05 UTC.",
+                                "reopen",
+                                "To use the workspace again, install the app again.",
+                                "workspaceSlug",
+                                "delivery-team");
                     case WORKSPACE_ALERT ->
                         Map.of(
                                 "integration",
@@ -98,7 +106,7 @@ class EmailRendererTest extends BaseUnitTest {
             case ROLE_CHANGED -> "/w/delivery-team/admin/audit";
             case PRODUCT_FEEDBACK -> "/admin/feedback";
             case PRODUCT_FEEDBACK_UPDATE -> "/product-feedback";
-            case WORKSPACE_ALERT -> "/w/delivery-team/admin/settings";
+            case WORKSPACE_ALERT, WORKSPACE_CLOSED -> "/w/delivery-team/admin/settings";
         };
         String actionUrl = EmailTestSupport.WEBAPP_URL + actionPath;
         assertThat(rendered.text()).contains(actionUrl);

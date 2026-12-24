@@ -29,11 +29,7 @@ public class ConfiguredGitLabInstance {
      * before a token is sent there.
      */
     public String require(@Nullable String serverUrl) {
-        String instance = providers.stream()
-                .filter(provider -> provider.kind() == IntegrationKind.GITLAB)
-                .findFirst()
-                .flatMap(WorkspaceProviderAvailability::hintUrl)
-                .filter(url -> ScmOrigin.serverUrl(url).isPresent())
+        String instance = configured()
                 .orElseThrow(() ->
                         new ResponseStatusException(HttpStatus.FORBIDDEN, "GitLab workspace creation is not enabled."));
         if (serverUrl == null || serverUrl.isBlank()) {
@@ -45,5 +41,18 @@ public class ConfiguredGitLabInstance {
                     HttpStatus.UNPROCESSABLE_CONTENT, "Use the configured GitLab server address " + instance + ".");
         }
         return instance;
+    }
+
+    /** Whether a workspace can use GitLab on this instance now. */
+    public boolean isConfigured() {
+        return configured().isPresent();
+    }
+
+    private Optional<String> configured() {
+        return providers.stream()
+                .filter(provider -> provider.kind() == IntegrationKind.GITLAB)
+                .findFirst()
+                .flatMap(WorkspaceProviderAvailability::hintUrl)
+                .filter(url -> ScmOrigin.serverUrl(url).isPresent());
     }
 }

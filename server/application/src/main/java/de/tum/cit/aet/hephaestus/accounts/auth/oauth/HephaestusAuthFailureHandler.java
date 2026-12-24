@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -18,12 +20,17 @@ import org.springframework.stereotype.Component;
  * Failure handler for {@code oauth2Login}: audits the failed login ({@code LOGIN_FAILED} — a
  * security-relevant signal a bare redirect would drop) and sends the SPA to its error page, or an
  * installed client to its still-registered callback. The
- * recorded reason is the exception TYPE only, never PII. Extracted from {@code AuthSecurityConfig}
- * (mirroring {@link HephaestusAuthSuccessHandler}) so the chain bean stays under the parameter limit.
+ * recorded reason is the code of an explained refusal, otherwise the exception TYPE, never PII. Extracted from
+ * {@code AuthSecurityConfig} (mirroring {@link HephaestusAuthSuccessHandler}) so the chain bean stays under the
+ * parameter limit.
  */
 @ConditionalOnServerRole
 @Component
 public class HephaestusAuthFailureHandler implements AuthenticationFailureHandler {
+
+    /** The refusals that the error page and an installed client explain. */
+    private static final Set<String> EXPLAINED =
+            Set.of(AccountProvisioningService.ACCOUNT_BLOCKED, AccountProvisioningService.IDENTITY_UNCERTAIN);
 
     private final AuthEventLogger authEventLogger;
     private final AuthIntentCookie authIntentCookie;
@@ -50,9 +57,10 @@ public class HephaestusAuthFailureHandler implements AuthenticationFailureHandle
     public void onAuthenticationFailure(
             HttpServletRequest request, HttpServletResponse response, AuthenticationException exception)
             throws IOException {
+        String code = refusalCode(exception);
         authEventLogger
                 .event(AuthEvent.EventType.LOGIN_FAILED, AuthEvent.Result.FAILURE)
-                .failureReason(exception.getClass().getSimpleName())
+                .failureReason(code == null ? exception.getClass().getSimpleName() : code)
                 .record();
         ClientCallback client = ClientCallback.of(authIntentCookie.read(request), installedClients);
         authIntentCookie.clear(response);
@@ -64,8 +72,7 @@ public class HephaestusAuthFailureHandler implements AuthenticationFailureHandle
                     registered.request().state()));
             return;
         }
-        response.sendRedirect(appBaseUrl + "/auth/error?code="
-                + (blocked(exception) ? AccountProvisioningService.ACCOUNT_BLOCKED : "oauth_failure"));
+        response.sendRedirect(appBaseUrl + "/auth/error?code=" + (code == null ? "oauth_failure" : code));
     }
 
     /** {@code access_denied} when the person cancelled at the identity provider, so the client can stay quiet. */
@@ -74,13 +81,16 @@ public class HephaestusAuthFailureHandler implements AuthenticationFailureHandle
                 && "access_denied".equals(oauth.getError().getErrorCode())) {
             return "access_denied";
         }
-        return blocked(exception) ? AccountProvisioningService.ACCOUNT_BLOCKED : "oauth_failure";
+        String code = refusalCode(exception);
+        return code == null ? "oauth_failure" : code;
     }
 
-    private static boolean blocked(AuthenticationException exception) {
+    /** The code of a refusal that the person can act on, or null for any other failure. */
+    private static @Nullable String refusalCode(AuthenticationException exception) {
         return exception instanceof OAuth2AuthenticationException oauth
-                && AccountProvisioningService.ACCOUNT_BLOCKED.equals(
-                        oauth.getError().getErrorCode());
+                        && EXPLAINED.contains(oauth.getError().getErrorCode())
+                ? oauth.getError().getErrorCode()
+                : null;
     }
 
     private static String stripTrailingSlash(String value) {

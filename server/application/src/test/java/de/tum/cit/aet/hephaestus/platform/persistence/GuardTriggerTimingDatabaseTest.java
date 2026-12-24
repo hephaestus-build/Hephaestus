@@ -33,6 +33,9 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "repository_to_monitor.repository_proof_keeps_attention",
                     "sets the failed proof on NEW when a late answer would replace the connection problem"),
+            Map.entry(
+                    "membership.membership_join_ends_never_joined",
+                    "clears the mark of a contributor who joins by setting NEW.never_joined"),
             Map.entry("problem.problem_parent_touch", "locks the parent result before the problem row, parent first"),
             Map.entry(
                     "llm_model.llm_model_own_call_pool",

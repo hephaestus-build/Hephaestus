@@ -9,5 +9,4 @@ guess: never hand-write a `queryKey`, never call `fetch` under `src/**`, never r
 render, never edit `src/components/ui/` in passing, and never import the query layer from a
 component.
 
-The repository-wide gates are `vp run check` before pushing and `vp run verify` before requesting
-review; the root [`AGENTS.md`](../AGENTS.md) lists what each one covers.
+The root [`AGENTS.md`](../AGENTS.md) § Verifying says which checks to run and when.

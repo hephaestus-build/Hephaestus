@@ -433,16 +433,14 @@ export const StaleNothingChecked = meta.story({
 	args: { state: { status: "ready", overview: quietPracticeReviewOverview, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
-		await expect(
-			canvas.queryByText("No practice was checked in this range"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No practice figures in this range")).not.toBeInTheDocument();
 	},
 });
 
 export const NoPracticeChecked = meta.story({
 	args: { state: readyReviewOverview(quietPracticeReviewOverview) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No practice was checked in this range")).toBeVisible();
+		await expect(canvas.getByText("No practice figures in this range")).toBeVisible();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
 });

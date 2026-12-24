@@ -68,20 +68,23 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       TEST_TIER: unit
     steps: &verification-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - name: Verify test tier and shard discovery
         if: env.TEST_TIER == 'architecture'
         run: vp run test:server:selection
@@ -133,7 +136,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       TEST_TIER: architecture
     steps: *verification-steps
@@ -146,7 +148,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "review"
     steps: &integration-steps
@@ -159,6 +160,10 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -173,7 +178,7 @@ jobs:
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
@@ -232,7 +237,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "affected"
       HEPHAESTUS_INTEGRATION_AFFECTED: ${{ inputs.affected_integration }}
@@ -246,7 +250,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "1"
     steps: *integration-steps
@@ -259,7 +262,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "2"
     steps: *integration-steps
@@ -272,7 +274,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "3"
     steps: *integration-steps
@@ -285,7 +286,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "4"
     steps: *integration-steps
@@ -298,7 +298,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "5"
     steps: *integration-steps
@@ -311,7 +310,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "6"
     steps: *integration-steps
@@ -324,7 +322,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "7"
     steps: *integration-steps
@@ -337,7 +334,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "8"
     steps: *integration-steps

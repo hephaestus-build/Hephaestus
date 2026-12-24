@@ -78,7 +78,7 @@ void test("the author tool passes the supplied review result through the host", 
 	assert.deepEqual(result.candidate, REVIEWED);
 	assert.equal(result.reviews.length, 1);
 });
-void test("review origin and previous proof come from the single frozen input file", async (t) => {
+void test("the review origin comes from the single frozen input file", async (t) => {
 	const { root, args, inputs } = await workspace(
 		t,
 		"export default {meta:{},run:async ctx=>ctx.review({directions:[ctx.review.origin]})};",

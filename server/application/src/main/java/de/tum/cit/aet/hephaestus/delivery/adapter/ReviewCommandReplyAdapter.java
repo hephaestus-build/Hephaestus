@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,7 +26,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** A command has one answer even if the event, the attempt or the provider's response is lost. */
@@ -36,16 +40,31 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
 
     private final AgentActions actions;
     private final List<ScmCommentReplySink> sinks;
+    private final ConnectionQueries.Activity connections;
+    private final WorkDeliveryTarget targets;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    record Payload(IntegrationKind provider, String command, long itemId, String address, String text) {}
+    /** @param connectionId the connection when the answer was queued; null when there was none, or in an older row */
+    record Payload(
+            IntegrationKind provider,
+            String command,
+            long itemId,
+            String address,
+            String text,
+            @Nullable Long connectionId) {}
 
     @Override
     public void reply(
             IntegrationKind provider, String command, long workspaceId, long itemId, String address, String text) {
         String key = "review-command:" + workspaceId + ":" + provider + ":" + command;
-        var payload = new Payload(provider, command, itemId, address, text);
+        var payload = new Payload(
+                provider,
+                command,
+                itemId,
+                address,
+                text,
+                connections.findActiveId(workspaceId, provider).orElse(null));
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 kind(),
                 workspaceId,
@@ -67,6 +86,22 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
 
     private Optional<ScmCommentReplySink> sink(Payload payload) {
         return sinks.stream().filter(s -> s.kind() == payload.provider()).findFirst();
+    }
+
+    /**
+     * An answer goes out only while the workspace still monitors the work, through the connection that it was queued
+     * under. The connection stays held until the start of the write commits. A second write asks again.
+     */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        long workspace = Objects.requireNonNull(workspaceId);
+        var answer = mapper.treeToValue(payload, Payload.class);
+        Long connection = answer.connectionId() != null
+                ? answer.connectionId()
+                : connections.findActiveId(workspace, answer.provider()).orElse(null);
+        return connection != null
+                && connections.holdForActivity(workspace, connection)
+                && targets.find(workspace, answer.itemId()).isPresent();
     }
 
     @Override

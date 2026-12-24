@@ -101,6 +101,26 @@ class WorkspaceScopeFilterTest {
                 .isFalse();
     }
 
+    @Test
+    void shouldSynchronizeAMonitoredRepositoryOnlyWhenTheListsAllowItsWorkspaceAndItself() {
+        assertThat(filter(Set.of(), Set.of()).isSynchronized("acme", "acme/api"))
+                .isTrue();
+
+        WorkspaceScopeFilter organizations = filter(Set.of("Acme/Platform", "partner"), Set.of());
+        assertThat(organizations.isSynchronized("acme/platform", "acme/platform/team/api"))
+                .isTrue();
+        assertThat(organizations.isSynchronized("acme/platform", "partner/moved"))
+                .isTrue();
+        assertThat(organizations.isSynchronized("acme/platform", "acme/platform-two"))
+                .isFalse();
+        // No recurring sync runs in this workspace, although the list names the owner of the repository.
+        assertThat(organizations.isSynchronized("acme", "partner/moved")).isFalse();
+
+        WorkspaceScopeFilter repositories = filter(Set.of(), Set.of("Acme/Api"));
+        assertThat(repositories.isSynchronized("acme", "acme/api")).isTrue();
+        assertThat(repositories.isSynchronized("acme", "acme/web")).isFalse();
+    }
+
     private static RepositoryToMonitor monitor(String nameWithOwner, long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(nameWithOwner);

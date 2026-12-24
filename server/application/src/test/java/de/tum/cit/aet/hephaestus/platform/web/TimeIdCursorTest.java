@@ -28,7 +28,12 @@ class TimeIdCursorTest extends BaseUnitTest {
     @Test
     void shouldRefuseACursorItDidNotWrite() {
         for (String cursor : new String[] {
-            "not base64 !", encoded("no separator"), encoded("yesterday|1"), encoded("2026-11-03T10:15:30Z|many")
+            "not base64 !",
+            encoded("no separator"),
+            encoded("yesterday|1"),
+            encoded("2026-11-03T10:15:30Z|many"),
+            encoded("+1000000000-12-31T23:59:59Z|1"),
+            encoded("-1000000000-01-01T00:00:00Z|1")
         }) {
             assertThatThrownBy(() -> TimeIdCursor.decode(cursor))
                     .isInstanceOfSatisfying(

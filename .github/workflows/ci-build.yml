@@ -66,6 +66,10 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -73,8 +77,9 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         id: server
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
+        id: postgres
         with:
           phase: wait
       - name: OpenAPI specification and client
@@ -85,8 +90,8 @@ jobs:
         run: |
           vp run generate:api
           status=0
-          if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
-            echo "drift=server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api" >> "$GITHUB_OUTPUT"
+          if ! node scripts/assert-generated-clean.ts server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
+            echo "drift=server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api" >> "$GITHUB_OUTPUT"
             echo "::error::OpenAPI out of sync. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
             echo "| Check | Status | Fix |" >> $GITHUB_STEP_SUMMARY
@@ -131,7 +136,9 @@ jobs:
       - name: Migration chain, schema drift and ERD
         id: schema
         continue-on-error: true
-        if: always()
+        # It runs after a failed check above, but not after a failed setup: Gradle would then read a server build
+        # whose download still runs, and report a drift that does not exist.
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         run: |
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
@@ -218,12 +225,11 @@ jobs:
     name: Database migrations
     if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
     runs-on: ubuntu-latest
-    # Above the 30-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
-    timeout-minutes: 40
+    # Above the 20-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -234,36 +240,28 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
       - name: Run database contract tests
-        run: |
-          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::${POSTGRES_PASSWORD}"
-          export POSTGRES_PASSWORD
-          SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
-          SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"
-          echo "::add-mask::${SPRING_DATASOURCE_PASSWORD}"
-          export SPRING_LIQUIBASE_PASSWORD SPRING_DATASOURCE_PASSWORD
-          docker run -d --name postgres-db \
-            -e POSTGRES_DB=hephaestus -e POSTGRES_PASSWORD -e POSTGRES_USER=root \
-            -p 5432:5432 hephaestus-postgres:ci
-          trap 'docker stop postgres-db 2>/dev/null; docker rm postgres-db 2>/dev/null' EXIT
-          node scripts/wait-for-postgres.ts postgres-db
-          node scripts/setup-database-roles.ts postgres-db hephaestus
-
-          export SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5432/hephaestus"
-          export SPRING_DATASOURCE_USERNAME="hephaestus_app"
-          (cd server && ./gradlew :application:databaseTest -PpackagedServer=true)
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
+        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4
 
       - name: Upload test results
         if: ${{ !cancelled() }}
@@ -314,6 +312,10 @@ jobs:
           # action's build runs before a merge group needs it.
           image-changed: ${{ inputs.drill_inputs_changed == 'true' && 'true' || inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -321,7 +323,7 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         id: server
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait

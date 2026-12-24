@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.mentor.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
@@ -73,6 +74,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -102,6 +104,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
@@ -111,6 +114,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -361,6 +365,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(response.packageDigest()).isEqualTo("package-digest");
         assertThat(response.preparedAt()).isEqualTo(preparedAt);
         verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
+        verify(feedback, never()).compositionContext(anyLong(), any(), any());
         verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, preparedAt, "package-digest");
     }
 
@@ -430,8 +435,138 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 }))
                 .isSameAs(refused);
 
-        assertThat(rechecks.get()).isEqualTo(2);
+        assertThat(rechecks.get())
+                .as("the recheck also refuses the answer without private feedback")
+                .isEqualTo(3);
         verify(feedback, never()).compositionContext(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldAnswerWithThePublicResultsWhenThePrivateReadFails() {
+        var admitted = admittedReview();
+        when(feedback.compositionContext(anyLong(), any(), any()))
+                .thenThrow(new IllegalStateException("The earlier feedback cannot be read"));
+
+        var answer = answers.admittedResponse(job);
+
+        assertThat(answer.admitted()).singleElement().satisfies(result -> {
+            assertThat(result.resultId()).isEqualTo(admitted.getFirst().id());
+            assertThat(result.publicEligible()).isTrue();
+        });
+        assertThat(answer.practicePageSupport()).isNull();
+        assertThat(answer.conversationEligibility()).isNull();
+        assertThat(answer.privateHistory()).isNull();
+    }
+
+    @Test
+    void shouldRefuseAnAttemptThatLostItsLeaseWhileThePrivateReadFailed() {
+        admittedReview();
+        when(feedback.compositionContext(anyLong(), any(), any())).thenAnswer(call -> {
+            job.setRunId(UUID.randomUUID());
+            throw new IllegalStateException("The earlier feedback cannot be read");
+        });
+
+        assertThatThrownBy(() -> answers.admittedResponse(job))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+    }
+
+    @Test
+    void shouldTellWhyThePrivateReadOfACompositionFailed() {
+        admittedReview();
+        var failure = new IllegalStateException("The earlier feedback cannot be read");
+        when(feedback.compositionContext(anyLong(), any(), any())).thenThrow(failure);
+
+        assertThat(answers.beforeAnswers(job).privateFailure()).isSameAs(failure);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseALinkOnTheWorkThatOnlyAPrivateResultQuotes(boolean publish) {
+        var admitted = admittedReview("See https://internal.example/run/7");
+        var request = onWork(admitted.getFirst().id(), "See https://internal.example/run/7 for the cause.");
+
+        assertThatThrownBy(() -> {
+                    if (publish) answers.publishPackage(identity(), request);
+                    else answers.checkPackage(identity(), request);
+                })
+                .isInstanceOfSatisfying(
+                        FeedbackTextRefusedException.class,
+                        refused -> assertThat(refused.rule()).isEqualTo("LINK"));
+    }
+
+    private static FeedbackPackage onWork(UUID resultId, String body) {
+        return new FeedbackPackage(
+                List.of(resultId),
+                List.of(new ComposedFeedback(
+                        FeedbackDestination.ON_WORK,
+                        List.of(resultId),
+                        body,
+                        List.of(),
+                        null,
+                        new FeedbackCompositionTrace(
+                                List.of(new FeedbackCompositionTrace.CopySupport(
+                                        FeedbackCopyKind.SUMMARY,
+                                        0,
+                                        List.of(new FeedbackCompositionTrace.Support(resultId, null)))),
+                                List.of(),
+                                null,
+                                null),
+                        null)),
+                true,
+                null);
+    }
+
+    private List<AdmittedResultSnapshot> admittedReview() {
+        return admittedReview(null);
+    }
+
+    /**
+     * An admitted item review of the job with one result that may speak on the work, then, when {@code privateQuote} is
+     * given, one that may not and whose evidence quotes it.
+     */
+    private List<AdmittedResultSnapshot> admittedReview(@Nullable String privateQuote) {
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("admitted");
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        var admitted = new ArrayList<AdmittedResultSnapshot>();
+        admitted.add(notMet(List.of()));
+        if (privateQuote != null)
+            admitted.add(notMet(List.of(new EvidenceCitation(
+                    new SourceKind("docs.document"),
+                    "document.md",
+                    "document.md",
+                    null,
+                    null,
+                    1,
+                    1,
+                    privateQuote,
+                    null,
+                    null))));
+        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(admitted);
+        when(publicEligibility.publicResultIds(job, admitted))
+                .thenReturn(Set.of(admitted.getFirst().id()));
+        return admitted;
+    }
+
+    private static AdmittedResultSnapshot notMet(List<EvidenceCitation> citations) {
+        return new AdmittedResultSnapshot(
+                UUID.randomUUID(),
+                new ResultCandidate(
+                        31,
+                        32,
+                        20,
+                        "docs:one",
+                        5L,
+                        ResultOutcome.NOT_MET,
+                        "Names hide intent",
+                        "The names do not say what they hold.",
+                        new ResultEvidence(citations, null, null, List.of()),
+                        null,
+                        new HostCoverage(true, List.of(), 0, 0, 0, List.of()),
+                        List.of()),
+                List.of());
     }
 
     @Test

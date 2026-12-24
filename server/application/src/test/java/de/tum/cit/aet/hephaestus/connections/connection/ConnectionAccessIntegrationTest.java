@@ -80,8 +80,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PATCH, CONNECTION + "/sync/jobs/{jobId}", "{\"cancelRequested\": true}"),
             read(WORKSPACE + "/sync/events"),
             read(CONNECTION + "/provider-resource-cleanup"),
-            read(WORKSPACE + "/dead-letters"),
-            write(HttpMethod.POST, WORKSPACE + "/dead-letters/{id}/replays", null),
+            read(WORKSPACE + "/failed-events"),
+            write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
             new Operation(HttpMethod.POST, WORKSPACE + "/repositories", "?nameWithOwner=acme/repository", null),
             new Operation(HttpMethod.DELETE, WORKSPACE + "/repositories", "?nameWithOwner=acme/repository", null),
             read(WORKSPACE + "/repositories/stopped"),
@@ -115,8 +115,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, CONNECTION + "/provider-resource-cleanup/{cleanupId}/release", RELEASE),
             read("/admin/provider-resource-cleanup"),
             write(HttpMethod.POST, "/admin/provider-resource-cleanup/{cleanupId}/release", RELEASE),
-            read("/admin/dead-letters"),
-            write(HttpMethod.POST, "/admin/dead-letters/{id}/replays", null),
+            read("/admin/failed-events"),
+            write(HttpMethod.POST, "/admin/failed-events/{id}/replays", null),
             read("/admin/github-installations"),
             write(HttpMethod.POST, "/admin/github-installations/{installationId}/adopt", null),
             write(HttpMethod.POST, "/admin/github-installations/{installationId}/decline", null),
@@ -265,7 +265,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldAdmitAWorkspaceAdminToEveryOperationOfTheWorkspace() {
         // These need no connection. Most others answer 404 or a conflict, because the workspace has none.
-        assertThat(List.of("/connections", "/connections/catalog", "/dead-letters", "/sync/events"))
+        assertThat(List.of("/connections", "/connections/catalog", "/failed-events", "/sync/events"))
                 .allSatisfy(path -> assertThat(status(bearer(workspaceAdminToken), read(WORKSPACE + path)))
                         .isEqualTo(200));
         assertAdmitted(workspaceAdminToken, WORKSPACE_ADMIN);
