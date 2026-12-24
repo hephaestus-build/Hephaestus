@@ -128,12 +128,20 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldChangeNothingWhileTheInstallationIsMarkedSuspended() {
-        when(appTokens.isInstallationMarkedSuspended(INSTALLATION)).thenReturn(true);
-
-        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+    void shouldBindNothingWhenGitHubSuspendsTheReportedInstallation() {
+        binding.reportSuspended(installation(AccountType.ORGANIZATION));
 
         verifyNoInteractions(gitHubInstallations, work, connector, connections, workspaces);
+    }
+
+    @Test
+    void shouldRecordTheFilterWhenGitHubSuspendsAnInstallationOfAFilteredOrganization() {
+        when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(false);
+
+        binding.reportSuspended(installation(AccountType.ORGANIZATION));
+
+        verify(gitHubInstallations).recordFiltered(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+        verifyNoInteractions(work, connector, connections, workspaces);
     }
 
     /**
@@ -355,6 +363,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         binding.reportSuspension(INSTALLATION, suspended);
 
         verify(recorder).report(CONNECTION, WORKSPACE, ConnectionProblemType.PROVIDER_SUSPENDED, !suspended);
+        verify(appTokens).forget(INSTALLATION);
     }
 
     @ParameterizedTest
