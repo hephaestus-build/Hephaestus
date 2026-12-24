@@ -1011,6 +1011,11 @@ void test("the correction of a claim about a whole category asks for no other se
 
 	assert.equal(ended.status, 0, ended.said);
 	assert.match(ended.said, /names a whole category, do not search again: reword it/u);
+	// The shared vectors hold this sentence, so the runner and admission judge it as a claim that needs its search.
+	assert.match(
+		ended.said,
+		/"no file in the repository contains the words persisted, contract or auth"/u,
+	);
 });
 
 void test("the correction names the search that did not count and asks for single words", async () => {

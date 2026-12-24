@@ -292,9 +292,8 @@ public class ReviewOutputService {
                     null);
         }
         var refusals = new ArrayList<Refused>();
-        // The verified candidate can lack its example, whose note then claims nothing. Without a verified one, the
-        // checks
-        // below read the candidate as it was submitted.
+        // The verified candidate can lack its example, whose note then claims nothing.
+        // Without a verified one, the checks below read the candidate as it was submitted.
         var kept = candidate;
         Candidate verified = null;
         SourceGap gap = null;
