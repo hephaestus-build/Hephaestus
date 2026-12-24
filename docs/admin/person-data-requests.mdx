@@ -133,15 +133,18 @@ It also names people who wrote nothing there, for example the merger, an assigne
 
 A result whose record only marks the person stays, unless its text holds the person's login or display name.
 The same rule applies to the person's mark in the record of feedback.
-Hephaestus compares the names that it stores at the time of the erasure.
+Hephaestus compares the GitHub or GitLab names that it stores when the request is prepared.
 It does not find an earlier login, a nickname or a first name alone.
+
+Git does not tell whether a committer also changed the commit of another author.
+So the record marks this committer too.
 
 The upgrade that adds this mark does not change earlier records.
 Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
 
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
-The feedback on a result that stays goes when the feedback's own record names the person.
+The feedback on a result that stays goes when the feedback's own record names the person without this mark.
 
 Erasing one person can still delete feedback of another developer that never used the person's words.
 This happens when the feedback has no complete record and its review read the person's words:

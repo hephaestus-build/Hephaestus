@@ -106,7 +106,6 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
                         mock(ItemIndexService.class),
-                        List.of(),
                         List.of()),
                 mock(ScanReferenceErasure.class),
                 mock(AdviceRedaction.class),

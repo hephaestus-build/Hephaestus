@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,5 +29,15 @@ class PersonCopyIdentityTest extends BaseUnitTest {
                 .isFalse();
         assertThat(json.readValue(json.writeValueAsString(wrote.named()), PersonCopyIdentity.class))
                 .isEqualTo(wrote.named());
+    }
+
+    @Test
+    void shouldCountEveryoneOfAnIncompleteRecordAsAPersonWithWords() {
+        var people = List.of(wrote.named());
+
+        assertThat(new HistoryCustody(true, false, people, List.of(), List.of()).copiedIdentities())
+                .containsExactly(wrote.named());
+        assertThat(new HistoryCustody(false, false, people, List.of(), List.of()).copiedIdentities())
+                .containsExactly(wrote);
     }
 }

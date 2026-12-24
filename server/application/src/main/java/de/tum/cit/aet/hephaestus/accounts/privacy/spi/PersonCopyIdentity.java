@@ -49,4 +49,9 @@ public record PersonCopyIdentity(
     public PersonCopyIdentity named() {
         return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, true);
     }
+
+    /** The same person, whose words or changes the copy may hold. */
+    public PersonCopyIdentity withWords() {
+        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId);
+    }
 }

@@ -95,11 +95,11 @@ public class PracticesPersonDataCatalog
                     + "resolve_written,stop_reason,changed_at";
 
     /**
-     * Whether a stored row, as text, holds a login or the display name of the person as a word. JSON writes a line
+     * Whether stored rows, as JSON text, hold a login or the display name of the person as a word. JSON writes a line
      * break as an escape whose letter would join the next word.
      */
     private static String namesThePerson(String row) {
-        return "regexp_replace(" + row + ",'\\\\[nrtbf]',' ','g') ~* ANY(:names)";
+        return "regexp_replace(" + row + ",'\\\\[\\\\nrtbf]',' ','g') ~* ANY(:names)";
     }
 
     /** The review items whose capture copied the person's words or changes, or only named them. */
@@ -137,12 +137,16 @@ public class PracticesPersonDataCatalog
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
      * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
-     * their name.
+     * their name. Its words are also in its copies: a note keeps them there alone, and a copy in a conversation keeps
+     * them in the answer.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
             + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
-            + namesThePerson("(SELECT to_jsonb(held)::text FROM feedback held"
+            + namesThePerson("(SELECT to_jsonb(held)::text||COALESCE((SELECT string_agg(jsonb_build_array(c.body,"
+                    + "e.text,e.payload)::text,' ') FROM feedback_copy c LEFT JOIN conversation_entry e"
+                    + " ON e.workspace_id=c.workspace_id AND e.id=c.conversation_entry_id"
+                    + " WHERE c.workspace_id=held.workspace_id AND c.feedback_id=held.id),'') FROM feedback held"
                     + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id)");
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
@@ -478,7 +482,8 @@ public class PracticesPersonDataCatalog
                                 return erased;
                             }
                         },
-                        // Deleting the feedback deletes these rows (ON DELETE CASCADE); this step exports them.
+                        // Deleting the feedback deletes its rows (ON DELETE CASCADE). This step exports them, and it
+                        // deletes those of the feedback that stays.
                         new CopiedIdentityPersonDataStore(
                                 jdbc, mapper, bindings, "feedback_copied_identity", "feedback_id", 990),
                         // Last, after every store whose rows a copy authorizes: the copies that remain stay with

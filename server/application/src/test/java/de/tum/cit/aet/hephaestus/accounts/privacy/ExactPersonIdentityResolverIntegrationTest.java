@@ -542,11 +542,13 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var other = user(second, 42);
         // Equal contact details are not ownership proof.
         selected.setEmail("same@example.com");
+        selected.setName("Selected Person");
         other.setEmail("same@example.com");
         users.saveAllAndFlush(List.of(selected, other));
 
         var scope = resolver.resolve(null, List.of(identity(first, "42", null)));
 
+        assertThat(scope.names()).containsExactlyInAnyOrder(selected.getLogin(), "Selected Person");
         assertThat(scope.userIds()).containsExactly(selected.getId()).doesNotContain(other.getId());
     }
 

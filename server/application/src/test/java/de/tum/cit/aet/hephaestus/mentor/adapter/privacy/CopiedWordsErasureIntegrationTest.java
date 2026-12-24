@@ -368,6 +368,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 "Ask merger-login.",
                 "Reviewed by\nMERGER-LOGIN",
                 "Erika \"Eri\" Muster (she) merged it.",
+                "The change is merger-logins work.",
+                "_merger-login_",
+                "请merger-login检查",
             })
     void shouldDeleteAResultThatOnlyNamesThePersonWhenItsTextRepeatsTheirName(String text) {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
@@ -413,6 +416,92 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
         assertThat(feedbackIsKept(repeating)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
+    }
+
+    /** A note keeps its words in the copy alone, and a card in a conversation keeps them in the answer. */
+    @Test
+    void shouldDeleteFeedbackWhoseNoteOrConversationAnswerRepeatsTheName() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        UUID note = feedback();
+        UUID card = feedback();
+        UUID other = feedback();
+        for (UUID each : List.of(note, card, other))
+            record(each, List.of(identity().named()), List.of(result.getId()));
+        fileNote(note, "Ask Erika Muster before you merge.");
+        fileNote(other, "Ask the maintainer before you merge.");
+        UUID answer = UUID.randomUUID();
+        asOwnerOfHistory(() -> {
+            jdbc.update(
+                    "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,"
+                            + "text,payload,created_at) VALUES(?,?,?,?,?,1,'ANSWER','APP','Here it is.',"
+                            + "jsonb_build_object('arguments',jsonb_build_object('text','Ask\nErika Muster.')),now())",
+                    answer,
+                    result.getWorkspaceId(),
+                    UUID.randomUUID(),
+                    result.getDeveloperId(),
+                    UUID.randomUUID());
+            jdbc.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_entry_id,"
+                            + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
+                    UUID.randomUUID(),
+                    result.getWorkspaceId(),
+                    card,
+                    answer);
+        });
+
+        erase(mirrored("merger-login", "Erika Muster"));
+
+        assertThat(feedbackIsKept(note)).isFalse();
+        assertThat(feedbackIsKept(card)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+        assertThat(resultIsKept()).isTrue();
+    }
+
+    private void fileNote(UUID feedback, String body) {
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at)"
+                        + " VALUES(?,?,?,'FILE_NOTE',0,'src/Example.java',?,'FAILED',now())",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                feedback,
+                body);
+    }
+
+    /** The restriction of the person can remove their profile while the request waits, and the request keeps the names. */
+    @Test
+    void shouldDecideLateFeedbackByTheNamesOfTheRequestAndLeaveNoRowOfThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        var person = mirrored("merger-login", "Erika Muster");
+        var frozen = select(person);
+        jdbc.update(
+                "UPDATE \"user\" SET login='erased:'||id,name=NULL WHERE id=?",
+                person.userIds().getFirst());
+        UUID repeating = feedback(result, result.getDeveloperId(), "Ask merger-login before you merge.");
+        record(repeating, List.of(identity().named()), List.of(result.getId()));
+        UUID other = feedback();
+        record(other, List.of(identity().named()), List.of(result.getId()));
+
+        eraseInOrder(frozen, person);
+
+        assertThat(feedbackIsKept(repeating)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
+                .isZero();
+    }
+
+    /** Without its receipt a piece names everyone of the workspace's results, and nothing tells whose words it read. */
+    @Test
+    void shouldDeleteFeedbackWithoutAReceiptAlsoWhenAnotherResultOnlyNamesThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        jdbc.update("DELETE FROM review_job WHERE id=?", job);
+        UUID feedback = feedback();
+        record(feedback, null, List.of(result.getId()));
+
+        erase(mirrored("merger-login", "Erika Muster"));
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(feedback)).isFalse();
     }
 
     /** Feedback written after the erasure froze its selection: its own record still decides. */
@@ -895,7 +984,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 job);
     }
 
-    /** The person with their provider profile, which holds their names until the erasure has selected its rows. */
+    /** The person with their provider profile and the names that the resolver reads from it. */
     private PersonScope mirrored(String login, String name) {
         long user = Objects.requireNonNull(
                 jdbc.queryForObject("""
@@ -905,7 +994,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return new PersonScope(
                 null,
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)),
-                List.of(user));
+                List.of(user),
+                List.of(login, name));
     }
 
     private UUID feedback() {
