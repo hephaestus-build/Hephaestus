@@ -682,8 +682,10 @@ de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findSta
 de.tum.cit.aet.hephaestus.workspaces.project.TeamJoinBlockRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspaces.ClosedWorkspaceOwnersMeter
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.countViewableMembersOfTeamWorkspaces()
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findById_AccountId(java.lang.Long)
+de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findOwnersOfTeamWorkspaces()
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.lockByAccountIds(java.util.Collection)
 de.tum.cit.aet.hephaestus.workspaces.OwnerlessWorkspaceMeter
 de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter
