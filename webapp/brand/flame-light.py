@@ -21,7 +21,7 @@ WIDTH, HEIGHT = 256, 128
 OVERSAMPLING = 4
 SAMPLES = 128
 TOP = 2.79
-"""The tip of the body. `form.ts` and `shader.ts` have the same height."""
+"""The tip of the body. `form.ts`, `movement.ts` and `shader.ts` have the same height."""
 YAW = radians(15)
 """The camera looks at the body from this side. The middle column of the picture looks at the camera."""
 
@@ -53,7 +53,7 @@ def rings():
     table = re.search(r"const BODY: Ring\[\] = \[(.*?)\n\];", source, re.S).group(1)
     points = np.array([[float(n) for n in row.split(",")] for row in re.findall(r"\[([^\]]+)\]", table)])
     if points[-1][0] != TOP:
-        raise SystemExit(f"The body ends at {points[-1][0]}, not at {TOP}. Change that height here, in form.ts and in shader.ts.")
+        raise SystemExit(f"The body ends at {points[-1][0]}, not at {TOP}. Change that height here, in form.ts, movement.ts and shader.ts.")
     last = len(points) - 1
     for t in np.linspace(0, last, 151):
         i = min(int(t), last)
