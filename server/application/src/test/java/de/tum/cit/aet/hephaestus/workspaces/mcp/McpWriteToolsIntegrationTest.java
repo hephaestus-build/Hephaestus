@@ -1275,14 +1275,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         grantOf(writeToken)))
                 .containsExactly(
                         "UPDATED deliveryStatus,revision",
-                        "UPDATED deliveryStatus,revision",
-                        "UPDATED reviewScope.accountIds,reviewScope.personMode,revision",
-                        "UPDATED reviewScope.accountIds,reviewScope.personMode,revision",
-                        "UPDATED defaultFeedbackMode,revision",
-                        "UPDATED defaultFeedbackMode,revision",
-                        "UPDATED defaultFeedbackMode,revision",
-                        "UPDATED revision,workCopyEnabled",
-                        "UPDATED defaultFeedbackMode,revision,workCopyEnabled");
+                        "UPDATED deliveryStatus",
+                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
+                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
+                        "UPDATED defaultFeedbackMode",
+                        "UPDATED defaultFeedbackMode",
+                        "UPDATED defaultFeedbackMode",
+                        "UPDATED workCopyEnabled",
+                        "UPDATED defaultFeedbackMode,workCopyEnabled");
     }
 
     private Map<String, String> draftFolder() {
