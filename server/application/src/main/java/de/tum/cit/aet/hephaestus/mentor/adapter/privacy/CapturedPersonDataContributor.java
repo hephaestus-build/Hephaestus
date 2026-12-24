@@ -178,6 +178,7 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
                 person.outlineDocumentIds(),
                 person.scmArtifactIds(),
                 List.copyOf(jobs),
-                person.names()));
+                person.names(),
+                person.derivedResultIds()));
     }
 }

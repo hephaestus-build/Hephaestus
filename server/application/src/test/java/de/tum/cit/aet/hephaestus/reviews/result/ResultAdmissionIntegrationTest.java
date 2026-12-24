@@ -1393,6 +1393,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var copies = IntStream.range(0, 100)
                 .mapToObj(n -> new PersonCopyIdentity("GITHUB", "https://github.com", "copied-" + n, null))
                 .map(copy -> copy.subject().endsWith("7") ? copy.named() : copy)
+                .map(copy -> copy.subject().endsWith("1") ? copy : copy.withMadeChange(copy.onlyNamed()))
                 .toList();
         var member = capturedMember(copies);
 

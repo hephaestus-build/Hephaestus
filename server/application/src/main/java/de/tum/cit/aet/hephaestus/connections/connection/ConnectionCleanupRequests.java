@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import java.util.List;
 import java.util.Objects;
@@ -25,6 +27,7 @@ class ConnectionCleanupRequests {
     private final ConnectionResources resources;
     private final ProviderResourceOperations operations;
     private final ProviderResourceCleanups cleanups;
+    private final EndingTokens endingTokens;
 
     static RequestingConnection requesting(Connection connection) {
         return new RequestingConnection(
@@ -43,9 +46,16 @@ class ConnectionCleanupRequests {
                 && connection.getProviderResourceCleanupRequestedAt() != null;
         for (ProviderResource target : targets) {
             if (heldByLiveConnection(connection.getId(), target)) continue;
+            if (target.type() == ResourceType.BOT_TOKEN && staysAtProvider(connection)) continue;
             if (earlierCallUntracked) cleanups.requestUntracked(requesting(connection), target);
             else cleanups.request(requesting(connection), target);
         }
+    }
+
+    /** Only a person makes a token that Hephaestus renews, and not each of them may end with the connection. */
+    private boolean staysAtProvider(Connection connection) {
+        ConnectionConfig config = connection.getConfig();
+        return config.renewsToken() && !endingTokens.endsWith(connection.getId(), connection.getKind(), config);
     }
 
     void requestDisplaced(Connection owner, WebhookSet held, WebhookSet next) {

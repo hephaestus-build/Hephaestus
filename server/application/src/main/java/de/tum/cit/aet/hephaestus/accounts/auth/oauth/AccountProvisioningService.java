@@ -288,6 +288,8 @@ public class AccountProvisioningService {
             requireActiveAccountForWrite(accountId);
             // The account was read before its row was locked, and another sign-in can have changed it since.
             Objects.requireNonNull(entityManager).refresh(account);
+            // A restore recovery makes an unclaimed account from an identity alone, without a name.
+            if (account.getDisplayName().isBlank()) account.setDisplayName(displayName(principal, subject));
             identityRepository.touchLastLogin(link.getId(), clock.instant());
             if (linkingAccountId == null) saveVerifiedEmail(account, provider.getType(), principal);
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
@@ -301,12 +303,13 @@ public class AccountProvisioningService {
         if (linkingAccountId != null) {
             long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject))
                     .requireAccountId();
+            // Before the join, which records the date of the link in the privacy journal.
+            storedNotBefore(accountCreatedAt, verifiedIdentity);
             requireActiveAccountForWrite(linkingAccountId);
             if (sourceId != linkingAccountId) {
                 people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
             }
             people.claim(verifiedIdentity);
-            storedNotBefore(accountCreatedAt, verifiedIdentity);
             Account account = accountRepository.findById(linkingAccountId).orElseThrow();
             var linked = identityRepository
                     .findActiveByProviderSubject(providerId, subject, teamId)

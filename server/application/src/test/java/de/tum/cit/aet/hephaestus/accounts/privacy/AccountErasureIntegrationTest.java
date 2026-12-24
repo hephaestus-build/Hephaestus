@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -2443,7 +2444,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                 new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                 new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
-                lifecycles);
+                lifecycles,
+                new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class));
         List<Path> targetFolders = new ArrayList<>();
         List<Path> otherFolders = new ArrayList<>();
         List<DerivedConversation> targetDerived = new ArrayList<>();

@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -169,6 +170,33 @@ final class RecoveryOrder {
     static List<PersonDataRecovery.NativeIdentity> identities(Replay person) {
         return ((List<?>) Objects.requireNonNull(person.refs().get("identities")))
                 .stream().map(PersonDataRecovery.NativeIdentity.class::cast).toList();
+    }
+
+    /** The identities of the person whom a fact about an account names. A fact of an earlier release names none. */
+    static List<PersonDataRecovery.NativeIdentity> linkedIdentities(Replay fact) {
+        return PrivacyJournalReferences.namesPerson(fact.kind(), fact.refs())
+                        && fact.refs().get("identities") instanceof List<?> linked
+                ? linked.stream()
+                        .map(PersonDataRecovery.NativeIdentity.class::cast)
+                        .toList()
+                : List.of();
+    }
+
+    /** The accounts that a fact erases. */
+    static Set<Long> erasedAccounts(List<Replay> replays) {
+        return replays.stream()
+                .filter(fact -> fact.kind() == PERSON_ERASED || fact.kind() == ACCOUNT_ERASED)
+                .map(fact -> (Long) fact.refs().get("accountId"))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** The later choice of a person wins over an earlier one, so it is made first. */
+    static List<Replay> aiChoicesNewestFirst(List<Replay> replays) {
+        return of(replays, AI_CHOICE_NARROWED).stream()
+                .sorted(Comparator.comparing((Replay fact) -> instant(fact, "decidedAt"))
+                        .reversed())
+                .toList();
     }
 
     static List<PersonDataRecovery.MessageDeletion> messageDeletions(List<Replay> replays) {

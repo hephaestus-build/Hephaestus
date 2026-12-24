@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewComposeRunKind;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +34,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -45,6 +48,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayName("Agent runs over PostgreSQL Integration")
 class AgentRunsIntegrationTest extends BaseIntegrationTest {
+
+    private static final int JOB_SCHEMA = 1;
 
     @Autowired
     private AgentRuns runs;
@@ -72,6 +77,9 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private ReviewJobRepository jobs;
 
     private long workspace;
     private long other;
@@ -1025,6 +1033,416 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
                 .rootCause()
                 .hasMessageContaining("a handed-off run belongs to the review job that it handed on");
         assertThat(stopReason(run.id())).as("the end rolled back").isNull();
+    }
+
+    /**
+     * {@link AgentRunLifeTest} reads the same cases without a database. These tests call the statements alone, so they
+     * leave out what {@link AgentRunLife} names as not described there.
+     */
+    @Test
+    void shouldChangeEachRunInTheDatabaseAsTheRuleSays() {
+        inARolledBackTransaction(() -> {
+            for (var line : AgentRunCases.life()) assertChangesAsTheRuleSays(line.run(), null, line.change(), null);
+            for (var line : AgentRunCases.lifeOfAComposition())
+                assertChangesAsTheRuleSays(line.run(), null, line.change(), null);
+        });
+    }
+
+    /** The claim clears the hold and the deferral, and no later change of the claimed run brings one of them back. */
+    @Test
+    void shouldChangeAClaimedRunThatWaitedInTheDatabaseAsTheRuleSays() {
+        for (var change : changesOfTheCurrentClaim())
+            inARolledBackTransaction(() -> {
+                for (var run : AgentRunCases.waitingRuns())
+                    for (int lease : List.of(1, -1))
+                        assertChangesAsTheRuleSays(run, AgentRunCases.minutes(lease), change, null);
+            });
+    }
+
+    @Test
+    void shouldChangeARunOfAnyKindInAnyStateInTheDatabaseAsTheRuleSays() {
+        for (var change : changesOfTheCurrentClaim())
+            inARolledBackTransaction(() -> {
+                for (var run : AgentRunCases.everyRun()) {
+                    assertChangesAsTheRuleSays(run, null, change, null);
+                    // The clock of a replay moves only the deadlines of conversations.
+                    AgentRunLife life = run.at(Instant.EPOCH);
+                    if (life.deadline() != null
+                            && (life.kind() == AgentRunKind.TURN || life.kind() == AgentRunKind.REVIEW))
+                        assertChangesAsTheRuleSays(run, null, change, Duration.ofHours(2));
+                }
+            });
+    }
+
+    /** The table has the changes of another claim, so the tests over many runs leave them out. */
+    private static List<AgentRunCases.Change> changesOfTheCurrentClaim() {
+        return AgentRunCases.changes().stream()
+                .filter(change -> !change.stale())
+                .toList();
+    }
+
+    /** {@link AgentRunOrderTest} reads the same cases without a database. */
+    @Test
+    void shouldOfferEachQueueInTheDatabaseAsTheRuleSays() {
+        var places = places();
+        var lines = new ArrayList<>(AgentRunCases.order());
+        lines.addAll(AgentRunCases.orderOfAComposition());
+        for (var line : lines)
+            inARolledBackTransaction(() -> {
+                insert(line.queue(repository.databaseClock(), places), "{}");
+
+                assertThat(offered(AgentRunCases.SANDBOX)).as(line.name()).isEqualTo(line.ids());
+            });
+    }
+
+    /**
+     * Random queues: the dispatch lists the runs of each, claims empty it one by one, the reaper ends its overdue runs,
+     * and a retry looks for an earlier first measurement. Each answer is the one of the rule.
+     */
+    @Test
+    void shouldOrderRandomQueuesInTheDatabaseAsTheRuleSays() {
+        var places = places();
+        var pool = measuringPool();
+        int claimed = 0;
+        for (int seed = 0; seed < 50; seed++) {
+            long number = seed;
+            claimed += countInARolledBackTransaction(() -> {
+                Instant now = repository.databaseClock();
+                var queue = AgentRunCases.queue(number).stream()
+                        .map(run -> run.entry(now, places))
+                        .toList();
+                insert(queue, pool.jobConfiguration());
+
+                assertOffersAsTheRuleSays(number, queue);
+                assertEndsLateRunsAsTheRuleSays(number, queue);
+                for (var retry : queue)
+                    if (retry.life().kind() == AgentRunKind.REVIEW
+                            && retry.life().state() == AgentRunState.LEASED)
+                        assertThat(foundEarlierFirstMeasurement(retry, pool, places))
+                                .as("queue %d: a first measurement before %s", number, retry)
+                                .isEqualTo(hasEarlierFirstMeasurement(retry, queue));
+                return assertClaimsAsTheRuleSays(number, queue);
+            });
+        }
+        assertThat(claimed).as("claims").isGreaterThan(50);
+    }
+
+    @Test
+    void shouldFindAFirstTryAheadOfARetryInTheDatabaseAsTheRuleSays() {
+        var places = places();
+        var pool = measuringPool();
+        for (var line : AgentRunCases.retries())
+            inARolledBackTransaction(() -> {
+                Instant now = repository.databaseClock();
+                var retry = line.retry().entry(now, places);
+                var queue = List.of(retry, line.first().entry(now, places));
+                insert(queue, pool.jobConfiguration());
+
+                assertThat(foundEarlierFirstMeasurement(retry, pool, places))
+                        .as(line.name())
+                        .isEqualTo(line.ahead());
+                assertThat(hasEarlierFirstMeasurement(retry, queue))
+                        .as("the rule: %s", line.name())
+                        .isEqualTo(line.ahead());
+            });
+    }
+
+    private boolean foundEarlierFirstMeasurement(
+            AgentRunOrder.Entry retry, MeasuringPool pool, AgentRunCases.Workspaces places) {
+        return jobs.hasEarlierFirstMeasurement(
+                retry.id(),
+                retry.workspaceId(),
+                pool.id(),
+                JOB_SCHEMA,
+                AgentRunCases.AGING.toSeconds(),
+                List.of(places.first(), places.second()));
+    }
+
+    /**
+     * Runs {@code change} on a stored run, and compares the row with the rule at the times around the statement.
+     *
+     * @param claimed null for a change of the run as it is, or how long the lease of a claim before the change still holds
+     */
+    private void assertChangesAsTheRuleSays(
+            AgentRunCases.Run run,
+            @Nullable Duration claimed,
+            AgentRunCases.Change change,
+            @Nullable Duration replayAhead) {
+        Instant moment = repository.databaseClock();
+        AgentRunLife stored = run.at(moment);
+        boolean draft = stored.kind() == AgentRunKind.DRAFT_REPORT;
+        String subject = draft ? "draft:" + UUID.randomUUID() + ":1" : "subject:" + UUID.randomUUID();
+        var ref = new AgentRunRef(UUID.randomUUID(), draft ? AgentRunRef.INSTANCE_SCOPE : workspace);
+        Instant replay = replayAhead == null ? null : moment.plus(replayAhead);
+
+        jdbc.execute("SAVEPOINT one_change");
+        insert(new AgentRunOrder.Entry(
+                ref.id(), ref.workspaceId(), true, subject, AgentRunBand.BATCH, moment, null, null, stored));
+        if (claimed != null) {
+            var claim = AgentRunCases.claim();
+            assertThat(claim.statement().write(repository, claim.target(ref, subject, stored, moment), timing.read()))
+                    .as("a claim of %s", stored)
+                    .isTrue();
+            jdbc.update(
+                    "UPDATE agent_run SET leased_until = ? WHERE id = ?", timestamp(moment.plus(claimed)), ref.id());
+        }
+        AgentRunLife before = claimed == null ? stored : life(ref.id());
+        var target = change.target(ref, subject, before, moment);
+        Instant from = repository.databaseClock();
+        boolean changed = change.statement().write(repository, target, new AgentRunTiming.Reading(replay));
+        Instant to = repository.databaseClock();
+        AgentRunLife after = life(ref.id());
+        jdbc.execute("ROLLBACK TO SAVEPOINT one_change");
+
+        var earliest = change.rule().apply(target, new AgentRunLife.Time(from, replay == null ? from : replay));
+        var latest = change.rule().apply(target, new AgentRunLife.Time(to, replay == null ? to : replay));
+        String what = change + " on " + before + " at " + moment;
+        assertThat(changed).as(what).isEqualTo(earliest.isPresent()).isEqualTo(latest.isPresent());
+        var first = AgentRunCases.values(earliest.orElse(before));
+        var last = AgentRunCases.values(latest.orElse(before));
+        AgentRunCases.values(after).forEach((name, value) -> {
+            if (value instanceof Instant at
+                    && first.get(name) instanceof Instant start
+                    && last.get(name) instanceof Instant end)
+                assertThat(at).as("%s of %s", name, what).isBetween(start, end);
+            else assertThat(value).as("%s of %s", name, what).isEqualTo(first.get(name));
+        });
+    }
+
+    private void assertOffersAsTheRuleSays(long seed, List<AgentRunOrder.Entry> queue) {
+        for (var kinds : List.of(AgentRunCases.SANDBOX, Set.of(AgentRunKind.REVIEW), Set.of(AgentRunKind.TURN)))
+            assertThat(offered(kinds))
+                    .as("queue %d: the offer of %s", seed, kinds)
+                    .isEqualTo(offeredByTheRule(queue, kinds));
+    }
+
+    private int assertClaimsAsTheRuleSays(long seed, List<AgentRunOrder.Entry> queue) {
+        List<AgentRunOrder.Entry> open = new ArrayList<>(queue);
+        for (int claims = 0; ; claims++) {
+            var lease = repository
+                    .claim(
+                            names(AgentRunCases.SANDBOX),
+                            List.of(),
+                            AgentRunCases.LEASES.run().toSeconds(),
+                            AgentRunCases.LEASES.conversation().toSeconds(),
+                            AgentRunCases.AGING.toSeconds(),
+                            timing.read())
+                    .map(AgentRunRepository.LeaseRow::getId);
+            var offer = offeredByTheRule(open, AgentRunCases.SANDBOX);
+            assertThat(lease)
+                    .as("queue %d: claim %d", seed, claims)
+                    .isEqualTo(offer.stream().findFirst());
+            if (lease.isEmpty()) return claims;
+            var time = AgentRunLife.Time.of(repository.databaseClock());
+            open.replaceAll(run -> run.id().equals(lease.get())
+                    ? run.with(run.life().claim(time, AgentRunCases.LEASES).orElseThrow())
+                    : run);
+        }
+    }
+
+    private void assertEndsLateRunsAsTheRuleSays(long seed, List<AgentRunOrder.Entry> queue) {
+        for (var run : queue) {
+            var subject = queue.stream()
+                    .filter(other -> other.workspaceId() == run.workspaceId()
+                            && other.subject().equals(run.subject()))
+                    .toList();
+            var reason = AgentRunStopReason.NOT_STARTED;
+            var time = AgentRunLife.Time.of(repository.databaseClock());
+            jdbc.execute("SAVEPOINT one_end");
+            int ended = repository.endExpired(
+                    run.id(), run.workspaceId(), run.life().epoch(), reason.name(), timing.read());
+            jdbc.execute("ROLLBACK TO SAVEPOINT one_end");
+            boolean late = run.life()
+                    .endLate(run.life().epoch(), reason, time, AgentRunOrder.firstOfSubject(run, subject))
+                    .isPresent();
+            assertThat(ended == 1).as("queue %d: the late end of %s", seed, run).isEqualTo(late);
+        }
+    }
+
+    /** The rule of {@link ReviewJobRepository#hasEarlierFirstMeasurement}: the retry's own lease counts for nobody. */
+    private boolean hasEarlierFirstMeasurement(AgentRunOrder.Entry retry, List<AgentRunOrder.Entry> queue) {
+        var time = AgentRunLife.Time.of(repository.databaseClock());
+        var others = queue.stream().filter(run -> !run.id().equals(retry.id())).toList();
+        var order = AgentRunOrder.order(others, time.now(), AgentRunCases.AGING);
+        return AgentRunOrder.offered(queue, Set.of(AgentRunKind.REVIEW), time, AgentRunCases.AGING).stream()
+                .anyMatch(run -> run.submittedAt() != null && !measuredBefore(run) && order.compare(run, retry) < 0);
+    }
+
+    private List<UUID> offeredByTheRule(List<AgentRunOrder.Entry> queue, Set<AgentRunKind> kinds) {
+        var time = AgentRunLife.Time.of(repository.databaseClock());
+        return AgentRunOrder.offered(queue, kinds, time, AgentRunCases.AGING).stream()
+                .map(AgentRunOrder.Entry::id)
+                .toList();
+    }
+
+    private List<UUID> offered(Set<AgentRunKind> kinds) {
+        return repository.findDue(names(kinds), 0, 100, AgentRunCases.AGING.toSeconds(), timing.read()).stream()
+                .map(AgentRunRepository.DueRow::getId)
+                .toList();
+    }
+
+    private static List<String> names(Set<AgentRunKind> kinds) {
+        return kinds.stream().map(Enum::name).toList();
+    }
+
+    private AgentRunCases.Workspaces places() {
+        var suspended = TestEntities.activeWorkspace("runs-suspended-" + UUID.randomUUID());
+        long id = workspaces.save(suspended).getId();
+        jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", id);
+        return new AgentRunCases.Workspaces(workspace, other, id);
+    }
+
+    private void inARolledBackTransaction(Runnable work) {
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            work.run();
+        });
+    }
+
+    private int countInARolledBackTransaction(IntSupplier work) {
+        return Objects.requireNonNull(transactions.<Integer>execute(status -> {
+            status.setRollbackOnly();
+            return work.getAsInt();
+        }));
+    }
+
+    /** Stores a queue: each run, its question in the conversation, and the job of an open review. */
+    private void insert(List<AgentRunOrder.Entry> queue, String jobConfiguration) {
+        // The rows that these rows belong to are missing, and no statement of a run reads them.
+        jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+        for (var run : queue) {
+            insert(run);
+            if (run.question() != null) insertQuestion(run, run.question());
+            if (run.submittedAt() != null && run.life().state() != AgentRunState.ENDED)
+                insertJob(run, run.submittedAt(), jobConfiguration);
+        }
+        jdbc.execute("SET LOCAL session_replication_role = 'origin'");
+    }
+
+    private void insert(AgentRunOrder.Entry run) {
+        AgentRunLife life = run.life();
+        jdbc.update(
+                """
+                INSERT INTO agent_run(id, workspace_id, holder, kind, band, concurrency_key, state, attempt, lease_epoch,
+                    leased_until, available_at, start_within_seconds, deadline, deferred_until, hold_reason, stop_reason,
+                    created_at, started_at, ended_at)
+                VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                run.id(),
+                run.workspaceId(),
+                (life.heldByServer() ? AgentRunHolder.SERVER : AgentRunHolder.SANDBOX).name(),
+                life.kind().name(),
+                run.band().name(),
+                run.subject(),
+                life.state().name(),
+                life.attempt(),
+                life.epoch(),
+                timestamp(life.leasedUntil()),
+                timestamp(life.availableAt()),
+                life.startWithin() == null ? null : life.startWithin().toSeconds(),
+                timestamp(life.deadline()),
+                timestamp(life.deferredUntil()),
+                life.hold() == null ? null : life.hold().name(),
+                life.stopReason() == null ? null : life.stopReason().name(),
+                timestamp(run.createdAt()),
+                timestamp(life.startedAt()),
+                life.state() == AgentRunState.ENDED ? timestamp(life.availableAt()) : null);
+    }
+
+    private void insertQuestion(AgentRunOrder.Entry run, long place) {
+        UUID turn = UUID.randomUUID();
+        UUID conversation =
+                UUID.nameUUIDFromBytes((run.workspaceId() + ":" + run.subject()).getBytes(StandardCharsets.UTF_8));
+        jdbc.update("""
+                INSERT INTO conversation_turn(id, workspace_id, conversation_id, account_id, request_id, status, surface,
+                    attempt, run_id, created_at)
+                VALUES (?, ?, ?, 1, ?, 'QUEUED', 'APP', 0, ?, now())
+                """, turn, run.workspaceId(), conversation, turn.toString(), run.id());
+        jdbc.update("""
+                INSERT INTO conversation_entry(id, workspace_id, conversation_id, account_id, turn_id, seq, kind, surface,
+                    text, created_at)
+                VALUES (?, ?, ?, 1, ?, ?, 'USER', 'APP', 'Why?', now())
+                """, UUID.randomUUID(), run.workspaceId(), conversation, turn, place);
+    }
+
+    private void insertJob(AgentRunOrder.Entry run, Instant submittedAt, String configuration) {
+        jdbc.update(
+                """
+                INSERT INTO review_job(id, review_id, workspace_id, run_id, status, submitted_at, admitted_at, trace_id,
+                    input, config_snapshot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'queue', '{}', CAST(? AS jsonb))
+                """,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                run.workspaceId(),
+                run.id(),
+                run.life().state() == AgentRunState.LEASED ? "RUNNING" : "QUEUED",
+                timestamp(submittedAt),
+                measuredBefore(run) ? timestamp(submittedAt) : null,
+                configuration);
+    }
+
+    /** A review that was claimed before had its first measurement admitted. */
+    private static boolean measuredBefore(AgentRunOrder.Entry run) {
+        return run.life().epoch() > 0;
+    }
+
+    private AgentRunLife life(UUID runId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT * FROM agent_run WHERE id = ?",
+                (row, number) -> {
+                    long within = row.getLong("start_within_seconds");
+                    Duration startWithin = row.wasNull() ? null : Duration.ofSeconds(within);
+                    String hold = row.getString("hold_reason");
+                    String reason = row.getString("stop_reason");
+                    return new AgentRunLife(
+                            AgentRunKind.valueOf(row.getString("kind")),
+                            AgentRunState.valueOf(row.getString("state")),
+                            row.getInt("attempt"),
+                            row.getInt("lease_epoch"),
+                            row.getTimestamp("available_at").toInstant(),
+                            startWithin,
+                            instant(row.getTimestamp("deadline")),
+                            instant(row.getTimestamp("leased_until")),
+                            instant(row.getTimestamp("started_at")),
+                            hold == null ? null : AgentRunHold.valueOf(hold),
+                            instant(row.getTimestamp("deferred_until")),
+                            reason == null ? null : AgentRunStopReason.valueOf(reason));
+                },
+                runId));
+    }
+
+    private static @Nullable Timestamp timestamp(@Nullable Instant at) {
+        return at == null ? null : Timestamp.from(at);
+    }
+
+    private static @Nullable Instant instant(@Nullable Timestamp at) {
+        return at == null ? null : at.toInstant();
+    }
+
+    /** A pool with one model, and the configuration of a job that measures with it. */
+    private record MeasuringPool(long id, String jobConfiguration) {}
+
+    private MeasuringPool measuringPool() {
+        String slug = "queues-" + UUID.randomUUID();
+        long pool = inserted(
+                "INSERT INTO llm_call_pool(created_at, display_name, slug) VALUES (now(), 'Queues', ?) RETURNING id",
+                slug);
+        long connection = inserted("""
+                INSERT INTO llm_connection(slug, display_name, base_url, api_protocol, created_at)
+                VALUES (?, 'Queues', 'https://llm.example/v1', 'openai-completions', now()) RETURNING id
+                """, slug);
+        long model = inserted("""
+                INSERT INTO llm_model(connection_id, slug, display_name, upstream_model_id, created_at, call_pool_id)
+                VALUES (?, ?, 'Queues', 'model', now(), ?) RETURNING id
+                """, connection, slug, pool);
+        return new MeasuringPool(pool, """
+                {"schemaVersion": %d, "model": {"connectionScope": "INSTANCE", "connectionId": %d, "modelId": %d}}
+                """.formatted(JOB_SCHEMA, connection, model));
+    }
+
+    private long inserted(String sql, Object... values) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, values));
     }
 
     private AgentRunRef enqueueWithin(long workspaceId, String subject, Duration startWithin) {

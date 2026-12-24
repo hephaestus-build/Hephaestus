@@ -1649,7 +1649,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         scan.getWorkspaceId(), scan.getId(), result.getPracticeId(), result.getItemId())
                 .orElseThrow();
-        var copy = new PersonCopyIdentity("OUTLINE", "https://outline.example", "outline-person", "team-1");
+        var copy = new PersonCopyIdentity("OUTLINE", "https://outline.example", "outline-person", "team-1")
+                .withMadeChange(false);
         var detail = (ObjectNode) Objects.requireNonNull(member.getDetail()).deepCopy();
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored -> custodies.record(
@@ -1679,7 +1680,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         assertThat(copies.export(selection, person))
                 .singleElement()
-                .satisfies(row -> assertThat(row.toString()).contains("outline-person", "team-1"));
+                .satisfies(row ->
+                        assertThat(row.toString()).contains("outline-person", "team-1", "\"made_change\":false"));
         assertThat(results.select(person).rows())
                 .anySatisfy(key -> assertThat(key.columns().get("id"))
                         .isEqualTo(result.getId().toString()));

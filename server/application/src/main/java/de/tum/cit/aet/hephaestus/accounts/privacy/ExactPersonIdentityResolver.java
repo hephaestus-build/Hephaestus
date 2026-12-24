@@ -168,7 +168,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 union(person.outlineDocumentIds(), sources.outlineDocumentIds()),
                 union(person.scmArtifactIds(), sources.scmArtifactIds()),
                 person.derivedJobIds(),
-                person.names());
+                person.names(),
+                person.derivedResultIds());
     }
 
     private static <T> List<T> union(List<T> first, List<T> second) {
@@ -204,7 +205,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 documents.stream().sorted().toList(),
                 scmSources.stream().sorted().toList(),
                 List.of(),
-                primary.names());
+                primary.names(),
+                List.of());
     }
 
     /** Provider rows may retain different spellings of the same exact network origin. */

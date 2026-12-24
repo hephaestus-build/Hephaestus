@@ -281,7 +281,8 @@ public class ConversationTurnService {
      * This is the only write of an attempt's entries, so an attempt that never ends stores nothing, and its retry
      * starts from the same path. The end clears the lease, so a repeated end finds none and stores nothing twice. A
      * failed attempt stores only the summaries it wrote before its question, so the path keeps its question and the
-     * next turn does not shorten the conversation again. An attempt whose question was erased while it ran stores
+     * next turn does not shorten the conversation again. No attempt stores a summary that it wrote after its question
+     * ({@link ContextToolNotes#stored}). An attempt whose question was erased while it ran stores
      * nothing: Hephaestus does not answer words that the developer took back or that a Slack removal erased. An attempt that
      * ends after the developer's erasure was requested stores nothing either, because the erasure would not find it.
      * An attempt that read words erased since ({@link ConversationBasis#lostSource}) keeps only its entries' skeletons
@@ -291,7 +292,7 @@ public class ConversationTurnService {
     @Transactional
     public EndedTurn end(long workspaceId, UUID turnId, int epoch, UUID runId, Ending ending) {
         ConversationTurn.Status outcome = ending.outcome();
-        // Whatever the agent sent, a context tool's output is not stored (ADR 0154).
+        // Whatever the agent sent, no output of a context tool and no summary that can quote one is stored (ADR 0154).
         List<JsonNode> appended = ContextToolNotes.stored(ending.appended());
         List<JsonNode> kept = outcome != ConversationTurn.Status.FAILED
                 ? appended
