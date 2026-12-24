@@ -2368,7 +2368,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
                     .containsExactly(review.developerId());
             jdbc.update(
-                    "UPDATE review_item SET state='WITHHELD', job_id=NULL WHERE workspace_id=? AND review_id=?",
+                    "UPDATE review_item SET state='WITHHELD', reason='ROLE_UNAVAILABLE', job_id=NULL"
+                            + " WHERE workspace_id=? AND review_id=?",
                     review.workspaceId(),
                     review.reviewId());
 
