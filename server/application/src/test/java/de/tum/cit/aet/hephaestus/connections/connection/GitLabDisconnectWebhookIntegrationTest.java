@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
@@ -66,9 +65,6 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabTokenRotationClient tokens;
-
-    @Autowired
-    private ProviderResourceCleanupDispatcher dispatcher;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -152,11 +148,10 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
         long group = id();
-        Connection connection = connected(group, 13L, converter);
-        transactions.executeWithoutResult(status -> {
-            Connection stored = current(connection);
-            stored.setConfig(stored.getConfig().withTokenMetadata(new TokenMetadata(null, Instant.EPOCH, true)));
-        });
+        // Its own server: a token of another test that nobody can read would count as a second holder.
+        var config = new GitLabConfig(
+                "https://gitlab-disconnect-token.example.test", group, new TokenMetadata(null, Instant.EPOCH, true));
+        Connection connection = connected(config, 13L, converter);
         when(tokens.probe(any())).thenReturn(new TokenInfo(1L, 2L, null));
         List<@Nullable Map<Long, String>> webhooksAtRevocation = new CopyOnWriteArrayList<>();
         when(tokens.revokeToken(any(), any())).thenAnswer(call -> {
@@ -168,17 +163,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         disconnect(connection);
 
         await().atMost(PATIENCE)
-                .untilAsserted(() -> assertThat(gitlab.get(group)).isEmpty());
-        await().atMost(PATIENCE).untilAsserted(() -> {
-            // The token waits a minute when its turn came before that of the webhook.
-            jdbc.update(
-                    "UPDATE provider_resource_operation r SET next_attempt_at = created_at"
-                            + " FROM provider_resource_operation_owner c WHERE c.operation_id = r.id"
-                            + " AND c.connection_id = ? AND r.state = 'PENDING'",
-                    connection.getId());
-            dispatcher.removeNow(connection.getWorkspaceId(), connection.getId(), Instant.MAX);
-            assertThat(operationStates(connection)).isEmpty();
-        });
+                .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
         assertThat(webhooksAtRevocation).containsExactly(Map.of());
     }
 
@@ -269,13 +254,16 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connected(long group, long hook, CredentialBundleConverter writer) {
+        return connected(new GitLabConfig(ORIGIN, group, null), hook, writer);
+    }
+
+    private Connection connected(GitLabConfig config, long hook, CredentialBundleConverter writer) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
-        var config = new GitLabConfig(ORIGIN, group, null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN + "-" + workspace.getId(), null), writer);
-        gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, hookUrl())));
+        gitlab.put(config.gitlabGroupId(), new ConcurrentHashMap<>(Map.of(hook, hookUrl())));
         var saved = connections.saveAndFlush(connection);
         ConnectionWebhookFixtures.store(
                 transactions,

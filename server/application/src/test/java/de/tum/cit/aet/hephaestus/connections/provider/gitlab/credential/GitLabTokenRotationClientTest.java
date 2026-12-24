@@ -159,8 +159,13 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
             assertThat(asked).containsExactly("POST https://gitlab.com/api/graphql Bearer glpat-test-token");
         }
 
+        /** The second answer is the one of a GitLab before 17.7, which does not know the field. */
         @ParameterizedTest
-        @ValueSource(strings = {"{\"data\":{\"currentUser\":null}}", "{\"errors\":[{\"message\":\"no field\"}]}"})
+        @ValueSource(
+                strings = {
+                    "{\"data\":{\"currentUser\":null}}",
+                    "{\"errors\":[{\"message\":\"Field 'type' doesn't exist on type 'CurrentUser'\"}]}"
+                })
         void shouldNotGuessWhenGitLabNamesNoType(String answer) {
             body = answer;
 

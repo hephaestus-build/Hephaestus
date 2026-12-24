@@ -136,7 +136,8 @@ Thus, while silent mode is on, a restore clone cannot rotate a token that the li
 Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
 
 While silent mode is on, the server also does not revoke the token of a disconnected workspace.
-If silent mode stays on for more than 24 hours after the disconnect, revoke that token in GitLab yourself.
+Hephaestus erases its copy of the token 24 hours after a disconnect, and at the end of a workspace removal.
+If silent mode is still on then, revoke the token in GitLab yourself. The block of the token then says so.
 
 If the check fails, the server log names the HTTP status of the GitLab response, for example `status=401` for a refused token.
 
@@ -281,7 +282,8 @@ Hephaestus manages project webhooks as it manages the group webhook:
 
 A workspace removal sends the webhook removals, and then revokes the token under the conditions below. It does this for up to 30 seconds before it erases the token from Hephaestus.
 GitLab can fail to confirm a removal in that time, for example when it is unreachable or the group has many projects.
-The webhook then shows as a block under **Instance administration → Provider resource cleanup**.
+If GitLab does not answer a webhook removal in that time, Hephaestus does not revoke the token.
+Each webhook or token that is left then shows as a block under **Instance administration → Provider resource cleanup**.
 To remove such a webhook:
 
 1. In GitLab, open the group, or each project that the workspace monitored, then **Settings → Webhooks**.
@@ -293,12 +295,16 @@ The disconnect erases all work that Hephaestus synced from GitLab for this works
 It sends the webhook removals after it commits.
 A removal that GitLab does not confirm shows as a block, which you remove with the steps above.
 
-After the webhooks are gone, Hephaestus revokes the access token in GitLab if both of these conditions are true:
+Hephaestus revokes the access token in GitLab if both of these conditions are true:
 
-- The token is a group access token or a project access token. GitLab says this when Hephaestus [checks the token](#token-rotation).
-- No other workspace uses the token.
+- The token is a group access token or a project access token. GitLab 17.7 and later says this when Hephaestus [checks the token](#token-rotation).
+- No other workspace needs the token. A disconnected workspace still needs it while the removal of its webhook is open.
 
+Everything else that uses the token then loses access, for example a script, a CI job, or a second Hephaestus installation.
 Before a person confirms the disconnect, the dialog says whether Hephaestus revokes the token.
+Hephaestus revokes the token when no webhook removal of the connection still needs it.
+A webhook that GitLab refuses to remove does not keep the token.
+
 Revoke each other token in GitLab yourself: a personal access token, the token of a service account, or a token that two workspaces share.
 
 Hephaestus sends one request to revoke a token.

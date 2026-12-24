@@ -135,21 +135,29 @@ Unreadable ownership, a hidden `404` and credential expiry never prove completio
 
 ## Revoke a GitLab access token
 
-A disconnect revokes the access token only if a person cannot use it elsewhere and no other active connection holds it.
-`EndingTokens` decides this once, when `ConnectionCleanupRequests` captures the targets under the identity locks.
+A disconnect revokes the access token only if it is a group or project access token and no other connection in this database needs it.
+An ended connection needs its token while the removal of one of its webhooks is open.
+A script or a second installation can use the same token. Hephaestus cannot see that, so the dialog says that each other user of the token loses access.
+`EndingTokens` decides this when `ConnectionCleanupRequests` captures the targets under the identity locks.
 The catalog asks the same class, so the dialog names the step that is left for a person.
 
 GitLab makes a bot user of the GraphQL type `PROJECT_BOT` for each group and each project access token.
 `GitLabTokenRotationClient#belongsToProjectBot` reads that type at the first look at a token, and `TokenMetadata#issuedToBot` stores the answer.
-A service account has another type. An unknown answer counts as a token that a person keeps.
-The comparison reads each stored token of the same server. A token that has no digest and that the server cannot read counts as shared.
+A service account has another type.
+GitLab names the type [since version 17.7](https://docs.gitlab.com/api/graphql/reference/enums/#usertype). An earlier version answers with an error, so the kind stays unknown and the token stays for a person.
+The comparison reads each stored token of the same server. A token that the server cannot read counts as shared, also if a digest is stored beside it.
 
 The removal has the type `BOT_TOKEN`, and its ID is a fingerprint of the token.
-`ProviderResourceAdapter#isPastedToken` gives it three rules that no other removal has:
+`ProviderResourceAdapter#isPastedToken` gives it four rules that no other removal has:
 
-- The dispatch permit waits until no webhook of the connection needs the token. A webhook that waits for authorization does not need it.
+- The claim and the permit wait while Hephaestus still tries to remove a webhook of the connection. A webhook in `NEEDS_AUTHORIZATION` or `CONFIRMATION_REQUIRED` does not hold the token back.
 - Silent mode refuses the claim and the permit, because a restored copy holds the token of the live server.
+- The permit compares the holders again. If another connection needs the token now, the removal becomes `NEEDS_AUTHORIZATION`.
 - A token gets one permit. After a lost answer, each later attempt only asks GitLab whether it still accepts the token.
+
+A wait changes no row, so it costs no delay. The end of the last webhook removal wakes the token.
+A workspace removal erases the credential after `removeNow`, so `removeNow` waits for an attempt that a wake started.
+If the credential is gone, nothing can revoke the token. The claim then records `NEEDS_AUTHORIZATION`, also in silent mode, and the page tells a person to revoke it.
 
 A `401` ends the removal as `ENDED`, also after a lost answer: GitLab never accepts a revoked token again.
 Another refusal is NEEDS_AUTHORIZATION, and the token stays on the page of the connection.

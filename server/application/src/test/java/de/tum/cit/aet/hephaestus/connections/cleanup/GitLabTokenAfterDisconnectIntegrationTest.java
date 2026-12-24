@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -50,7 +51,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,18 +101,22 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext beans;
 
+    @Autowired
+    private ConnectionProvisioning provisioning;
+
     @PersistenceContext
     private @Nullable EntityManager entities;
 
     private final String token = "glpat-" + UUID.randomUUID();
 
     /** What Hephaestus asked GitLab to change, in this order. */
-    private final List<String> changes = new ArrayList<>();
+    private final List<String> changes = new CopyOnWriteArrayList<>();
 
     private final Map<Long, Long> hooks = new ConcurrentHashMap<>();
     private final Set<String> ended = new HashSet<>();
     private final Set<Long> connected = new HashSet<>();
     private Runnable answerToRevoke = () -> {};
+    private Runnable duringWebhookRemoval = () -> {};
     private boolean silent;
     private boolean addressConfirmed = true;
 
@@ -127,6 +136,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         when(webhookClient.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any()))
                 .thenAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
+                    duringWebhookRemoval.run();
                     changes.add("webhook");
                     hooks.remove(call.<Long>getArgument(2));
                     return true;
@@ -197,6 +207,82 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).containsExactly("webhook", token);
     }
 
+    /** The wake of the token can come at any moment. One that comes too early must not cost the removal its only turn. */
+    @Test
+    void shouldRevokeTheTokenWhenItsWakeCameDuringTheRemovalOfTheWebhook() {
+        Connection owner = connect(true);
+        disconnect(owner);
+        duringWebhookRemoval = () -> dispatchToken(owner);
+
+        dispatcher.removeNow(owner.getWorkspaceId(), owner.getId(), Instant.MAX);
+
+        assertThat(changes).containsExactly("webhook", token);
+    }
+
+    @Test
+    void shouldWaitForAWebhookRemovalThatItsWakeStarted() throws Exception {
+        Connection owner = connect(true);
+        disconnect(owner);
+        var sent = new CountDownLatch(1);
+        duringWebhookRemoval = () -> {
+            sent.countDown();
+            try {
+                // Long enough that a removal that does not wait ends first. The end of the test does not depend on it.
+                Thread.sleep(500);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        UUID webhook = operation(owner, false);
+        var wake = CompletableFuture.runAsync(() -> dispatcher.dispatch(webhook));
+        assertThat(sent.await(20, TimeUnit.SECONDS)).isTrue();
+
+        dispatcher.removeNow(
+                owner.getWorkspaceId(), owner.getId(), Instant.now().plusSeconds(20));
+
+        assertThat(changes).containsExactly("webhook", token);
+        wake.get(20, TimeUnit.SECONDS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NEEDS_AUTHORIZATION", "CONFIRMATION_REQUIRED"})
+    void shouldNotWaitForAWebhookThatHephaestusCannotRemove(String state) {
+        Connection owner = connect(true);
+        disconnect(owner);
+        jdbc.update("UPDATE provider_resource_operation SET state = ? WHERE id = ?", state, operation(owner, false));
+
+        dispatchToken(owner);
+
+        assertThat(changes).containsExactly(token);
+    }
+
+    @Test
+    void shouldNotRevokeATokenThatAnEndedConnectionNeedsForItsWebhook() {
+        Connection ended = connect(true);
+        Connection owner = connect(true);
+        disconnect(ended);
+
+        disconnect(owner);
+        dispatchAll(owner);
+        dispatchAll(ended);
+
+        assertThat(changes).containsExactly("webhook", "webhook");
+        assertThat(states(owner)).isEmpty();
+    }
+
+    /** A server of an earlier version does not know the removal, so it can store the token again. */
+    @Test
+    void shouldNotRevokeATokenThatAnotherWorkspaceStoredSinceTheDisconnect() {
+        Connection owner = connect(true);
+        disconnect(owner);
+        connect(true);
+
+        dispatchAll(owner);
+
+        assertThat(changes).containsExactly("webhook");
+        assertThat(states(owner)).containsExactly("NEEDS_AUTHORIZATION");
+    }
+
     @Test
     void shouldNotRevokeATokenThatAnotherWorkspaceUses() {
         Connection owner = connect(true);
@@ -213,10 +299,14 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).as("the last holder ends it").containsExactly("webhook", "webhook", token);
     }
 
-    @Test
-    void shouldNotRevokeATokenWhileTheTokenOfAnotherWorkspaceCannotBeRead() {
+    /** The digest beside a token can be of an earlier one, so it does not tell that the token is another. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotRevokeATokenWhileTheTokenOfAnotherWorkspaceCannotBeRead(boolean oldDigest) {
         Connection owner = connect(true);
-        connect(true, new CredentialBundleConverter("fedcba9876543210fedcba9876543210"));
+        Connection other = connect(true, new CredentialBundleConverter("fedcba9876543210fedcba9876543210"));
+        if (oldDigest)
+            jdbc.update("UPDATE connection SET token_digest = ? WHERE id = ?", "0".repeat(64), other.getId());
 
         disconnect(owner);
         dispatchAll(owner);
@@ -304,6 +394,25 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).containsExactly("webhook", token);
     }
 
+    /** Nothing can revoke the token without the key, so the page must tell a person to do it. */
+    @Test
+    void shouldLeaveTheTokenToAPersonWhenTheKeyIsGoneInSilentMode() {
+        silent = true;
+        Connection owner = connect(true);
+        disconnect(owner);
+        dispatchAll(owner);
+        assertThat(states(owner)).containsExactly("PENDING");
+
+        jdbc.update(
+                "UPDATE connection SET credentials_encrypted = NULL, credentials_alg = NULL,"
+                        + " credentials_key_version = NULL, token_digest = NULL WHERE id = ?",
+                owner.getId());
+        dispatchToken(owner);
+
+        assertThat(changes).containsExactly("webhook");
+        assertThat(states(owner)).containsExactly("NEEDS_AUTHORIZATION");
+    }
+
     /** Silent mode starts after the claim, in the moment before the request. */
     @Test
     void shouldHoldTheTokenWhenSilentModeStartsDuringTheAttempt() {
@@ -365,6 +474,21 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
 
         dispatchAll(owner);
         requireAdoptable(owner);
+    }
+
+    @Test
+    void shouldNotLetANewWorkspaceStartWithATokenThatIsAboutToEnd() {
+        Connection owner = connect(true);
+        disconnect(owner);
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-end-" + UUID.randomUUID()));
+        var config = new GitLabConfig(ORIGIN, id(), null);
+
+        assertThatThrownBy(() -> provisioning.withToken(workspace.getId(), config, "Group", token, "new-workspace"))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM connection WHERE workspace_id = ?", Integer.class, workspace.getId()))
+                .isZero();
     }
 
     @Test

@@ -192,7 +192,9 @@ public class ProviderResourceOperations {
         return ofConnection(workspaceId, connectionId).stream()
                 .filter(operation ->
                         !ScmOrigin.of(operation.resource().origin()).equals(address))
-                .anyMatch(operation -> !operation.firstAttemptEnded());
+                // Silent mode can hold a token until its copy here is erased, and a person can revoke it.
+                .anyMatch(operation ->
+                        isPastedToken(operation.resource()) ? operation.isRunning() : !operation.firstAttemptEnded());
     }
 
     /** Whether {@code resource} is a token that only its owner could make again. */
@@ -203,23 +205,45 @@ public class ProviderResourceOperations {
     }
 
     /**
-     * Whether a webhook of one of these connections still needs their token. One that waits for authorization does not:
-     * the token could not remove it.
+     * Whether Hephaestus still tries to remove a webhook of one of these connections with their token. A webhook that waits
+     * for authorization or for a person does not count: the token could not remove it, or nothing tries again.
      */
     boolean webhooksPending(Collection<WorkspaceConnectionRef> owners) {
         return owners.stream()
                 .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
                 .filter(operation -> !isPastedToken(operation.resource()))
-                .anyMatch(operation -> operation.getState() != ProviderResourceOperationState.NEEDS_AUTHORIZATION);
+                .anyMatch(operation -> operation.getState() != ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                        && operation.getState() != ProviderResourceOperationState.CONFIRMATION_REQUIRED);
     }
 
-    /** A pasted token comes last, because the removals before it need it. */
+    /** Starts the revocation of the tokens that waited for the last webhook of these connections. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void wakeTokens(Collection<WorkspaceConnectionRef> owners) {
+        if (webhooksPending(owners)) return;
+        owners.stream()
+                .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
+                .filter(operation -> isPastedToken(operation.resource()))
+                .forEach(operation -> events.publishEvent(new ProviderResourceCleanupRequested(operation.getId())));
+    }
+
+    /** How far a removal is. The epoch tells two attempts apart that end in the same state. */
+    public record Progress(UUID id, ProviderResourceOperationState state, long epoch, boolean running) {}
+
+    /** The open removals and registrations of a connection. A pasted token comes last, because the others need it. */
+    @Transactional(readOnly = true)
+    public List<Progress> progressOf(long workspaceId, long connectionId) {
+        return ofConnection(workspaceId, connectionId).stream()
+                .sorted(Comparator.comparing(
+                                (ProviderResourceOperation operation) -> isPastedToken(operation.resource()))
+                        .thenComparing(ProviderResourceOperation::getId))
+                .map(operation -> new Progress(
+                        operation.getId(), operation.getState(), operation.getAttemptEpoch(), operation.isRunning()))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<UUID> idsOf(long workspaceId, long connectionId) {
-        return ofConnection(workspaceId, connectionId).stream()
-                .sorted(Comparator.comparing(operation -> isPastedToken(operation.resource())))
-                .map(ProviderResourceOperation::getId)
-                .toList();
+        return progressOf(workspaceId, connectionId).stream().map(Progress::id).toList();
     }
 
     private List<ProviderResourceOperation> ofConnection(long workspaceId, long connectionId) {

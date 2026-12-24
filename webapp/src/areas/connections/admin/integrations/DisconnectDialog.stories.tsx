@@ -48,7 +48,9 @@ export const GitLabTokenThatEnds = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
-		await expect(dialog).toHaveAccessibleDescription(/revokes its access token in GitLab/u);
+		await expect(dialog).toHaveAccessibleDescription(
+			/revokes its access token in GitLab\. Everything else that uses this token loses access\./u,
+		);
 		await expect(within(dialog).queryByText("Still to do in GitLab")).toBeNull();
 	},
 });

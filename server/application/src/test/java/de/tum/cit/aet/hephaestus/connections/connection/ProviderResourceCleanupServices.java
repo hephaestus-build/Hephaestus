@@ -91,6 +91,7 @@ public final class ProviderResourceCleanupServices {
                 cleanups,
                 providerChanges,
                 silentMode,
+                beans.getBean(EndingTokens.class),
                 beans.getBean(PlatformTransactionManager.class),
                 clock,
                 new ProviderResourceCleanupMetrics(

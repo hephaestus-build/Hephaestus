@@ -98,8 +98,9 @@ public class GitLabTokenRotationClient {
      * Whether the token is a group or project access token. A bot user of another kind, such as a service account, has a
      * type of its own, although the REST API calls each of them a bot.
      *
-     * @throws IllegalStateException if GitLab does not name the type
-     * @see <a href="https://docs.gitlab.com/api/graphql/reference/#usertype">GitLab UserType</a>
+     * @throws IllegalStateException if GitLab does not name the type, as each version before 17.7
+     * @see <a href="https://docs.gitlab.com/api/graphql/reference/enums/#usertype">GitLab UserType</a>
+     * @see <a href="https://docs.gitlab.com/api/graphql/reference/objects/#currentuser">GitLab CurrentUser.type</a>
      */
     public boolean belongsToProjectBot(Credentials creds) {
         requireNoTransaction();

@@ -51,7 +51,7 @@ const REVOKE_IN_GITLAB =
 const ACCESS_TOKEN_COPY: Record<ProviderResourceCleanup["state"], string> = {
 	REGISTERING: STATE_COPY.REGISTERING,
 	PENDING:
-		"This token still works. Hephaestus revokes it after its webhooks are gone, and not while silent mode is on.",
+		"This token still works. Hephaestus revokes it once no webhook removal needs it, and not while silent mode is on.",
 	CHECKING: "Hephaestus is about to revoke this token.",
 	DISPATCHING: "Hephaestus asked GitLab to revoke this token and waits for the answer.",
 	AWAITING_CONFIRMATION: `GitLab has not confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
