@@ -100,10 +100,8 @@ export const NoCandidates = meta.story({
 	args: { candidates: [] },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.type(
-			dialog.getByLabelText(/paste a channel link or id/iu),
-			"https://acme.slack.com/archives/C0974LJBPBK",
-		);
+		await userEvent.click(dialog.getByLabelText(/paste a channel link or id/iu));
+		await userEvent.paste("https://acme.slack.com/archives/C0974LJBPBK");
 		await userEvent.click(dialog.getByRole("button", { name: /^add channel$/iu }));
 
 		await expect(args.onSubmit).toHaveBeenCalledWith({
@@ -118,7 +116,8 @@ export const InvalidPaste = meta.story({
 	args: { candidates: [] },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.type(dialog.getByLabelText(/paste a channel link or id/iu), "not-a-channel");
+		await userEvent.click(dialog.getByLabelText(/paste a channel link or id/iu));
+		await userEvent.paste("not-a-channel");
 		dialog.getByText(/paste a slack channel link, mention, or id/iu);
 	},
 });

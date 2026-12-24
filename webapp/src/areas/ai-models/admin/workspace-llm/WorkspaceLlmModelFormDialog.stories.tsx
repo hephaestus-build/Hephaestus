@@ -67,7 +67,8 @@ const meta = preview.meta({
 
 async function fillIdentity(dialog: HTMLElement) {
 	await userEvent.type(within(dialog).getByLabelText("Display name"), "GPT-5 mini");
-	await userEvent.type(within(dialog).getByLabelText("Upstream model ID"), "openai/gpt-5-mini");
+	await userEvent.click(within(dialog).getByLabelText("Upstream model ID"));
+	await userEvent.paste("openai/gpt-5-mini");
 }
 
 export const Default = meta.story();
@@ -161,7 +162,8 @@ export const RefreshFailed = meta.story({
 		await expect(within(dialog).getByRole("button", { name: "Retry" })).toBeEnabled();
 		const name = within(dialog).getByLabelText("Display name");
 		await userEvent.clear(name);
-		await userEvent.type(name, "GPT-5 mini draft");
+		await userEvent.click(name);
+		await userEvent.paste("GPT-5 mini draft");
 		await expect(name).toHaveValue("GPT-5 mini draft");
 	},
 });

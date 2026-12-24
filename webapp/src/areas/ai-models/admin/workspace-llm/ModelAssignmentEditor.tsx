@@ -408,10 +408,10 @@ function bindingAudience(
 			return "Every review uses this one when it is ready.";
 		}
 		case "CLOUD": {
-			return "Reviews use this one when no In-house assignment is ready.";
+			return "Reviews use this one when no In-house assignment is ready. Members who chose In-house then get no review.";
 		}
 		case "UNDECLARED": {
-			return "Reviews use this one when no In-house or Cloud assignment is ready.";
+			return "Reviews use this one when no In-house or Cloud assignment is ready. Members who chose In-house then get no review.";
 		}
 	}
 }

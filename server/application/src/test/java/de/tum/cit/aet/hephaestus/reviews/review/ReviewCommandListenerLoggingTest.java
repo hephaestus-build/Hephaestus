@@ -13,6 +13,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -30,6 +33,44 @@ class ReviewCommandListenerLoggingTest {
         ReviewRequestService requests = mock(ReviewRequestService.class);
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new AccessForbiddenException("Refused for " + CANARY));
+        List<ILoggingEvent> refusals = logged(requests).stream()
+                .filter(event -> event.getMessage().startsWith("Review command refused"))
+                .toList();
+        assertThat(refusals).hasSize(1);
+        ILoggingEvent refusal = refusals.getFirst();
+        assertThat(refusal.getFormattedMessage())
+                .contains("workspaceId=11")
+                .contains("itemId=22")
+                .contains(AccessForbiddenException.class.getName())
+                .doesNotContain(CANARY);
+        assertThat(Arrays.toString(refusal.getArgumentArray())).doesNotContain(CANARY);
+        assertThat(refusal.getThrowableProxy()).isNull();
+    }
+
+    /** The line names the work, so it must not tell a person's AI choice from a missing model. */
+    @Test
+    void shouldLogEachAiChoiceAsAMissingModel() {
+        ReviewRequestService requests = mock(ReviewRequestService.class);
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(ReviewRequestRejected.modelUnavailable())
+                .thenThrow(ReviewPlanner.ownAiChoiceRefusal())
+                .thenReturn(new ReviewRequestOutcomeDTO(
+                        ReviewRequestStatus.REFUSED, null, ReviewRequestReason.MEMBER_AI_DECLINED));
+
+        var missingModel = lines(requests);
+
+        assertThat(missingModel).hasSize(1);
+        assertThat(lines(requests)).isEqualTo(missingModel);
+        assertThat(lines(requests)).isEqualTo(missingModel);
+    }
+
+    private static List<String> lines(ReviewRequestService requests) {
+        return logged(requests).stream()
+                .map(event -> event.getLevel() + " " + event.getFormattedMessage())
+                .toList();
+    }
+
+    private static List<ILoggingEvent> logged(ReviewRequestService requests) {
         ReviewCommandListener listener = new ReviewCommandListener(
                 requests,
                 mock(ReviewCommandReplies.class),
@@ -47,18 +88,6 @@ class ReviewCommandListenerLoggingTest {
             logger.detachAppender(appender);
             appender.stop();
         }
-
-        List<ILoggingEvent> refusals = appender.list.stream()
-                .filter(event -> event.getMessage().startsWith("Review command refused"))
-                .toList();
-        assertThat(refusals).hasSize(1);
-        ILoggingEvent refusal = refusals.getFirst();
-        assertThat(refusal.getFormattedMessage())
-                .contains("workspaceId=11")
-                .contains("itemId=22")
-                .contains(AccessForbiddenException.class.getName())
-                .doesNotContain(CANARY);
-        assertThat(Arrays.toString(refusal.getArgumentArray())).doesNotContain(CANARY);
-        assertThat(refusal.getThrowableProxy()).isNull();
+        return appender.list;
     }
 }

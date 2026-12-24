@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -40,7 +41,14 @@ public class ConversationSlackReplies {
     /** Covers sends and the history reads that resolve unknown outcomes. */
     static final int MAX_ATTEMPTS = 3;
 
+    /** A deleted question takes its reply out of Slack when Slack posted the reply less than this long ago. */
+    static final Duration DELETED_WITH_QUESTION = Duration.ofHours(24);
+
+    /** About a day of attempts under the outbox's backoff. */
+    private static final int MAX_DELETE_ATTEMPTS = 30;
+
     private static final String REPLY = "slack_reply:";
+    private static final String ANSWER_DELETE = "slack_answer_delete:";
     private static final String DIGEST = "slack_digest:";
 
     /**
@@ -54,6 +62,14 @@ public class ConversationSlackReplies {
 
     public record ReplyRoute(
             String team, String channel, @Nullable String threadTs, String sourceTs, SlackKind kind) {}
+
+    /**
+     * The payload of a {@link ActionKind#SLACK_ANSWER_DELETE} action.
+     *
+     * @param locator the answer, in the form of {@link SlackReplyDeletion#MESSAGE}
+     * @param questionDeletedAt when the question was erased
+     */
+    public record AnswerDeletion(String locator, Instant questionDeletedAt) {}
 
     private final ConversationEntryRepository entries;
     private final ConversationSlackMessages messages;
@@ -154,7 +170,10 @@ public class ConversationSlackReplies {
 
     /**
      * A reply is keyed by its question, so a redacted answer forgets the reply of its question once no answer of the
-     * turn is left. An older redacted answer beside a live one keeps the reply.
+     * turn is left. An older redacted answer beside a live one keeps the reply. An erased question also takes the reply
+     * out of Slack: {@link AgentActions#forgetEnded} waits for a send that is ending, so either this finds the
+     * timestamp of the reply, or the send ends later and finds the question erased. A question that stays can still be
+     * deleted later, so the timestamp of its forgotten reply moves to its answer.
      */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
@@ -167,7 +186,45 @@ public class ConversationSlackReplies {
                         takenBack.stream().map(ConversationSlackReplies::replyKey))
                 .distinct()
                 .toList();
-        actions.forgetEnded(workspaceId, keys);
+        if (keys.isEmpty()) return;
+        var receipts = actions.forgetEnded(workspaceId, keys);
+        // An event can name the answer without its question: one event holds at most 100 entries of a deletion.
+        var questions =
+                Stream.concat(ids.stream(), takenBack.stream()).distinct().toList();
+        receipts.forEach((key, receipt) -> {
+            String ts = timestamp(receipt);
+            if (!key.startsWith(REPLY) || ts.isEmpty()) return;
+            messages.turnForQuestion(workspaceId, entryOf(key))
+                    .ifPresent(turn -> messages.linkTakenBack(workspaceId, turn.getId(), ts));
+        });
+        for (var question : entries.findDeletedSlackQuestions(workspaceId, questions)) {
+            String receipt = receipts.get(replyKey(question.id()));
+            String ts = question.answerTs();
+            // The note of a failed turn can have no answer that keeps its timestamp.
+            if (ts == null && receipt != null) ts = timestamp(receipt);
+            if (ts != null) deleteFromSlack(workspaceId, question, ts);
+        }
+    }
+
+    private String timestamp(String receipt) {
+        return mapper.readTree(receipt).path("ts").asString("");
+    }
+
+    private void deleteFromSlack(long workspaceId, ConversationEntryRepository.DeletedQuestion question, String ts) {
+        Instant posted = SlackMessageTime.toInstant(ts);
+        // By the time of the delete: this can run much later.
+        if (posted == null || !posted.plus(DELETED_WITH_QUESTION).isAfter(question.deletedAt())) return;
+        String key = ANSWER_DELETE + question.id();
+        String locator = SlackReplyDeletion.locator(
+                question.teamId(), question.channelId(), ts, question.id().toString());
+        actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.SLACK_ANSWER_DELETE,
+                workspaceId,
+                key,
+                key,
+                mapper.valueToTree(new AnswerDeletion(locator, question.deletedAt())),
+                new ActionRequest.Options(
+                        question.accountId(), MAX_DELETE_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     private ActionRequest request(

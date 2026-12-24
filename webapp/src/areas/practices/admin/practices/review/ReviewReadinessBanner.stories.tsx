@@ -31,6 +31,28 @@ export const Ready = meta.story({
 	},
 });
 
+/** A provider's model leaves out the members who chose In-house: the banner states the rule, never who they are. */
+export const ReadyWithCloudModel = meta.story({
+	args: {
+		readiness: {
+			enabled: true,
+			model: {
+				status: "ready",
+				binding: {
+					...readyModel.binding,
+					dataHandlingTier: "CLOUD",
+					servedTiers: ["CLOUD", "UNDECLARED"],
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("note", { name: "Practice review readiness" })).toHaveTextContent(
+			"every member except those who chose No AI or In-house",
+		);
+	},
+});
+
 export const Checking = meta.story({
 	args: { readiness: { enabled: true, model: { status: "loading" } } },
 });
