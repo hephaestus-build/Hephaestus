@@ -7660,64 +7660,60 @@ export const ItemTraceSchema = {
 } as const;
 
 export const JudgedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				currentness: {
-					$ref: "#/components/schemas/Currentness",
-				},
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				outcome: {
-					$ref: "#/components/schemas/ResultOutcome",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				problemCount: {
-					type: "integer",
-					format: "int32",
-				},
-				recordedAt: {
-					type: "string",
-					format: "date-time",
-				},
-				resultId: {
-					type: "string",
-					format: "uuid",
-				},
-				severity: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/Severity",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				sourceReviewId: {
-					type: "string",
-					format: "uuid",
-				},
-				status: {
-					type: "string",
-					enum: ["JUDGED"],
-				},
-				summary: {
-					type: ["string", "null"],
-				},
-			},
+	type: "object",
+	properties: {
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
 		},
-	],
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			type: "string",
+			enum: ["JUDGED"],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
 	required: [
 		"currentness",
 		"item",
@@ -7881,42 +7877,38 @@ export const LinkedProviderSchema = {
 } as const;
 
 export const ListedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				lastResult: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/ResultList",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: ["string", "null"],
-				},
-				status: {
-					type: "string",
-					enum: ["LISTED"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		lastResult: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ResultList",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+		},
+		status: {
+			type: "string",
+			enum: ["LISTED"],
+		},
+	},
 	required: [
 		"item",
 		"itemVersion",
@@ -9124,42 +9116,38 @@ export const NoCopyCardSchema = {
 } as const;
 
 export const NotReviewedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				lastResult: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/ResultList",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: ["string", "null"],
-				},
-				status: {
-					type: "string",
-					enum: ["NOT_REVIEWED"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		lastResult: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ResultList",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+		},
+		status: {
+			type: "string",
+			enum: ["NOT_REVIEWED"],
+		},
+	},
 	required: [
 		"item",
 		"itemVersion",
@@ -14668,24 +14656,20 @@ export const ReplaceConnectionTokenRequestSchema = {
 } as const;
 
 export const RepositoryCommitVersionSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				commit: {
-					type: "string",
-				},
-				kind: {
-					type: "string",
-					enum: ["REPOSITORY_COMMIT"],
-				},
-				ref: {
-					type: "string",
-				},
-			},
-		},
-	],
+	type: "object",
 	description: "A repository at the commit that the review pinned on its monitored default branch.",
+	properties: {
+		commit: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["REPOSITORY_COMMIT"],
+		},
+		ref: {
+			type: "string",
+		},
+	},
 	required: ["commit", "kind", "ref"],
 } as const;
 
@@ -15431,64 +15415,60 @@ export const ResultSortSchema = {
 } as const;
 
 export const ReusedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				currentness: {
-					$ref: "#/components/schemas/Currentness",
-				},
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				outcome: {
-					$ref: "#/components/schemas/ResultOutcome",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				problemCount: {
-					type: "integer",
-					format: "int32",
-				},
-				recordedAt: {
-					type: "string",
-					format: "date-time",
-				},
-				resultId: {
-					type: "string",
-					format: "uuid",
-				},
-				severity: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/Severity",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				sourceReviewId: {
-					type: "string",
-					format: "uuid",
-				},
-				status: {
-					type: "string",
-					enum: ["REUSED"],
-				},
-				summary: {
-					type: ["string", "null"],
-				},
-			},
+	type: "object",
+	properties: {
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
 		},
-	],
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			type: "string",
+			enum: ["REUSED"],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
 	required: [
 		"currentness",
 		"item",
@@ -20545,27 +20525,23 @@ export const StopRestoreChecksRequestSchema = {
 } as const;
 
 export const SubmittedVersionSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				kind: {
-					type: "string",
-					enum: ["SUBMITTED_VERSION"],
-				},
-				number: {
-					type: "integer",
-					format: "int32",
-				},
-				versionId: {
-					type: "string",
-					format: "uuid",
-				},
-			},
-		},
-	],
+	type: "object",
 	description:
 		"The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["SUBMITTED_VERSION"],
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
 	required: ["kind", "number", "versionId"],
 } as const;
 
@@ -23797,32 +23773,28 @@ export const WithheldCardSchema = {
 } as const;
 
 export const WithheldScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: "string",
-				},
-				status: {
-					type: "string",
-					enum: ["WITHHELD"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: "string",
+		},
+		status: {
+			type: "string",
+			enum: ["WITHHELD"],
+		},
+	},
 	required: ["item", "itemVersion", "practiceName", "practiceSlug", "reason", "status"],
 } as const;
 

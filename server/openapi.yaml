@@ -13570,7 +13570,7 @@ paths:
         required: true
         schema:
           type: string
-          maximum: 9223372036854776000
+          maximum: 9223372036854775807
           pattern: "^[1-9][0-9]*$"
       responses:
         "204":
@@ -13616,7 +13616,7 @@ paths:
         required: true
         schema:
           type: string
-          maximum: 9223372036854776000
+          maximum: 9223372036854775807
           pattern: "^[1-9][0-9]*$"
       requestBody:
         content:
@@ -13667,7 +13667,7 @@ paths:
         required: true
         schema:
           type: string
-          maximum: 9223372036854776000
+          maximum: 9223372036854775807
           pattern: "^[1-9][0-9]*$"
       responses:
         "200":
@@ -29702,45 +29702,44 @@ components:
       - practices
       - reviews
     JudgedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          currentness:
-            $ref: "#/components/schemas/Currentness"
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          outcome:
-            $ref: "#/components/schemas/ResultOutcome"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          problemCount:
-            type: integer
-            format: int32
-          recordedAt:
-            type: string
-            format: date-time
-          resultId:
-            type: string
-            format: uuid
-          severity:
-            anyOf:
-            - $ref: "#/components/schemas/Severity"
-            - type: "null"
-          sourceReviewId:
-            type: string
-            format: uuid
-          status:
-            type: string
-            enum:
-            - JUDGED
-          summary:
-            type:
-            - string
-            - "null"
+      type: object
+      properties:
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        problemCount:
+          type: integer
+          format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        sourceReviewId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - JUDGED
+        summary:
+          type:
+          - string
+          - "null"
       required:
       - currentness
       - item
@@ -29881,29 +29880,28 @@ components:
         type:
           type: string
     ListedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          lastResult:
-            anyOf:
-            - $ref: "#/components/schemas/ResultList"
-            - type: "null"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          reason:
-            type:
-            - string
-            - "null"
-          status:
-            type: string
-            enum:
-            - LISTED
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        lastResult:
+          anyOf:
+          - $ref: "#/components/schemas/ResultList"
+          - type: "null"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type:
+          - string
+          - "null"
+        status:
+          type: string
+          enum:
+          - LISTED
       required:
       - item
       - itemVersion
@@ -30920,29 +30918,28 @@ components:
       - item
       - revision
     NotReviewedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          lastResult:
-            anyOf:
-            - $ref: "#/components/schemas/ResultList"
-            - type: "null"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          reason:
-            type:
-            - string
-            - "null"
-          status:
-            type: string
-            enum:
-            - NOT_REVIEWED
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        lastResult:
+          anyOf:
+          - $ref: "#/components/schemas/ResultList"
+          - type: "null"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type:
+          - string
+          - "null"
+        status:
+          type: string
+          enum:
+          - NOT_REVIEWED
       required:
       - item
       - itemVersion
@@ -35489,19 +35486,18 @@ components:
       required:
       - token
     RepositoryCommitVersion:
-      allOf:
-      - type: object
-        properties:
-          commit:
-            type: string
-          kind:
-            type: string
-            enum:
-            - REPOSITORY_COMMIT
-          ref:
-            type: string
+      type: object
       description: A repository at the commit that the review pinned on its monitored
         default branch.
+      properties:
+        commit:
+          type: string
+        kind:
+          type: string
+          enum:
+          - REPOSITORY_COMMIT
+        ref:
+          type: string
       required:
       - commit
       - kind
@@ -36108,45 +36104,44 @@ components:
       - OLDEST
       - ACTIONABILITY
     ReusedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          currentness:
-            $ref: "#/components/schemas/Currentness"
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          outcome:
-            $ref: "#/components/schemas/ResultOutcome"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          problemCount:
-            type: integer
-            format: int32
-          recordedAt:
-            type: string
-            format: date-time
-          resultId:
-            type: string
-            format: uuid
-          severity:
-            anyOf:
-            - $ref: "#/components/schemas/Severity"
-            - type: "null"
-          sourceReviewId:
-            type: string
-            format: uuid
-          status:
-            type: string
-            enum:
-            - REUSED
-          summary:
-            type:
-            - string
-            - "null"
+      type: object
+      properties:
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        problemCount:
+          type: integer
+          format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        sourceReviewId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - REUSED
+        summary:
+          type:
+          - string
+          - "null"
       required:
       - currentness
       - item
@@ -40288,21 +40283,20 @@ components:
       required:
       - heldSince
     SubmittedVersion:
-      allOf:
-      - type: object
-        properties:
-          kind:
-            type: string
-            enum:
-            - SUBMITTED_VERSION
-          number:
-            type: integer
-            format: int32
-          versionId:
-            type: string
-            format: uuid
+      type: object
       description: "The immutable version of a team item that the review pinned (ADR\
         \ 0165), with its number in that item."
+      properties:
+        kind:
+          type: string
+          enum:
+          - SUBMITTED_VERSION
+        number:
+          type: integer
+          format: int32
+        versionId:
+          type: string
+          format: uuid
       required:
       - kind
       - number
@@ -43097,23 +43091,22 @@ components:
       - reason
       - revision
     WithheldScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          reason:
-            type: string
-          status:
-            type: string
-            enum:
-            - WITHHELD
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+          - WITHHELD
       required:
       - item
       - itemVersion
