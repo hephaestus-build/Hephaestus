@@ -17,8 +17,8 @@ public interface IdentityProviderLookup {
 
     Optional<Long> findId(IdentityProviderType type, String serverUrl);
 
-    /** Every provider row of {@code type}, aliases of one server included. */
-    List<Provider> findByType(IdentityProviderType type);
+    /** The ID of every provider row of {@code type}, aliases of one server included. */
+    List<Long> findIdsByType(IdentityProviderType type);
 
     /** Registration inherits restrictions from equivalent instances in the caller's transaction. */
     interface Registration {

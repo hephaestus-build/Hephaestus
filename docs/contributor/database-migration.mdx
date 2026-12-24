@@ -363,7 +363,7 @@ A change can drop, rename and convert in one release. The operator returns to th
 
 If a server of the previous release can fail or write wrong data on the new schema, add a `.migration` fragment whose heading starts with `#### 🔴 Stop every role`.
 The reconciler of a pull-based host reads that heading. The compatibility guard does not ask for it.
-[A host that follows commits](../admin/pull-based-deployment#settings-for-the-chart) does not stop its server for it.
+[A host that follows commits](../admin/pull-based-deployment#settings-for-the-chart) stops its own server for it, then applies the commit.
 
 `stopEveryRoleEntries` in `scripts/lib/migration-guide.ts` holds the condition: the upgrade starts from a release before 1.0.0.
 While it is true, the compatibility guard reports its findings and does not fail for them. It still fails for an upgrade floor that the latest release does not have.

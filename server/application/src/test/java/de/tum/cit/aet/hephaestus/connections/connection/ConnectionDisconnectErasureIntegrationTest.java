@@ -13,10 +13,14 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOw
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -210,6 +214,54 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .expectBody(Void.class);
 
         assertConnectionUntouched();
+    }
+
+    /** The first look at a token can come while the page of the admin still says that the token stays. */
+    @Test
+    @WithAdminUser
+    void shouldKeepAConnectionWhoseDisconnectWouldNowAlsoEndTheToken() {
+        String suffix = Long.toString(System.nanoTime());
+        workspace = createWorkspace(
+                "disconnect-token-" + suffix,
+                "Disconnect Token",
+                "token-group-" + suffix,
+                AccountType.ORG,
+                persistUser("disconnect-token-owner-" + suffix));
+        ensureAdminMembership(workspace);
+        long group = System.nanoTime();
+        String server = "https://gitlab-disconnect-answer.example.test";
+        var gitlab = new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(server, group, null));
+        gitlab.setCredentials(new BearerToken("glpat-" + UUID.randomUUID(), null), credentialConverter);
+        ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
+        connection = connectionRepository.save(gitlab);
+        var read = gitLabEntry();
+        assertThat(Objects.requireNonNull(read.disconnectEffects()).atProvider())
+                .containsExactly(ProviderStep.REVOKE_ACCESS_TOKEN);
+
+        var checked = connectionRepository.findById(connection.getId()).orElseThrow();
+        checked.setConfig(new GitLabConfig(server, group, new TokenMetadata(null, Instant.EPOCH, true)));
+        connectionRepository.save(checked);
+
+        disconnectRequest(connection, read.connectionEtag())
+                .expectStatus()
+                .isEqualTo(HttpStatus.PRECONDITION_FAILED)
+                .expectBody(Void.class);
+
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ConnectionState.ACTIVE);
+        var now = gitLabEntry();
+        assertThat(Objects.requireNonNull(now.disconnectEffects()).atProvider()).isEmpty();
+        assertThat(now.connectionEtag()).isNotEqualTo(read.connectionEtag()).isEqualTo(etag());
+    }
+
+    private IntegrationCatalogEntryDTO gitLabEntry() {
+        return catalog.catalog(workspace.getId()).stream()
+                .filter(entry -> entry.kind() == IntegrationKind.GITLAB)
+                .findFirst()
+                .orElseThrow();
     }
 
     @ParameterizedTest

@@ -18,6 +18,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +45,8 @@ class AccountRecoveryAdapter implements RestoredAccounts {
     @Override
     @Transactional
     public void blockAgain(long accountId) {
-        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ? AND status = 'ACTIVE'", accountId);
+        jdbc.update(
+                "UPDATE account SET status = 'BLOCKED' WHERE id = ? AND status IN ('ACTIVE', 'UNCLAIMED')", accountId);
     }
 
     @Override
@@ -153,14 +155,18 @@ class AccountRecoveryAdapter implements RestoredAccounts {
 
     @Override
     @Transactional
-    public void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt, @Nullable String wording) {
+    public void narrowAiChoiceAgain(
+            long accountId, List<Long> reached, String choice, Instant decidedAt, @Nullable String wording) {
         Timestamp at = Timestamp.from(decidedAt);
+        var person = new SqlArrayValue("bigint", reached.toArray());
         // Also an unclaimed account: the backup can be older than the person's first sign-in. An erased one keeps none.
         jdbc.update("""
                 UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = ?, ai_personal_scope_at = NULL
-                WHERE id = ? AND status <> 'DELETED' AND (ai_choice_at IS NULL OR ai_choice_at < ?)
+                WHERE id = ANY(?) AND status <> 'DELETED' AND (ai_choice_at IS NULL OR ai_choice_at < ?)
                   AND (? = 'NO_AI' OR ai_choice IS NULL OR ai_choice = 'CLOUD')
-                """, choice, at, wording, accountId, at, choice);
+                  AND (id = ? OR NOT EXISTS (SELECT 1 FROM account later
+                      WHERE later.id = ANY(?) AND later.status <> 'DELETED' AND later.ai_choice_at > ?))
+                """, choice, at, wording, person, at, choice, accountId, person, at);
     }
 
     @Override

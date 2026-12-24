@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -160,10 +161,7 @@ class ProviderResourceAdaptersTest {
     @Test
     void gitlabReadsTheCapturedHookAndDoesNotDeleteAForeignReusedId() {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("client", client);
-        var adapter =
-                new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
+        var adapter = gitlab(client);
         String oldUrl = "https://receiver.example.test/api/hooks/old";
         ProviderResource target = new ProviderResource(
                 IntegrationKind.GITLAB,
@@ -188,10 +186,7 @@ class ProviderResourceAdaptersTest {
     @Test
     void gitlabListsEachProjectHookAndRemovesItFromItsProject() {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("client", client);
-        var adapter =
-                new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
+        var adapter = gitlab(client);
         String url = "https://receiver.example.test/webhooks/gitlab/connections/5/k/r";
         String hash = ProviderResource.fingerprint(url);
         var config = new GitLabConfig("https://gitlab.example.test", 99L, null);
@@ -229,10 +224,7 @@ class ProviderResourceAdaptersTest {
     @Test
     void gitlabTreatsTheHookOfADeletedProjectAsAbsentOnlyWhileTheGroupIsReadable() {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("client", client);
-        var adapter =
-                new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
+        var adapter = gitlab(client);
         ProviderResource target = new ProviderResource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
@@ -260,10 +252,7 @@ class ProviderResourceAdaptersTest {
     @Test
     void shouldAskAnAdminWhenTheRecordedGitLabHookPostsToAnotherPublicAddress() {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("client", client);
-        var adapter =
-                new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
+        var adapter = gitlab(client);
         String url = "https://original.example.test/webhooks/gitlab/connections/5/k/r";
         String origin = "https://gitlab.example.test";
         String hash = ProviderResource.fingerprint(url);
@@ -316,10 +305,7 @@ class ProviderResourceAdaptersTest {
     @Test
     void gitlabLateDeletionTouchesOnlyItsCapturedHook() {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("client", client);
-        var adapter =
-                new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
+        var adapter = gitlab(client);
         Map<Long, String> upstream = new ConcurrentHashMap<>(
                 Map.of(42L, "https://receiver.example.test/old", 43L, "https://receiver.example.test/fresh"));
         List<Long> accepted = new ArrayList<>();
@@ -720,7 +706,11 @@ class ProviderResourceAdaptersTest {
     private GitLabResourceAdapter gitlab(@Nullable GitLabWebhookClient client) {
         var beans = new StaticListableBeanFactory();
         if (client != null) beans.addBean("client", client);
-        return new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), resources, installation);
+        return new GitLabResourceAdapter(
+                beans.getBeanProvider(GitLabWebhookClient.class),
+                beans.getBeanProvider(GitLabTokenRotationClient.class),
+                resources,
+                installation);
     }
 
     private OutlineResourceAdapter outline(@Nullable OutlineWebhookClient client) {

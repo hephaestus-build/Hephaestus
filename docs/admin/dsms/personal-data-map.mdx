@@ -159,7 +159,7 @@ Operators can use these IDs to find other records from the same trace.
 
 `provider_resource_operation` holds pseudonymous personal identifiers under [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
 It holds the provider origin, resource identifiers, an ownership fingerprint and operation state.
-A Slack token fingerprint is a domain-separated, unkeyed SHA-256 value, not the token.
+The fingerprint of a Slack or GitLab token is a domain-separated, unkeyed SHA-256 value, not the token.
 A GitHub installation on a personal account can identify that person.
 
 | Table | Purpose | Legal basis | Deletion trigger | Deletion proof |
@@ -232,6 +232,17 @@ The account export then leaves out the choice's `wordingVersion`.
 `privacy_journal` also gets a fact when a person permits less AI than before, or first answers **No AI** or **In-house**.
 The fact has the account ID, the choice, its time and its wording version.
 [Erasure recovery](../erasure-recovery) applies it again after a restore. A choice that permits more has no such fact.
+
+The fact also has the provider user IDs that are linked to the account, also those that the person disconnected.
+Each ID comes with the type and address of its provider, and the time when it was linked. A Slack ID also has its Slack workspace ID.
+A provider can give a user ID to somebody else later. The time keeps the fact away from that person.
+
+The fact about an erasure has the time of each link too.
+Two other facts have the same IDs: a block of the account, and a membership that the person or an admin ended.
+A restored backup can hold such an ID under another account or under none. Only the ID then shows whose fact it is.
+
+When a person links another identity, except a Figma login, Hephaestus records a choice of **No AI** or **In-house** again, with its first time.
+These facts expire with the other facts of the journal. An erasure of the person does not extend them.
 
 `membership` stores which settings revision an account
 finished or skipped a workspace's setup page at (`onboarding_seen_revision`).
@@ -471,6 +482,7 @@ context folder result showed. Erasing an entry also erases the `search_conversat
 Other tool results copy no one's data.
 
 The server stores a context folder result as a note of what was read and when, never its output (ADR 0154).
+A summary that a turn wrote after its question can quote such an output, so the server does not store it.
 A result that an earlier release stored keeps its output until a later release converts it.
 A server of this release replays the note in its place, so no model reads that output again.
 During a rolling upgrade, a server of the earlier release still replays it.
