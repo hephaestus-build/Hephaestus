@@ -8,6 +8,7 @@ import {
 	awaitOutcome,
 	checkAgain,
 	checkAll,
+	coldStories,
 	DEFAULT_SIZE,
 	describeFailure,
 	describeResult,
@@ -21,6 +22,7 @@ import {
 	type OpenContext,
 	resolveOutcome,
 	type Result,
+	type Story,
 	type Trace,
 	storyIds,
 	type ViewportRequest,
@@ -397,6 +399,7 @@ interface Script {
 	/** What the story reports. `cold` is true for the first story of a document. */
 	events?: (cold: boolean, earlier: readonly string[]) => Promise<readonly LifecycleEvent[]>;
 	viewport?: ViewportRequest;
+	file?: string;
 	trace?: () => Promise<Partial<Trace>>;
 	/** What the story leaves on the page for the next one to find. */
 	leaves?: string;
@@ -449,9 +452,14 @@ const fakeBrowser = (scripts: Record<string, Script>) => {
 						? done(current())
 						: script(stories.length === 1, stories.slice(0, -1));
 				},
-				viewports: async (ids) => ids.map((id) => scripts[id]?.viewport ?? NO_VIEWPORT),
+				describe: async (ids) =>
+					ids.map((id) => ({
+						viewport: scripts[id]?.viewport ?? NO_VIEWPORT,
+						file: scripts[id]?.file ?? "./src/areas/work/Work.stories.tsx",
+					})),
 				leave: async () => ({
 					overlay: false,
+					late: [],
 					leftovers,
 					...(await scripts[current()]?.trace?.()),
 				}),
@@ -523,18 +531,43 @@ await test("a story with an unknown viewport fails without opening", async () =>
 });
 
 const overlay = async () => ({ overlay: true });
+const SHARED = "./src/components/ui/dialog.stories.tsx";
 
-await test("a story that opens an overlay must also pass on a fresh page", async () => {
-	const { results, visits, fresh } = await run({
+const visit = (id: string, file: string, trace: Partial<Trace>) => ({
+	story: { id, size: DEFAULT_SIZE, file } satisfies Story,
+	trace: { overlay: false, late: [], leftovers: [], ...trace },
+});
+
+await test("a cold page opens one story for each late script, and each overlay of a shared component", () => {
+	const area = "./src/areas/work/Work.stories.tsx";
+	const chosen = coldStories([
+		visit("b", area, { late: ["/assets/sheet-1.js"] }),
+		visit("a", area, { late: ["/assets/sheet-1.js", "/assets/chart-2.js"] }),
+		visit("c", SHARED, { overlay: true }),
+		visit("d", SHARED, {}),
+		visit("e", area, { overlay: true }),
+	]);
+	assert.deepEqual(
+		[...chosen].map(([{ id }, reason]) => [id, reason]),
+		[
+			["a", "loads sheet-1.js, chart-2.js"],
+			["c", "opens an overlay of a shared component"],
+		],
+	);
+});
+
+await test("a story that opens on a cold page too must pass both times", async () => {
+	const { results, visits, cold } = await run({
 		a: {},
 		coldFault: {
+			file: SHARED,
 			trace: overlay,
 			events: async (cold) =>
 				cold
 					? [event("playFunctionThrewException", { message: "Shown in the page" })]
 					: done("coldFault"),
 		},
-		fine: { trace: overlay },
+		fine: { file: SHARED, trace: overlay },
 	});
 	assert.deepEqual(visits(), [
 		"open a 1440",
@@ -543,7 +576,7 @@ await test("a story that opens an overlay must also pass on a fresh page", async
 		"open coldFault 1440",
 		"open fine 1440",
 	]);
-	assert.equal(fresh, 2);
+	assert.equal(cold.size, 2);
 	assert.deepEqual(
 		results.map(({ id, outcome }) => [id, outcome]),
 		[
@@ -590,10 +623,12 @@ await test("a story that fails after another one fails the check, also when it p
 		[{ id: "b", size: DEFAULT_SIZE }],
 		BUDGETS,
 	);
+	const failed = failures(results, again);
 	assert.deepEqual(
-		failures(results, again).map(({ id, repeat }) => [id, repeat]),
+		failed.map(({ id, repeat }) => [id, repeat]),
 		[["b", "intermittent"]],
 	);
+	assert.match(failed.map(describeResult).join(""), /again: passed; ran after: a$/u);
 });
 
 await test("the document of a failed story takes no other story", async () => {

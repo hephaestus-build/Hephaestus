@@ -44,12 +44,12 @@ void test("the required check judges a play at the story's own width, never at a
 				},
 				events: async () => events(width),
 				select: async () => undefined,
-				viewports: async (all) =>
+				describe: async (all) =>
 					all.map(() => ({
-						key,
-						options: { wide: { styles: { width: "700px", height: "600px" } } },
+						viewport: { key, options: { wide: { styles: { width: "700px", height: "600px" } } } },
+						file: "./src/button.stories.tsx",
 					})),
-				leave: async () => ({ overlay: false, leftovers: [] }),
+				leave: async () => ({ overlay: false, late: [], leftovers: [] }),
 				watchRequests: () => () => undefined,
 				watchConsole: () => () => undefined,
 			}),

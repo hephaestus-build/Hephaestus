@@ -278,9 +278,15 @@ If a story left something there, the next story opens in a new document, and the
 The check cannot see a global variable, a timer or a listener that a story leaves.
 
 Code that a page loads on first use runs one time in each document.
-A story that opens an overlay, such as a dialog, a menu or a tooltip, thus opens again in a new document.
-It must pass both times.
-The check does not see a fault of a first use in a story that opens no overlay, unless that story is the first in its document.
+Some stories thus open again on a cold page, which is a new document, and must pass both times:
+
+- For each script that a page loaded after a story started to render, one story that loaded it.
+- Each story in `webapp/src/components/` that opens an overlay, such as a dialog, a menu or a tooltip.
+
+The report names each of them with the reason.
+A fault of a first use in another story shows only if that story is the first in its document to use the code.
+
+The job fails if the number of stories that ran is not the number in the index of the built Storybook.
 
 The accessibility scan is off in this check, because the story tests own its result.
 
@@ -290,7 +296,7 @@ A run that selects no story fails too.
 
 Each story that fails opens once more after the others, alone, in a new browser context.
 The job fails even if the story then passes.
-The report shows both attempts.
+The report shows both attempts, and the last three stories that ran before it in the same document.
 
 To check one story, build Storybook and run `node scripts/ci-browser.ts node scripts/check-story-plays.ts webapp/storybook-static --only <story-id>`.
 
