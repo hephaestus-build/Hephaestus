@@ -876,6 +876,7 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 						should_skip: skip,
 						pmd_canary: "false",
 						windows_changed: "true",
+						clean_install_changed: "true",
 					},
 				}),
 				expected,

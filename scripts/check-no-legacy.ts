@@ -275,6 +275,31 @@ export function findings(file: string, source: string, files: readonly string[] 
 	);
 }
 
+/**
+ * The files that a checkout on Windows refuses, or merges with another one: a reserved character or
+ * name, and a file or folder that differs from another one only in its letter case.
+ */
+export function refusedOnWindows(files: readonly string[]): string[] {
+	const spelling = new Map<string, string>();
+	return files.filter((file) => {
+		const parts = file.split("/");
+		const collides = parts
+			.map((_part, index) => parts.slice(0, index + 1).join("/"))
+			.map((entry) => {
+				const known = spelling.get(entry.toLowerCase()) ?? entry;
+				spelling.set(entry.toLowerCase(), known);
+				return known !== entry;
+			})
+			.includes(true);
+		return (
+			collides ||
+			parts.some((part) =>
+				/[<>:"|?*\\]|[ .]$|^(?:aux|con|nul|prn|com\d|lpt\d)(?:\.|$)/iu.test(part),
+			)
+		);
+	});
+}
+
 /** Every finding in the files that Git tracks or would add. A finding has no baseline: remove the old path. */
 export function check(root: string): string[] {
 	const files = execFileSync(
@@ -289,7 +314,10 @@ export function check(root: string): string[] {
 	)
 		.split("\0")
 		.filter(Boolean);
-	return files.flatMap((file) => {
+	const names = refusedOnWindows(files).map(
+		(file) => `${file}:1: windows-file-name: a checkout on Windows cannot hold this path`,
+	);
+	const contents = files.flatMap((file) => {
 		if (
 			!code.test(file) &&
 			!/\.(?:mdx?|html?|json|ya?ml|properties|env|sh|tpl|conf)$/u.test(file) &&
@@ -310,6 +338,7 @@ export function check(root: string): string[] {
 			(finding) => `${finding.file}:${finding.line}: ${finding.rule}: ${finding.text}`,
 		);
 	});
+	return [...names, ...contents];
 }
 if (import.meta.main) {
 	const root = path.resolve(import.meta.dirname, "..");

@@ -69,7 +69,8 @@ jobs:
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
       alert-rules: ${{ steps.filter.outputs.alert-rules }}
-      windows: ${{ steps.filter.outputs.windows }}
+      windows: ${{ steps.filter.outputs.windows != 'false' || steps.filter.outputs.windows-scripts != 'false' }}
+      clean-install: ${{ steps.filter.outputs.clean-install }}
       evals: ${{ steps.filter.outputs.evals }}
       # The seeded upgrade installs the merge group's candidate image, even for a drill-only change.
       server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || (github.event_name == 'merge_group' && steps.filter.outputs.database-upgrade == 'true') }}
@@ -645,15 +646,50 @@ jobs:
               - 'scripts/check-alert-rules.ts'
             evals:
               - 'evals/**'
-            # Select Windows early for paths outside the excluded trees and instruction files.
-            # The merge queue retains the full tooling leg.
+            # What can behave differently on Windows: scripts, tool settings and packages. A path that no line
+            # names selects the leg. The trees below are data or product code that the Linux legs judge.
             windows:
               - '**'
               - '!server/**'
+              - '!{webapp,extension}/src/**'
+              - '!{android,ios}/**'
+              - '!deploy/**'
+              - '!docker/**'
               - '!docs/**'
+              - '!load-tests/**'
+              - '!security/**'
               - '!.changeset/**'
+              - '!.migration/**'
+              - '!{.claude,.agents}/**'
+              # quality-config selects the leg for the workflows that define it.
+              - '!.github/workflows/**'
+              - '!*.md'
               - '!**/AGENTS.md'
               - '!**/CLAUDE.md'
+            # The scripts and packages below the trees that `windows` leaves out.
+            windows-scripts:
+              - '**/*.{js,ts}'
+              - '{docs,docker}/**/package.json'
+              - '!{webapp,extension}/src/**'
+            # What a first install reads: the packages, their patches, and the two scripts that the job runs
+            # with their imports. quality-config selects the job for vite.config.ts, which the second one loads.
+            clean-install:
+              - 'package.json'
+              - '{webapp,docs,extension,figma-plugin,evals}/package.json'
+              - 'scripts/api-generator/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '**/.npmrc'
+              - '**/.pnpmfile.{js,cjs,mjs}'
+              - 'patches/**'
+              - 'scripts/enable-hooks.ts'
+              - 'scripts/check-toolchain.ts'
+              - 'scripts/lib/buildpack-descriptor.ts'
+              - 'scripts/lib/json.ts'
+              - 'scripts/lib/optional-runtime-peer.ts'
+              - 'scripts/lib/process.ts'
+              - 'scripts/lib/task-graph.ts'
+              - 'scripts/lib/toolchain-pins.ts'
             server-image:
               # The server packages the built web app (ADR 0100).
               - '.vale/**'
@@ -1527,7 +1563,8 @@ jobs:
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       alert_rules_changed: ${{ (needs.detect-changes.outputs.alert-rules != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
+      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      clean_install_changed: ${{ (needs.detect-changes.outputs.clean-install != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
