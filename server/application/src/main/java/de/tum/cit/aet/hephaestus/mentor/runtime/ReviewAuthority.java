@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -63,11 +64,15 @@ class ReviewAuthority {
      */
     private Optional<Reason> workPlace(SealedReviewRef review) {
         if (!seals.sealedFor(review, FeedbackProducer.WORK_PLACE)) return Optional.of(Reason.EVENT_MISMATCH);
-        return assignments.people(review.workspaceId(), review.reviewId()).stream()
-                        .flatMap(person -> consents.committedConsent(person).stream())
-                        .anyMatch(consent -> consent.aiChoice() == AiChoice.NO_AI)
+        return noAiChosen(review.workspaceId(), review.reviewId())
                 ? Optional.of(Reason.AUTHOR_NOT_CONSENTING)
                 : Optional.empty();
+    }
+
+    private boolean noAiChosen(long workspace, UUID review) {
+        return assignments.people(workspace, review).stream()
+                .flatMap(person -> consents.committedConsent(person).stream())
+                .anyMatch(consent -> consent.aiChoice() == AiChoice.NO_AI);
     }
 
     /**
@@ -108,12 +113,32 @@ class ReviewAuthority {
         return Optional.empty();
     }
 
+    /**
+     * Whether the people of the scope still allow feedback from the review. It only names why a request that ran out of
+     * time wrote nothing, so it holds no membership row and a control pass waits for none. MANDATORY.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean stillAllowed(ReviewScope scope, long workspace, UUID review) {
+        return switch (scope) {
+            case ReviewScope.Personal(long account) ->
+                fence.holdForAccountWrite(account)
+                        && consenting(account)
+                        && memberships.isActiveVisibleMember(workspace, account);
+            case ReviewScope.WorkPlace ignored -> !noAiChosen(workspace, review);
+            case ReviewScope.Team ignored -> true;
+        };
+    }
+
+    /** The caller holds the account row through the fence, so the answer holds until the caller commits. */
+    private boolean consenting(long account) {
+        return consents.committedConsent(account)
+                .filter(consent -> consent.status() == Account.Status.ACTIVE && consent.aiChoice() != AiChoice.NO_AI)
+                .isPresent();
+    }
+
     private Optional<Reason> personal(long account, SealedReviewRef review) {
         if (!fence.holdForAccountWrite(account)) return Optional.of(Reason.OWNER_REFUSED);
-        // The fence holds the account row, so these values hold until the caller commits.
-        var consent = consents.committedConsent(account).orElse(null);
-        if (consent == null || consent.status() != Account.Status.ACTIVE || consent.aiChoice() == AiChoice.NO_AI)
-            return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
+        if (!consenting(account)) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);
         if (!memberships.holdActiveVisibleMember(review.workspaceId(), account))
             return Optional.of(Reason.AUTHOR_NOT_MEMBER);

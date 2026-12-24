@@ -240,6 +240,22 @@ class SourceFingerprintTest {
                 .isNotEqualTo(SourceFingerprint.of(mapper, kind, next, files));
     }
 
+    @Test
+    void shouldLeaveTheWordsOfTheCommitRecordOut() {
+        var state = available(SourceCompleteness.COMPLETE);
+        byte[] metadata = "{\"commit_sha\":\"head\"}".getBytes(StandardCharsets.UTF_8);
+        assertThat(SourceFingerprint.of(
+                        mapper,
+                        kind,
+                        state,
+                        Map.of(
+                                "context/metadata.json",
+                                metadata,
+                                "context/commits.json",
+                                "{}".getBytes(StandardCharsets.UTF_8))))
+                .isEqualTo(SourceFingerprint.of(mapper, kind, state, Map.of("context/metadata.json", metadata)));
+    }
+
     private @Nullable String record(String json) {
         return SourceFingerprint.of(
                 mapper,

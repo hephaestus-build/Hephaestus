@@ -136,16 +136,22 @@ export default definePracticeScript({
 				"Half or more of the authored commits have vague subjects. Read whether this is a pattern for the change as a whole, not one slip.",
 			);
 		}
-		if (work.item.changed_files >= 20 && directories.size >= 4) {
+		const changedFiles = work.item.changed_files;
+		if (changedFiles === undefined) {
 			directions.push(
-				`The change touches ${String(work.item.changed_files)} files in ${String(directories.size)} directories. Read whether one title can describe it or whether it holds separate changes.`,
+				"The number of changed files is not known. Read the size of the change from the diff.",
+			);
+		}
+		if (changedFiles !== undefined && changedFiles >= 20 && directories.size >= 4) {
+			directions.push(
+				`The change touches ${String(changedFiles)} files in ${String(directories.size)} directories. Read whether one title can describe it or whether it holds separate changes.`,
 			);
 		}
 		return ctx.review({
 			leads: leads.slice(0, 60),
 			facts: {
 				...(title === undefined ? {} : { titleLength: title.length, titleCues: titleCues.length }),
-				changedFiles: work.item.changed_files,
+				...(changedFiles === undefined ? {} : { changedFiles }),
 				...(commits === null
 					? {}
 					: { authoredCommits: authored.length, vagueSubjects: vague, repeatedSubjects }),

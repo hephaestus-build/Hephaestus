@@ -41,6 +41,11 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " recorded timestamp with time zone)",
             "public.person_feedback_copy_locations(identities jsonb)",
             "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
+            "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
+                    + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
+            "public.person_review_feedback()",
+            "public.erase_person_review_feedback(work_reason character varying)",
+            "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
             "public.repository_reader_keys(identities jsonb)",
             "public.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",

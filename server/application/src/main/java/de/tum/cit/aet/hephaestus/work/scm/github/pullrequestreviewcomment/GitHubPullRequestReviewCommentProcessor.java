@@ -87,7 +87,8 @@ public class GitHubPullRequestReviewCommentProcessor {
      * @param repositoryId the database ID of the repository
      * @param prNumber the pull request number within the repository
      * @param context processing context with scope information
-     * @return the persisted PullRequestReviewComment entity, or null if processing failed
+     * @return the created comment, or the stored one, unchanged, if the mirror already holds it, or null if processing
+     *     failed
      */
     @Transactional
     public @Nullable PullRequestReviewComment processCreated(
@@ -100,9 +101,12 @@ public class GitHubPullRequestReviewCommentProcessor {
             return null;
         }
 
-        if (commentRepository.existsByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))) {
+        var stored = commentRepository
+                .findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
+                .orElse(null);
+        if (stored != null) {
             log.debug("Skipped comment creation: reason=alreadyExists, commentId={}", dto.id());
-            return null;
+            return stored;
         }
 
         PullRequest pr =
@@ -525,10 +529,8 @@ public class GitHubPullRequestReviewCommentProcessor {
         pr.setDraft(dto.isDraft());
         pr.setMerged(dto.isMerged());
         pr.setLocked(dto.locked());
-        pr.setAdditions(dto.additions());
-        pr.setDeletions(dto.deletions());
-        pr.setChangedFiles(dto.changedFiles());
-        pr.setCommits(dto.commits());
+        // The payload of a review comment has no counts: PullRequest#countsKnown stays false until a sync or an event
+        // of the pull request brings them.
         pr.setCommentsCount(dto.commentsCount());
         pr.setRepository(repository);
         pr.setLastSyncAt(Instant.now());

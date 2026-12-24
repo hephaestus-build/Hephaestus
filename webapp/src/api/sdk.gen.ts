@@ -262,6 +262,7 @@ export { getReviewReport } from "./sdk/getReviewReport.gen.js";
 export { getReviewResult } from "./sdk/getReviewResult.gen.js";
 export { getReviewTabCounts } from "./sdk/getReviewTabCounts.gen.js";
 export { getReviewTiming } from "./sdk/getReviewTiming.gen.js";
+export { getReviewTrace } from "./sdk/getReviewTrace.gen.js";
 export { getSlackScopes } from "./sdk/getSlackScopes.gen.js";
 export { getSlackUserPreferences } from "./sdk/getSlackUserPreferences.gen.js";
 export { getStoppedGitLabProjects } from "./sdk/getStoppedGitLabProjects.gen.js";

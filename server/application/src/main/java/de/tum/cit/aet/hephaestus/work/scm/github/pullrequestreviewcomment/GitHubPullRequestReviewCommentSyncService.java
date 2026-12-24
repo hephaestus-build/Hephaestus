@@ -189,6 +189,15 @@ public class GitHubPullRequestReviewCommentSyncService {
         // Create or update the thread, passing the first comment to set timestamps
         PullRequestReviewThread thread = getOrCreateThreadFromDto(threadId, threadDto, pullRequest, firstComment);
 
+        return new ThreadSync(storeComments(graphQlComments, thread, pullRequest, scopeId), read);
+    }
+
+    /** Stores the comments of a thread and returns how many of them the mirror now holds. */
+    private int storeComments(
+            List<GHPullRequestReviewComment> graphQlComments,
+            PullRequestReviewThread thread,
+            PullRequest pullRequest,
+            Long scopeId) {
         // Create processing context for sync operations to enable activity event creation
         ProcessingContext context =
                 ProcessingContext.forSync(scopeId, pullRequest.requireRepository(), IdentityProviderType.GITHUB);
@@ -202,8 +211,9 @@ public class GitHubPullRequestReviewCommentSyncService {
                         dto, pullRequest.requireRepository().getId(), pullRequest.getNumber(), context);
                 if (comment != null) {
                     synced++;
-                    // Track the first (root) comment
-                    if (rootComment == null) {
+                    // After GitHub deletes the first comment, it lists the rest as a thread of its next comment. A
+                    // stored comment stays in its old thread then and can be the root of that one only.
+                    if (rootComment == null && belongsTo(thread, comment)) {
                         rootComment = comment;
                     }
                 }
@@ -215,7 +225,11 @@ public class GitHubPullRequestReviewCommentSyncService {
         if (rootComment != null && thread.getRootComment() == null)
             threadRepository.completeRootComment(Objects.requireNonNull(thread.getId()), rootComment);
 
-        return new ThreadSync(synced, read);
+        return synced;
+    }
+
+    private static boolean belongsTo(PullRequestReviewThread thread, PullRequestReviewComment comment) {
+        return comment.getThread() != null && Objects.equals(comment.getThread().getId(), thread.getId());
     }
 
     /**
@@ -494,33 +508,7 @@ public class GitHubPullRequestReviewCommentSyncService {
         PullRequestReviewThread thread =
                 getOrCreateThreadFromGraphQl(threadId, graphQlThread, pullRequest, firstComment);
 
-        // Create processing context for sync operations to enable activity event creation
-        ProcessingContext context =
-                ProcessingContext.forSync(scopeId, pullRequest.requireRepository(), IdentityProviderType.GITHUB);
-
-        int synced = 0;
-        PullRequestReviewComment rootComment = null;
-        for (var graphQlComment : graphQlComments) {
-            GitHubReviewCommentDTO dto = convertToDTO(graphQlComment, thread);
-            if (dto != null) {
-                PullRequestReviewComment comment = commentProcessor.processCreated(
-                        dto, pullRequest.requireRepository().getId(), pullRequest.getNumber(), context);
-                if (comment != null) {
-                    synced++;
-                    // Track the first (root) comment
-                    if (rootComment == null) {
-                        rootComment = comment;
-                    }
-                }
-            }
-        }
-
-        // The root comment goes into its column alone: this read holds no thread lock, so saving the loaded row back
-        // could overwrite a resolve or a node id written meanwhile.
-        if (rootComment != null && thread.getRootComment() == null)
-            threadRepository.completeRootComment(Objects.requireNonNull(thread.getId()), rootComment);
-
-        return new ThreadSync(synced, read);
+        return new ThreadSync(storeComments(graphQlComments, thread, pullRequest, scopeId), read);
     }
 
     /**

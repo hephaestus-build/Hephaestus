@@ -3,14 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -21,21 +20,24 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ResultAdmissionPolicy {
     private final WorkspaceQueries workspaces;
-    private final MembershipReviewSelection selections;
+    private final PracticeReviewCoverageService coverage;
     private final HistoryCustodyQuery custody;
     private final TeamAiReviewCheck teamAi;
 
     /**
      * What staging and every seal may admit for the review's job now. A review that the team AI rule keeps from every
      * model admits nothing; a rule that cannot be read throws, so the caller's transaction admits and withholds nothing.
+     * Of the review settings, only the review scope decides here, for the work and for each person. Every other setting
+     * is about sending, and the feedback gate asks it.
      */
     public Assessment assess(long workspaceId, Review review, UUID jobId) {
         boolean teamRefused = !teamAi.permits(workspaceId, review.getId());
         var workspace = workspaces.findById(workspaceId).orElseThrow();
+        var people = coverage.admission(workspace);
         String scopeReason = !workspace.active()
                 ? ReviewWithholdings.WORKSPACE_INACTIVE
-                : workspace.reviewSettings().rolloutRevision() != review.getRolloutRevision()
-                        ? ReviewWithholdings.STALE_ROLLOUT_REVISION
+                : !coverage.admitsWork(workspaceId, people.scope(), review.getItemId())
+                        ? ReviewWithholdings.OUTSIDE_REVIEW_SCOPE
                         : null;
         var authority = custody.find(workspaceId, List.of(jobId));
         return new Assessment(
@@ -43,7 +45,7 @@ public class ResultAdmissionPolicy {
                 authority,
                 !authority.complete() || !authority.sourceJobIds().contains(jobId),
                 scopeReason,
-                selections.eligibleAccountIds(workspaceId));
+                people);
     }
 
     public record Assessment(
@@ -51,17 +53,14 @@ public class ResultAdmissionPolicy {
             HistoryCustody copyAuthority,
             boolean authorityUnavailable,
             @Nullable String scopeReason,
-            Set<Long> eligible) {
+            PracticeReviewCoverageService.Admission people) {
         /** Why the member must be withheld; the team AI rule names a review that no model may read before all else. */
         public @Nullable String reason(@Nullable Long developerId) {
             if (teamRefused) return ReviewStopReason.TEAM_AI_NOT_PERMITTED.name();
-            return authorityUnavailable
-                    ? ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE
-                    : scopeReason != null
-                            ? scopeReason
-                            : developerId != null && !eligible.contains(developerId)
-                                    ? ReviewWithholdings.ROLE_UNAVAILABLE
-                                    : null;
+            if (authorityUnavailable) return ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE;
+            if (scopeReason != null || developerId == null) return scopeReason;
+            if (!people.eligible().contains(developerId)) return ReviewWithholdings.ROLE_UNAVAILABLE;
+            return people.scope().admitsPerson(developerId) ? null : ReviewWithholdings.OUTSIDE_REVIEW_SCOPE;
         }
     }
 }

@@ -504,8 +504,13 @@ class WorkPlaceCompositionsAdapterTest {
                 .thenReturn(new PublicHistoryContentSource.PublicHistoryRead(snapshot(), List.of(), List.of()));
         var candidate = mock(ResultCandidate.class);
         when(candidate.developerId()).thenReturn(DEVELOPER);
+        when(candidate.summary()).thenReturn("The new catch hides the failure");
+        when(candidate.explanation()).thenReturn("The catch returns null and records nothing.");
         when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
-        var failure = new AdmittedProblemSnapshot(DROPPED_FAILURE, mock(ProblemCandidate.class));
+        var problem = mock(ProblemCandidate.class);
+        when(problem.summary()).thenReturn("The failure is dropped");
+        when(problem.explanation()).thenReturn("The caller sees no reason.");
+        var failure = new AdmittedProblemSnapshot(DROPPED_FAILURE, problem);
         var rows = List.of(
                 new AdmittedResultSnapshot(HANDLES_ERRORS, candidate, List.of(failure)),
                 new AdmittedResultSnapshot(DESCRIBES_CHANGES, candidate, List.of()));
