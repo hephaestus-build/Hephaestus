@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -116,6 +117,12 @@ class FileIssueAdapter implements ActionAdapter {
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         var handOver = mapper.treeToValue(payload, Payload.class);
         return filing.mayFile(handOver.feedbackId(), handOver.generation());
+    }
+
+    /** Product feedback belongs to the instance, not to a workspace. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
     }
 
     @Override

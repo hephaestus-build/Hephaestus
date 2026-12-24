@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientConfig;
@@ -120,7 +121,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 documentRepository,
                 collectionRepository,
                 people,
-                mock(ApplicationEventPublisher.class)));
+                mock(ApplicationEventPublisher.class),
+                mock(StoredEvents.class)));
         return new OutlineDocumentSyncService(
                 access,
                 OutlineClientFixture.content(access, outlineApiClient),

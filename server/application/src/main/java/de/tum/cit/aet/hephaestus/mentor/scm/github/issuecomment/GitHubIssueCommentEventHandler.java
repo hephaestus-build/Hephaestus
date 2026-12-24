@@ -36,8 +36,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * <b>Key Design Decision:</b> For Issues, we always process the parent entity first
  * to ensure it exists. For PRs, we rely on the comment processor to create a stub
- * PR entity if needed, since the PR webhook may not have arrived yet. This prevents
- * the 769+ ParentEntityNotFoundException errors that occurred due to message ordering.
+ * PR entity if needed, since the PR webhook may not have arrived yet, so message ordering
+ * cannot leave a comment without its parent.
  *
  * @see GitHubIssueCommentProcessor#processWithParentCreation
  */

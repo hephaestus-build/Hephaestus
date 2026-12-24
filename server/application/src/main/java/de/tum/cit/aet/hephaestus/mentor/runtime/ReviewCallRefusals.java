@@ -32,6 +32,9 @@ public final class ReviewCallRefusals {
      */
     static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
 
+    /** Passing reasons of a call that the provider can bill. */
+    private static final Set<String> PAID = Set.of("NO_ANSWER", "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE");
+
     private final MentorCounts counts;
 
     public ReviewCallRefusals(MentorCounts counts) {
@@ -51,6 +54,8 @@ public final class ReviewCallRefusals {
         String reason = answer.reason();
         @Nullable Refusal refusal = answer.ended() ? refusal(call.scope(), reason) : null;
         counts.increment(count(reason, refusal));
+        // Counted at the call, not at the request's end: the request can wait out the outage for hours.
+        if (outage(answer)) counts.increment(unavailable(call.scope()));
         @Nullable CommitResult result = refusal == null ? null : commit.apply(new Outcome.Failed(refusal));
         // The line names what the commit stored, not what it was asked to store: a lost attempt stores nothing.
         MentorAttempt.@Nullable EndReason end = end(result);
@@ -70,6 +75,25 @@ public final class ReviewCallRefusals {
     }
 
     /**
+     * Whether the provider failed the call: no connection, no answer, HTTP 408, 429 or 5xx, or a pause of the connection
+     * after such failures. The gateway names most of its own refusals by their rule, not by a status. A connection that
+     * it cannot use, such as one with an invalid address, and a lost capacity lease have the status of a failed
+     * provider.
+     */
+    private static boolean outage(ReviewModelCalls.Answer.Refused answer) {
+        return !answer.ended()
+                && (answer.reason().startsWith("STATUS_") || answer.reason().equals("NO_ANSWER"));
+    }
+
+    /**
+     * Whether a passing refusal cost nothing. The provider can bill an unusable answer, and also a call that reached it
+     * and got no answer.
+     */
+    static boolean unpaid(ReviewModelCalls.Answer.Refused answer) {
+        return !answer.ended() && !PAID.contains(answer.reason());
+    }
+
+    /**
      * A final refusal of the practice page's call that leaves the work ({@link #leavesTheWork}): {@code commit} ends the
      * attempt with the refusal as the page's outcome, beside the stored work.
      */
@@ -79,6 +103,7 @@ public final class ReviewCallRefusals {
             Function<ReviewOutcome, CommitResult> commit) {
         var page = outcome(answer);
         counts.increment(pageCount(page));
+        if (outage(answer)) counts.increment(unavailable(call.scope()));
         var result = commit.apply(page);
         MentorAttempt.@Nullable EndReason end = end(result);
         log(
@@ -94,8 +119,8 @@ public final class ReviewCallRefusals {
     }
 
     /**
-     * Whether a later claim can make the page's call that this one could not, beside the stored work: the reason is
-     * passing, or the page had only the time that the work's calls left of the lease.
+     * Whether a later claim can make the page's call that this one could not, beside the stored work: the answer was not
+     * usable, or the page had only the time that the work's calls left of the lease.
      */
     static boolean later(ReviewModelCalls.Answer.Refused answer) {
         return !answer.ended() || answer.reason().equals("WORK_TIME");
@@ -111,7 +136,7 @@ public final class ReviewCallRefusals {
 
     /**
      * Whether a refusal of the page's call concerns that call alone, so it is the page's outcome: the budget, the call
-     * bound, the time, the gateway's capacity or the provider. A refusal of the person's AI choice, authority or route,
+     * bound, the time or what the provider answered. A refusal of the person's AI choice, authority or route,
      * or a lost lease, is about the whole attempt.
      */
     static boolean leavesTheWork(ReviewScope scope, ReviewModelCalls.Answer.Refused answer) {
@@ -130,13 +155,11 @@ public final class ReviewCallRefusals {
      */
     static ReviewOutcome outcome(ReviewModelCalls.Answer.Refused answer) {
         return switch (answer.reason()) {
-            case "BUDGET", "BUDGET_HELD", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
-            case "WORK_TIME", "STATUS_408", "STATUS_504" -> ReviewOutcome.TIMED_OUT;
-            case "CAPACITY", "CALLS_IN_FLIGHT", "CONTEXT_BUSY", "STATUS_429" -> ReviewOutcome.NO_CAPACITY;
+            case "BUDGET", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
+            case "WORK_TIME", "NO_ANSWER" -> ReviewOutcome.TIMED_OUT;
             case "STATUS_413" -> ReviewOutcome.TOO_LONG;
-            // The provider did answer, so this is no outage.
             case "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE" -> ReviewOutcome.ANSWER_INVALID;
-            default -> answer.ended() ? ReviewOutcome.PROVIDER_REFUSED : ReviewOutcome.PROVIDER_UNAVAILABLE;
+            default -> ReviewOutcome.PROVIDER_REFUSED;
         };
     }
 
@@ -251,16 +274,22 @@ public final class ReviewCallRefusals {
         };
     }
 
+    private static MentorCount unavailable(ReviewScope owner) {
+        return switch (owner) {
+            case ReviewScope.Personal _ -> MentorCount.PROVIDER_UNAVAILABLE_PERSON;
+            case ReviewScope.WorkPlace _ -> MentorCount.PROVIDER_UNAVAILABLE_WORK_PLACE;
+            case ReviewScope.Team _ -> MentorCount.PROVIDER_UNAVAILABLE_TEAM;
+        };
+    }
+
     /** The series of a page refusal. {@link #outcome} gives no other outcome than the ones that have one. */
     private static MentorCount pageCount(ReviewOutcome page) {
         return switch (page) {
             case LIMIT_REACHED -> MentorCount.REVIEW_CALL_REFUSED_PAGE_LIMIT_REACHED;
             case TIMED_OUT -> MentorCount.REVIEW_CALL_REFUSED_PAGE_TIMED_OUT;
-            case NO_CAPACITY -> MentorCount.REVIEW_CALL_REFUSED_PAGE_NO_CAPACITY;
             case TOO_LONG -> MentorCount.REVIEW_CALL_REFUSED_PAGE_TOO_LONG;
             case ANSWER_INVALID -> MentorCount.REVIEW_CALL_REFUSED_PAGE_ANSWER_INVALID;
             case PROVIDER_REFUSED -> MentorCount.REVIEW_CALL_REFUSED_PAGE_PROVIDER_REFUSED;
-            case PROVIDER_UNAVAILABLE -> MentorCount.REVIEW_CALL_REFUSED_PAGE_PROVIDER_UNAVAILABLE;
             default -> throw new IllegalArgumentException("A page call has no refusal " + page.name());
         };
     }

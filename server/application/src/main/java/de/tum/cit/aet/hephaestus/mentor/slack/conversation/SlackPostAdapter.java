@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
@@ -105,6 +106,11 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
 
     void requireWriteAllowed() {
         egressGuard.requireDeliveryAllowed("slack.write");
+    }
+
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WITHHELD;
     }
 
     @Override
@@ -229,7 +235,6 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         var client = slack.getIfAvailable();
         if (client == null || !client.isConnected(workspace))
             return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
-        if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         var found = readback(
                 client,
                 workspace,
@@ -291,7 +296,6 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         if (client == null || ((attempt.writeStarted() || readBeforeWrite) && !client.isConnected(workspace)))
             return notConnected(attempt, workspace);
         if (attempt.writeStarted()) {
-            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             var found = readback(client, workspace, destination, matches, readbackPages);
             return found == null ? new ActionResult.Failed(ActionStopReason.REJECTED) : found;
         }

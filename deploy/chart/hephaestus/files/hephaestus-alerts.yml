@@ -626,7 +626,7 @@ groups:
           summary: One step of the mentor's review pass failed at least ten times in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A review whose seal chose the mentor closes at the seal and has no feedback row until the mentor answers, so no
-      # other alert sees it stall. A wait at stage attempt cannot pass two hours, when the request ends. A wait at stage
+      # other alert sees it stall. A wait at stage attempt cannot pass 24 hours, when the request ends. A wait at stage
       # event can: with the review pass off, each event stays pending. See the runbook cause.
       - alert: HephaestusMentorReviewStalled
         expr: max by (stage) (mentor_review_waiting_seconds{job="hephaestus"}) > 1800
@@ -652,13 +652,14 @@ groups:
         annotations:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # Each count is a request that failed for good after three claims, so one is enough.
+      # Each count is one failed call. A request calls again about every ten minutes, so the window holds three calls of
+      # one request. The rule sums the requests of an owner, so three reviews that fail in one short outage fire it too.
       - alert: HephaestusMentorProviderUnavailable
-        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[15m])) > 0
+        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[45m])) >= 3
         labels:
           severity: warning
         annotations:
-          summary: The AI provider was unavailable for the last try of at least one mentor request in 15 minutes
+          summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAnswerTextMissing
         expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0

@@ -933,6 +933,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             }
 
             @Override
+            public List<FeedbackHistoryEntry> privateForDeveloper(
+                    long workspaceId, long developer, Instant since, int limit) {
+                return history.privateForDeveloper(workspaceId, developer, since, limit);
+            }
+
+            @Override
             public Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developer) {
                 return history.find(workspaceId, feedbackId, developer);
             }

@@ -43,7 +43,7 @@ public class PreparedConversationFeedbackContentSource implements ContentSource 
         consentGate.writeUntrustedEnvelope(root);
         var rows = root.putArray("preparedConversationFeedback");
         int waiting = 0;
-        for (var entry : feedback.forDeveloper(
+        for (var entry : feedback.privateForDeveloper(
                 request.workspaceId(), request.developerId(), Instant.now().minus(90, ChronoUnit.DAYS), 12)) {
             if (entry.destination() != FeedbackDestination.CONVERSATION
                     || entry.state() != FeedbackState.READY

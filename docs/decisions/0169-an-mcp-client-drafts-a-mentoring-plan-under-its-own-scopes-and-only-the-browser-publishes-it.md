@@ -1,6 +1,6 @@
 # ADR 0169: An MCP client drafts a mentoring plan under its own scopes, and only the browser publishes it
 
-**Status:** Proposed
+**Status:** Superseded by [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md)
 **Date:** 2026-11-29
 **Authors:** Felix T.J. Dietrich
 

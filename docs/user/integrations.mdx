@@ -241,7 +241,7 @@ Disconnect shows only while the connection is active.
 
 To use GitHub or GitLab again, open its page under **Administration → Integrations**:
 
-- **GitHub with the app**: select **Reconnect GitHub** and install the app again on the same organization or account. You must own it.
+- **GitHub with the app**: select **Reconnect GitHub** and install the app again on the same organization or account. You must own it. Hephaestus refuses an installation on another one. If it stored no ID of the account, it also refuses the same account under a new name. To connect it, give the account its old name back on GitHub first.
 - **GitHub or GitLab with a token**: enter a new token of the same organization, account or group. Then select **Reconnect GitHub** or **Reconnect GitLab**. The page names the organization, account or group.
 
 If the GitHub organization or account gets a new name, a workspace that uses a token keeps the old name until you reconnect GitHub. Then Hephaestus finds the account by its ID and takes the new name. Hephaestus stores this ID when a workspace is created or reconnected with a GitHub token. Earlier versions did not store it. Without the ID, Hephaestus looks only for the old name.

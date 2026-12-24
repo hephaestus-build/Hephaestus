@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -73,7 +75,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     @Test
     void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheBind() {
         reported(new Reported(false, 11L));
-        when(appTokens.isInstallationMarkedSuspended(5001L)).thenReturn(true);
+        when(appTokens.isInstallationSuspended(5001L)).thenReturn(true);
 
         start("null");
 
@@ -81,10 +83,20 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepThePauseWhenGitHubDoesNotAnswerAgain() {
+        reported(new Reported(false, 11L));
+        when(appTokens.isInstallationSuspended(5001L)).thenThrow(new UncheckedIOException(new IOException("fixture")));
+
+        start("null");
+
+        verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
+        verify(workspaceService).updateAccountLogin(11L, "acme");
+    }
+
+    @Test
     void shouldOnlyPauseTheWorkspaceWhenTheInstallationIsSuspended() {
         start("\"2026-11-01T00:00:00Z\"");
 
-        verify(appTokens).markInstallationSuspended(5001L);
         verify(binding).reportSuspension(5001L, true);
         verify(binding, never()).report(any(), any());
         verifyNoInteractions(workspaceService);

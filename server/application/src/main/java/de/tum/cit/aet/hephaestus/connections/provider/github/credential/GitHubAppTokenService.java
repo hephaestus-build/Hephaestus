@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Ticker;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -22,10 +24,9 @@ import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -47,22 +48,35 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
      */
     private static final Duration LONGEST = Duration.ofSeconds(15);
 
+    private static final Duration TOKEN_HOLDS = Duration.ofMinutes(55);
+
+    /**
+     * Callers repeat by themselves, and GitHub gives a suspended installation no token. A server that does not get the
+     * event for the end of the suspension asks again after this time.
+     */
+    private static final Duration REFUSAL_HOLDS = Duration.ofMinutes(1);
+
     private final GitHubAppCalls app;
 
-    // Cache installation tokens to avoid re-minting on every call. A mint calls GitHub, so it runs outside the cache's
-    // lock (CacheLoads).
-    private final AsyncCache<Long, CachedToken> installTokens = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(55))
-            .maximumSize(10000)
-            .buildAsync();
-    private final Cache<Long, CachedToken> installTokenCache = installTokens.synchronous();
+    // Cache the last answer for each installation to avoid re-minting on every call. A mint calls GitHub, so it runs
+    // outside the cache's lock (CacheLoads).
+    private final AsyncCache<Long, Answer> installTokens;
+    private final Cache<Long, Answer> installTokenCache;
 
-    // Track suspended installations to fail fast without calling GitHub.
-    // This is an in-memory set that all threads see immediately, bypassing DB transaction isolation.
-    private final Set<Long> suspendedInstallations = ConcurrentHashMap.newKeySet();
-
+    @Autowired
     public GitHubAppTokenService(GitHubAppCalls app) {
+        this(app, Ticker.systemTicker());
+    }
+
+    GitHubAppTokenService(GitHubAppCalls app, Ticker ticker) {
         this.app = app;
+        this.installTokens = Caffeine.newBuilder()
+                .expireAfter(Expiry.<Long, Answer>writing(
+                        (_, answer) -> answer instanceof Refusal ? REFUSAL_HOLDS : TOKEN_HOLDS))
+                .maximumSize(10000)
+                .ticker(ticker)
+                .buildAsync();
+        this.installTokenCache = installTokens.synchronous();
     }
 
     @Override
@@ -89,18 +103,12 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
     }
 
     /**
-     * Mint a fresh installation token via REST API.
+     * Mint a fresh installation token via REST API. The answer is a refusal if the installation is suspended.
      *
      * @throws InstallationNotFoundException if the installation no longer exists (404 from GitHub)
-     * @throws InstallationSuspendedException if the installation is suspended
      * @throws ProviderReply.ThrottleException if GitHub limits the App now
      */
-    private CachedToken fetchTokenWithExpiry(Long installationId, Instant end) {
-        // Fail fast for suspended installations - don't waste API calls
-        if (suspendedInstallations.contains(installationId)) {
-            throw new InstallationSuspendedException(installationId);
-        }
-
+    private Answer fetchTokenWithExpiry(Long installationId, Instant end) {
         try {
             Duration left = Duration.between(Instant.now(), end);
             if (!left.isPositive())
@@ -124,10 +132,8 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
             // the installation's token once this exception reaches it.
             throw new InstallationNotFoundException(installationId, e);
         } catch (WebClientResponseException.Forbidden e) {
-            // Any other 403 means suspended - mark it and fail fast
-            suspendedInstallations.add(installationId);
-            installTokenCache.invalidate(installationId);
-            throw new InstallationSuspendedException(installationId, e);
+            // Any other 403 means suspended.
+            return new Refusal(e);
         } catch (RuntimeException e) {
             throw mintFailure(installationId, e);
         }
@@ -138,42 +144,24 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
         return new IllegalStateException("GitHub error minting installation token for " + installationId, cause);
     }
 
-    /**
-     * Mark an installation as suspended. Token minting will fail fast for suspended installations.
-     * Call this when receiving a suspend event to immediately block all threads from hitting GitHub.
-     */
-    public void markInstallationSuspended(long installationId) {
-        suspendedInstallations.add(installationId);
-        installTokenCache.invalidate(installationId); // Also evict any cached token
-    }
-
-    /**
-     * Mark an installation as active (not suspended). Token minting will proceed normally.
-     * Call this when receiving an unsuspend event or when installation is created.
-     */
-    public void markInstallationActive(long installationId) {
-        suspendedInstallations.remove(installationId);
-    }
-
-    @Override
-    public boolean isInstallationMarkedSuspended(long installationId) {
-        return suspendedInstallations.contains(installationId);
+    /** GitHub suspended the installation or ended that, so its last answer no longer holds. The next call asks again. */
+    public void forget(long installationId) {
+        installTokenCache.invalidate(installationId);
     }
 
     @Override
     public void dropToken(long installationId, String token) {
-        installTokenCache
-                .asMap()
-                .computeIfPresent(installationId, (id, stored) -> stored.token().equals(token) ? null : stored);
+        if (installTokenCache.getIfPresent(installationId) instanceof CachedToken stored
+                && stored.token().equals(token)) installTokenCache.asMap().remove(installationId, stored);
     }
 
     private CachedToken resolveToken(long installationId, Instant end) {
-        CachedToken cached = installTokenCache.getIfPresent(installationId);
-        if (cached != null && cached.expiresAt.isAfter(Instant.now().plusSeconds(60))) {
+        if (installTokenCache.getIfPresent(installationId) instanceof CachedToken cached
+                && cached.expiresAt.isAfter(Instant.now().plusSeconds(60))) {
             return cached;
         }
 
-        CachedToken fresh;
+        Answer fresh;
         try {
             fresh = CacheLoads.get(installTokens, installationId, id -> fetchTokenWithExpiry(id, end), end);
         } catch (InstallationNotFoundException e) {
@@ -186,12 +174,16 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
             throw new IllegalStateException("Failed to mint installation token for " + installationId);
         }
 
-        if (fresh.expiresAt.isBefore(Instant.now().plusSeconds(30))) {
+        if (fresh instanceof CachedToken ending
+                && ending.expiresAt.isBefore(Instant.now().plusSeconds(30))) {
             fresh = fetchTokenWithExpiry(installationId, end);
             installTokenCache.put(installationId, fresh);
         }
 
-        return fresh;
+        return switch (fresh) {
+            case CachedToken token -> token;
+            case Refusal refusal -> throw new InstallationSuspendedException(installationId, refusal.cause());
+        };
     }
 
     @Override
@@ -301,14 +293,18 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
         } catch (RuntimeException e) {
             throw new UncheckedIOException(new IOException("GitHub error deleting installation " + installationId, e));
         } finally {
-            installTokenCache.invalidate(installationId);
-            suspendedInstallations.remove(installationId);
+            forget(installationId);
         }
     }
 
     // DTOs
 
-    private record CachedToken(String token, Instant expiresAt) {
+    /** What GitHub answered to the last request for a token of an installation. */
+    private sealed interface Answer {}
+
+    private record Refusal(WebClientResponseException cause) implements Answer {}
+
+    private record CachedToken(String token, Instant expiresAt) implements Answer {
         @Override
         public String toString() {
             return "CachedToken[token=***, expiresAt=" + expiresAt + "]";

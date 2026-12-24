@@ -5,6 +5,7 @@ export function workspaceOnboarding(workspaceName = "Acme"): WorkspaceOnboarding
 		workspaceName,
 		enabled: false,
 		needsSetup: false,
+		getStartedHidden: false,
 		links: [],
 		aiOptions: [],
 	};

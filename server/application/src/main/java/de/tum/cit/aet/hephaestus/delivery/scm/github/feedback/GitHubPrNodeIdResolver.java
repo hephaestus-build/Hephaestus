@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,7 +30,16 @@ class GitHubPrNodeIdResolver {
     }
 
     String resolve(long scopeId, String owner, String name, int number) {
-        return resolveNodeId(scopeId, owner, name, number, "GetPullRequestNodeId", "repository.pullRequest.id", "PR");
+        return resolve(gitHub.ofWorkspace(scopeId).graphQl(GRAPHQL_TIMEOUT), owner, name, number);
+    }
+
+    /** As {@link #resolve(long, String, String, int)}, for a purpose that a workspace which is not active can also have. */
+    String resolve(long scopeId, ConnectionPurpose purpose, String owner, String name, int number) {
+        return resolve(gitHub.ofWorkspace(scopeId, purpose).graphQl(GRAPHQL_TIMEOUT), owner, name, number);
+    }
+
+    private static String resolve(HttpGraphQlClient client, String owner, String name, int number) {
+        return resolveNodeId(client, owner, name, number, "GetPullRequestNodeId", "repository.pullRequest.id", "PR");
     }
 
     /**
@@ -37,7 +48,14 @@ class GitHubPrNodeIdResolver {
      * field is null for a real issue — the issue must be resolved through {@code repository.issue} instead.
      */
     String resolveIssue(long scopeId, String owner, String name, int number) {
-        return resolveNodeId(scopeId, owner, name, number, "GetIssueNodeId", "repository.issue.id", "Issue");
+        return resolveNodeId(
+                gitHub.ofWorkspace(scopeId).graphQl(GRAPHQL_TIMEOUT),
+                owner,
+                name,
+                number,
+                "GetIssueNodeId",
+                "repository.issue.id",
+                "Issue");
     }
 
     /** The node ID of the pull request or issue that {@code subject} names. */
@@ -74,12 +92,16 @@ class GitHubPrNodeIdResolver {
         });
     }
 
-    private String resolveNodeId(
-            long scopeId, String owner, String name, int number, String documentName, String idField, String kind) {
+    private static String resolveNodeId(
+            HttpGraphQlClient client,
+            String owner,
+            String name,
+            int number,
+            String documentName,
+            String idField,
+            String kind) {
         String ref = owner + "/" + name + "#" + number;
-        ClientGraphQlResponse response = gitHub.ofWorkspace(scopeId)
-                .graphQl(GRAPHQL_TIMEOUT)
-                .documentName(documentName)
+        ClientGraphQlResponse response = client.documentName(documentName)
                 .variable("owner", owner)
                 .variable("name", name)
                 .variable("number", number)

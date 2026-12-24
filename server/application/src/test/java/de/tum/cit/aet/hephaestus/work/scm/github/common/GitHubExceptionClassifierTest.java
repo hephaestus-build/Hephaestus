@@ -271,7 +271,7 @@ class GitHubExceptionClassifierTest {
 
         @Test
         void shouldClassifyAsAuthErrorWhenSuspendedInstallationIsWrappedTwice() {
-            var suspended = new InstallationSuspendedException(42L);
+            var suspended = new InstallationSuspendedException(42L, new IllegalStateException("fixture"));
             var exception = new CompletionException(new RuntimeException("Wrapped", suspended));
 
             ClassificationResult result = classifier.classifyWithDetails(exception);
@@ -320,7 +320,8 @@ class GitHubExceptionClassifierTest {
         @Test
         void shouldKeepSuspendedInstallationRefusalAheadOfConcurrentWriteRetry() {
             var conflict = new PessimisticLockingFailureException(
-                    "private-sql-canary", new InstallationSuspendedException(42L));
+                    "private-sql-canary",
+                    new InstallationSuspendedException(42L, new IllegalStateException("fixture")));
 
             assertThat(classifier.classify(conflict)).isEqualTo(Category.AUTH_ERROR);
         }

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -70,7 +71,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         channel.setWorkspaceId(WORKSPACE);
         channel.setSlackChannelId(CHANNEL);
         channel.setSlackTeamId("T1");
-        when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL)).thenReturn(Optional.of(channel));
+        lenient()
+                .when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL))
+                .thenReturn(Optional.of(channel));
         lenient().when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackJoinAdapter(
@@ -347,16 +350,10 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false, true))).isInstanceOf(ActionResult.Reread.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldWaitWithTheJoinUntilTheWorkspaceResumes(boolean started) {
-        WorkspaceSummaryFixtures.suspend(workspaces, WORKSPACE);
-        assertThat(adapter.execute(attempt(started, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
-        verifyNoInteractions(client);
-
-        WorkspaceSummaryFixtures.resume(workspaces, WORKSPACE);
-        membership(false);
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Done(CHANNEL));
+    @Test
+    void shouldWaitWithTheJoinUntilTheWorkspaceResumes() {
+        assertThat(adapter.whileInactive("join", attempt(false, true).payload()))
+                .isEqualTo(InactiveWorkspace.WAITS);
     }
 
     @Test

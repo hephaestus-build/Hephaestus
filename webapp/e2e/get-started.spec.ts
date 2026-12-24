@@ -12,7 +12,7 @@ import { getResponse, http, HttpResponse } from "msw";
 import { expect, test } from "./fixtures.ts";
 import { API, APP } from "./journey-cost.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
-import { handlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
+import { handlers, NOW, onboarding, WORKSPACE } from "./screenshots/workspace.ts";
 
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
 const PROFILE = `/w/${WORKSPACE}/practice-profile`;
@@ -22,6 +22,9 @@ const PROFILE = `/w/${WORKSPACE}/practice-profile`;
  * standing and no feedback yet.
  */
 const dayOne = [
+	http.get(`*/workspaces/${WORKSPACE}/onboarding/me`, () =>
+		HttpResponse.json({ ...onboarding, getStartedHidden: false }),
+	),
 	http.get(`*/workspaces/${WORKSPACE}/practice-profile/overview`, () =>
 		HttpResponse.json({
 			latestReview: null,

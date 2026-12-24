@@ -3153,6 +3153,10 @@ export type GeneratedPathReview = {
 	withheld: boolean;
 };
 
+export type GetStartedRequest = {
+	hidden: boolean;
+};
+
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 /**
@@ -6820,8 +6824,12 @@ export type PublicActivityPersonWeek = {
 	start: string;
 };
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export type PublicActivityPolicy = {
 	allowed: boolean;
+	etag: string;
 };
 
 export type PublicActivityRepository = {
@@ -9874,7 +9882,7 @@ export type TeamProjectJoin = {
 };
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export type TeamProjectJoinLink = {
 	createdAt: string;
@@ -10644,6 +10652,10 @@ export type UpdateProductFeedbackDestinations = {
 export type UpdateProductFeedbackSharing = {
 	allowPublic: boolean;
 	mention: boolean;
+};
+
+export type UpdatePublicActivityPolicy = {
+	allowed: boolean;
 };
 
 export type UpdatePublicUsagePolicy = {
@@ -11740,6 +11752,10 @@ export type WorkspaceOnboarding = {
 	 */
 	conversationRefusal?: AiRefusalReason;
 	enabled: boolean;
+	/**
+	 * Whether this member hid Get started in this workspace
+	 */
+	getStartedHidden: boolean;
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
@@ -15321,13 +15337,27 @@ export type GetPublicActivityPolicyResponse =
 	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
 
 export type UpdatePublicActivityPolicyData = {
-	body: PublicActivityPolicy;
+	body: UpdatePublicActivityPolicy;
+	headers?: {
+		/**
+		 * The ETag of the policy that the change starts from
+		 */
+		"If-Match"?: string;
+	};
 	path?: never;
 	query?: never;
 	url: "/admin/settings/public-activity";
 };
 
 export type UpdatePublicActivityPolicyErrors = {
+	/**
+	 * The instance settings changed after the policy was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -15343,7 +15373,7 @@ export type UpdatePublicActivityPolicyError =
 
 export type UpdatePublicActivityPolicyResponses = {
 	/**
-	 * OK
+	 * Policy saved
 	 */
 	200: PublicActivityPolicy;
 };
@@ -20101,10 +20131,6 @@ export type ListTeamProjectsData = {
 
 export type ListTeamProjectsErrors = {
 	/**
-	 * Team mentoring is off in the workspace
-	 */
-	404: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20183,7 +20209,7 @@ export type RemoveTeamProjectData = {
 
 export type RemoveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20231,7 +20257,7 @@ export type RevokeTeamProjectJoinLinkData = {
 
 export type RevokeTeamProjectJoinLinkErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20276,7 +20302,7 @@ export type GetTeamProjectJoinLinkData = {
 
 export type GetTeamProjectJoinLinkErrors = {
 	/**
-	 * The team project has no working join link or does not exist, or team mentoring is off
+	 * The team project has no join link, its link expired, or it does not exist
 	 */
 	404: ProblemDetail;
 	/**
@@ -20367,7 +20393,7 @@ export type RemoveTeamProjectMemberData = {
 
 export type RemoveTeamProjectMemberErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -23643,6 +23669,40 @@ export type DismissMemberOnboardingResponses = {
 
 export type DismissMemberOnboardingResponse =
 	DismissMemberOnboardingResponses[keyof DismissMemberOnboardingResponses];
+
+export type UpdateGetStartedData = {
+	body: GetStartedRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/onboarding/me/get-started";
+};
+
+export type UpdateGetStartedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGetStartedError = UpdateGetStartedErrors[keyof UpdateGetStartedErrors];
+
+export type UpdateGetStartedResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOnboarding;
+};
+
+export type UpdateGetStartedResponse = UpdateGetStartedResponses[keyof UpdateGetStartedResponses];
 
 export type GetMemberOnboardingSettingsData = {
 	body?: never;
@@ -30030,7 +30090,7 @@ export type LeaveTeamProjectData = {
 
 export type LeaveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
