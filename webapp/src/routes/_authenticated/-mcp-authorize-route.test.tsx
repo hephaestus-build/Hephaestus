@@ -104,7 +104,7 @@ function stubPasskeyPrompt() {
 }
 
 /** The account has one passkey; records the requests in the order the server received them. */
-function servePasskeyStepUp(received: string[], credentials = [{ id: "one", label: "Laptop" }]) {
+function servePasskeyStepUp(received: unknown[], credentials = [{ id: "one", label: "Laptop" }]) {
 	server.use(
 		http.get("*/user/passkeys", () =>
 			HttpResponse.json({
@@ -133,8 +133,8 @@ function servePasskeyStepUp(received: string[], credentials = [{ id: "one", labe
 			received.push("verification");
 			return new HttpResponse(null, { status: 204 });
 		}),
-		http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, () => {
-			received.push("approval");
+		http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
+			received.push("approval", await request.json());
 			return HttpResponse.json({ redirectUri: CLIENT_CALLBACK });
 		}),
 	);
@@ -286,9 +286,9 @@ describe("the MCP consent route", () => {
 		expect(assigned).toStrictEqual([]);
 	});
 
-	it("confirms with a passkey before it approves where the workspace requires one", async () => {
-		serveRequest(true);
-		const received: string[] = [];
+	it("confirms with a passkey before it approves only what the account left chosen", async () => {
+		serveRequest(true, { scopes: ["practices:read", "practices:write"] });
+		const received: unknown[] = [];
 		servePasskeyStepUp(received);
 		const prompt = stubPasskeyPrompt();
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
@@ -297,13 +297,19 @@ describe("the MCP consent route", () => {
 			{ name: "Confirm with passkey and allow" },
 			ROUTE_RENDER_WAIT,
 		);
+		fireEvent.click(screen.getByRole("checkbox", { name: "Change practices" }));
 		const assigned = captureNavigation();
 
 		fireEvent.click(allow);
 
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
 		expect(prompt).toHaveBeenCalledOnce();
-		expect(received).toStrictEqual(["verification-options", "verification", "approval"]);
+		expect(received).toStrictEqual([
+			"verification-options",
+			"verification",
+			"approval",
+			{ scopes: ["practices:read"] },
+		]);
 	});
 
 	it("approves nothing when the passkey prompt is closed", async () => {

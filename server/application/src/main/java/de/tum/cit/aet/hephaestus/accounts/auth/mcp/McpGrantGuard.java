@@ -26,8 +26,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 
 /**
  * Checks every request to a workspace MCP endpoint against its grant (ADR 0110 decision 10): the token's
- * audience is this endpoint, its session holds an active grant for this endpoint, the grant's workspace is
- * the workspace that the slug names now. A slug that another workspace took over therefore never reaches it
+ * audience is this endpoint, its session holds an active grant for this endpoint, and the grant's workspace
+ * is the workspace that the slug names now. A slug that another workspace took over therefore never reaches it
  * with an old token. Each tool names the scope that its call needs, and the scope filter compares it.
  */
 @Component
