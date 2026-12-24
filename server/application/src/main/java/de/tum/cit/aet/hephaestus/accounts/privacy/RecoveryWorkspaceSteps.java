@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
@@ -16,7 +17,8 @@ import org.springframework.stereotype.Component;
 /**
  * The steps of what a workspace dropped or ended after the recovery point: a Slack participant's opt-out, a removed
  * repository and an ended membership. They run after {@link RecoverySteps#reapply} and before the people. A workspace
- * that the restore lacks, or that is purged, changes nothing.
+ * that the restore lacks, or that is purged, changes nothing. Only {@link #reapplyNamespaces} runs after the people, and
+ * it concerns purged workspaces.
  */
 @Component
 @Profile("erasure-recovery")
@@ -27,6 +29,7 @@ class RecoveryWorkspaceSteps {
     private final RestoredSlackParticipants participants;
     private final RestoredRepositoryRemovals repositories;
     private final RestoredMemberships memberships;
+    private final RestoredNamespaceErasures namespaces;
 
     /** @return the count of stopped GitLab projects that recovery could not stop again, for an operator to stop by hand */
     int reapply(List<Replay> replays, Instant restorePoint) {
@@ -59,6 +62,11 @@ class RecoveryWorkspaceSteps {
                     recordedAt == null ? restorePoint : recordedAt);
         }
         return skippedStops;
+    }
+
+    void reapplyNamespaces(List<Replay> replays) {
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.NAMESPACE_ERASED))
+            namespaces.eraseAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.connectionIds(fact));
     }
 
     /**

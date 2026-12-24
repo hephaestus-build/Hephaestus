@@ -904,8 +904,8 @@ The handoff of `GET …/context` binds each one to the basis in `basis_source_ed
 The server sees only the calls.
 So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
 
-A tombstone, a collection removal or a disconnect publishes `OutlineDocumentsErasedEvent` after it holds the document rows.
-`ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
+A tombstone, a collection removal or a disconnect calls `ItemErasure` after it holds the document rows.
+The call gives the reason. `ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
 It then revokes the sandboxes of the accounts whose turns still read the document or whose entries it erased.
 
 For a tombstone or a collection removal, every other turn of the workspace runs on.
@@ -975,6 +975,11 @@ An admitted entry in `delivered_feedback.json` can include `developerResponse.re
 An omitted response is unknown.
 It does not prove that the developer never responded.
 This metadata does not change the recorded review result.
+
+A Disagree or Not applicable answer that stands closes the point for the conversation, not the result.
+`delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
+`prepared_conversation_feedback.json` does not list a piece about that problem.
+The item paths keep the words, because the developer can ask about the point.
 
 Each document obeys these rules:
 

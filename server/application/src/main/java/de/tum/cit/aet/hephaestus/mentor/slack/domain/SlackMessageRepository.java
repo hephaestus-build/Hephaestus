@@ -43,9 +43,9 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
               AND s.providerUserKey=m.authorSlackUserId AND s.providerTeamId=m.slackTeamId)
         """;
 
-    /** Every read by or for AI also honours the author's AI choice. */
-    String MESSAGE_AI_CONSENT_GUARD = """
-          AND NOT EXISTS (
+    /** Whether the author of a stored message chose No AI. */
+    String AUTHOR_CHOSE_NO_AI = """
+          EXISTS (
             SELECT 1 FROM Identity i, IdentityProvider p, Account a
             WHERE i.providerId=p.id AND i.account.id=a.id
               AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.SLACK
@@ -53,8 +53,11 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
               AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI)
         """;
 
-    /** The guard of every message read by or for AI: payloads, capture, conversation and readability. */
-    String MESSAGE_READ_GUARD = MESSAGE_VISIBILITY_GUARD + MESSAGE_AI_CONSENT_GUARD;
+    /**
+     * The guard of a read by or for AI that skips the message of an author who chose No AI: the workspace stream and
+     * the readability checks. {@link #findThreadMessages} keeps such a turn and leaves out its text instead.
+     */
+    String MESSAGE_READ_GUARD = MESSAGE_VISIBILITY_GUARD + " AND NOT " + AUTHOR_CHOSE_NO_AI;
 
     @Query("""
         SELECT m.id AS id, m.slackChannelId AS slackChannelId, m.slackTs AS slackTs,
@@ -295,11 +298,17 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      * and execution — or on a retry — yields zero rows atomically with the read, never a stale/leaked message.
      * Workspace-pinned.
      *
+     * <p>A turn whose author chose No AI comes back without its text: the words stay in the database. One read gives
+     * both kinds of turn: with a second read, a message that arrives in between would look like a refused one.
+     *
      * @param pageable caller passes {@code PageRequest.of(0, limit)} for the per-thread message cap
      */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow(
-            m.slackTs, m.slackTeamId, m.authorSlackUserId, m.authorAccountId, NULL, a.displayName, m.text, m.editedAt
+            m.slackTs, m.slackTeamId, m.authorSlackUserId, m.authorAccountId, NULL, a.displayName,
+            CASE WHEN NOT
+        """ + AUTHOR_CHOSE_NO_AI + """
+            THEN m.text END, m.editedAt
         )
         FROM SlackMessage m
         JOIN SlackMonitoredChannel c ON c.workspaceId = m.workspaceId AND c.slackChannelId = m.slackChannelId
@@ -307,21 +316,13 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         WHERE m.workspaceId = :workspaceId
           AND m.slackChannelId = :channelId
           AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs)
-        """ + MESSAGE_READ_GUARD + " ORDER BY m.slackTs ASC")
+        """ + MESSAGE_VISIBILITY_GUARD + " ORDER BY m.slackTs ASC")
     List<SlackThreadMessageRow> findThreadMessages(
             @Param("workspaceId") long workspaceId,
             @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs,
             Pageable pageable);
-
-    /** The send times of every live turn of one thread, oldest first, whether or not the turn may be read. */
-    @Query(
-            "SELECT m.slackTs FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL ORDER BY m.slackTs ASC")
-    List<String> findLiveTurnTimestamps(
-            @Param("workspaceId") long workspaceId,
-            @Param("channelId") String channelId,
-            @Param("threadTs") String threadTs);
 
     @Query("""
         SELECT COUNT(m) FROM SlackMessage m JOIN SlackMonitoredChannel c

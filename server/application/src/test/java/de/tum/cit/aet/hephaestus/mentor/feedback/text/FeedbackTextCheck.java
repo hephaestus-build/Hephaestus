@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Main's feedback text policy for the texts of one review, for the composition evaluation. The case's cited quotes
- * supply links and counts, as the admitted results' quotes do in preparation.
+ * supply links, and its quotes and the observations of each text supply numbers, as in preparation.
  */
 public final class FeedbackTextCheck {
     private FeedbackTextCheck() {}
@@ -18,13 +18,13 @@ public final class FeedbackTextCheck {
      * {@code verified} holds the counts that the server computed from the review's own rows.
      */
     public static @Nullable FeedbackTextRefusedException refusal(
-            Map<String, String> textsByField, Collection<String> quotes, Set<String> verified) {
-        var policy = FeedbackTextPolicy.suppliedBy(quotes);
-        for (var text : textsByField.entrySet()) {
-            var rule = policy.broken(text.getValue(), verified);
-            if (rule != null)
-                return new FeedbackTextRefusedException(FeedbackDestination.ON_WORK, rule.name(), text.getKey());
-        }
-        return null;
+            Map<String, FeedbackTextPolicy.ComposedText> textsByField,
+            Collection<String> quotes,
+            Set<String> verified) {
+        var refusal = FeedbackTextPolicy.suppliedBy(quotes).refusal(textsByField, verified);
+        return refusal == null
+                ? null
+                : new FeedbackTextRefusedException(
+                        FeedbackDestination.ON_WORK, refusal.rule().name(), refusal.field(), refusal.kind());
     }
 }

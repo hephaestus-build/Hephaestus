@@ -2,14 +2,11 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -30,8 +28,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
+    /** A statement that the inspector refuses, and the tables that it does not see guarded. */
+    private record Report(String sql, Set<String> tables) {}
+
     private final WorkspaceScopedTables scopedTables = mock(WorkspaceScopedTables.class);
-    private final TenancyViolationReporter reporter = mock(TenancyViolationReporter.class);
+    private final List<Report> reported = new ArrayList<>();
     private final Counter parseFailureCounter = mock(Counter.class);
 
     /** Every table in these cases keys on {@code id}; a case that needs a collection key stubs it. */
@@ -54,7 +55,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     }
 
     private WorkspaceStatementInspector newInspector() {
-        return new WorkspaceStatementInspector(scopedTables, reporter, parseFailureCounter);
+        return new WorkspaceStatementInspector(
+                scopedTables, (sql, tables) -> reported.add(new Report(sql, tables)), parseFailureCounter);
     }
 
     // short-circuits
@@ -68,7 +70,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         try (TenancyBypass.Scope ignored = TenancyBypass.open("test")) {
             inspector.inspect("SELECT * FROM pull_request");
         }
-        verifyNoInteractions(reporter, scopedTables);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables);
     }
 
     @Test
@@ -77,7 +80,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         inspector.inspect(null);
         inspector.inspect("");
         inspector.inspect("   ");
-        verifyNoInteractions(reporter, scopedTables);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables);
     }
 
     @Test
@@ -85,7 +89,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "VALUES ('workspace_id')";
         newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of());
+        assertThat(reported).containsExactly(new Report(sql, Set.of()));
         verify(parseFailureCounter).increment();
     }
 
@@ -94,7 +98,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "EXPLAIN SELECT title FROM practice WHERE workspace_id = ?";
         newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of());
+        assertThat(reported).containsExactly(new Report(sql, Set.of()));
         verify(parseFailureCounter).increment();
     }
 
@@ -104,7 +108,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 .inspect(
                         "/* load practices */ -- workspace request\nSELECT title FROM practice WHERE workspace_id = ?");
 
-        verifyNoInteractions(reporter, parseFailureCounter);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(parseFailureCounter);
     }
 
     @Test
@@ -113,7 +118,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "INSERT INTO audit_fixture (title) VALUES ('" + text + "FROM practice') /* JOIN feedback */";
         newInspector().inspect(sql);
 
-        verifyNoInteractions(scopedTables, reporter, parseFailureCounter);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables, parseFailureCounter);
     }
 
     @Test
@@ -142,7 +148,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
         newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of());
+        assertThat(reported).containsExactly(new Report(sql, Set.of()));
         verify(parseFailureCounter).increment();
     }
 
@@ -152,14 +158,16 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void predicateMatchShortCircuitsParser() {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT * FROM pull_request WHERE workspace_id = ?");
-        verifyNoInteractions(reporter, scopedTables);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables);
     }
 
     @Test
     void inPredicateMatchShortCircuits() {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT * FROM pull_request WHERE workspace_id IN (?, ?)");
-        verifyNoInteractions(reporter, scopedTables);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables);
     }
 
     @Test
@@ -172,7 +180,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select wm.account_id, wm.workspace_id from membership wm "
                 + "where (wm.account_id, wm.workspace_id) in ((?,?))";
         inspector.inspect(sql);
-        verifyNoInteractions(reporter, scopedTables);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables);
     }
 
     // provider mirror tables (ADR 0077): the workspace must be bound, not only named
@@ -228,7 +237,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                         + " JOIN membership m ON m.workspace_id = w.id WHERE w.id = ?")) {
             inspector.inspect(sql);
         }
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -262,27 +271,27 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void shouldAcceptMirrorReadsByTheirSyncScope(String sql) {
         lenient().when(scopedTables.isScoped(anyString())).thenReturn(true);
         newInspector().inspect(sql);
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
     void shouldAcceptMirrorPrimaryKeyLoad() {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT r1_0.id, r1_0.name_with_owner FROM repository r1_0 WHERE r1_0.id = ?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
     void shouldKeepAcceptingAWorkspaceTableThatOnlyNamesItsWorkspaceColumn() {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("SELECT f.id FROM feedback f JOIN item i ON i.workspace_id = f.workspace_id");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     private void assertMirrorViolation(String sql, String mirror) {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of(mirror));
+        assertThat(reported).containsExactly(new Report(sql, Set.of(mirror)));
     }
 
     // load by a list of bound keys (ADR 0004 fast paths)
@@ -292,7 +301,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.name_with_owner from repository r1_0 where r1_0.id in (?,?)");
         inspector.inspect("select r1_0.id from repository r1_0 where r1_0.id in ( ? )");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -309,9 +318,10 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         for (String sql : statements) {
             inspector.inspect(sql);
         }
-        for (String sql : statements) {
-            verify(reporter).report(sql, Set.of("repository"));
-        }
+        assertThat(reported)
+                .containsExactlyElementsOf(statements.stream()
+                        .map(sql -> new Report(sql, Set.of("repository")))
+                        .toList());
     }
 
     // A request thread's stack is small, and a key list as long as the fast path reads must not overflow it.
@@ -344,7 +354,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = reviewKeyList(4_000);
         assertThat(sql).hasSizeLessThan(8192);
         onSmallStack(() -> newInspector().inspect(sql));
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -352,7 +362,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("review")).thenReturn(true);
         String sql = reviewKeyList(10_000);
         onSmallStack(() -> newInspector().inspect(sql));
-        verify(reporter).report(sql, Set.of("review"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("review")));
     }
 
     // load by the complete composite key (ADR 0004 fast paths)
@@ -372,7 +382,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in ((?,?))");
         inspector.inspect("select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.user_id, rr1_0.pull_request_id) in ((?, ?), (?, ?))");
-        verify(reporter, never()).report(any(), any());
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -382,14 +392,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in (" + "(?,?),".repeat(1_299) + "(?,?))";
         assertThat(sql).hasSizeLessThan(8192);
         onSmallStack(() -> inspector.inspect(sql));
-        verify(reporter, never()).report(any(), any());
+        assertThat(reported).isEmpty();
     }
 
     @Test
     void shouldReportALoadByPartOfTheCompositeKey() {
         String sql = "select rr1_0.review_state from " + REVIEWERS + " rr1_0 where (rr1_0.pull_request_id) in ((?))";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS));
+        assertThat(reported).containsExactly(new Report(sql, Set.of(REVIEWERS)));
     }
 
     @Test
@@ -397,7 +407,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id,rr1_0.review_state) in ((?,?,?))";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS));
+        assertThat(reported).containsExactly(new Report(sql, Set.of(REVIEWERS)));
     }
 
     @Test
@@ -405,7 +415,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in ((?,?)) or rr1_0.review_state=?";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS));
+        assertThat(reported).containsExactly(new Report(sql, Set.of(REVIEWERS)));
     }
 
     @Test
@@ -413,7 +423,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "select rr1_0.review_state from " + REVIEWERS
                 + " rr1_0 where (rr1_0.pull_request_id,rr1_0.user_id) in ((?,?),(?))";
         reviewerKeyInspector().inspect(sql);
-        verify(reporter).report(sql, Set.of(REVIEWERS));
+        assertThat(reported).containsExactly(new Report(sql, Set.of(REVIEWERS)));
     }
 
     // table extraction
@@ -423,7 +433,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("SELECT * FROM pull_request");
-        verify(reporter).report("SELECT * FROM pull_request", Set.of("pull_request"));
+        assertThat(reported).containsExactly(new Report("SELECT * FROM pull_request", Set.of("pull_request")));
     }
 
     @Test
@@ -431,7 +441,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("user")).thenReturn(false);
         inspector.inspect("SELECT * FROM \"user\"");
-        verify(reporter, never()).report(any(), any());
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -439,7 +449,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("SELECT * FROM public.pull_request");
-        verify(reporter).report("SELECT * FROM public.pull_request", Set.of("pull_request"));
+        assertThat(reported).containsExactly(new Report("SELECT * FROM public.pull_request", Set.of("pull_request")));
     }
 
     @Test
@@ -451,7 +461,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "SELECT pg_try_advisory_xact_lock(hashtext(CONCAT(?\\:\\:text, ':', LOWER(?))))";
         String returned = inspector.inspect(sql);
         assertThat(returned).isEqualTo(sql);
-        verify(reporter, never()).report(any(), any());
+        assertThat(reported).isEmpty();
     }
 
     // DML semantics
@@ -461,7 +471,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // The INSERT of bound values at flush time reads no workspace rows.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("insert into result (id, title, practice_id) values (?, ?, ?)");
-        verifyNoInteractions(reporter, scopedTables);
+        assertThat(reported).isEmpty();
+        verifyNoInteractions(scopedTables);
     }
 
     @ParameterizedTest
@@ -475,7 +486,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of("practice"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("practice")));
     }
 
     @Test
@@ -484,7 +495,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         newInspector().inspect(sql);
 
-        verify(reporter).report(sql, Set.of("practice"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("practice")));
     }
 
     @Test
@@ -495,14 +506,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // onto every repository.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("delete from practice where id=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
     void pkOnlyUpdateOnScopedTableIsAllowed() {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("update practice set name=?, updated_at=? where id=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -515,7 +526,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("delete from issue_blocking where blocked_issue_id=?");
         verify(scopedTables).isSingleKeyColumn("issue_blocking", "blocked_issue_id", true);
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -526,7 +537,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isManyToManyJoinTable("issue_label")).thenReturn(true);
         inspector.inspect("delete from issue_label where issue_id=? and label_id=?");
         inspector.inspect("DELETE FROM \"issue_label\" WHERE \"issue_id\"=? AND \"label_id\"=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -537,7 +548,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("feedback")).thenReturn(true);
         String sql = "delete from feedback where developer_id=? and review_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("feedback"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("feedback")));
     }
 
     @Test
@@ -551,7 +562,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "update issue_label set label_id=? where issue_id=? and label_id=?",
                 "delete from issue_label where issue_id=? and label_id=? and version=?")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("issue_label"));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("issue_label")));
         }
     }
 
@@ -560,7 +571,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // Hibernate appends "AND version = ?" to UPDATEs for entities with @Version.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("update notification_subscription set enabled=?,kind=?,version=? where id=? and version=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -570,7 +581,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("practice")).thenReturn(true);
         inspector.inspect("delete from practice where id=? and slug=?");
-        verify(reporter).report("delete from practice where id=? and slug=?", Set.of("practice"));
+        assertThat(reported)
+                .containsExactly(new Report("delete from practice where id=? and slug=?", Set.of("practice")));
     }
 
     @Test
@@ -580,7 +592,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.archived,r1_0.created_at,r1_0.html_url,r1_0.name "
                 + "from repository r1_0 where r1_0.id=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -591,7 +603,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 + "from repository r1_0 "
                 + "left join organization o1_0 on r1_0.organization_id=o1_0.id "
                 + "where r1_0.id=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -600,7 +612,9 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("select pr1_0.id from pull_request pr1_0 where pr1_0.state=?");
-        verify(reporter).report("select pr1_0.id from pull_request pr1_0 where pr1_0.state=?", Set.of("pull_request"));
+        assertThat(reported)
+                .containsExactly(new Report(
+                        "select pr1_0.id from pull_request pr1_0 where pr1_0.state=?", Set.of("pull_request")));
     }
 
     @Test
@@ -615,7 +629,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 + "join issue i1_1 on i1_0.issue_id=i1_1.id "
                 + "where i1_0.label_id=?");
         verify(scopedTables).isSingleKeyColumn("issue_label", "label_id", false);
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -625,7 +639,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.state from review_item r1_0 where r1_0.developer_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("review_item"));
     }
 
     @Test
@@ -633,7 +647,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("update review_item set state=? where developer_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("review_item"));
     }
 
     @Test
@@ -642,7 +656,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select l.name from label_catalog l, practice p where p.slug=l.name");
-        verify(reporter).report(any(), eq(Set.of("practice")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice"));
     }
 
     @Test
@@ -653,9 +667,9 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isSingleKeyColumn("review_item", "review_id", false)).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.state from review_item r1_0 where r1_0.review_id=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
         inspector.inspect("update review_item set state=? where review_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("review_item"));
     }
 
     @Test
@@ -663,7 +677,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id from review_item r1_0 where not r1_0.id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("review_item"));
     }
 
     @Test
@@ -671,7 +685,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("review_item")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id=? as mine,r1_0.state from review_item r1_0 where r1_0.developer_id=?");
-        verify(reporter).report(any(), eq(Set.of("review_item")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("review_item"));
     }
 
     @Test
@@ -680,7 +694,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("result")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select (select 1 from result r where r.id=?) as x, p.slug from practice p where p.slug=?");
-        verify(reporter).report(any(), eq(Set.of("practice", "result")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "result"));
     }
 
     @Test
@@ -689,7 +703,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect(
                 "select p.id from practice p where p.id=? union all select p.id from practice p where p.slug=?");
-        verify(reporter).report(any(), eq(Set.of("practice")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice"));
     }
 
     @Test
@@ -698,7 +712,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select p.id from practice p where p.slug = E'\\'' or true or p.slug = '' and p.id = ?");
         inspector.inspect("select p.id from practice p where p.slug = $$'$$ or true or p.slug = $$'$$ and p.id = ?");
-        verify(reporter, times(2)).report(any(), eq(Set.of("practice")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice"), Set.of("practice"));
     }
 
     @Test
@@ -707,7 +721,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("result")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select p.id from practice p where exists (select 1 from result p where p.id=?)");
-        verify(reporter).report(any(), eq(Set.of("practice", "result")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "result"));
     }
 
     @Test
@@ -718,10 +732,10 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "select distinct on (gc.author_email) gc.author_email as email, gc.sha as sha from git_commit gc"
                         + " where gc.repository_id = ? and gc.author_id is null";
         inspector.inspect(branch + " union all " + branch);
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
 
         inspector.inspect("select sub.email, sub.sha from (" + branch + ") sub");
-        verify(reporter).report(any(), eq(Set.of("git_commit")));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("git_commit"));
     }
 
     @Test
@@ -731,7 +745,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select c1_0.id,c1_0.body from issue_comment c1_0 where c1_0.issue_id=?");
         verify(scopedTables).isSingleKeyColumn("issue_comment", "issue_id", false);
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -745,7 +759,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         inspector.inspect("select l1_0.repository_id,l1_0.id,l1_0.color,l1_0.name "
                 + "from label l1_0 where l1_0.repository_id=any(?)");
         verify(scopedTables).isSingleKeyColumn("label", "repository_id", false);
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -756,7 +770,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("label")).thenReturn(true);
         String sql = "select l1_0.id from label l1_0 where l1_0.repository_id=any(?) or l1_0.color='ffffff'";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("label"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("label")));
     }
 
     @Test
@@ -766,7 +780,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         String sql = "select p1_0.id from practice p1_0 where p1_0.id=? or p1_0.hidden=false";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("practice"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("practice")));
     }
 
     @Test
@@ -777,7 +791,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // still the one keyed row, so it is tenancy-safe by construction.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select p1_0.id from practice p1_0 where p1_0.id=? and exists (select 1 from result" + " o)");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -791,7 +805,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         String sql = "select x from \"practice where y=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("practice"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("practice")));
     }
 
     @Test
@@ -802,7 +816,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         inspector.inspect("select pr1_0.id,pr1_0.body,pr1_0.title "
                 + "from issue pr1_0 "
                 + "where pr1_0.id=? and pr1_0.issue_type='PullRequest'");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     // composite primary keys: the mapping metamodel decides, never a naming convention
@@ -819,7 +833,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         inspector.inspect(
                 "update repository_collaborator set permission=? where repository_id=? and" + " \"user_id\"=?");
         inspector.inspect("delete from repository_collaborator where repository_id=? and user_id=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -829,7 +843,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         inspector.inspect("update repository_collaborator set permission=? where repository_id=? and"
                 + " user_id=? and version=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -847,7 +861,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "delete from repository_collaborator where repository_id=? and user_id in"
                         + " (select id from \"user\")")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
         }
     }
 
@@ -859,7 +873,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of());
         String sql = "update repository_collaborator set permission=? where repository_id=? and" + " user_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("repository_collaborator"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("repository_collaborator")));
     }
 
     @Test
@@ -870,7 +884,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("bad_practice")).thenReturn(true);
         when(scopedTables.primaryKeyColumns("bad_practice")).thenReturn(Set.of("code"));
         inspector.inspect("update bad_practice set title=? where code=?");
-        verifyNoInteractions(reporter);
+        assertThat(reported).isEmpty();
     }
 
     @Test
@@ -886,7 +900,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "update repository_collaborator set permission=? where repository_id=? and"
                         + " user_id=? -- and more")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
         }
     }
 
@@ -899,7 +913,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         String sql = "update repository_collaborator set permission=(select max(permission) from "
                 + "repository_collaborator) where repository_id=? and user_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("repository_collaborator"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("repository_collaborator")));
     }
 
     @Test
@@ -918,7 +932,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "update repository_collaborator set permission=coalesce(permission,?) where"
                         + " repository_id=? and user_id=?")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
         }
     }
 
@@ -934,7 +948,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                         + " repository_collaborator) then ? else ? end where"
                         + " repository_id=?")) {
             inspector.inspect(sql);
-            verify(reporter).report(sql, Set.of("repository_collaborator"));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
         }
     }
 
@@ -947,6 +961,6 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
         String sql = "delete from repository_collaborator where repository_id" + " ".repeat(9000) + "=? and user_id=?";
         inspector.inspect(sql);
-        verify(reporter).report(sql, Set.of("repository_collaborator"));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("repository_collaborator")));
     }
 }

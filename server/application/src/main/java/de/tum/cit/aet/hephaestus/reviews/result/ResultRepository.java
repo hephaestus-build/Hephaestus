@@ -130,6 +130,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
+    /** Whom the review's Not met results are about. A result can name nobody. */
+    @Query(value = """
+        SELECT r.person_account_id FROM result r
+        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.outcome = 'NOT_MET'
+          AND r.person_account_id IS NOT NULL
+        """, nativeQuery = true)
+    List<Long> findPeopleOfNotMet(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** The item's results that {@link #findForStaff} finds, newest first. */
     @Query(value = """
         SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND\s""" + TeamAudience.STAFF_RESULT + """

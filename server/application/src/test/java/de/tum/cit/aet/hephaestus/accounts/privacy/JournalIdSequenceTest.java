@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchSubjectReference;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,7 +17,7 @@ class JournalIdSequenceTest {
 
     @Test
     void shouldFindEveryWholeNumberIdThatAFactNames() {
-        Map<String, Object> refs = Map.of(
+        Map<String, Object> refs = new HashMap<>(Map.of(
                 "accountId", 1L,
                 "workspaceId", 2L,
                 "connectionId", 3L,
@@ -25,8 +26,9 @@ class JournalIdSequenceTest {
                 "itemId", 6L,
                 "messageId", 7L,
                 "consentId", 8L,
-                "nativeId", 900L,
-                "entryId", UUID.randomUUID());
+                "loginProviderId", 9L,
+                "nativeId", 900L));
+        refs.put("entryId", UUID.randomUUID());
 
         assertThat(named(refs))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -37,7 +39,8 @@ class JournalIdSequenceTest {
                         JournalIdSequence.REPOSITORY_MONITOR, 5L,
                         JournalIdSequence.ITEM, 6L,
                         JournalIdSequence.SLACK_MESSAGE, 7L,
-                        JournalIdSequence.CONSENT_DECISION, 8L));
+                        JournalIdSequence.CONSENT_DECISION, 8L,
+                        JournalIdSequence.LOGIN_PROVIDER, 9L));
     }
 
     @Test
@@ -55,6 +58,13 @@ class JournalIdSequenceTest {
                         JournalIdSequence.WORKSPACE, 2L,
                         JournalIdSequence.ACCOUNT, 41L,
                         JournalIdSequence.CONSENT_DECISION, 17L));
+    }
+
+    @Test
+    void shouldFindTheHighestConnectionThatAnErasedNamespaceLists() {
+        assertThat(named(Map.of("workspaceId", 2L, "connectionIds", List.of(12L, 11L))))
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of(JournalIdSequence.WORKSPACE, 2L, JournalIdSequence.CONNECTION, 12L));
     }
 
     @Test

@@ -45,6 +45,7 @@ public class ConnectionUpkeep {
     private final TokenRenewer tokens;
     private final SharedTokens sharedTokens;
     private final WebhookRegistrar registrar;
+    private final ConnectionProblemService problems;
     private final StoredConnectionQuery connections;
     private final ActiveWorkspaceIds workspaces;
     private final ProviderChangesQuery providerChanges;
@@ -70,9 +71,20 @@ public class ConnectionUpkeep {
     /**
      * A new credential can end what kept a webhook from its registration, or what kept the stored one from showing the
      * address of this instance. If this check is lost, {@link #checkMissing} does it.
+     *
+     * <p>If the old credential stopped the syncs, one sync reads what was missed. It starts after this check, because a
+     * change before the new webhook delivers reaches only a sync. A webhook that is confirmed later ends a gap of its
+     * own.
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
+        // The provider gets no request of a suspended workspace, so no sync can run there.
+        boolean syncFollows = event.endedProblem() != null && workspaces.isActive(event.workspaceId());
+        checkWebhooks(event, syncFollows);
+        if (syncFollows) problems.reportRestoredAccess(event.connectionId(), event.workspaceId());
+    }
+
+    private void checkWebhooks(ConnectionCredentialsReplacedEvent event, boolean syncFollows) {
         boolean undecided = instanceWebhooks.isUndecided();
         if (!undecided && !providerChanges.providerChangesAllowed()) return;
         long workspaceId = event.workspaceId();
@@ -81,7 +93,10 @@ public class ConnectionUpkeep {
                 if (setup.kind() == event.kind()
                         && setup.isConfigured()
                         && (undecided || registrar.isDueAgain(workspaceId, setup))) {
-                    check(workspaceId, setup, undecided, START_WAIT);
+                    warnUnlessComplete(
+                            workspaceId,
+                            setup,
+                            registrar.check(workspaceId, setup, undecided, START_WAIT, syncFollows));
                 }
             }
         } catch (RuntimeException failure) {
@@ -179,7 +194,10 @@ public class ConnectionUpkeep {
     }
 
     private void check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait) {
-        Outcome outcome = registrar.check(workspaceId, setup, readBack, wait);
+        warnUnlessComplete(workspaceId, setup, registrar.check(workspaceId, setup, readBack, wait));
+    }
+
+    private static void warnUnlessComplete(long workspaceId, WebhookSetup setup, Outcome outcome) {
         if (outcome != Outcome.COMPLETE && outcome != Outcome.NOT_USABLE) {
             log.warn("Webhooks not complete: workspaceId={}, kind={}, outcome={}", workspaceId, setup.kind(), outcome);
         }

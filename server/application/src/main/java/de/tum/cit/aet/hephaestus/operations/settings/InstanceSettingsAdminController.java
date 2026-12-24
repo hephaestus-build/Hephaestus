@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
+import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -91,6 +92,9 @@ public class InstanceSettingsAdminController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
+    @EarlierPasskeyCheckSuffices(
+            reason = "turning silent mode on is the emergency brake; turning it off asks for a new passkey check in"
+                    + " InstanceSettingsService.releaseSilentMode")
     @RecentSignInExempt(
             reason = "turning silent mode on is the emergency brake, and a sign-in prompt would delay it;"
                     + " turning it off asks in InstanceSettingsService.releaseSilentMode")

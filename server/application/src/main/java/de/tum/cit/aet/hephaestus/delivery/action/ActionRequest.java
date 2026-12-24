@@ -70,7 +70,7 @@ public record ActionRequest(
             case REVIEW_COMMAND_REPLY -> "reply";
             case EMAIL -> "email";
             case DELIVER_FEEDBACK, EDIT_FEEDBACK -> "work";
-            case SLACK_POST, SLACK_REPLY_DELETE -> "slack";
+            case SLACK_POST, SLACK_REPLY_DELETE, SLACK_ANSWER_DELETE -> "slack";
             case SLACK_NOTICE -> "notify";
             case MENTOR_EFFECT, FILE_ISSUE, TRANSFER_ISSUE, CLEANUP_ISSUE, PUBLISH_REPORT, RESOLVE_FEEDBACK_THREAD ->
                 "task";

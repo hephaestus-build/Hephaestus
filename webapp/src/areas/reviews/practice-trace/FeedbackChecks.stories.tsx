@@ -12,11 +12,7 @@ const allowedCheck: FeedbackCheck = {
 	...deniedFeedbackCheck,
 	allowed: true,
 	reason: null,
-	facts: {
-		...deniedFeedbackCheck.facts,
-		evaluatedRolloutRevision: deniedFeedbackCheck.facts.admittedRolloutRevision,
-		currentVersion: true,
-	},
+	facts: { ...deniedFeedbackCheck.facts, currentVersion: true },
 };
 
 const outOfScopeCheck: FeedbackCheck = {
@@ -42,7 +38,9 @@ export const Stopped = meta.story({
 		await openCheck(canvas, /Final send/u);
 		await expect(canvas.getByText("Stopped")).toBeVisible();
 		await expect(
-			await canvas.findByText("Admitted under workspace settings 4, checked against 5"),
+			await canvas.findByText(
+				"The work or the practice changed before this feedback could be posted.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByText("Reviewed version is current").nextSibling).toHaveTextContent(
 			"no",
@@ -56,7 +54,7 @@ export const Allowed = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Feedback checks" })).toBeVisible();
 		await openCheck(canvas, /Final send/u);
 		await expect(canvas.getByText("Allowed")).toBeVisible();
-		await expect(await canvas.findByText("Workspace settings 4")).toBeVisible();
+		await expect(await canvas.findByText("In review scope")).toBeVisible();
 	},
 });
 
@@ -119,16 +117,7 @@ export const NoChecks = meta.story({
 
 export const Reflow = meta.story({
 	args: {
-		checks: [
-			{
-				...outOfScopeCheck,
-				facts: {
-					...outOfScopeCheck.facts,
-					admittedRolloutRevision:
-						"9007199254740991900719925474099190071992547409919007199254740991",
-				},
-			},
-		],
+		checks: [outOfScopeCheck],
 	},
 	parameters: {
 		chromatic: { viewports: [320] },

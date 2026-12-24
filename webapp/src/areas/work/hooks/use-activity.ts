@@ -1,5 +1,11 @@
-import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import {
+	hashKey,
+	skipToken,
+	useInfiniteQuery,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import {
 	getActivityFacetsOptions,
@@ -7,23 +13,26 @@ import {
 	getActivityPeopleQueryKey,
 	getActivityPersonQueryKey,
 	getActivityPersonWorkInfiniteQueryKey,
-	getActivityPersonWorkQueryKey,
+	getActivityPersonWorkListQueryKey,
 	getActivityWorkInfiniteQueryKey,
-	getActivityWorkQueryKey,
+	getActivityWorkListQueryKey,
 	getOpenWorkOptions,
 	getWorkspaceSyncProgressOptions,
 	getOwnActivityQueryKey,
 	getOwnActivityWorkInfiniteQueryKey,
-	getOwnActivityWorkQueryKey,
+	getOwnActivityWorkListQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import {
 	getActivityPerson,
 	getOwnActivity,
 	getActivityPersonWork,
+	getActivityPersonWorkList,
 	getOwnActivityWork,
+	getOwnActivityWorkList,
 	getActivityWork,
+	getActivityWorkList,
 } from "@/api/sdk.gen";
-import type { ActivityPeople, ActivityWork } from "@/api/types.gen";
+import type { ActivityPeople } from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
 import type { ActivityKind } from "@/areas/work/activity/activity-kind-defs";
 import {
@@ -35,11 +44,13 @@ import {
 import { overviewOf, tallyOf } from "@/areas/work/activity/activity-tally";
 import type { ActivityPeopleState } from "@/areas/work/activity/ActivityPeopleTable";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
+import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
-import { workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
+import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
 import { panelState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { copyRichText } from "@/lib/clipboard";
+import { browserTimeZone } from "@/lib/dates";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
@@ -63,9 +74,6 @@ interface ActivityRequest extends ActivityScope {
 
 /** The page size the timeline reads a page at a time; the server's own default. */
 const WORK_PAGE_SIZE = 30;
-
-/** The largest page the server serves, for reading the rest of a timeline at once to copy it. */
-const COPY_PAGE_SIZE = 100;
 
 const firstCursor: string | undefined = undefined;
 
@@ -257,11 +265,6 @@ type ActivityWorkRequest = ActivityRequest &
 		};
 	};
 
-/**
- * The timeline, one piece of work per row, newest first, a page at a time — and a copy of all of
- * it: what is loaded, then the rest of the period read at the server's largest page size, as
- * Markdown and HTML.
- */
 const SYNC_PROGRESS_POLL_MS = 30_000;
 
 /**
@@ -301,7 +304,12 @@ export function useWorkspaceSyncing(workspaceSlug: string, enabled: boolean): bo
 	return syncing;
 }
 
-export function useActivityWork({
+/**
+ * The whole range as text to copy. It is read when the dialog opens, in one response that holds all
+ * of it or, above the server's limit, none of it. An earlier opening's text never stands in, since
+ * what the dialog shows is what is copied.
+ */
+function useWorkCopy({
 	userId,
 	own = false,
 	workspace = false,
@@ -309,18 +317,100 @@ export function useActivityWork({
 	copy,
 	enabled = true,
 	...scope
-}: ActivityWorkRequest): ActivityWorkLogState {
-	const { workspaceSlug, team, repo, period } = scope;
-	const queryClient = useQueryClient();
-	const filter = { ...scopeQuery(scope), kinds: kinds && [...kinds] };
+}: ActivityWorkRequest): CopyWorkActionProps {
+	const { workspaceSlug, period } = scope;
+	const [openFor, setOpenFor] = useState<string>();
+	const subjectKnown = own || workspace || userId !== undefined;
+	const query = { ...scopeQuery(scope), kinds: kinds && [...kinds] };
+	const options = (() => {
+		if (userId !== undefined) {
+			const request = { path: { workspaceSlug, userId }, query };
+			return {
+				queryKey: getActivityPersonWorkListQueryKey(request),
+				queryFn: async ({ signal }: { signal: AbortSignal }) => {
+					const { data } = await getActivityPersonWorkList({
+						...request,
+						signal,
+						throwOnError: true,
+					});
+					return data;
+				},
+			};
+		}
+		const request = { path: { workspaceSlug }, query };
+		if (workspace) {
+			return {
+				queryKey: getActivityWorkListQueryKey(request),
+				queryFn: async ({ signal }: { signal: AbortSignal }) => {
+					const { data } = await getActivityWorkList({ ...request, signal, throwOnError: true });
+					return data;
+				},
+			};
+		}
+		return {
+			queryKey: getOwnActivityWorkListQueryKey(request),
+			queryFn: async ({ signal }: { signal: AbortSignal }) => {
+				const { data } = await getOwnActivityWorkList({ ...request, signal, throwOnError: true });
+				return data;
+			},
+		};
+	})();
+	const subject = enabled && subjectKnown ? hashKey(options.queryKey) : undefined;
+	// Back closes or changes the level under an open dialog. The next level starts with it closed.
+	if (openFor !== undefined && openFor !== subject) {
+		setOpenFor(undefined);
+	}
+	const open = openFor !== undefined && openFor === subject;
+	const list = useQuery({
+		...options,
+		enabled: open,
+		staleTime: 0,
+		refetchOnWindowFocus: false,
+	});
+	useQueryReadRefusal(options.queryKey, list.isError, list.error);
+	return {
+		open,
+		onOpenChange: (next) => setOpenFor(next ? subject : undefined),
+		state: panelState(list, (data): WorkCopyState => {
+			if (list.isFetching) {
+				return { status: "loading" };
+			}
+			if (data.tooLong) {
+				return { status: "tooLong" };
+			}
+			return {
+				status: "ready",
+				copy: workLogMarkdown(data.content, {
+					title: `${copy.title}, ${periodDays(period, data.to)}`,
+					provider: copy.providerType,
+					people: copy.people,
+					timeZone: browserTimeZone(),
+					coverage: data.coverage,
+				}),
+			};
+		}),
+		onCopy: (content) => {
+			void copyRichText(content, `Copied ${itemCount(content.count)}`).then((copied) => {
+				if (copied) {
+					setOpenFor(undefined);
+				}
+			});
+		},
+	};
+}
+
+/** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */
+export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState {
+	const { userId, own = false, workspace = false, kinds, enabled = true } = work;
+	const { workspaceSlug, team, repo } = work;
+	const copy = useWorkCopy(work);
+	const filter = { ...scopeQuery(work), kinds: kinds && [...kinds] };
 	const path = { workspaceSlug, ...(userId === undefined ? {} : { userId }) };
 	const request = { path, query: { ...filter, size: WORK_PAGE_SIZE } };
 	const subjectKnown = own || workspace || userId !== undefined;
 	const reader = (() => {
 		if (own || !subjectKnown) {
 			return {
-				key: (query: typeof request.query & { cursor?: string }) =>
-					getOwnActivityWorkQueryKey({ path, query }),
 				infiniteKey: getOwnActivityWorkInfiniteQueryKey(request),
 				read: async (query: typeof request.query & { cursor?: string }, signal?: AbortSignal) =>
 					getOwnActivityWork({ path, query, signal, throwOnError: true }),
@@ -329,16 +419,12 @@ export function useActivityWork({
 		if (userId !== undefined) {
 			const personPath = { workspaceSlug, userId };
 			return {
-				key: (query: typeof request.query & { cursor?: string }) =>
-					getActivityPersonWorkQueryKey({ path: personPath, query }),
 				infiniteKey: getActivityPersonWorkInfiniteQueryKey({ ...request, path: personPath }),
 				read: async (query: typeof request.query & { cursor?: string }, signal?: AbortSignal) =>
 					getActivityPersonWork({ path: personPath, query, signal, throwOnError: true }),
 			};
 		}
 		return {
-			key: (query: typeof request.query & { cursor?: string }) =>
-				getActivityWorkQueryKey({ path, query }),
 			infiniteKey: getActivityWorkInfiniteQueryKey(request),
 			read: async (query: typeof request.query & { cursor?: string }, signal?: AbortSignal) =>
 				getActivityWork({ path, query, signal, throwOnError: true }),
@@ -372,42 +458,6 @@ export function useActivityWork({
 			loadedPages(query.data).every((page) => page.content.length === 0),
 	);
 
-	const everything = async (): Promise<ActivityWork[]> => {
-		// A placeholder is the previous period's timeline, so a copy of this period starts over.
-		const pages = query.isPlaceholderData ? [] : loadedPages(query.data);
-		const items = pages.flatMap((page) => page.content);
-		// `null` asks for the first page; `undefined` is past the last one.
-		let cursor: string | null | undefined = pages.length === 0 ? null : pages.at(-1)?.nextCursor;
-		while (cursor !== undefined) {
-			const pageRequest = { ...filter, cursor: cursor ?? undefined, size: COPY_PAGE_SIZE };
-			const page = await queryClient.query({
-				queryKey: reader.key(pageRequest),
-				retry: false,
-				queryFn: async ({ signal }) => {
-					const { data } = await reader.read(pageRequest, signal);
-					return data;
-				},
-			});
-			items.push(...page.content);
-			cursor = page.nextCursor;
-		}
-		return items;
-	};
-
-	// The server carries the period's end in its cursor, so the pages a copy walks end where the
-	// first one did; the heading names the days up to the press.
-	const onCopy = async () =>
-		copyRichText(
-			everything().then((items) =>
-				workLogMarkdown(items, {
-					title: `${copy.title}, ${periodDays(period, new Date())}`,
-					provider: copy.providerType,
-					people: copy.people,
-				}),
-			),
-			({ count }) => `Copied ${count} ${count === 1 ? "item" : "items"} as Markdown`,
-		);
-
 	const pausedNextPage = usePausedNextPage(reader.infiniteKey, query.fetchStatus);
 	if (!enabled || !subjectKnown) {
 		return { status: "loading" };
@@ -417,7 +467,7 @@ export function useActivityWork({
 		(pages) => ({
 			items: pages.flatMap((page) => page.content),
 			stale: query.isPlaceholderData,
-			onCopy,
+			copy,
 			syncing,
 		}),
 		pausedNextPage,

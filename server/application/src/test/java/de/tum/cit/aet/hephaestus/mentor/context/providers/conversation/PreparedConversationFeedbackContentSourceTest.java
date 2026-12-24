@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -20,12 +22,74 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
     private static final HistoryCustody CUSTODY = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+
+    private final ProblemAnswers answers = mock(ProblemAnswers.class);
+
+    /** The answer can be on the practice-page card, while the piece about the same problem still waits. */
+    @Test
+    void shouldNeitherListNorCountAPieceAboutAnAnsweredProblem() {
+        var query = mock(FeedbackHistoryQuery.class);
+        var copies = mock(HistoryCopies.class);
+        UUID answered = UUID.randomUUID();
+        UUID open = UUID.randomUUID();
+        var setAside = ready("The answered point", List.of(answered));
+        var waiting = ready("The open point", List.of(open));
+        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(setAside, waiting));
+        when(answers.answeredNow(1L, 5L, List.of(answered, open)))
+                .thenReturn(Map.of(answered, FeedbackResolution.DISAGREE));
+        var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
+        when(copies.of(CUSTODY)).thenReturn(custody);
+        when(copies.record(custody)).thenReturn(true);
+        var mapper = new JsonMapper();
+        var files = new LinkedHashMap<String, byte[]>();
+        new PreparedConversationFeedbackContentSource(
+                        query, answers, copies, mock(ConversationConsentGate.class), mapper)
+                .contribute(
+                        new ConversationContextRequest(
+                                1, 5, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
+                        files);
+
+        var document = mapper.readTree(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY));
+
+        assertThat(document.path("waiting").asInt()).isEqualTo(1);
+        assertThat(document.path("preparedConversationFeedback"))
+                .extracting(row -> row.path("body").asString())
+                .containsExactly("The open point");
+    }
+
+    private static FeedbackHistoryEntry ready(String body, List<UUID> problemIds) {
+        return new FeedbackHistoryEntry(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                2L,
+                5,
+                FeedbackDestination.CONVERSATION,
+                FeedbackState.READY,
+                body,
+                Instant.EPOCH,
+                null,
+                List.of(),
+                problemIds,
+                List.of(),
+                null,
+                null,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                true,
+                null,
+                true,
+                true,
+                null);
+    }
 
     @Test
     void shouldStageUnboundAndOwnConversationBriefsAndExcludeAnotherConversationsCopy() {
@@ -113,7 +177,8 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(custody)).thenReturn(true);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
-        new PreparedConversationFeedbackContentSource(query, copies, mock(ConversationConsentGate.class), mapper)
+        new PreparedConversationFeedbackContentSource(
+                        query, answers, copies, mock(ConversationConsentGate.class), mapper)
                 .contribute(
                         new ConversationContextRequest(
                                 1, 5, thread, null, Access.FULL, ConversationContextRequest.Sources.NONE),
@@ -168,7 +233,8 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(custody)).thenReturn(true);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
-        new PreparedConversationFeedbackContentSource(query, copies, mock(ConversationConsentGate.class), mapper)
+        new PreparedConversationFeedbackContentSource(
+                        query, answers, copies, mock(ConversationConsentGate.class), mapper)
                 .contribute(
                         new ConversationContextRequest(
                                 1, 5, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
@@ -193,7 +259,8 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(incomplete)).thenReturn(false);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
-        new PreparedConversationFeedbackContentSource(query, copies, mock(ConversationConsentGate.class), mapper)
+        new PreparedConversationFeedbackContentSource(
+                        query, answers, copies, mock(ConversationConsentGate.class), mapper)
                 .contribute(
                         new ConversationContextRequest(
                                 1, 5, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),

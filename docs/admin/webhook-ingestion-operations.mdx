@@ -191,7 +191,7 @@ The column `state` of `provider_event` and the label `state` of `integration_inb
 | --- | --- |
 | `QUEUED` | The event waits for its first attempt, a retry, a replay or a new credential. |
 | `LEASED` | One server handles the event and holds its lease. |
-| `DONE` | The handling ended or the message of the event was deleted, and no server handles the event again. |
+| `DONE` | The handling ended or the message of the event was deleted, and no server handles the event again. The payload has no content, except for a Slack direct message with a request that the mentor opened. |
 | `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
 
 ## When an event waits for a handler
@@ -230,7 +230,11 @@ The event also holds later events for the same resource in the queue.
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
-Plan PostgreSQL space for 3 days of webhook traffic, plus the failed events of 30 days.
+A handled event keeps its row but not its payload, so you cannot see its content. Only a Slack direct message with a request that the mentor opened keeps its text.
+A failed event keeps its payload for the replay.
+
+Plan PostgreSQL space for the rows of 3 days, for the failed events of 30 days and for the events that wait.
+PostgreSQL uses the space of an emptied payload again after a vacuum of the table.
 
 One server deletes the ended events and the events that waited too long every hour.
 If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. The same is true for an issue, a comment or a repository in GitHub, and in a suspended workspace.

@@ -36,6 +36,7 @@ public enum FeedbackStopReason {
     FEEDBACK_ON_REQUEST,
     WORKSPACE_DISABLED,
     WORKSPACE_DELIVERY_PAUSED,
+    /** History only: some review setting changed after the review started. No code writes it, and old rows keep it. */
     STALE_ROLLOUT_REVISION,
     OUTSIDE_CURRENT_SCOPE,
     /** History only: Approve first ended, so nothing writes it. Stored rows keep it. */

@@ -211,6 +211,31 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         }
 
         @Test
+        void shouldCountAMergeByItsTimeAlsoWithoutTheFlag() {
+            PullRequest merged = asking(gitLab, null);
+            merged.setAuthor(gitLab.reader());
+            merged.setState(Issue.State.CLOSED);
+            merged.setMergedAt(Instant.now().minus(Duration.ofDays(1)));
+            pullRequestRepository.save(merged);
+            PullRequest closed = asking(gitLab, null);
+            closed.setAuthor(gitLab.reader());
+            closed.setState(Issue.State.CLOSED);
+            closed.setClosedAt(Instant.now().minus(Duration.ofDays(1)));
+            pullRequestRepository.save(closed);
+
+            Instant now = Instant.now();
+            assertThat(work.fetchUserCounts(
+                                    gitLab.scope().getId(),
+                                    memberships.accountIdForUser(gitLab.reader().getId()),
+                                    now.minus(Duration.ofDays(14)),
+                                    now.minus(Duration.ofDays(7)),
+                                    now)
+                            .orElseThrow()
+                            .mergedThisWeek())
+                    .isEqualTo(1);
+        }
+
+        @Test
         void shouldResolveAccountIdentitiesInsteadOfTreatingAccountIdsAsProviderActors() {
             var unlinked = accounts.saveAndFlush(new Account("No provider identity"));
             long unlinkedId = Objects.requireNonNull(unlinked.getId());

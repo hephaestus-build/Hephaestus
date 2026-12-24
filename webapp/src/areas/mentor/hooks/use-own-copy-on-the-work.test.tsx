@@ -1,11 +1,18 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
-import { getFeedbackCardQueryKey } from "@/api/@tanstack/react-query.gen";
-import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
+import {
+	getFeedbackCardQueryKey,
+	getOwnPracticePageFeedbackOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { CopyCommandChoice } from "@/areas/mentor/feedback/copy-commands";
+import {
+	useFollowClosedCopy,
+	useOwnCopyOnTheWork,
+} from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 
@@ -103,12 +110,41 @@ function newClient() {
 	});
 }
 
+function wrapperOf(client: QueryClient) {
+	return function Wrapper({ children }: { children: ReactNode }) {
+		return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+	};
+}
+
 function mount(client: QueryClient, feedbackId = "feedback-1") {
-	return renderHook(() => useOwnCopyOnTheWork("acme", feedbackId), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	return renderHook(() => useOwnCopyOnTheWork("acme", feedbackId), { wrapper: wrapperOf(client) });
+}
+
+/** Mounts the page's own read, whose summary of the copy a closed card shows. */
+async function mountPage(client: QueryClient) {
+	const page = { copyState: "POSTED", reads: 0 };
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () => {
+			page.reads += 1;
+			return HttpResponse.json([
+				{
+					kind: "COPY_ONLY",
+					id: "feedback-1",
+					item: posted.item,
+					preparedAt: "2026-12-01T09:00:00Z",
+					copy: { state: page.copyState, deadline: null },
+				},
+			]);
+		}),
+	);
+	const { result } = renderHook(
+		() => useQuery(getOwnPracticePageFeedbackOptions({ path: { workspaceSlug: "acme" } })),
+		{ wrapper: wrapperOf(client) },
+	);
+	const shows = async (state: string) =>
+		waitFor(() => expect(result.current.data?.[0]?.copy?.state).toBe(state));
+	await shows("POSTED");
+	return { page, shows };
 }
 
 afterEach(() => {
@@ -134,6 +170,25 @@ describe("useOwnCopyOnTheWork", () => {
 			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
 		});
 		await waitFor(() => expect(wire.posts).toHaveLength(2));
+	});
+
+	it.each<CopyCommandChoice>([
+		{ command: "WITHDRAW" },
+		{ command: "POST_EXACT" },
+		{ command: "REQUEST_NEW_COPY" },
+		{ command: "EXCLUDE_PROBLEM", problemId: "problem-1" },
+		{ command: "INCLUDE_PROBLEM", problemId: "problem-1" },
+	])("sends $command as the person confirmed it", async (choice) => {
+		const wire = serve();
+		const { result } = mount(newClient());
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+
+		act(() => {
+			result.current?.onConfirm(choice, "rev-7");
+		});
+
+		await waitFor(() => expect(wire.posts).toHaveLength(1));
+		expect(wire.posts).toMatchObject([{ ...choice, revision: "rev-7" }]);
 	});
 
 	it("sends one confirmation across two views of a card, one of which is gone", async () => {
@@ -910,5 +965,53 @@ describe("useOwnCopyOnTheWork", () => {
 
 		await waitFor(() => expect(client.isFetching()).toBe(0));
 		expect(second.result.current?.state).toMatchObject({ copy: { copyState: "WITHDRAWN" } });
+	});
+
+	it("reads the page again when a card read shows that the copy moved on, and only then", async () => {
+		const wire = serve();
+		const client = newClient();
+		const { page, shows } = await mountPage(client);
+		const { result } = mount(client);
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+		await waitFor(() => expect(client.isFetching()).toBe(0));
+		expect(page.reads).toBe(1);
+
+		wire.cards.set("feedback-1", withdrawn);
+		page.copyState = "WITHDRAWN";
+		await act(async () => client.invalidateQueries({ queryKey: cardKey }));
+
+		await shows("WITHDRAWN");
+		expect(page.reads).toBe(2);
+	});
+});
+
+describe("useFollowClosedCopy", () => {
+	it("reads the page again, and no card, when a command settles after the reader closed the copy", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const wire = serve();
+		wire.commandAnswer = () => HttpResponse.json(command("PENDING"));
+		const client = newClient();
+		const { page, shows } = await mountPage(client);
+		const open = mount(client);
+		await waitFor(() => expect(open.result.current?.state.status).toBe("ready"));
+		act(() => {
+			open.result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+		await waitFor(() => expect(client.isMutating()).toBe(0));
+		open.unmount();
+		await waitFor(() => expect(client.isFetching()).toBe(0));
+		const cardReads = wire.cardReads.length;
+		const { commandReads } = wire;
+
+		renderHook(() => useFollowClosedCopy("acme", "feedback-1"), { wrapper: wrapperOf(client) });
+		await waitFor(() => expect(wire.commandReads).toBeGreaterThan(commandReads));
+		expect(page.reads).toBe(1);
+
+		page.copyState = "WITHDRAWN";
+		wire.commandAnswer = () =>
+			HttpResponse.json(command("DONE", { settledAt: "2026-12-01T12:00:05Z" }));
+		await act(async () => vi.advanceTimersByTimeAsync(2000));
+		await shows("WITHDRAWN");
+		expect(wire.cardReads).toHaveLength(cardReads);
 	});
 });

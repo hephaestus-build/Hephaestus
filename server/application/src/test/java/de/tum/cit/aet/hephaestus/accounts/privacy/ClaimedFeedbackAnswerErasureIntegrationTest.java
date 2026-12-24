@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -34,7 +36,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -127,6 +134,21 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private SlackChannelErasure channels;
 
+    @Autowired
+    private RestoredCollectionErasures collections;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineDocumentErasure erasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
+
     private record ClaimedInAChannel(String channel, ConversationTurn turn, UUID feedback) {}
 
     private Workspace workspace;
@@ -196,31 +218,40 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
     }
 
-    /** How the source of the result behind the feedback leaves the workspace, and whether the answers go with it. */
+    /**
+     * How the source of the result behind the feedback leaves the workspace, and whether the result and the answers go
+     * with it.
+     */
     enum Withdrawal {
-        CODE_HOST_DISCONNECT("scm.pull_request", true),
-        OUTLINE_DISCONNECT("docs.document", true),
-        SLACK_DISCONNECT("chat.thread", true),
-        SLACK_CHANNEL_ERASURE("chat.thread", true),
-        SLACK_RETENTION("chat.thread", false);
+        CODE_HOST_DISCONNECT("scm.pull_request", true, true),
+        OUTLINE_DISCONNECT("docs.document", true, true),
+        SLACK_DISCONNECT("chat.thread", true, true),
+        SLACK_CHANNEL_ERASURE("chat.thread", true, true),
+        SLACK_RETENTION("chat.thread", true, false),
+        OUTLINE_COLLECTION_REMOVAL("docs.document", true, true),
+        OUTLINE_DELETION("docs.document", false, false),
+        ITEM_TOO_OLD("docs.document", true, false);
 
         final String kind;
+        final boolean takesResult;
         final boolean erases;
 
-        Withdrawal(String kind, boolean erases) {
+        Withdrawal(String kind, boolean takesResult, boolean erases) {
             this.kind = kind;
+            this.takesResult = takesResult;
             this.erases = erases;
         }
     }
 
     /**
      * #5278: a source withdrawal deletes the result behind feedback that a conversation showed. The message that showed
-     * it and a later answer whose basis read that message go with it. A retention keeps them: each has its own.
+     * it and a later answer whose basis read that message go with it. A retention keeps them: each has its own. A
+     * document that Outline deleted keeps its result, and so its answers.
      */
     @ParameterizedTest
     @EnumSource(Withdrawal.class)
     void shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn(Withdrawal withdrawal) {
-        long source = SOURCE.incrementAndGet();
+        long source = source(withdrawal);
         var work = modelFixtures.work(workspace, "withdrawn-" + source, withdrawal.kind, source);
         Result withdrawn = modelFixtures.result(work, teammate, "Withdrawn result");
         ConversationTurn showing = attempt(ConversationTurn.Surface.APP);
@@ -242,7 +273,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         withdraw(withdrawal, source);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
-                .isZero();
+                .isEqualTo(withdrawal.takesResult ? 0 : 1);
         if (withdrawal.erases) {
             assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertRedacted);
             assertThat(answers(followUp)).hasSize(1).allSatisfy(this::assertRedacted);
@@ -262,7 +293,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     @ParameterizedTest
     @EnumSource(Withdrawal.class)
     void shouldWithdrawTheSourceOfFeedbackWhoseSlackReplySlackDidNotConfirm(Withdrawal withdrawal) {
-        long source = SOURCE.incrementAndGet();
+        long source = source(withdrawal);
         var work = modelFixtures.work(workspace, "unconfirmed-" + source, withdrawal.kind, source);
         Result withdrawn = modelFixtures.result(work, teammate, "Withdrawn result");
         ConversationTurn showing = attempt(ConversationTurn.Surface.SLACK);
@@ -282,9 +313,9 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         withdraw(withdrawal, source);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
-                .isZero();
+                .isEqualTo(withdrawal.takesResult ? 0 : 1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE id=?", Long.class, feedback))
-                .isZero();
+                .isEqualTo(withdrawal.takesResult ? 0 : 1);
         if (withdrawal.erases) {
             assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertRedacted);
             assertNoEntryHoldsTheWordsAndTheQuestionsStay();
@@ -302,7 +333,26 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
             case SLACK_DISCONNECT -> disconnect(ws, IntegrationKind.SLACK);
             case SLACK_CHANNEL_ERASURE -> underTheFence(ws, () -> slack.eraseForThreads(ws, List.of(source)));
             case SLACK_RETENTION -> slack.expireForThreads(ws, List.of(source));
+            case OUTLINE_COLLECTION_REMOVAL -> {
+                var document = documents.findById(source).orElseThrow();
+                assertThat(collections.eraseAgain(ws, document.getConnectionId(), document.getCollectionId()))
+                        .isTrue();
+            }
+            case OUTLINE_DELETION -> transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source));
+            case ITEM_TOO_OLD ->
+                transactions.executeWithoutResult(status -> modules.forEach(module ->
+                        module.erase(ws, new ItemKind(withdrawal.kind), List.of(source), ItemErasure.Reason.TOO_OLD)));
         }
+    }
+
+    /** The id of the work behind the result: a mirrored document where the withdrawal reads its row. */
+    private long source(Withdrawal withdrawal) {
+        return switch (withdrawal) {
+            case OUTLINE_COLLECTION_REMOVAL, OUTLINE_DELETION ->
+                OutlineTestFixtures.document(documents, OutlineTestFixtures.connection(connections, workspace))
+                        .getId();
+            default -> SOURCE.incrementAndGet();
+        };
     }
 
     /** The turn's answers after the call read the words too, although their basis predates the turn. */

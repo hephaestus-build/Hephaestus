@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.McpClientGrantDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +67,7 @@ public class McpClientGrantController {
     @RecentSignInExempt(reason = "disconnects an MCP client, which an admin can connect again; grants no access")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "MCP_CLIENT_REVOKED")
     @Operation(operationId = "revokeMcpClientGrant", summary = "Disconnect an MCP client from the workspace")
+    @ApiResponse(responseCode = "204", description = "The client is disconnected")
     public ResponseEntity<Void> revoke(WorkspaceContext workspace, @PathVariable UUID grantId) {
         if (!grants.revoke(workspace.id(), grantId, CurrentAccount.requireId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The workspace has no such connected client.");

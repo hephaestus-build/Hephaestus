@@ -143,6 +143,7 @@ const policyGates = [
 	"gate:contracts",
 	"gate:env",
 	"gate:quarantine",
+	"gate:test-faults",
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
@@ -298,6 +299,10 @@ export default defineConfig({
 			"gate:quarantine": run(
 				"node --test scripts/check-quarantine.test.ts && node scripts/check-quarantine.ts",
 			),
+			"gate:test-faults": run(
+				"node --test scripts/check-test-faults.test.ts && node scripts/check-test-faults.ts",
+			),
+			"report:test-faults": run("node scripts/check-test-faults.ts --report"),
 			"gate:no-legacy": run(
 				"node --test scripts/check-no-legacy.test.ts && node scripts/check-no-legacy.ts",
 			),
@@ -503,6 +508,7 @@ export default defineConfig({
 				"gate:api-pagination",
 				"gate:promise-inputs",
 				"gate:architecture-debt",
+				"gate:test-faults",
 				"gate:owned-code",
 				"gate:server-test-analysis",
 				"gate:contracts",
@@ -531,6 +537,7 @@ export default defineConfig({
 				...repositoryGates,
 				"gate:prose",
 				"gate:owned-code",
+				"gate:test-faults",
 			]),
 			"ci:webapp-tests": run(
 				`vp -C webapp test --run --project app --coverage ${noCoverageFloors} --maxWorkers=4 --shard=${webappTestShard} --reporter=default --reporter=blob --outputFile.blob=./test-results/blobs/blob-${webappTestShard.replace("/", "-of-")}.json`,
@@ -581,12 +588,14 @@ export default defineConfig({
 				"gate:api-pagination",
 				"gate:promise-inputs",
 				"gate:architecture-debt",
+				"gate:test-faults",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
 			"affected:webapp": group([
 				...webappGates,
 				"gate:prose",
+				"gate:test-faults",
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",

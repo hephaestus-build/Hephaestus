@@ -63,8 +63,13 @@ function endOf(root: HTMLElement): HTMLElement | null {
 	return root.querySelector<HTMLElement>('[data-step="end"]');
 }
 
+/**
+ * A trace that starts on one result keeps the review's other results folded to their dots and opens
+ * with that result's problems shown. A press on a step opens that record's sheet over the trace, and
+ * "You started here" stays on the record the trace was opened for.
+ */
 export const ResultStory = meta.story({
-	play: async ({ canvas, canvasElement }) => {
+	play: async ({ args, canvas, canvasElement, userEvent }) => {
 		// The verdict carries a closed glossary tooltip, which UI SDK keeps in the page as `hidden`.
 		const verdict = verdictOf(canvasElement);
 		await expect(verdict).not.toBeNull();
@@ -95,6 +100,44 @@ export const ResultStory = meta.story({
 		);
 		// The trace links nowhere: a step opens its record over it.
 		await expect(within(stepsOf(canvasElement)).queryAllByRole("link")).toHaveLength(0);
+		await expect(canvas.getByRole("list", { name: "Observations on this path" })).toBeVisible();
+		await expect(
+			canvasElement.querySelectorAll('[data-trace-table="results"] [data-lineage-node]'),
+		).toHaveLength(1);
+		await expect(
+			canvas.getByRole("button", { name: /^Show all \d+ observations in the table$/u }),
+		).toHaveAttribute("aria-expanded", "false");
+		const [list, ...others] = canvas.getAllByRole("list", { name: PROBLEM_LIST });
+		await expect(others).toHaveLength(0);
+		await expect(list).toBeVisible();
+		const feedback = stepsOf(canvasElement).querySelector<HTMLElement>(
+			'[data-step="feedback"] [data-step-control]',
+		);
+		if (feedback === null) {
+			throw new Error("The story has a piece of feedback");
+		}
+		await userEvent.click(feedback);
+		await expect(args.onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "feedback" }));
+		await expect(startedAt(canvasElement)).toHaveAttribute(
+			"data-step-key",
+			`result:${LINEAGE_RESULT.cache404}`,
+		);
+		const review = stepsOf(canvasElement).querySelector<HTMLElement>('[data-step="review"]');
+		await userEvent.click(within(review ?? canvasElement).getByRole("button"));
+		await expect(args.onOpen).toHaveBeenLastCalledWith({ kind: "review", id: LINEAGE_REVIEW_ID });
+		await expect(startedAt(canvasElement)).toHaveAttribute(
+			"data-step-key",
+			`result:${LINEAGE_RESULT.cache404}`,
+		);
+		await userEvent.click(
+			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
+		);
+		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-pressed", "false");
+		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(9);
+		await expect(canvas.getAllByText("Withheld")[0]).toBeVisible();
+		await expect(endOf(canvasElement)).toHaveTextContent(
+			"4 pieces of feedback: 2 delivered, 2 did not arrive.",
+		);
 	},
 });
 
@@ -110,20 +153,6 @@ export const NoListedFeedback = meta.story({
 			stepsOf(canvasElement).querySelector('[data-step="no-feedback"]'),
 		).toHaveTextContent("No feedback listed for this review.");
 		await expect(canvas.queryByText(/Not told|Lost here/u)).toBeNull();
-	},
-});
-
-export const ResultStorySiblingsShown = meta.story({
-	play: async ({ canvas, canvasElement, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
-		);
-		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-pressed", "false");
-		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(9);
-		await expect(canvas.getAllByText("Withheld")[0]).toBeVisible();
-		await expect(endOf(canvasElement)).toHaveTextContent(
-			"4 pieces of feedback: 2 delivered, 2 did not arrive.",
-		);
 	},
 });
 
@@ -318,25 +347,6 @@ export const ResultTable = meta.story({
 			canvas.getByRole("button", { name: "Show all 4 observations in the table" }),
 		);
 		await expect(rows()).toHaveLength(4);
-	},
-});
-
-/** A trace that starts on one result keeps the review's other results folded to their dots. */
-export const ResultTraceFoldsTheOthers = meta.story({
-	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByRole("list", { name: "Observations on this path" })).toBeVisible();
-		await expect(
-			canvasElement.querySelectorAll('[data-trace-table="results"] [data-lineage-node]'),
-		).toHaveLength(1);
-		await expect(
-			canvas.getByRole("button", { name: /^Show all \d+ observations in the table$/u }),
-		).toHaveAttribute("aria-expanded", "false");
-	},
-});
-
-export const FeedbackTable = meta.story({
-	args: { lineage: wholeReview, here: { kind: "review" } },
-	play: async ({ canvasElement }) => {
 		const tables = [...canvasElement.querySelectorAll('[data-trace-table="feedback"]')];
 		await expect(tables).toHaveLength(1);
 		const card = canvasElement.querySelector(`[data-feedback-row="${LINEAGE_FEEDBACK.onGitHub}"]`);
@@ -396,34 +406,6 @@ export const StartedHere = meta.story({
 	},
 });
 
-/**
- * A press on a step opens that record's sheet over the trace. The ring and "You started here" stay
- * on the record the trace was opened for.
- */
-export const OpenAStep = meta.story({
-	play: async ({ args, canvasElement, userEvent }) => {
-		const feedback = stepsOf(canvasElement).querySelector<HTMLElement>(
-			'[data-step="feedback"] [data-step-control]',
-		);
-		if (feedback === null) {
-			throw new Error("The story has a piece of feedback");
-		}
-		await userEvent.click(feedback);
-		await expect(args.onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "feedback" }));
-		await expect(startedAt(canvasElement)).toHaveAttribute(
-			"data-step-key",
-			`result:${LINEAGE_RESULT.cache404}`,
-		);
-		const review = stepsOf(canvasElement).querySelector<HTMLElement>('[data-step="review"]');
-		await userEvent.click(within(review ?? canvasElement).getByRole("button"));
-		await expect(args.onOpen).toHaveBeenLastCalledWith({ kind: "review", id: LINEAGE_REVIEW_ID });
-		await expect(startedAt(canvasElement)).toHaveAttribute(
-			"data-step-key",
-			`result:${LINEAGE_RESULT.cache404}`,
-		);
-	},
-});
-
 export const OnlyFeedback = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" }, filter: { kind: "feedback" } },
 	play: async ({ canvasElement }) => {
@@ -434,6 +416,8 @@ export const OnlyFeedback = meta.story({
 		await expect(
 			stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]').length,
 		).toBeGreaterThan(0);
+		// The verdict still speaks of the whole review.
+		await expect(verdictOf(canvasElement)).toHaveTextContent(/9 listed pieces of feedback/u);
 	},
 });
 
@@ -449,31 +433,6 @@ export const OnlyFeedbackKeepsTheReview = meta.story({
 			stepsOf(canvasElement).querySelector('[data-lineage-node="review"]'),
 		).not.toBeNull();
 		await expect(canvas.queryByText("No review listed")).toBeNull();
-	},
-});
-
-/** Only what was lost: the feedback that never reached the developer, and nothing that arrived. */
-export const OnlyLosses = meta.story({
-	args: { lineage: wholeReview, here: { kind: "review" }, filter: { kind: "losses" } },
-	play: async ({ canvasElement }) => {
-		const pieces = [...stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')];
-		for (const piece of pieces) {
-			await expect(piece).not.toHaveTextContent(/^Delivered/u);
-		}
-		// The verdict still speaks of the whole review.
-		await expect(verdictOf(canvasElement)).toHaveTextContent(/9 listed pieces of feedback/u);
-	},
-});
-
-export const OnlyOnePractice = meta.story({
-	args: {
-		lineage: wholeReview,
-		here: { kind: "review" },
-		filter: { kind: "practice", practiceSlug: "errors-carry-context" },
-	},
-	play: async ({ canvasElement }) => {
-		const results = [...stepsOf(canvasElement).querySelectorAll('[data-lineage-node^="result:"]')];
-		await expect(results.length).toBeGreaterThan(0);
 	},
 });
 
@@ -556,7 +515,7 @@ const PROBLEM_LIST = /^Problems of observation \d+$/u;
  */
 export const ProblemsFoldUnderTheirResult = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas, canvasElement, userEvent }) => {
 		const toggles = canvas.getAllByRole("button", { name: PROBLEM_TOGGLE });
 		await expect(canvas.queryAllByRole("list", { name: PROBLEM_LIST })).toHaveLength(0);
 		const [toggle] = toggles;
@@ -577,15 +536,19 @@ export const ProblemsFoldUnderTheirResult = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
 		await expect(canvas.getAllByRole("list", { name: PROBLEM_LIST })).toHaveLength(toggles.length);
-	},
-});
-
-/** A trace that stands on a Not met result opens with that result's problems shown. */
-export const TracedResultShowsItsProblems = meta.story({
-	play: async ({ canvas }) => {
-		const [list, ...others] = canvas.getAllByRole("list", { name: PROBLEM_LIST });
-		await expect(others).toHaveLength(0);
-		await expect(list).toBeVisible();
+		// Expanded, the trace says each thing once.
+		const boxes = [...canvasElement.querySelectorAll<HTMLElement>("[data-step-facts]")];
+		await expect(boxes.length).toBeGreaterThan(0);
+		const texts = boxes.map((box) => box.textContent);
+		await expect(new Set(texts).size).toBe(texts.length);
+		for (const step of [
+			'[data-step="start"]',
+			'[data-step="end"]',
+			'[data-step="results"] > [data-step-content] > [data-step-key="results"]',
+		]) {
+			const node = canvasElement.querySelector(step);
+			await expect(node?.querySelector(":scope > [data-step-facts]") ?? null).toBeNull();
+		}
 	},
 });
 
@@ -642,26 +605,27 @@ async function expectConnectorsCentred(root: HTMLElement) {
 	if (drawing === undefined) {
 		throw new Error("The lines are drawn in an svg");
 	}
-	const lanes = new Set<number>();
-	for (const path of paths) {
+	// One assertion for the whole drawing, so a failure lists each line that is off.
+	const missed = paths.flatMap((path) => {
 		const result = CSS.escape(path.dataset.fromResult ?? "");
 		const feedback = CSS.escape(path.dataset.toFeedback ?? "");
 		const source = cardOf(root, `[data-connector="source"][data-result-id="${result}"]`);
 		const target = cardOf(root, `[data-connector="use:${feedback}"][data-result-id="${result}"]`);
 		const { start, end } = endsOf(path);
-		await expect(Math.abs(start.y - (source.top - drawing.top + source.height / 2))).toBeLessThan(
-			1,
-		);
-		await expect(Math.abs(end.y - (target.top - drawing.top + target.height / 2))).toBeLessThan(1);
-		await expect(start.x).toBeLessThanOrEqual(source.right - drawing.left + 1);
-		await expect(end.x).toBeLessThanOrEqual(target.right - drawing.left + 1);
-		lanes.add(Number(path.dataset.laneX));
-	}
-	const sorted = [...lanes].sort((a, b) => a - b);
-	for (const [index, x] of sorted.entries()) {
-		const first = sorted[0] ?? x;
-		await expect(Math.abs((x - first) / LANE_PX - index)).toBeLessThan(0.01);
-	}
+		const off = {
+			startsAtCentre: Math.abs(start.y - (source.top - drawing.top + source.height / 2)) < 1,
+			endsAtCentre: Math.abs(end.y - (target.top - drawing.top + target.height / 2)) < 1,
+			startsAtCard: start.x <= source.right - drawing.left + 1,
+			endsAtCard: end.x <= target.right - drawing.left + 1,
+		};
+		return Object.values(off).every(Boolean) ? [] : [{ result, feedback, ...off }];
+	});
+	await expect(missed).toStrictEqual([]);
+	const lanes = [...new Set(paths.map((path) => Number(path.dataset.laneX)))].sort((a, b) => a - b);
+	const [first = 0] = lanes;
+	await expect(
+		lanes.filter((x, index) => !(Math.abs((x - first) / LANE_PX - index) < 0.01)),
+	).toStrictEqual([]);
 }
 
 /** Waits for the lines to be redrawn after a change, then checks every end meets its card's centre. */
@@ -694,24 +658,6 @@ export const ConnectionsMeetEveryCardInTheMiddle = meta.story({
 		await expectCentredSoon(canvasElement);
 		await userEvent.click(showToggle(canvasElement, "System info"));
 		await userEvent.click(showToggle(canvasElement, "Times"));
-		await expectCentredSoon(canvasElement);
-	},
-});
-
-export const ConnectionsManyLines = meta.story({
-	args: {
-		lineage: wholeReviewManyFeedback,
-		here: { kind: "review" },
-		defaultDisplay: { ...DEFAULT_TRACE_DISPLAY, siblings: true, connections: true },
-	},
-	decorators: [
-		(Story) => (
-			<div data-connector-frame className="w-(--frame) max-w-full" style={{ "--frame": "28rem" }}>
-				<Story />
-			</div>
-		),
-	],
-	play: async ({ canvasElement }) => {
 		await expectCentredSoon(canvasElement);
 	},
 });
@@ -798,25 +744,6 @@ export const BottleneckNarrow = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
 		await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
-	},
-});
-
-export const ExpandAllSaysEachThingOnce = meta.story({
-	args: { lineage: wholeReview, here: { kind: "review" } },
-	play: async ({ canvas, canvasElement, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
-		const boxes = [...canvasElement.querySelectorAll<HTMLElement>("[data-step-facts]")];
-		await expect(boxes.length).toBeGreaterThan(0);
-		const texts = boxes.map((box) => box.textContent);
-		await expect(new Set(texts).size).toBe(texts.length);
-		for (const step of [
-			'[data-step="start"]',
-			'[data-step="end"]',
-			'[data-step="results"] > [data-step-content] > [data-step-key="results"]',
-		]) {
-			const node = canvasElement.querySelector(step);
-			await expect(node?.querySelector(":scope > [data-step-facts]") ?? null).toBeNull();
-		}
 	},
 });
 

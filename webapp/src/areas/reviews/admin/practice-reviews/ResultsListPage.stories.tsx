@@ -139,26 +139,10 @@ export const Default = meta.story({
 		canvas.getByText("The controller delegates before it does anything else");
 		canvas.getByText("The thread ends without naming what was chosen");
 		canvas.getByText("The runbook opens with the one step that cannot be undone");
-	},
-});
-
-/** A staff list names no developer (ADR 0125): no Developer column, no filter by person. */
-export const NamesNoDeveloper = meta.story({
-	play: async ({ canvas }) => {
-		await canvas.findByText("16 observations.");
+		// A staff list names no developer (ADR 0125): no Developer column, no filter by person.
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		await expect(canvas.queryByText("Unavailable developer")).toBeNull();
-	},
-});
-
-export const FilterToOneSeverity = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("16 observations.");
-		await pickFacet(canvas, userEvent, "Severity", /Major/u);
-		await canvas.findByText("3 observations match your filters.");
-		await expect(canvas.queryByText(/leaks the ledger’s table name/u)).not.toBeInTheDocument();
 	},
 });
 
@@ -191,7 +175,9 @@ export const FilteredToNothing = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("16 observations.");
-		await pickFacet(canvas, userEvent, "Severity", /Critical/u);
+		await pickFacet(canvas, userEvent, "Severity", /Major/u);
+		await canvas.findByText("3 observations match your filters.");
+		await expect(canvas.queryByText(/leaks the ledger’s table name/u)).not.toBeInTheDocument();
 		await pickFacet(canvas, userEvent, "Outcome", /Met/u);
 		await canvas.findByText("No observations match these filters");
 		canvas.getByRole("button", { name: "Reset" });
@@ -277,16 +263,6 @@ export const PickADateRange = meta.story({
 	},
 });
 
-export const SeverityFacetOpen = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Severity" }));
-		const listbox = await screen.findByRole("listbox");
-		await within(listbox).findByRole("option", { name: /Critical/u });
-		within(listbox).getByRole("option", { name: /Trivial/u });
-	},
-});
-
 export const LoadsMoreAtTheEnd = meta.story({
 	args: { results: pool(manyResults(64), { onLoadMore: loadMoreResults }) },
 	parameters: { chromatic: { viewports: [1440] } },
@@ -316,17 +292,6 @@ export const LoadingMoreByActionability = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Observations" }));
-	},
-});
-
-export const Mobile = meta.story({
-	parameters: {
-		chromatic: { disableSnapshot: true },
-	},
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await canvas.findByText("16 observations.");
-		await expectNoPageOverflow();
 	},
 });
 

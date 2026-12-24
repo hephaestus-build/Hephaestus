@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 import { baseSource, debtBase, ratchetProblems } from "./lib/debt-ratchet.ts";
 import { asRecord, parseJson, readJsonFileSync } from "./lib/json.ts";
-import { inAreaPaths } from "./lib/webapp-area-paths.ts";
 
 const KINDS = ["keydown", "focus", "aria", "role", "part"] as const;
 type Row = Record<(typeof KINDS)[number] | "files", number>;
@@ -92,10 +91,7 @@ if (import.meta.main) {
 			);
 			process.exit(1);
 		}
-		const problems = growth(
-			baseline,
-			asRecord(parseJson(inAreaPaths(base)), `${BASELINE} at the debt base`),
-		);
+		const problems = growth(baseline, asRecord(parseJson(base), `${BASELINE} at the debt base`));
 		if (problems.length > 0) {
 			console.error(
 				`${BASELINE} may only shrink. Remove the new interaction code instead of raising its count (webapp/DESIGN.md § Layers):\n${problems.join("\n")}`,

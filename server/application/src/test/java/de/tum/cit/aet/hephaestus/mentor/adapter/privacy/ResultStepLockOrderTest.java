@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
@@ -66,7 +67,8 @@ class ResultStepLockOrderTest {
                         mock(ScanReferenceErasure.class),
                         lateFeedback,
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
-                        context)
+                        context,
+                        mock(OwnerScope.class))
                 .contributors().stream()
                         .filter(store -> store.store().equals("result"))
                         .findFirst()

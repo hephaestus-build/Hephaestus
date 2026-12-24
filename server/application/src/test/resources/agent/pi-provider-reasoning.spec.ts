@@ -28,6 +28,7 @@ async function capturedBody(
 	effort: ReasoningEffort | undefined,
 	modelId = "gpt-5",
 	systemPrompt?: string,
+	temperature?: number,
 ): Promise<Record<string, unknown>> {
 	const captured: { body: Record<string, unknown> | null } = { body: null };
 	const server = createServer((request: IncomingMessage, response: ServerResponse) => {
@@ -83,7 +84,10 @@ async function capturedBody(
 				...(systemPrompt === undefined ? {} : { systemPrompt }),
 				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
 			},
-			level === "off" ? {} : { reasoning: level },
+			{
+				...(level === "off" ? {} : { reasoning: level }),
+				...(temperature === undefined ? {} : { temperature }),
+			},
 		);
 	} finally {
 		server.close();
@@ -156,4 +160,16 @@ void test("native model metadata selects adaptive or budget thinking; opaque ali
 	assert.equal(alias.thinking, undefined);
 	assert.equal(alias.output_config, undefined);
 	assert.equal(alias.temperature, undefined);
+});
+
+async function sentTemperature(modelId: string, effort?: ReasoningEffort): Promise<unknown> {
+	const body = await capturedBody("anthropic-messages", effort, modelId, undefined, 0);
+	return body.temperature;
+}
+
+void test("the Messages API passes a requested temperature on, but not to a model that takes none or that thinks", async () => {
+	assert.equal(await sentTemperature("claude-sonnet-4-5"), 0);
+	assert.equal(await sentTemperature("review-alias"), 0);
+	assert.equal(await sentTemperature("claude-opus-4-8"), undefined);
+	assert.equal(await sentTemperature("claude-sonnet-4-5", "HIGH"), undefined);
 });
