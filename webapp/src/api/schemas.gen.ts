@@ -7343,6 +7343,11 @@ export const HostSubmissionDraftSchema = {
 			type: "string",
 			format: "byte",
 		},
+		extent: {
+			$ref: "#/components/schemas/CapturedExtent",
+			description:
+				"Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.",
+		},
 		itemId: {
 			type: "integer",
 			format: "int64",
@@ -7470,6 +7475,11 @@ export const HostSubmitRequestSchema = {
 		document: {
 			type: "string",
 			format: "byte",
+		},
+		extent: {
+			$ref: "#/components/schemas/CapturedExtent",
+			description:
+				"Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.",
 		},
 		itemId: {
 			type: "integer",

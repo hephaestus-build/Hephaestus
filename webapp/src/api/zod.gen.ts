@@ -2064,6 +2064,7 @@ export const zHostSubmissionNote = z.object({
  */
 export const zHostSubmissionDraft = z.object({
 	document: z.string(),
+	extent: zCapturedExtent.optional(),
 	itemId: z.int().optional(),
 	kind: z.string(),
 	liveLink: z.url().optional(),
@@ -2090,6 +2091,7 @@ export const zHostSubmissionPreview = z.object({
  */
 export const zHostSubmitRequest = z.object({
 	document: z.string(),
+	extent: zCapturedExtent.optional(),
 	itemId: z.int().optional(),
 	kind: z.string(),
 	liveLink: z.url().optional(),

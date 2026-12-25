@@ -3838,6 +3838,10 @@ export type HostSourceReview = {
  */
 export type HostSubmissionDraft = {
 	document: string;
+	/**
+	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
+	 */
+	extent?: CapturedExtent;
 	itemId?: number;
 	kind: string;
 	/**
@@ -3888,6 +3892,10 @@ export type HostSubmissionPreview = {
  */
 export type HostSubmitRequest = {
 	document: string;
+	/**
+	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
+	 */
+	extent?: CapturedExtent;
 	itemId?: number;
 	kind: string;
 	/**
