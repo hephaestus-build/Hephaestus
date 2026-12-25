@@ -30,8 +30,10 @@ import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { definitionFor, type StatusDef, statusToneClass } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useNow } from "@/components/common/use-now";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { DetailStackAnchors } from "@/components/layout/detail-drawer/DetailStackAnchors";
+import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { Section } from "@/components/layout/Section";
 import { SectionStack } from "@/components/layout/SectionStack";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
@@ -65,8 +67,10 @@ import {
 	type TechnicalFact,
 } from "./RecordSheet";
 import { RequestReviewAction } from "./RequestReviewAction";
-import { resultLevel } from "./review-levels";
+import { itemLevel, resultLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
+import { neverStarted } from "./review-practices";
+import { isLongWait } from "./review-queue";
 import { attemptCostText, costText, inputFromCacheText, reviewCacheUsage } from "./review-usage";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
@@ -126,7 +130,14 @@ function attemptLabel(attempt: number): string {
 	return `Attempt ${attempt + 1}`;
 }
 
-function reviewNow(review: ReviewDetail): string | undefined {
+export function reviewNow(review: ReviewDetail, now: Date): string | undefined {
+	if (neverStarted(review)) {
+		// The times of a hidden review are UTC days, which hold no length.
+		const waited = showsTimes(review.contentState) ? between(review.createdAt, now) : undefined;
+		return waited === undefined
+			? undefined
+			: `${withLongWait(`It has waited ${waited} in the queue so far`, review.createdAt, now)}.`;
+	}
 	if (review.status === "PARTIAL") {
 		return partialReviewScope(review.kind);
 	}
@@ -210,7 +221,10 @@ export function ReviewLevel({
 						/>
 					</SheetSection>
 					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
-						<ReviewHistory review={review} />
+						<ReviewHistory
+							review={review}
+							trace={trace?.status === "ready" ? trace.trace : undefined}
+						/>
 					</SheetSection>
 					<SheetSection
 						part="details"
@@ -442,6 +456,13 @@ function ReviewWhat({
 	return (
 		<ReviewFactGrid>
 			<ReviewFact label="Kind">{kindLabel(review)}</ReviewFact>
+			{review.kind !== "SCAN" && (
+				<ReviewFact label="Reviewed work">
+					<InlineLink render={<DetailStackLink entry={itemLevel(review.item.id)} single />}>
+						See every review of this work
+					</InlineLink>
+				</ReviewFact>
+			)}
 			<ReviewFact label="Started by">
 				<span className="space-y-0.5">
 					<span className="block" title={origin.description}>
@@ -497,46 +518,71 @@ function ReviewWhat({
 	);
 }
 
-function ReviewHistory({ review }: { review: ReviewDetail }) {
-	return <SheetHistory events={reviewHistory(review)} now={reviewNow(review)} />;
+function ReviewHistory({
+	review,
+	trace,
+}: {
+	review: ReviewDetail;
+	trace: ReviewTrace | undefined;
+}) {
+	const now = useNow();
+	return (
+		<SheetHistory events={reviewHistory(review, trace)} now={reviewNow(review, new Date(now))} />
+	);
 }
 
-export function reviewHistory(review: ReviewDetail): SheetEvent[] {
+function withLongWait(text: string, from: Date, to: Date): string {
+	return isLongWait(from, to) ? `${text}, a long wait` : text;
+}
+
+export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetEvent[] {
 	// A HIDDEN review's times are its UTC days: each event names its day, and no wait or run time.
 	const utcDay = !showsTimes(review.contentState);
 	const span = (from: Date | null | undefined, to: Date | null | undefined) =>
 		utcDay ? undefined : between(from, to);
+	// A wait of half an hour or more is said, so a reader sees where the time went.
+	const wait = (from: Date | null | undefined, to: Date, after: (length: string) => string) => {
+		const length = span(from, to);
+		return length === undefined || from == null ? undefined : withLongWait(after(length), from, to);
+	};
 	const events: SheetEvent[] = [
 		{
 			key: "asked",
 			at: review.createdAt,
 			title: "Asked for",
+			detail: wait(
+				review.startedBy?.occurredAt,
+				review.createdAt,
+				(length) => `${length} after the event that started it`,
+			),
 			utcDay,
 		},
 	];
 	const jobs = review.runtime?.jobs ?? [];
 	const started = firstStartedAt(jobs);
 	if (started !== undefined) {
-		const queued = span(review.createdAt, started);
 		events.push({
 			key: "started",
 			at: started,
 			title: "Started",
-			detail: queued === undefined ? undefined : `after ${queued} in the queue`,
+			detail: wait(review.createdAt, started, (length) => `after ${length} in the queue`),
 			utcDay,
 		});
 	}
 	// A later attempt's queue runs from when that attempt became available, not from the request.
 	for (const job of jobs.filter((entry) => entry.attempt > 0)) {
 		if (job.startedAt !== null) {
-			const queued = span(job.availableAt, job.startedAt);
-			const wait = queued === undefined ? "" : `, after ${queued} in the queue`;
+			const queued = wait(
+				job.availableAt,
+				job.startedAt,
+				(length) => `, after ${length} in the queue`,
+			);
 			events.push({
 				key: `attempt-${job.id}`,
 				utcDay,
 				at: job.startedAt,
 				title: "Latest attempt started",
-				detail: `${attemptLabel(job.attempt)}${wait}. When the review first started is no longer recorded.`,
+				detail: `${attemptLabel(job.attempt)}${queued ?? ""}. When the review first started is no longer recorded.`,
 			});
 		} else if (job.status === "QUEUED") {
 			events.push({
@@ -565,7 +611,34 @@ export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 			),
 		});
 	}
+	const delivered = firstDeliveryAfter(review.completedAt, trace);
+	if (delivered !== undefined) {
+		events.push({
+			key: "delivered",
+			utcDay,
+			at: delivered,
+			title: "First feedback on the work delivered",
+			detail: wait(review.completedAt, delivered, (length) => `${length} after the review ended`),
+		});
+	}
 	return events;
+}
+
+/** The first delivery that followed the review. Feedback that an earlier review wrote can be older. */
+function firstDeliveryAfter(
+	completedAt: Date | null,
+	trace: ReviewTrace | undefined,
+): Date | undefined {
+	if (completedAt === null) {
+		return undefined;
+	}
+	let first: Date | undefined;
+	for (const { deliveredAt } of trace?.content?.feedback.onWork ?? []) {
+		if (deliveredAt !== null && deliveredAt >= completedAt && (!first || deliveredAt < first)) {
+			first = deliveredAt;
+		}
+	}
+	return first;
 }
 
 /** What an operator needs to find a job in traces and logs, and how it ended. */

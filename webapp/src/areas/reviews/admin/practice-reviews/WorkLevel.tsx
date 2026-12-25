@@ -36,6 +36,7 @@ import { itemLevel, reviewLevel } from "./review-levels";
 import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
+import { WorkReviewList, type WorkReviewListProps } from "./WorkReviewList";
 
 const NO_REVIEWS: readonly ReviewRef[] = [];
 
@@ -44,8 +45,12 @@ export interface WorkLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	item: PanelState<{ item: ItemRef }>;
+	/** Absent where the reader cannot read the work's events: the sheet then has no history. */
 	events?: PanelState<{ events: ItemEvent[] }>;
+	/** The reviews in the history of the work, newest first. */
 	reviews?: readonly ReviewRef[];
+	/** The reviews that the Reviews tab lists for this work, with what each one observed. */
+	reviewList: WorkReviewListProps["reviews"];
 	eventLabel: (name: string) => string;
 	facts?: PanelState<{ facts: ItemFact[] }>;
 	onRequestReview?: () => void;
@@ -65,6 +70,7 @@ export function WorkLevel({
 	item: state,
 	events: eventsState,
 	reviews = NO_REVIEWS,
+	reviewList,
 	eventLabel,
 	facts: factsState,
 	onRequestReview,
@@ -191,26 +197,43 @@ export function WorkLevel({
 						)}
 					</SheetSection>
 					<SheetSection
-						part="state"
-						foldKey={eventsFailed ? undefined : levelFoldKey("work", "state")}
-						description="Reviews of this work and what became of its recorded events."
+						part="details"
+						title="Reviews"
+						foldKey={reviewList.status === "error" ? undefined : levelFoldKey("work", "reviews")}
+						description="Open a review to see what it observed and which comments came from it."
 					>
-						{eventsState?.status === "loading" && <LevelBodySkeleton />}
-						{eventsFailed && (
-							<QueryErrorAlert
-								error={eventsState.error}
-								title="We could not load the events on this work"
-								pending={eventsState.pending}
-								onRetry={eventsState.onRetry}
-							/>
-						)}
-						{(eventsState === undefined || eventsState.status === "ready") &&
-							(history.length === 0 ? (
-								<p className="text-sm text-muted-foreground">No event was recorded on this work.</p>
-							) : (
-								<SheetHistory events={history} />
-							))}
+						<WorkReviewList
+							workspaceSlug={workspaceSlug}
+							itemId={item.id}
+							reviews={reviewList}
+							readWithOtherWork={reviews.some((review) => review.item.id !== item.id)}
+						/>
 					</SheetSection>
+					{eventsState !== undefined && (
+						<SheetSection
+							part="state"
+							foldKey={eventsFailed ? undefined : levelFoldKey("work", "state")}
+							description="Reviews of this work and what became of its recorded events."
+						>
+							{eventsState.status === "loading" && <LevelBodySkeleton />}
+							{eventsState.status === "error" && (
+								<QueryErrorAlert
+									error={eventsState.error}
+									title="We could not load the events on this work"
+									pending={eventsState.pending}
+									onRetry={eventsState.onRetry}
+								/>
+							)}
+							{eventsState.status === "ready" &&
+								(history.length === 0 ? (
+									<p className="text-sm text-muted-foreground">
+										No event was recorded on this work.
+									</p>
+								) : (
+									<SheetHistory events={history} />
+								))}
+						</SheetSection>
+					)}
 					<SheetTechnical
 						foldKey={levelFoldKey("work", "technical")}
 						facts={[

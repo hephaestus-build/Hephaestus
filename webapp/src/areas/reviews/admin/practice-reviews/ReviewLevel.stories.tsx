@@ -758,6 +758,9 @@ export const ScanWithManyRuns = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Review of the repository");
+		await expect(
+			panel.queryByRole("link", { name: "See every review of this work" }),
+		).not.toBeInTheDocument();
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
 		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
 		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
@@ -814,7 +817,8 @@ export const RuntimeExpired = meta.story({
 		);
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("5 min after it was asked for");
-		await expect(history.queryByText(/started/iu)).toBeNull();
+		await expect(history.queryByText(/^(?:Started|Latest attempt started)$/u)).toBeNull();
+		await expect(history.queryByText(/in the queue/u)).toBeNull();
 	},
 });
 
@@ -1043,6 +1047,7 @@ export const WithObservations = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("First feedback on the work delivered")).toBeVisible();
 		const observation = panel.getByRole("link", {
 			name: "The controller delegates before it does anything else",
 		});
