@@ -69,7 +69,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                 connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
             } else {
                 // The provider's purge contributor erases the data under this purge's fact.
-                connectionLifecycle.disconnectForErasure(c, cause);
+                connectionLifecycle.disconnectForErasure(c, cause, () -> {});
             }
         }
         int unknown = connectionRepository.endOtherTools(
