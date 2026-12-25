@@ -102,10 +102,16 @@ void test("text that `rg` does not search is no match to hide", async () => {
 	);
 });
 
-void test("`rg`'s Unicode classes are read as `rg` reads them", async () => {
-	writeFileSync(path.join(root, "words.txt"), "eine übung hier\nzahl ٣ steht\n");
+void test("`rg`'s Unicode classes are read as `rg` reads them", async (t) => {
+	// A folder of its own: the long line that another case leaves runs `\w+ung` into the search's time
+	// limit, and a search without an answer proves nothing either.
+	const words = mkdtempSync(path.join(tmpdir(), "verified-search-words-"));
+	t.after(() => {
+		rmSync(words, { recursive: true, force: true });
+	});
+	writeFileSync(path.join(words, "words.txt"), "eine übung hier\nzahl ٣ steht\n");
 	assert.deepEqual(
-		await proveSearches(root, [
+		await proveSearches(words, [
 			claim({ pattern: String.raw`\bübung\b` }),
 			claim({ pattern: String.raw`\w+ung` }),
 			claim({ pattern: String.raw`zahl \d` }),
@@ -114,7 +120,7 @@ void test("`rg`'s Unicode classes are read as `rg` reads them", async () => {
 		[false, false, false, false],
 	);
 	assert.deepEqual(
-		await proveSearches(root, [claim({ pattern: String.raw`\bübung\b`, found: ["words.txt:1"] })]),
+		await proveSearches(words, [claim({ pattern: String.raw`\bübung\b`, found: ["words.txt:1"] })]),
 		[true],
 	);
 });

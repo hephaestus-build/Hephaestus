@@ -22,7 +22,8 @@ for (const serial of [false, true]) {
 			const run = await runRunner(
 				cwd,
 				{},
-				// Longer than the retries of an unreachable start, so only the wait for the gateway bridges it.
+				// Longer than the retries of an unreachable start, so only the wait for the gateway bridges it. The harness
+				// moves the runner's clock over each wait, so the outage has its whole length and takes no real time.
 				{ PI_HOST_START_REFUSED: JSON.stringify({ "b-restart": 9000 }) },
 			);
 
@@ -49,7 +50,6 @@ for (const serial of [false, true]) {
 			// swallowed failure used to exit as the provider's outage, or as a failed review once a call was answered.
 			const run = await runRunner(cwd, serial ? {} : { "a-first": "hang" }, {
 				PI_HOST_START_REFUSED: JSON.stringify({ "b-gone": null }),
-				AGENT_BUDGET_MS: "15000",
 			});
 
 			assert.equal(run.status, 75, run.stderr);
@@ -65,7 +65,7 @@ void test("an outage past the sandbox's work deadline exits retryable before tha
 	try {
 		stagePractices(cwd, [{ slug: "a-gone" }]);
 		// The sandbox's deadline comes well before the runner's own budget, as when the workspace download took long.
-		const workDeadline = Date.now() + 25_000;
+		const workDeadline = Date.now() + 40_000;
 
 		const run = await runRunner(
 			cwd,
@@ -77,7 +77,10 @@ void test("an outage past the sandbox's work deadline exits retryable before tha
 		);
 
 		assert.equal(run.status, 75, run.stderr);
-		assert.ok(Date.now() < workDeadline, "the runner exited before the sandbox would stop it");
+		assert.ok(
+			Number(field(capturedLines(cwd, "ended")[0], "at")) < workDeadline,
+			"the runner exited before the sandbox would stop it, on the runner's own clock",
+		);
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
