@@ -137,8 +137,9 @@ class ActionStore {
     public UUID enqueue(ActionRequest request) {
         return add(request, Duration.ZERO)
                 .or(() -> actions.findKeptByIdempotencyKey(request.idempotencyKey()))
-                .orElseThrow(() -> new IllegalStateException(
-                        "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
+                .orElseThrow(
+                        () -> new IllegalStateException(
+                                "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
     }
 
     /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */

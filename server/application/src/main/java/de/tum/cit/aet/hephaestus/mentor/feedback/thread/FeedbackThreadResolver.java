@@ -133,7 +133,6 @@ class FeedbackThreadResolver {
         var row = resolutions
                 .lockThread(workspaceId, itemId, thread.getThreadRef())
                 .orElse(null);
-        if (row != null && row.withdrawUnstarted(clock.instant()))
-            actions.withdraw(workspaceId, LANE + row.getId());
+        if (row != null && row.withdrawUnstarted(clock.instant())) actions.withdraw(workspaceId, LANE + row.getId());
     }
 }

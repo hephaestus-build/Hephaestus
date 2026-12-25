@@ -653,9 +653,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * waits for an earlier one that has not started. A reclaim never waits, or a lane whose holder crashed would stall.
      * The unique index {@code ux_agent_action_lane_executing} refuses a second claim that another replica made at
      * the same moment. An at-most-once kind whose write may have started is never taken again. An expired action is not
-     * taken, nor an expired one that lost its lease before any write, nor one that its owner withdrew. {@link ActionStore#endStale} ends them. A lost
-     * lease whose write may have started is taken again to read back, expired or not. A removal is not: it would delete
-     * after its last time.
+     * taken, nor an expired one that lost its lease before any write, nor one that its owner withdrew.
+     * {@link ActionStore#endStale} ends them. A lost lease whose write may have started is taken again to read back,
+     * expired or not. A removal is not: it would delete after its last time.
      */
     @WorkspaceAgnostic("One executor claims the due lane heads of every workspace and of the instance")
     @Query(

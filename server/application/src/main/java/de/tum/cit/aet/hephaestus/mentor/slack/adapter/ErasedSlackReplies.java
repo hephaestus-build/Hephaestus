@@ -68,9 +68,8 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
         var next = open.getFirst();
         if (action != null && action.stopReason() == null) {
             // Another live action ends first. The next pass asks then.
-            if (action.wanted() != Wanted.GONE
-                    || action.expiresAt() != null
-                    || action.state() != ActionState.ADMITTED) return;
+            if (action.wanted() != Wanted.GONE || action.expiresAt() != null || action.state() != ActionState.ADMITTED)
+                return;
             var _ = actions.withdraw(workspaceId, key);
         } else if (action != null && action.wanted() == Wanted.GONE && action.expiresAt() != null) {
             var outcome = outcome(action);
