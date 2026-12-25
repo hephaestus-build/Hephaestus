@@ -71,6 +71,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -137,6 +139,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private ConversationService conversations;
@@ -1426,6 +1431,34 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         entries.deleteMessage(workspace.getId(), other.question().getId());
         deleteFromSlack(inSlack, new ActionResult.Done(null));
         assertThat(inSlack).containsExactly(third);
+    }
+
+    /** Each end holds the conversation before its action, and links its own answer. */
+    @Test
+    void shouldEndTwoRepliesOfOneConversationThatMeet() {
+        var one = ask(main, ConversationTurn.Surface.SLACK);
+        answer(one);
+        var other = ask(main, ConversationTurn.Surface.SLACK);
+        answer(other);
+
+        meetings.meet(endOfThePost(one, "200.1"), endOfThePost(other, "200.2"));
+
+        assertThat(replies.delivery(workspace.getId(), key(one))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(replies.delivery(workspace.getId(), key(other)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    private Tx<Boolean> endOfThePost(ConversationTurnService.Submission asked, String ts) {
+        var attempt =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(attempt.fence().beginWrite()).isTrue();
+        String receipt = mapper.writeValueAsString(new SlackPostAdapter.Receipt("D9", ts, null));
+        return Tx.stopping(
+                () -> {
+                    ActionTestSupport.record(context, attempt, new ActionResult.Done(receipt));
+                    return true;
+                },
+                "ORDER BY c.id FOR SHARE");
     }
 
     /** The later answer read the deleted question, so the app erases it, and Slack never told where it is. */

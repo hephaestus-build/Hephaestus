@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +20,10 @@ interface ProductFeedbackCleanupRepository extends JpaRepository<ProductFeedback
                     + " ORDER BY manual_since FOR UPDATE SKIP LOCKED",
             nativeQuery = true)
     List<UUID> unannounced();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM ProductFeedbackCleanup c WHERE c.id = :id")
+    Optional<ProductFeedbackCleanup> lock(@Param("id") UUID id);
 
     @Modifying
     @Query("UPDATE ProductFeedbackCleanup c SET c.notifiedAt = :now WHERE c.id IN :ids")

@@ -28,7 +28,7 @@ final class FirstWrite {
         started = owner.writeStarted();
     }
 
-    /** Whether the write may start now. {@code copies} decides for the copies, under the action lock. */
+    /** Whether the write may start now. {@code copies} decides for the copies, before the action is locked. */
     boolean begin(BooleanSupplier copies) {
         for (int tries = 1; ; tries++) {
             try {

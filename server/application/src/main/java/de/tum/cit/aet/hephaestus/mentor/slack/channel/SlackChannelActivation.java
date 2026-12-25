@@ -73,6 +73,13 @@ public class SlackChannelActivation {
                         announcement.requestId());
     }
 
+    /** Locks the channel of an activation request, before the outbox locks its announcement to end it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long workspaceId, long requestId) {
+        events.findActivationRequest(workspaceId, requestId)
+                .ifPresent(request -> channels.findForUpdate(workspaceId, request.getSlackChannelId()));
+    }
+
     /** Only the fenced action's settlement confirms activation or records a retryable domain failure. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(long workspaceId, long requestId, ActionState outcome, @Nullable Long postedMicros) {
