@@ -628,6 +628,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         ask(message());
         UUID failed = notice();
         var action = effect(noticeKey()).get("action_id");
+        String marker =
+                owner.queryForObject("SELECT delivery_key FROM agent_action WHERE id = ?", String.class, action);
         claimAction(noticeKey());
         owner.update("""
                 UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN', stop_reason = 'WRITE_UNCONFIRMED',
@@ -640,12 +642,13 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(notice()).isNotEqualTo(failed);
         assertThat(effect(noticeKey())).containsEntry("outcome", null).containsEntry("action_id", action);
         assertThat(owner.queryForMap(
-                        "SELECT state, wanted_revision, seen, payload ->> 'effectId' AS effect FROM agent_action WHERE id = ?",
+                        "SELECT state, wanted_revision, seen, delivery_key, payload ->> 'effectId' AS effect FROM agent_action WHERE id = ?",
                         action))
                 .as("the action of the first notice carries the new one, and still knows of the unclear write")
                 .containsEntry("state", "ADMITTED")
                 .containsEntry("wanted_revision", 2)
                 .containsEntry("seen", "UNKNOWN")
+                .containsEntry("delivery_key", marker)
                 .containsEntry("effect", notice().toString());
     }
 

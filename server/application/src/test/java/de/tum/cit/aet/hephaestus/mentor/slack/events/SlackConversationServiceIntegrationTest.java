@@ -329,6 +329,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId()));
     }
 
+    private String noticeDeliveryKey() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT delivery_key FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
+                String.class,
+                workspace.getId()));
+    }
+
     /** Ends the one notice as the outbox does, first with its claim. */
     private void endNotice(ActionState state) {
         String notice = " WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'";
@@ -784,11 +791,15 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @CsvSource({"FAILED, true", "CANCELLED, true", "UNCERTAIN, false", "DONE, false"})
     void shouldPointToHelpAfterAnEditOnlyWhenNothingOfTheFirstReplyReachedSlack(ActionState ended, boolean again) {
         handleNext(storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED));
+        String marker = noticeDeliveryKey();
         endNotice(ended);
 
         handleNext(storedEdit("I want to kill myself, please help", "100.5"));
 
         assertThat(countNotices()).isOne();
+        assertThat(noticeDeliveryKey())
+                .as("the marker by which a look finds the first notice")
+                .isEqualTo(marker);
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
                         String.class,
