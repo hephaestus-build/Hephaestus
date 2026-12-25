@@ -126,15 +126,18 @@ class PracticeStandingServiceTest {
 
     @Test
     void shouldKeepTheSameStandingForTheSameStaleRowsWhateverChanged() {
-        add(1, ResultOutcome.NOT_MET);
-        add(2, ResultOutcome.MET);
-        var id = data.getFirst().result().id();
+        for (long day = 1; day <= 6; day++) add(day, ResultOutcome.NOT_MET);
+        var initial = card();
+        var id = initial.toWorkOn().getFirst().resultId();
         var work = Freshness.ended(ResultEndReason.WORK_CHANGED, null);
         withFreshness(id, work);
         var expected = card();
-        withFreshness(id, Freshness.current(null).withPractice(true));
+        assertThat(expected.toWorkOn())
+                .extracting(PracticeStandingResultDTO::resultId)
+                .doesNotContain(id);
+        withFreshness(id, Freshness.current(null).checked(null, true));
         assertThat(card()).isEqualTo(expected);
-        withFreshness(id, work.withPractice(true));
+        withFreshness(id, work.checked(null, true));
         assertThat(card()).isEqualTo(expected);
     }
 

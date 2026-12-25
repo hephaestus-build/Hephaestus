@@ -153,9 +153,7 @@ class ResultFreshnessTest {
                 .containsEntry(
                         result.getId(),
                         new Freshness(
-                                new ResultValidity(Currentness.UNVERIFIABLE, null, false),
-                                UnverifiableReason.WORK_UNREADABLE,
-                                CAPTURED_AT));
+                                new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
         assertThat(freshness.states(1, List.of(result))).containsEntry(result.getId(), Currentness.UNVERIFIABLE);
 
         when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
@@ -239,10 +237,7 @@ class ResultFreshnessTest {
                         .freshness(1, facts(List.of(diffResult, recordResult)), Map.of(7L, item)))
                 .containsEntry(
                         recordResult.getId(),
-                        new Freshness(
-                                new ResultValidity(Currentness.UNVERIFIABLE, null, false),
-                                UnverifiableReason.WORK_UNREADABLE,
-                                CAPTURED_AT))
+                        new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT))
                 .containsEntry(diffResult.getId(), Freshness.current(CAPTURED_AT));
     }
 
@@ -253,8 +248,10 @@ class ResultFreshnessTest {
         var missing = result();
         var rows = facts(List.of(ended, missing));
         var states = freshness.freshness(1, rows, Map.of());
-        assertThat(states.get(ended.getId()).validity().reason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(states.get(missing.getId()).validity().reason()).isEqualTo(ResultEndReason.REMOVED);
+        assertThat(states.get(ended.getId()).validity())
+                .isEqualTo(new ResultValidity.Old(ResultEndReason.REPLACED, false));
+        assertThat(states.get(missing.getId()).validity())
+                .isEqualTo(new ResultValidity.Old(ResultEndReason.REMOVED, false));
     }
 
     @Test
@@ -287,9 +284,7 @@ class ResultFreshnessTest {
                         .freshness(1, facts(List.of(result)), Map.of(7L, item))
                         .get(result.getId()))
                 .isEqualTo(new Freshness(
-                        new ResultValidity(Currentness.UNVERIFIABLE, null, false),
-                        UnverifiableReason.WORK_UNREADABLE,
-                        CAPTURED_AT));
+                        new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
     }
 
     @Test

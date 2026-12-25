@@ -98,10 +98,7 @@ class ResultVisibilityPolicyTest {
                         practice.current(),
                         practice.current(),
                         Freshness.current(Instant.parse("2026-11-01T10:00:00Z"))))
-                .isEqualTo(new Freshness(
-                        new ResultValidity(Currentness.UNVERIFIABLE, null, false),
-                        UnverifiableReason.RECORD_MISSING,
-                        null));
+                .isEqualTo(new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.RECORD_MISSING), null));
         assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
         r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
@@ -115,10 +112,7 @@ class ResultVisibilityPolicyTest {
     void shouldKeepWhyTheSourcesAreUnverifiableAndWhenTheyWereLastVerified() {
         var r = result();
         var capturedAt = Instant.parse("2026-11-03T14:05:00Z");
-        var unreadable = new Freshness(
-                new ResultValidity(Currentness.UNVERIFIABLE, null, false),
-                UnverifiableReason.WORK_UNREADABLE,
-                capturedAt);
+        var unreadable = new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), capturedAt);
 
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
                 .isEqualTo(unreadable);
@@ -153,7 +147,9 @@ class ResultVisibilityPolicyTest {
         var source = Freshness.compared(work, capturedAt);
         var pin = changed ? old : current;
         var checked = ResultVisibilityPolicy.freshness(r.facts(), pin, current, source);
-        assertThat(checked.validity()).isEqualTo(new ResultValidity(expected, reason, changed));
+        assertThat(checked.currentness()).isEqualTo(expected);
+        if (expected == Currentness.STALE)
+            assertThat(checked.validity()).isEqualTo(new ResultValidity.Old(reason, changed));
         assertThat(checked.capturedAt()).isEqualTo(capturedAt);
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), pin, pin, source))
                 .isEqualTo(source);
@@ -175,7 +171,7 @@ class ResultVisibilityPolicyTest {
                 "v6:" + "b".repeat(64),
                 pin.definition());
         var checked = ResultVisibilityPolicy.freshness(row.facts(), pin, next, Freshness.current(null));
-        assertThat(checked.validity()).isEqualTo(new ResultValidity(Currentness.STALE, reason, true));
+        assertThat(checked.validity()).isEqualTo(new ResultValidity.Old(reason, true));
     }
 
     @Test

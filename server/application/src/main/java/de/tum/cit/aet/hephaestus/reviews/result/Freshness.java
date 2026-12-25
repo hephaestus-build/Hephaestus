@@ -9,21 +9,15 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Whether a result still describes the work, and what is known about it.
- *
- * @param unverifiableReason why the currentness is {@link Currentness#UNVERIFIABLE}; null for any other currentness
- * @param capturedAt when the result's capture read the work: the result describes the work as of that time. A later
- *     check that found the work unchanged is not recorded. Null when the record of that capture is missing.
+ * @param capturedAt when the capture read the work. A later check that found the work unchanged is not recorded.
+ *     Null when the record of the capture is missing.
  */
-public record Freshness(
-        ResultValidity validity,
-        @Nullable UnverifiableReason unverifiableReason,
-        @Nullable Instant capturedAt) {
+public record Freshness(ResultValidity validity, @Nullable Instant capturedAt) {
     public Freshness {
         Objects.requireNonNull(validity, "validity");
-        if ((validity.currentness() == Currentness.UNVERIFIABLE) != (unverifiableReason != null))
-            throw new IllegalArgumentException("Only an unverifiable result has an unverifiable reason");
-        if (unverifiableReason == UnverifiableReason.RECORD_MISSING && capturedAt != null)
+        if (validity instanceof ResultValidity.Unverifiable missing
+                && missing.reason() == UnverifiableReason.RECORD_MISSING
+                && capturedAt != null)
             throw new IllegalArgumentException("A result without its record has no verification time");
     }
 
@@ -31,28 +25,33 @@ public record Freshness(
         return validity.currentness();
     }
 
+    public @Nullable UnverifiableReason unverifiableReason() {
+        return validity instanceof ResultValidity.Unverifiable missing ? missing.reason() : null;
+    }
+
+    /** Only a comparison of the fingerprints of existing work can establish a change here. */
     static Freshness compared(Currentness work, @Nullable Instant capturedAt) {
-        return new Freshness(
-                ResultValidity.decide(work, null, false),
-                work == Currentness.UNVERIFIABLE ? UnverifiableReason.WORK_UNREADABLE : null,
-                capturedAt);
+        return switch (work) {
+            case CURRENT -> current(capturedAt);
+            case STALE -> ended(ResultEndReason.WORK_CHANGED, capturedAt);
+            case UNVERIFIABLE ->
+                new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), capturedAt);
+        };
     }
 
     public static Freshness current(@Nullable Instant capturedAt) {
-        return compared(Currentness.CURRENT, capturedAt);
+        return new Freshness(new ResultValidity.Current(), capturedAt);
     }
 
     static Freshness ended(ResultEndReason reason, @Nullable Instant capturedAt) {
-        return new Freshness(ResultValidity.decide(Currentness.STALE, reason, false), null, capturedAt);
+        return new Freshness(new ResultValidity.Old(reason, false), capturedAt);
     }
 
-    Freshness withPractice(boolean changed) {
-        if (!changed || validity.practiceChanged()) return this;
-        return new Freshness(ResultValidity.decide(currentness(), validity.reason(), true), null, capturedAt);
+    Freshness checked(@Nullable ResultEndReason ended, boolean practiceChanged) {
+        return new Freshness(ResultValidity.decide(validity, ended, practiceChanged), capturedAt);
     }
 
     public static Freshness recordMissing() {
-        return new Freshness(
-                ResultValidity.decide(Currentness.UNVERIFIABLE, null, false), UnverifiableReason.RECORD_MISSING, null);
+        return new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.RECORD_MISSING), null);
     }
 }

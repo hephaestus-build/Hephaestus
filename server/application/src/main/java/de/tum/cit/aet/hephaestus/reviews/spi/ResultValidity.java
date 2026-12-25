@@ -3,25 +3,35 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
-/**
- * What still holds of a result. The practice can change independently of the work or the end of the result.
- * A known change is decisive even if the work cannot be checked now.
- *
- * @param reason what ended the result, or the change in the work that would end it on the next check
- * @param practiceChanged whether the current practice asks a different question
- */
-public record ResultValidity(
-        Currentness currentness, @Nullable ResultEndReason reason, boolean practiceChanged) {
-    public ResultValidity {
-        Objects.requireNonNull(currentness);
-        if ((currentness == Currentness.STALE) != (reason != null || practiceChanged))
-            throw new IllegalArgumentException("Only a stale result has reasons for a change");
+/** Whether the result still describes the work under the current practice. */
+public sealed interface ResultValidity {
+    record Current() implements ResultValidity {}
+
+    /** A practice can change independently of the work or the end of a result. */
+    record Old(@Nullable ResultEndReason reason, boolean practiceChanged) implements ResultValidity {
+        public Old {
+            if (reason == null && !practiceChanged) throw new IllegalArgumentException("An old result needs a reason");
+        }
     }
 
-    /** The source comparison checks only the work. An ended result has its own recorded reason. */
-    public static ResultValidity decide(Currentness work, @Nullable ResultEndReason ended, boolean practiceChanged) {
-        var reason = ended != null ? ended : work == Currentness.STALE ? ResultEndReason.WORK_CHANGED : null;
-        return new ResultValidity(
-                reason != null || practiceChanged ? Currentness.STALE : work, reason, practiceChanged);
+    record Unverifiable(UnverifiableReason reason) implements ResultValidity {
+        public Unverifiable {
+            Objects.requireNonNull(reason);
+        }
+    }
+
+    /** A known change is decisive even if the work cannot be checked now. */
+    static ResultValidity decide(ResultValidity work, @Nullable ResultEndReason ended, boolean practiceChanged) {
+        if (ended != null) return new Old(ended, practiceChanged);
+        if (!practiceChanged) return work;
+        return new Old(work instanceof Old old ? old.reason() : null, true);
+    }
+
+    default Currentness currentness() {
+        return switch (this) {
+            case Current _ -> Currentness.CURRENT;
+            case Old _ -> Currentness.STALE;
+            case Unverifiable _ -> Currentness.UNVERIFIABLE;
+        };
     }
 }
