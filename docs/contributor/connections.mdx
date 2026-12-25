@@ -79,6 +79,7 @@ Some interfaces need more than their name:
 ## What the view leaves out
 
 - **Two interfaces of the adapter.** Through Workspace Setup, the GitHub adapter has Work find or create the workspace of an installation. Through Webhook Paths, each provider names its webhook addresses, and the server opens only these webhook addresses without a sign-in.
+- **Public address.** The provider adapters and the cleanup ask Connection [whether they can change a webhook or token](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
 - **The rules.** Connection asks `ConnectionLife` through Life of a Connection. It is plain code inside this module.
 - **The questions of the cleanup about a token.** Before the cleanup revokes an access token, it asks Connection through Token Holders whether the token is still stored and whether another connection needs it.
 - **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `ProviderEventAdmission`. It can handle the event there.

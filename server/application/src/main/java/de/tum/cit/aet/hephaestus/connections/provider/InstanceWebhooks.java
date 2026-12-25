@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.egress;
+package de.tum.cit.aet.hephaestus.connections.provider;
 
 import org.jspecify.annotations.Nullable;
 
@@ -7,10 +7,21 @@ import org.jspecify.annotations.Nullable;
  * holds the webhooks and the tokens of its source, so a recorded webhook can be one that a live instance uses.
  *
  * <p>An instance is undecided while it has a recorded webhook and no stored address, as after an upgrade. It then
- * changes nothing at a provider ({@link ProviderChangesQuery}) until a check finds a recorded webhook at the provider
+ * changes nothing at a provider ({@link #providerChangesAllowed}) until a check finds a recorded webhook at the provider
  * and {@link #decideBy} stores the address of that webhook, or until an instance admin confirms this server's address.
  */
 public interface InstanceWebhooks {
+    /**
+     * Whether this instance may change something at a provider now: register, remove, revoke or rotate a webhook, a
+     * token or an installation, or ask for a redelivery. It may only while its database belongs to its public address.
+     * Otherwise another server can still use what a change would replace.
+     *
+     * <p>Deliveries and reads never ask. The answer is read from the database each time, as Silent Mode's is: a cache would
+     * let a change through just after an instance admin held changes. Ask again directly before a request that a claim
+     * prepared. A failed read throws, and the caller then sends nothing.
+     */
+    boolean providerChangesAllowed();
+
     /**
      * Whether a recorded webhook that posts to {@code url} is this instance's, so it can be replaced or removed. A
      * webhook at this server's address is. One at another address is too after an instance admin confirmed this server's

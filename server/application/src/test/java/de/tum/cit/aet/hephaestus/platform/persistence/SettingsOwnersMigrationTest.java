@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
-/** The choice about public activity and the start of the review history keep their values in tables of their own. */
+/** Instance settings keep their values in the tables of their owners. */
 @Tag("database")
 class SettingsOwnersMigrationTest {
     private static final String CHANGELOG = "-refactor-settings-workspaces-reviews.xml";
@@ -102,6 +104,67 @@ class SettingsOwnersMigrationTest {
         assertThat(read(database, SINCE)).isEqualTo(start);
     }
 
+    private static final String ADDRESS = "-refactor-settings-connections.xml";
+    private static final String ADDRESS_VALUES = """
+            SELECT public_address || ':' || (public_address_confirmed_at AT TIME ZONE 'UTC') || ':'
+                || provider_changes_held || ':' || version FROM connection_public_address WHERE id = 1
+            """;
+
+    @Test
+    void shouldKeepTheConfirmedAddressAndHoldThroughUpgradeAndRollback() throws Exception {
+        var database = databaseBefore(ADDRESS);
+        PracticeMigrationFixture.execute(database, seed("settings-owners.seed.sql"));
+
+        migrate(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", ADDRESS));
+
+        assertThat(read(database, ADDRESS_VALUES))
+                .containsExactly("https://source.example.org:2026-12-22 11:15:30.123456:true:7");
+        migrate(database, liquibase -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", ADDRESS));
+        assertThat(read(database, ADDRESS_VALUES.replace("connection_public_address", "instance_settings")))
+                .containsExactly("https://source.example.org:2026-12-22 11:15:30.123456:true:7");
+    }
+
+    @Test
+    void shouldHoldACloneBeforeAndAfterTheAddressMoves() throws Exception {
+        var database = databaseBefore(ADDRESS);
+        var lockdown = Files.readString(Path.of("../../deploy/chart/hephaestus/files/restore-clone-lockdown.sql"));
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO instance_settings (id, silent_mode_engaged, provider_changes_held) VALUES (1, FALSE, FALSE)
+                ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE, provider_changes_held = FALSE
+                """);
+
+        PracticeMigrationFixture.execute(database, lockdown);
+        assertThat(read(
+                        database,
+                        "SELECT silent_mode_engaged AND provider_changes_held FROM instance_settings WHERE id = 1"))
+                .containsExactly("t");
+        migrate(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", ADDRESS));
+        String held = """
+                SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL
+                FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1
+                """;
+        assertThat(read(database, held)).containsExactly("t");
+        PracticeMigrationFixture.execute(database, lockdown);
+        assertThat(read(database, held)).containsExactly("t");
+    }
+
+    @Test
+    void shouldLeaveAMissingRowAbsentUntilLockdownHoldsTheClone() throws Exception {
+        var database = databaseBefore(ADDRESS);
+        PracticeMigrationFixture.execute(database, "DELETE FROM instance_settings WHERE id = 1");
+
+        migrate(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", ADDRESS));
+
+        assertThat(read(database, "SELECT id FROM connection_public_address WHERE id = 1"))
+                .isEmpty();
+        PracticeMigrationFixture.execute(
+                database, Files.readString(Path.of("../../deploy/chart/hephaestus/files/restore-clone-lockdown.sql")));
+        assertThat(read(database, """
+                SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL
+                FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1
+                """)).containsExactly("t");
+    }
+
     /** The conversion seed runs on each release an upgrade can start from: the starting schema, the last one, and this one. */
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before", "after"})
@@ -123,6 +186,8 @@ class SettingsOwnersMigrationTest {
         PracticeMigrationFixture.execute(database, seed("settings-owners.expect.sql"));
         if (!release.equals("baseline")) {
             assertThat(read(database, SINCE)).containsExactly("2026-12-21 08:15:30.123456");
+            assertThat(read(database, ADDRESS_VALUES))
+                    .containsExactly("https://source.example.org:2026-12-22 11:15:30.123456:true:7");
         }
     }
 

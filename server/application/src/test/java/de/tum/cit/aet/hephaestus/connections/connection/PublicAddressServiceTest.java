@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.times;
@@ -20,7 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 class PublicAddressServiceTest extends BaseUnitTest {
     @Mock
-    private InstanceSettingsRepository settings;
+    private PublicAddressRepository settings;
 
     @Mock
     private AccountIssuanceHolds accounts;

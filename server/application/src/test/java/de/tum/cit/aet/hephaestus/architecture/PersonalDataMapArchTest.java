@@ -72,6 +72,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
+            // The server origin, confirmation time and hold name no person. The audit event records the admin.
+            "connection_public_address",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
             // Whether workspaces may publish their activity page: the choice and its version, no account.

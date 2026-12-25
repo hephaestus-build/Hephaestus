@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,8 +8,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository.ProviderChanges;
+import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressRepository.ProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -27,7 +26,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 class ProviderChangesTest extends BaseUnitTest {
 
     @Mock
-    private InstanceSettingsRepository settings;
+    private PublicAddressRepository settings;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private ProviderChangesAdapter adapter;
@@ -130,7 +129,9 @@ class ProviderChangesTest extends BaseUnitTest {
     }
 
     private double stopped() {
-        return meters.get(OperationsMetrics.PROVIDER_CHANGES_STOPPED).gauge().value();
+        return meters.get(ProviderChangesMetrics.PROVIDER_CHANGES_STOPPED)
+                .gauge()
+                .value();
     }
 
     private record Row(boolean held, @Nullable String publicAddress, boolean confirmed) implements ProviderChanges {

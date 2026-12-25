@@ -294,13 +294,12 @@ de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate()
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementService
-de.tum.cit.aet.hephaestus.operations.settings.ProviderChangesAdapter
-de.tum.cit.aet.hephaestus.operations.settings.PublicAddressService
 de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService
 de.tum.cit.aet.hephaestus.operations.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.connection.PublicAddressRepository
 de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository.scrubOlderThan(int)
 de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper

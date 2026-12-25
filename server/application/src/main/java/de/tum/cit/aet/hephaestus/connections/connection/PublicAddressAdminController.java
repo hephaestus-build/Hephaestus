@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
@@ -148,7 +148,7 @@ public class PublicAddressAdminController {
         return response(addresses.hold());
     }
 
-    private ResponseEntity<PublicAddressDTO> response(InstanceSettings row) {
+    private ResponseEntity<PublicAddressDTO> response(PublicAddress row) {
         String etag = EntityTagPrecondition.format(Long.toString(row.getVersion()));
         var body = new PublicAddressDTO(
                 addresses.configuredAddress(),

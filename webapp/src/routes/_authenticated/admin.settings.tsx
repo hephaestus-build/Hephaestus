@@ -34,6 +34,12 @@ import {
 import type { InstanceSettings, PublicAddress, RestoreBarrier } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
+import {
+	PublicAddressCard,
+	type PublicAddressCardState,
+	type PublicAddressChange,
+	type PublicAddressChangeOutcome,
+} from "@/areas/connections/admin/instance/PublicAddressCard";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
 import {
 	InstanceOperatorStatementCard,
@@ -43,12 +49,6 @@ import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
-import {
-	PublicAddressCard,
-	type PublicAddressCardState,
-	type PublicAddressChange,
-	type PublicAddressChangeOutcome,
-} from "@/areas/operations/admin/instance/PublicAddressCard";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
@@ -112,13 +112,12 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode, the public address and the public usage switch are one settings row. Its version is the
+	// The statement, silent mode, and the public usage switch are one settings row. Its version is the
 	// revision of each write except public usage. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() }),
 		]);
 	};
 
@@ -251,7 +250,6 @@ function WorkspaceSettingsPage() {
 			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -361,7 +359,6 @@ function WorkspaceSettingsPage() {
 		// The answer of the write is the saved state with its new revision.
 		queryClient.setQueryData(adminGetPublicAddressQueryKey(), address);
 		setAddressOutcome({ status });
-		void refreshRevisions();
 	}
 	function addressFailed(action: PublicAddressChange["action"], error: unknown) {
 		const stepUp = stepUpChallengeOf(error);
@@ -372,7 +369,7 @@ function WorkspaceSettingsPage() {
 		const status = problemStatusOf(error);
 		if (status === 409 || status === 412) {
 			setAddressOutcome({ status: "changed" });
-			void refreshRevisions();
+			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
 			return;
 		}
 		if (status === 503) {

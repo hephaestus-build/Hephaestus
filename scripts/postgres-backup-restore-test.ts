@@ -8,7 +8,11 @@ import { databaseMigration } from "./lib/database-migration.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { finalServerAnswers } from "./lib/postgres-container.ts";
 import { bounded, howItEnded } from "./lib/process.ts";
-import { conversationBindingsEnabled, seedRestoreProbe } from "./lib/restore-probe.ts";
+import {
+	conversationBindingsEnabled,
+	restoreHolds,
+	seedRestoreProbe,
+} from "./lib/restore-probe.ts";
 
 const { values } = parseArgs({ options: { "target-image": { type: "string" } } });
 const targetImage = values["target-image"];
@@ -132,7 +136,6 @@ try {
 		source,
 		"CREATE TABLE restore_qualification(id bigint PRIMARY KEY, value text NOT NULL); INSERT INTO restore_qualification VALUES (1, 'preserved')",
 	);
-	sql(source, "UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
 	sql(source, seedRestoreProbe);
 	sql(source, "CALL partman.run_maintenance_proc()");
 	const sourceFingerprint = fingerprint(source);
@@ -260,12 +263,7 @@ try {
 			lockdown,
 		);
 	lockDown();
-	if (
-		sql(
-			target,
-			"SELECT silent_mode_engaged AND provider_changes_held FROM instance_settings WHERE id = 1",
-		) !== "t"
-	) {
+	if (sql(target, restoreHolds) !== "t") {
 		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
 	}
 	const restoredPolicy = sql(
@@ -275,25 +273,29 @@ try {
 	if (restoredPolicy !== "PAUSED:1:false:false:false") {
 		throw new Error(`restored workspace did not pause all feedback paths: ${restoredPolicy}`);
 	}
-	// A backup of an earlier release has no such columns: the lockdown runs on it, and again after the migration.
+	// The first start must not claim a clone that has no address row.
+	sql(target, "DELETE FROM connection_public_address WHERE id = 1");
+	lockDown();
+	const heldWithoutAddress = `SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL
+		FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1`;
+	if (sql(target, heldWithoutAddress) !== "t") {
+		throw new Error("the lockdown did not create a held address row");
+	}
+
+	// Run both passes on a backup from before the address columns existed.
 	sql(
 		target,
-		`ALTER TABLE instance_settings DROP COLUMN public_address, DROP COLUMN public_address_confirmed_at, DROP COLUMN provider_changes_held;
-		DELETE FROM databasechangelog WHERE id = '1797938765492-1'`,
+		`DROP TABLE connection_public_address;
+		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798240695716-1');
+		UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1`,
 	);
-	sql(target, "UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
 	lockDown();
 	if (sql(target, "SELECT silent_mode_engaged FROM instance_settings WHERE id = 1") !== "t") {
 		throw new Error("the lockdown did not engage Silent Mode without the provider changes column");
 	}
 	migrate(targetPort, credentials.DATABASE_OWNER_PASSWORD);
 	lockDown();
-	if (
-		sql(
-			target,
-			"SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL FROM instance_settings WHERE id = 1",
-		) !== "t"
-	) {
+	if (sql(target, heldWithoutAddress) !== "t") {
 		throw new Error("the lockdown after the migration did not hold provider changes");
 	}
 } finally {

@@ -46,6 +46,7 @@ enum TableScope {
                         "identity_provider",
                         "identity_restriction",
                         "instance_llm_settings",
+                        "connection_public_address",
                         "instance_settings",
                         "issue",
                         "issue_assignee",

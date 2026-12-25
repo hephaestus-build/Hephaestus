@@ -84,7 +84,6 @@ class ConnectionUpkeepTest extends BaseUnitTest {
                 problems,
                 connections,
                 workspaces,
-                instance,
                 instance);
     }
 

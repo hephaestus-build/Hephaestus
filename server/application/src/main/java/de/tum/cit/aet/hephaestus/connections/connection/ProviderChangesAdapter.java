@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository.ProviderChanges;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressRepository.ProviderChanges;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -19,11 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @RequiredArgsConstructor
-@WorkspaceAgnostic("Singleton instance-wide settings row: no tenant dimension exists")
-class ProviderChangesAdapter implements ProviderChangesQuery, InstanceWebhooks {
+class ProviderChangesAdapter implements InstanceWebhooks {
     private static final Logger log = LoggerFactory.getLogger(ProviderChangesAdapter.class);
 
-    private final InstanceSettingsRepository settings;
+    private final PublicAddressRepository settings;
     private final PublicApiUrls urls;
 
     @Override

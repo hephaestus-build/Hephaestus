@@ -835,6 +835,7 @@ describe("public address of this server", () => {
 	it("is confirmed with the address and the revision that were read, and changes can be held again", async () => {
 		const user = userEvent.setup();
 		const policy = serve("get", ACTIVITY, failed(503));
+		const settings = serve("get", SETTINGS, ok(engaged(1)));
 		const reads = serve("get", ADDRESS, failed(503));
 		const confirms = serve("put", ADDRESS, failed(503));
 		const holds = serve("post", `${ADDRESS}/hold`, failed(503));
@@ -908,5 +909,7 @@ describe("public address of this server", () => {
 		await screen.findByText("New hold started");
 		await screen.findByRole("button", { name: "Allow changes again…" });
 		expect(holds.requests).toHaveLength(1);
+		await readsSettled(queryClient);
+		expect(settings.requests).toHaveLength(1);
 	});
 });

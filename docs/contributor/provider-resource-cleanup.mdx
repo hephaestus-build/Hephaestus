@@ -169,9 +169,9 @@ A token that was replaced after the disconnect has another fingerprint, so the r
 ## Stop provider changes at another address
 
 A copy of a database holds the same webhooks and tokens as its source.
-`instance_settings.public_address` stores the origin that they belong to, and `provider_changes_held` stops changes whatever the origin is.
-`ProviderChangesQuery` allows a change only if nothing is held and the stored origin equals the configured one.
-It reads the row for each question. A failed read and an address that cannot be read refuse.
+`connection_public_address.public_address` stores the origin that they belong to, and `provider_changes_held` stops changes whatever the origin is.
+`InstanceWebhooks#providerChangesAllowed` allows a change only if nothing is held and the stored origin equals the configured one.
+It reads the row for each question. A missing row, a failed read or an unreadable address stops the change.
 
 These places ask it before a change:
 
@@ -192,6 +192,7 @@ Thus, a change that already started can still reach the provider after a hold.
 A disconnect ends access in Hephaestus at once and leaves its removal due.
 While a removal at the old address waits for this, a connect at a new address answers with the same error as a refused registration.
 
+At startup, no workspace is active. The database function `connection_webhook_recorded()` tells Connections whether any workspace has a webhook.
 The first server that starts on a database without an address stores its own, unless changes are held or the database records a webhook.
 With a recorded webhook, `InstanceWebhooks#decideBy` stores the origin of the first live webhook that a webhook check reads.
 The two statements write only a missing address without a hold, so the first decision wins and a later webhook changes nothing.
@@ -201,7 +202,10 @@ If no recorded webhook is left at its provider, only an instance admin decides.
 It accepts the own origin, and after a confirmed move every origin while changes are allowed.
 A registration replaces only a recognized webhook. A foreign one stays and shows as `WEBHOOK_AT_OTHER_ADDRESS`.
 
-The recovery run holds changes instead when no address is stored, and `restore-clone-lockdown.sql` holds them on each schema that has the column.
+The recovery run holds changes when the backup has no address.
+For a clone, `restore-clone-lockdown.sql` sets silent mode and the hold in one transaction.
+It sets the hold in the table of the backup and runs again after the migration, before any server starts.
+If the backup predates the address setting, the second run sets the hold.
 Only an instance admin with a recent sign-in confirms another address or ends a hold.
 
 ## Recover a lost wake

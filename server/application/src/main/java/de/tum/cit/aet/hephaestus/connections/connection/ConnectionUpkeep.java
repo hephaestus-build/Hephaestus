@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.time.Duration;
@@ -48,7 +47,6 @@ public class ConnectionUpkeep {
     private final ConnectionProblemService problems;
     private final StoredConnectionQuery connections;
     private final ActiveWorkspaceIds workspaces;
-    private final ProviderChangesQuery providerChanges;
     private final InstanceWebhooks instanceWebhooks;
 
     /** Nobody waits for this thread. The next run does what is still missing. */
@@ -61,7 +59,7 @@ public class ConnectionUpkeep {
             guarded(event.kind(), event.workspaceId(), workspaceId -> tokens.check(workspaceId, renewal));
         }
         for (WebhookSetup setup : setups) {
-            if (setup.kind() != event.kind() || !setup.isConfigured() || !providerChanges.providerChangesAllowed()) {
+            if (setup.kind() != event.kind() || !setup.isConfigured() || !instanceWebhooks.providerChangesAllowed()) {
                 continue;
             }
             guarded(event.kind(), event.workspaceId(), workspaceId -> check(workspaceId, setup, false, START_WAIT));
@@ -86,7 +84,7 @@ public class ConnectionUpkeep {
 
     private void checkWebhooks(ConnectionCredentialsReplacedEvent event, boolean syncFollows) {
         boolean undecided = instanceWebhooks.isUndecided();
-        if (!undecided && !providerChanges.providerChangesAllowed()) return;
+        if (!undecided && !instanceWebhooks.providerChangesAllowed()) return;
         long workspaceId = event.workspaceId();
         try {
             for (WebhookSetup setup : setups) {
@@ -120,7 +118,7 @@ public class ConnectionUpkeep {
             });
         }
         boolean undecided = instanceWebhooks.isUndecided();
-        boolean allowed = providerChanges.providerChangesAllowed();
+        boolean allowed = instanceWebhooks.providerChangesAllowed();
         for (WebhookSetup setup : setups) {
             if (!setup.isConfigured()) continue;
             forEachWorkspace(setup.kind(), workspaceId -> {
