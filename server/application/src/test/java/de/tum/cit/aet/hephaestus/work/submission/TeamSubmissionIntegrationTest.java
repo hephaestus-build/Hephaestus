@@ -675,9 +675,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(List.of(again.versionId(), notSaid.versionId(), retry.versionId()))
                 .containsOnly(first.versionId());
-        assertThat(count("SELECT count(*) FROM team_item_version WHERE extent = 'PART_OF_PAGE'"))
-                .isOne();
-        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+        assertThat(jdbc.queryForList(
+                        "SELECT extent FROM team_item_version WHERE item_id = ?", String.class, first.itemId()))
+                .containsExactly("PART_OF_PAGE");
     }
 
     @Test
