@@ -86,7 +86,8 @@ Arrows show permitted logical flows, not network-level reachability.
 The [chart topology](./helm-chart#what-the-chart-runs) shows the Pods and their connections.
 [Network egress](./network-egress) lists every outbound destination.
 
-Only the server role creates sandbox Jobs and Pods in the release's restricted sandbox namespace, and only with `sandbox.enabled`.
+Only the server role claims sandboxes in the release's restricted sandbox namespace, and only with `sandbox.enabled`.
+The agent-sandbox controller creates their Pods.
 No application role mounts a container daemon socket.
 
 A deny-all NetworkPolicy covers that namespace.

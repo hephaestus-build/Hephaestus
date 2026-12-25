@@ -1077,10 +1077,11 @@ Hephaestus uses Pi's own compaction, with Pi's default summary prompt.
   The server does not store that summary, because it can quote what a tool returned in the turn.
   The server also stores a zero usage for each answer after it, because that usage counted the shortened conversation.
   Pi skips a zero usage: it takes the last usage above zero and estimates the messages after it.
+  After a later `context_edit` or summary, Pi estimates all messages.
   Thus, the next turn compacts before its prompt when the conversation is past the trigger.
 
 Pi's own check before a prompt trusts the usage of its last answer, if that usage is above zero.
-It does not count what came after that answer.
+In a conversation without a `context_edit`, it does not count what came after that answer.
 The loop also counts what the ledger holds after that answer, for example the question of a failed turn.
 A summary that the loop writes before its question is one of the turn's entries, so the end of the turn stores it.
 The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the entries that it covers.
