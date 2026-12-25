@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
+package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
