@@ -42,21 +42,21 @@ public class DeliveredWorkFeedbackService {
         var account = developer.currentDeveloperId();
         if (account.isEmpty()) return new DeliveredWorkFeedbackDTO(ref, List.of());
         var pieces = ledger.delivered(ws, account.get(), item.get().itemId());
-        return new DeliveredWorkFeedbackDTO(ref, ledger.describe(ws, pieces, shownPractices(ws, pieces)));
+        var ids = pieces.stream()
+                .map(DeliveredWorkFeedbackRepository.DeliveredRow::getId)
+                .toList();
+        List<DeliveredWorkFeedbackRepository.CopyRow> copies = ids.isEmpty() ? List.of() : ledger.copies(ws, ids);
+        return new DeliveredWorkFeedbackDTO(
+                ref, DeliveredWorkFeedbackRepository.describe(pieces, copies, shownPractices(ws, ids)));
     }
 
     /**
      * The checked versions behind each piece, for the pieces of which every result may still be shown. The answer of
      * Practices lists them by slug, so each piece keeps that order.
      */
-    private Map<UUID, List<VersionFacts>> shownPractices(
-            long ws, List<DeliveredWorkFeedbackRepository.DeliveredRow> pieces) {
+    private Map<UUID, List<VersionFacts>> shownPractices(long ws, List<UUID> pieces) {
         if (pieces.isEmpty()) return Map.of();
-        var basis = ledger.basis(
-                ws,
-                pieces.stream()
-                        .map(DeliveredWorkFeedbackRepository.DeliveredRow::getId)
-                        .toList());
+        var basis = ledger.basis(ws, pieces);
         if (basis.isEmpty()) return Map.of();
         var resultIds = basis.stream()
                 .map(DeliveredWorkFeedbackRepository.BasisRow::getResultId)

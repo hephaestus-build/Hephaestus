@@ -90,7 +90,12 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
 
     List<DeliveredWorkFeedbackItemDTO> read(Result result) {
         long ws = result.getWorkspaceId();
-        return ledger.describe(ws, ledger.delivered(ws, scenarioAccountId, result.getItemId()), Map.of());
+        var pieces = ledger.delivered(ws, scenarioAccountId, result.getItemId());
+        if (pieces.isEmpty()) return List.of();
+        var ids = pieces.stream()
+                .map(DeliveredWorkFeedbackRepository.DeliveredRow::getId)
+                .toList();
+        return DeliveredWorkFeedbackRepository.describe(pieces, ledger.copies(ws, ids), Map.of());
     }
 
     UUID feedback(Result result, String state) {

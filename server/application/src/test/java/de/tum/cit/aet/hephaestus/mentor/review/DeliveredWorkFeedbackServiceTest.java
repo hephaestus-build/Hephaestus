@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.BasisRow;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.DeliveredRow;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -71,6 +73,8 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         var withheldId = UUID.randomUUID();
         when(shown.getId()).thenReturn(shownId);
         when(withheld.getId()).thenReturn(withheldId);
+        when(shown.getDeliveredAt()).thenReturn(Instant.EPOCH);
+        when(withheld.getDeliveredAt()).thenReturn(Instant.EPOCH);
         var pieces = List.of(shown, withheld);
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
@@ -96,10 +100,16 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         when(visibility.permitsHistory(1, facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of(first, second));
         when(practices.versions(1, Set.of(11L, 12L, 13L))).thenReturn(bySlug);
-        var described = List.of(new DeliveredWorkFeedbackItemDTO(shownId, Instant.EPOCH, List.of(), List.of()));
-        when(ledger.describe(1, pieces, Map.of(shownId, List.of(tests, title)))).thenReturn(described);
 
-        assertThat(service.get(1, "https://example.test/item").feedback()).isEqualTo(described);
+        assertThat(service.get(1, "https://example.test/item").feedback())
+                .containsExactly(
+                        new DeliveredWorkFeedbackItemDTO(
+                                shownId, Instant.EPOCH, List.of(named(tests), named(title)), List.of()),
+                        new DeliveredWorkFeedbackItemDTO(withheldId, Instant.EPOCH, List.of(), List.of()));
+    }
+
+    private static DeliveredFeedbackPracticeDTO named(VersionFacts version) {
+        return new DeliveredFeedbackPracticeDTO(version.practiceSlug(), Objects.requireNonNull(version.title()));
     }
 
     private static BasisRow basis(UUID feedback, UUID result, long version) {

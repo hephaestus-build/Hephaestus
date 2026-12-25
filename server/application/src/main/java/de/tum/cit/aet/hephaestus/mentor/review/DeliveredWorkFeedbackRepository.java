@@ -23,16 +23,14 @@ import org.springframework.data.repository.Repository;
 @ConditionalOnServerRole
 interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
     /**
-     * The pieces with their confirmed copies, in the order of {@code pieces}.
+     * The pieces with their copies, in the order of {@code pieces}. It runs no statement.
      *
      * @param practices the versions to name for each piece, in the order to show them; a piece without an entry names
      *     none
      */
-    default List<DeliveredWorkFeedbackItemDTO> describe(
-            long ws, List<DeliveredRow> pieces, Map<UUID, List<VersionFacts>> practices) {
-        if (pieces.isEmpty()) return List.of();
-        var copies = copies(ws, pieces.stream().map(DeliveredRow::getId).toList()).stream()
-                .collect(Collectors.groupingBy(CopyRow::getFeedbackId));
+    static List<DeliveredWorkFeedbackItemDTO> describe(
+            List<DeliveredRow> pieces, List<CopyRow> copies, Map<UUID, List<VersionFacts>> practices) {
+        var copiesByPiece = copies.stream().collect(Collectors.groupingBy(CopyRow::getFeedbackId));
         return pieces.stream()
                 .map(piece -> new DeliveredWorkFeedbackItemDTO(
                         piece.getId(),
@@ -44,7 +42,7 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
                                         Objects.requireNonNullElse(version.title(), version.practiceSlug())))
                                 .distinct()
                                 .toList(),
-                        copies.getOrDefault(piece.getId(), List.of()).stream()
+                        copiesByPiece.getOrDefault(piece.getId(), List.of()).stream()
                                 .map(copy -> {
                                     var side = copy.getSide();
                                     return new DeliveredWorkFeedbackCopyDTO(
