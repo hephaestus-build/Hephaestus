@@ -49,7 +49,7 @@ Option 5.
    - Help style is "Give me a hint first" or "Just tell me".
    - A turn sets them from the person's own words, with no card. The person can also set them in Settings.
    - They carry no employer content.
-2. **A person-authored record** is an `owned_record` in its home workspace.
+2. **A person-authored record** is an `owned_record` in its home workspace. The goal is not one: it is a row of the account (ADR 0157, update of 2026-11-28).
    - Kinds are `PREFERENCE`, `CONTEXT`, `LESSON`, `REFLECTION`, `CORRECTION` and `GOAL`. Goals and memories are filtered views of it.
    - States are `ACTIVE`, `CLOSED` and `NEEDS_REVIEW`. Every state change that the person causes has a reverse.
    - Each revision records its author kind (`PERSON` or `HEPHAESTUS`) and the hash of the exact text shown.

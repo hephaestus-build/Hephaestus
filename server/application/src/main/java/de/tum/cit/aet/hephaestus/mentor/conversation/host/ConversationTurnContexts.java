@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.ContextFolderPaths;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnEvidence;
+import de.tum.cit.aet.hephaestus.mentor.memory.GoalForAnswer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -139,10 +140,11 @@ public class ConversationTurnContexts {
             String documents) {}
 
     /**
-     * A built context and the sources outside the conversation that its archive and situation hold. The handoff that
-     * releases the context binds them ({@link #bindSources}).
+     * A built context, the sources outside the conversation that its archive and situation hold, and the goal whose words
+     * the situation gives. The handoff that releases the context binds the sources ({@link #bindSources}).
      */
-    record Prepared(Context context, List<ConversationBasis.Source> sources, Access access) {}
+    record Prepared(
+            Context context, List<ConversationBasis.Source> sources, Access access, Optional<GoalForAnswer> goal) {}
 
     /**
      * The turn's context: its path, situation, model and documents. Each part reads in a short transaction of its own.
@@ -162,12 +164,13 @@ public class ConversationTurnContexts {
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
+        Optional<GoalForAnswer> goal = full ? situations.goal(turn) : Optional.empty();
         String situation;
         // The turn gets the tool only where the situation names a repository to load.
         String loadable = full ? folder.situation(turn) : "";
         boolean canLoad = !loadable.isEmpty();
         if (full) {
-            situation = withOlderTalks(path, situations.render(turn, zone, admitted.route(), sources))
+            situation = withOlderTalks(path, situations.render(turn, zone, admitted.route(), goal, sources))
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);
@@ -196,7 +199,7 @@ public class ConversationTurnContexts {
                                 ContextTimes.local(clock.instant(), zone),
                                 full,
                                 canLoad)));
-        return new Prepared(context, List.copyOf(sources), access);
+        return new Prepared(context, List.copyOf(sources), access, goal);
     }
 
     private static String withOlderTalks(ConversationContextPathBuilder.TurnContext path, String situation) {
@@ -214,6 +217,9 @@ public class ConversationTurnContexts {
         if (prepared.access() == Access.GRANTED && access(turn) != Access.GRANTED) throw ConversationTurns.busy();
         // A source erased after the build read it: the loop asks again and gets a context built on current data.
         if (!turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources())) throw ConversationTurns.busy();
+        // The person changed or forgot the goal during the build, or saved it for another workspace.
+        if (prepared.access() == Access.FULL && !situations.goal(turn).equals(prepared.goal()))
+            throw ConversationTurns.busy();
     }
 
     private Map<String, byte[]> prettyDocuments(Map<String, byte[]> documents) {

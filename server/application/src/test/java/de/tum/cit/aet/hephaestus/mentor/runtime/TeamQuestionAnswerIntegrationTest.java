@@ -498,10 +498,11 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
     void shouldSendNeitherTheAskersGoalNorTheirNameAndIgnoreTheirOwnAiChoice() {
         String canary = "canary-goal-" + UUID.randomUUID();
         owner.update(
-                "INSERT INTO personal_goal(account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)",
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id, workspace_revision) VALUES (?, ?, ?, 1, ?, 1)",
                 student,
                 UUID.randomUUID(),
-                canary);
+                canary,
+                workspace);
         owner.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", student);
         ask(QUESTION);
         gateway.reply(() -> reply(ANSWER, false, result));

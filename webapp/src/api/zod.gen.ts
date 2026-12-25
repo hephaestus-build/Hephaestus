@@ -3395,14 +3395,6 @@ export const zPersonalAiReadiness = z.object({
 	readiness: zPersonalAiState,
 });
 
-/**
- * The goal in the signed-in account's own words, with the revision of the goal slot.
- */
-export const zPersonalGoal = z.object({
-	revision: z.int(),
-	words: z.string().optional(),
-});
-
 export const zPersonalModelProblem = z.enum(["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"]);
 
 /**
@@ -6075,6 +6067,7 @@ export const zReleaseStatus = z.object({
 export const zSavePersonalGoal = z.object({
 	revision: z.int(),
 	words: z.string().min(0).max(500),
+	workspaceSlug: z.string().min(0).max(64).optional(),
 });
 
 export const zScanCounts = z.object({
@@ -8530,6 +8523,23 @@ export const zReviewTrace = z.object({
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reviewId: z.uuid(),
 	status: zReviewStatus,
+});
+
+/**
+ * One workspace of the account, by its address and its name.
+ */
+export const zUsedIn = z.object({
+	workspaceName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * The goal in the signed-in account's own words, with the revision of the goal slot.
+ */
+export const zPersonalGoal = z.object({
+	revision: z.int(),
+	usedIn: zUsedIn.optional(),
+	words: z.string().optional(),
 });
 
 /**
