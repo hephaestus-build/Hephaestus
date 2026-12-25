@@ -57,7 +57,7 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
         String teamId = SlackEventHandler.teamId(root);
         String channelId = event.path("channel").asString("");
         switch (event.path("subtype").asString("")) {
-            case "", "thread_broadcast" -> {
+            case "", "thread_broadcast", "file_share" -> {
                 if (event.has("bot_id")) {
                     return;
                 }
@@ -73,7 +73,8 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
                         new SlackConversationService.DirectMessage(
                                 latest.path("text").asString(""),
                                 messageTs,
-                                event.path("thread_ts").asString(messageTs)),
+                                event.path("thread_ts").asString(messageTs),
+                                !event.path("files").isEmpty()),
                         attempt);
             }
             case "message_changed" -> {
@@ -120,7 +121,7 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
                         teamId, channelId, previous.path("user").asString(""), deletedTs, attempt);
             }
             default -> {
-                // bot_message, file_share, channel notices: nothing Hephaestus answers or keeps.
+                // bot_message, channel notices: nothing Hephaestus answers or keeps.
             }
         }
     }

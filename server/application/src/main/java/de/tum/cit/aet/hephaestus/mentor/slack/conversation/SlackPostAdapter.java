@@ -174,13 +174,14 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                 : null;
         var footer = answered && turn.answerId() != null
                 ? SlackConversationPosts.answerFooter(
-                        turn.answerId(), turn.firstAnswer(), turn.inThread(), workspaceName)
+                        turn.answerId(), turn.turn().isWithFile(), turn.firstAnswer(), turn.inThread(), workspaceName)
                 : List.<LayoutBlock>of();
         var blocks = Stream.concat(
                         SlackConversationPosts.markdown(text, linkHosts.forWorkspace(workspace)).stream(),
                         footer.stream())
                 .toList();
         String fallback = SlackConversationPosts.notification(text)
+                + (answered && turn.turn().isWithFile() ? " " + SlackConversationPosts.FILE_NOT_READ : "")
                 + (answered && turn.firstAnswer()
                         ? " " + SlackConversationPosts.escape(SlackConversationPosts.aiLabel(workspaceName))
                         : "");

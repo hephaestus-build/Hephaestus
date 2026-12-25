@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationStatements;
@@ -246,13 +247,19 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ConversationTurnService.Submission ask(Conversation conversation, ConversationTurn.Surface surface) {
+        return ask(conversation, surface, false);
+    }
+
+    private ConversationTurnService.Submission ask(
+            Conversation conversation, ConversationTurn.Surface surface, boolean withFile) {
         String ts = nextQuestion++ + ".1";
         var root = conversations.require(workspace.getId(), conversation.rootId());
         String source = "slack:" + root.getSlackTeamId() + ":" + root.getSlackChannelId() + ":" + ts;
         return turns.submit(
                 workspace.getId(),
                 conversation.getId(),
-                new ConversationTurnService.Question(surface, "How are my reviews?", source, ts, null));
+                new ConversationTurnService.Question(
+                        surface, "How are my reviews?", source, ts, null, List.of(), withFile));
     }
 
     private void end(ConversationTurn running, String text) {
@@ -2200,6 +2207,25 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         anyLong(),
                         argThat(post ->
                                 post.text().contains(SlackConversationPosts.aiLabel(workspace.getDisplayName()))),
+                        any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSayThatTheFileWasNotReadOnlyWhenTheQuestionHadOne(boolean withFile) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK, withFile);
+        assertThat(context.getBean(ConversationSituation.class)
+                        .render(workspace.getId(), asked.turn().getId(), ZoneOffset.UTC)
+                        .contains("a file, which you cannot read"))
+                .isEqualTo(withFile);
+
+        answered(asked, slackTime(Duration.ofMinutes(1), 1));
+
+        verify(slack)
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post -> post.text().contains(SlackConversationPosts.FILE_NOT_READ) == withFile
+                                && post.blocks().toString().contains(SlackConversationPosts.FILE_NOT_READ) == withFile),
                         any());
     }
 
