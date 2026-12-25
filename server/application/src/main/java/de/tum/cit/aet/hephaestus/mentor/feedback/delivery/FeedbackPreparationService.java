@@ -264,9 +264,10 @@ public class FeedbackPreparationService {
                     copy.side(),
                     copy.writeKey()));
         }
-        // Its own reason, since the removal of a mark makes the feedback ready that names the mark, also without a
-        // text.
-        if (draft.state() == FeedbackState.WITHHELD) reason = draft.stopReason();
+        // The removal of a mark makes the feedback ready that names the mark, also without a text. So feedback that
+        // was withheld before keeps its own reason here. Every other reason of the server replaces it.
+        if (draft.state() == FeedbackState.WITHHELD && reason == FeedbackStopReason.RESULT_MARKED_INCORRECT)
+            reason = draft.stopReason();
         if (reason == null && (body == null || notesReply) && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;
         var omitted = window != null

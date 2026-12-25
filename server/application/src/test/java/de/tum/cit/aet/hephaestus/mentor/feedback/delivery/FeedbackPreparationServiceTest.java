@@ -60,6 +60,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag("unit")
@@ -285,6 +286,29 @@ class FeedbackPreparationServiceTest {
         when(composition.conversationDecision(any(), any()))
                 .thenReturn(new FeedbackCompositionContextService.ConversationAdmission(
                         ConversationDecision.GATE_REFUSED, FeedbackStopReason.RESULT_MARKED_INCORRECT));
+
+        assertThat(preparedWithheld(destination, FeedbackStopReason.COMPOSER_WITHHELD, "MARK"))
+                .returns(FeedbackState.WITHHELD, FeedbackDraft::state)
+                .returns(FeedbackStopReason.COMPOSER_WITHHELD, FeedbackDraft::stopReason);
+    }
+
+    /** A destination that no decision reached is withheld as not composed, and its routing is read again here. */
+    @ParameterizedTest
+    @EnumSource(names = {"PRACTICE_PAGE", "CONVERSATION"})
+    void shouldNameTheRoutingOfADestinationThatWasNotComposed(FeedbackDestination destination) {
+        when(composition.pageDecision(any(), anyList(), any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.PageAdmission(
+                        PracticePageDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF));
+        when(composition.conversationDecision(any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.ConversationAdmission(
+                        ConversationDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF));
+
+        assertThat(preparedWithheld(destination, FeedbackStopReason.NOT_COMPOSED, "NONE"))
+                .returns(FeedbackState.WITHHELD, FeedbackDraft::state)
+                .returns(FeedbackStopReason.FEEDBACK_OFF, FeedbackDraft::stopReason);
+    }
+
+    private FeedbackDraft preparedWithheld(FeedbackDestination destination, FeedbackStopReason own, String fall) {
         var ready = draft(List.of(resultId));
         var withheld = new FeedbackDraft(
                 ready.id(),
@@ -294,21 +318,17 @@ class FeedbackPreparationServiceTest {
                 ready.developerId(),
                 destination,
                 FeedbackState.WITHHELD,
-                FeedbackStopReason.COMPOSER_WITHHELD,
+                own,
                 null,
                 ready.basis(),
                 List.of(),
                 Map.of(),
                 null,
                 null);
-
-        assertThat(prepared(
-                        withheld,
-                        new PracticePageSupportReader.Selection(
-                                Optional.empty(), List.of(result(UUID.randomUUID(), 4))),
-                        "MARK"))
-                .returns(FeedbackState.WITHHELD, FeedbackDraft::state)
-                .returns(FeedbackStopReason.COMPOSER_WITHHELD, FeedbackDraft::stopReason);
+        return prepared(
+                withheld,
+                new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(UUID.randomUUID(), 4))),
+                fall);
     }
 
     private FeedbackDraft prepared(FeedbackDraft draft, PracticePageSupportReader.Selection selection, String fall) {
