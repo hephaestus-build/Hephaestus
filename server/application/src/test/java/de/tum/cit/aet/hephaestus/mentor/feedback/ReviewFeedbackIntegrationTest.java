@@ -22,7 +22,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -31,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -57,13 +61,84 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * What a review leaves behind about Hephaestus's feedback: one record for the work and one for each person, which says
  * that there is feedback, that it is still open, or why there is none.
  */
 class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private FeedbackOfResults decisions;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Test
+    void shouldGiveTheSameAnswerWithNoRecordAsWithTheNeutralReason() {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            var missing = decisions.afterReviews(ws, ids, true).get(reviewId);
+            assertThat(missing).isEqualTo(new FeedbackAfterReviewDTO(Outcome.NO_FEEDBACK, Outcome.NO_FEEDBACK));
+            record(reviewId, developerId, "SILENT", "NO_FEEDBACK");
+            inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NO_FEEDBACK));
+            assertThat(json.writeValueAsString(
+                            decisions.afterReviews(ws, ids, true).get(reviewId)))
+                    .isEqualTo(json.writeValueAsString(missing));
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    @Test
+    void shouldShowOnlyTheReadersOwnDecisionOnThePracticePage() {
+        var before = SecurityContextHolder.getContext();
+        try {
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NEWER_REVIEW));
+            var staff = decisions.afterReviews(ws, ids, false);
+            record(reviewId, developerId, "SILENT", "NOT_WRITTEN");
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            assertThat(decisions.afterReviews(ws, ids, true).get(reviewId))
+                    .isEqualTo(new FeedbackAfterReviewDTO(Outcome.NEWER_REVIEW, Outcome.NOT_WRITTEN));
+            assertThat(decisions.afterReviews(ws, ids, false)).isEqualTo(staff);
+            assertThat(json.writeValueAsString(staff.get(reviewId))).doesNotContain("personal");
+            assertThat(staff.get(reviewId).work()).isEqualTo(Outcome.NEWER_REVIEW);
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId + 1), new String[0], "another-reader"));
+            assertThat(decisions.afterReviews(ws, ids, true).get(reviewId).personal())
+                    .isEqualTo(Outcome.NO_FEEDBACK);
+            assertThat(decisions.afterReviews(ws + 1, ids, false).get(reviewId).work())
+                    .isEqualTo(Outcome.NO_FEEDBACK);
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    @Test
+    void shouldDistinguishACommentThatMayHaveArrivedFromOneThatWaitsToBeSent() {
+        long ws = workspace.getId();
+        var ids = List.of(reviewId);
+        prepare(false);
+        var waiting = decisions.afterReviews(ws, ids, false).get(reviewId);
+        assertThat(waiting.work()).isEqualTo(Outcome.NO_FEEDBACK);
+        jdbc.update("UPDATE feedback SET state = 'UNCONFIRMED' WHERE workspace_id = ? AND id = ?", ws, feedbackId);
+        assertThat(decisions.afterReviews(ws, ids, false).get(reviewId).work()).isEqualTo(Outcome.PENDING);
+        jdbc.update(
+                "UPDATE feedback SET state = 'WITHHELD', stop_reason = 'WORK_COPY_OFF' WHERE workspace_id = ? AND id = ?",
+                ws,
+                feedbackId);
+        assertThat(decisions.afterReviews(ws, ids, false).get(reviewId)).isEqualTo(waiting);
+    }
+
     private static final String REFUSES = "ck_test_refuses_review_feedback";
 
     @Autowired

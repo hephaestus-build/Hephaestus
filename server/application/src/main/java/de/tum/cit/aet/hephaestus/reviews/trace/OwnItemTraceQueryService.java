@@ -70,7 +70,7 @@ public class OwnItemTraceQueryService {
         if (found.isEmpty() && !requested) throw new EntityNotFoundException("Review", reviewId.toString());
         return new OwnItemTraceDTO(
                 item,
-                reviewQuery.ref(review),
+                reviewQuery.ownRef(review),
                 visible.isEmpty()
                         ? List.of()
                         : query.events(ws, itemId, PageRequest.ofSize(100)).stream()

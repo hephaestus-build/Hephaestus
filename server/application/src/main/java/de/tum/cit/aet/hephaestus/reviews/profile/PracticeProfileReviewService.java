@@ -123,7 +123,7 @@ public class PracticeProfileReviewService {
         var shownRows = shown.stream().flatMap(List::stream).toList();
         SourceFreshness.prefetch(shownRows);
         var refs = reviews.refs(
-                ws.id(), shown.stream().map(v -> v.getFirst().review()).toList());
+                ws.id(), shown.stream().map(v -> v.getFirst().review()).toList(), true);
         var listed = presentation.lists(ws.id(), shownRows, permitted).stream()
                 .collect(Collectors.toMap(ResultListDTO::id, Function.identity()));
         var feedback = presentation.ownFeedback(
@@ -165,7 +165,7 @@ public class PracticeProfileReviewService {
                 ws.id(), rows.isEmpty() ? review.getItemId() : rows.getFirst().getItemId(), id);
         var counts = ReviewSummaryQueryService.counts(rows);
         return new ProfileReviewDetailDTO(
-                reviews.ref(review),
+                trace.review(),
                 presentation.lists(ws.id(), projected, permitted),
                 feedbackOf(projected, presentation.ownFeedback(ws.id(), facts)),
                 trace,

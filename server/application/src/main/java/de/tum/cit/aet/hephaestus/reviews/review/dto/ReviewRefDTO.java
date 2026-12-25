@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -23,6 +24,7 @@ public record ReviewRefDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
 
         @Nullable Instant completedAt,
+        @Nullable FeedbackAfterReviewDTO feedbackAfterReview,
         LabelDTO originLabel,
         LabelDTO statusLabel) {
 
@@ -34,7 +36,8 @@ public record ReviewRefDTO(
             ReviewOrigin origin,
             ReviewStatus status,
             Instant createdAt,
-            @Nullable Instant completedAt) {
+            @Nullable Instant completedAt,
+            @Nullable FeedbackAfterReviewDTO feedbackAfterReview) {
         this(
                 id,
                 kind,
@@ -44,6 +47,7 @@ public record ReviewRefDTO(
                 status,
                 createdAt,
                 completedAt,
+                feedbackAfterReview,
                 PracticeLabels.reviewOrigin(origin),
                 PracticeLabels.reviewStatus(status));
     }

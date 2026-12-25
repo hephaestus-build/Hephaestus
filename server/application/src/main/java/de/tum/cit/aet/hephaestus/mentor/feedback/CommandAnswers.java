@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
@@ -73,9 +73,9 @@ public class CommandAnswers {
                         .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
                         .toList();
         if (canFollow(onWork)) return;
-        boolean failed = record.map(ReviewFeedback::getReason)
-                .filter(SilenceReason.NOT_WRITTEN.name()::equals)
-                .isPresent();
+        boolean failed =
+                ReviewFeedbackRead.reason(record.map(ReviewFeedback::getReason).orElse(null), false)
+                        == Outcome.NOT_WRITTEN;
         reply(workspace, ended.itemId(), ended.command(), text(ended, failed));
     }
 

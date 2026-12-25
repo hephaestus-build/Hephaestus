@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRuntimeDTO;
@@ -49,6 +50,8 @@ public record ReviewTraceContentDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewUsageDTO usage,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTraceResultsDTO results,
+
+        @Nullable FeedbackAfterReviewDTO feedbackAfterReview,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,

@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +15,45 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
+
+    /** A record and the delivery facts that can supersede it. Never reads the feedback text. */
+    interface Fact {
+        UUID getReviewId();
+
+        boolean getPersonal();
+
+        @Nullable
+        String getRecordState();
+
+        @Nullable
+        String getReason();
+
+        @Nullable
+        FeedbackState getTextState();
+
+        @Nullable
+        FeedbackStopReason getStopReason();
+
+        boolean getPosted();
+    }
+
+    @Query(value = """
+        SELECT r.review_id AS reviewId, r.audience = 'PERSON' AS personal,
+               r.state AS recordState, r.reason AS reason, NULL::varchar AS textState, NULL::varchar AS stopReason, false AS posted
+        FROM review_feedback r
+        WHERE r.workspace_id = :workspaceId AND r.review_id IN (:reviews)
+          AND (r.audience = 'WORK' OR (r.audience = 'PERSON' AND r.account_id = :accountId))
+        UNION ALL
+        SELECT f.review_id, f.destination <> 'ON_WORK', NULL, NULL, f.state, f.stop_reason,
+               f.delivered_at IS NOT NULL OR EXISTS (
+                   SELECT FROM feedback_copy c WHERE c.workspace_id = f.workspace_id
+                     AND c.feedback_id = f.id AND c.posted_at IS NOT NULL)
+        FROM feedback f
+        WHERE f.workspace_id = :workspaceId AND f.review_id IN (:reviews)
+          AND (f.destination = 'ON_WORK' OR f.person_account_id = :accountId)
+        """, nativeQuery = true)
+    List<Fact> facts(long workspaceId, Collection<UUID> reviews, @Nullable Long accountId);
+
     /** What a record says. */
     interface Outcome {
         String getState();

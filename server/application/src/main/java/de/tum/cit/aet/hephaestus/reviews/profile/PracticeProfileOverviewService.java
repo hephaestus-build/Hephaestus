@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.MemberReviewReadinessService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewProgressService;
@@ -45,6 +46,7 @@ public class PracticeProfileOverviewService {
     private final ResultSourceAuthorization sources;
     private final ProductReferenceQuery references;
     private final ReviewProgressService progress;
+    private final FeedbackOfResults feedback;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public PracticeProfileOverviewDTO getOverview(WorkspaceContext ws) {
@@ -99,7 +101,8 @@ public class PracticeProfileOverviewService {
                 latest.result().recordedAt(),
                 latest.item(),
                 status,
-                progress.progress(ws, Map.of(review.getId(), status)).get(review.getId()));
+                progress.progress(ws, Map.of(review.getId(), status)).get(review.getId()),
+                feedback.afterReviews(ws, List.of(review.getId()), true).get(review.getId()));
     }
 
     // Without a result the work itself must pass the source check.
@@ -118,6 +121,9 @@ public class PracticeProfileOverviewService {
                 status,
                 status.isTerminal()
                         ? null
-                        : progress.progress(ws, Map.of(id, status)).get(id));
+                        : progress.progress(ws, Map.of(id, status)).get(id),
+                status.isTerminal()
+                        ? feedback.afterReviews(ws, List.of(id), true).get(id)
+                        : null);
     }
 }
