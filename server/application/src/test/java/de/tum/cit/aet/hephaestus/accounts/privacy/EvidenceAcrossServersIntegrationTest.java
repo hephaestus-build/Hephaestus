@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -873,7 +874,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     jobs,
                     mock(AgentRunAuthority.class),
                     mock(ReviewWriteGuard.class),
-                    new TransactionTemplate(transactions));
+                    new TransactionTemplate(transactions),
+                    mock(PersonAiChoices.class));
         }
 
         /** Captures the attempt as a review does: the checkout with its recorded refs, and an API record. */

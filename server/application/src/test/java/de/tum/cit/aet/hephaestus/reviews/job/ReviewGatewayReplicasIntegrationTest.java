@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
@@ -583,7 +584,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         jobs,
                         beans.getBean(AgentRunAuthority.class),
                         beans.getBean(ReviewWriteGuard.class),
-                        transactions),
+                        transactions,
+                        beans.getBean(PersonAiChoices.class)),
                 new ReviewAttemptMeasurements(
                         preparation,
                         custody,

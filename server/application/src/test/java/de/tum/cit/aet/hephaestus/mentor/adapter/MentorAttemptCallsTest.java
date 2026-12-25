@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -42,7 +43,8 @@ class MentorAttemptCallsTest extends BaseUnitTest {
             mock(RunModelRoutes.class),
             mock(TeamAiReviewCheck.class),
             mock(ReviewSnapshotQuery.class),
-            mock(RunModelUsage.class));
+            mock(RunModelUsage.class),
+            mock(SealedAdmissions.class));
 
     /** The fence checks again what the call's session read, so the call names its session to it. */
     @ParameterizedTest

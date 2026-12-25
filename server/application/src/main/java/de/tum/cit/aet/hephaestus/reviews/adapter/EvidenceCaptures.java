@@ -58,6 +58,8 @@ public class EvidenceCaptures {
     /** Who an attempt staged from an earlier attempt's retained inputs copies: that receipt's people, carried over. */
     private static final String INHERITED_IDENTITIES = "inheritedIdentities";
 
+    private static final String INHERITED_WRITERS = "inheritedWriters";
+
     private static final String INHERITED_REPOSITORIES = "inheritedRepositories";
     private static final String UNKNOWN = "UNKNOWN";
     private static final String INCOMPLETE_ASSESSMENT = "Copied evidence dependency assessment is incomplete";
@@ -101,6 +103,7 @@ public class EvidenceCaptures {
                     .findFirst()
                     .ifPresent(id -> receipt.put("sandboxId", id.toString()));
             receipt.putArray("identities");
+            receipt.putArray(EvidenceReceipts.WRITERS);
             receipt.putArray("repositories");
             int changed =
                     jdbc.update("""
@@ -133,11 +136,7 @@ public class EvidenceCaptures {
         try {
             try (admission;
                     provenance) {
-                capture.receipt().set("identities", mapper.valueToTree(people(capture)));
-                capture.receipt()
-                        .set(
-                                "repositories",
-                                mapper.valueToTree(capture.provenance().repositoryIds()));
+                recordCopies(capture);
                 if (receipts.isSuppressed(
                         capture.provenance().identities(), capture.admission().jdbc())) {
                     // This capture still owns the folder lease; no runtime has received these inputs.
@@ -186,9 +185,7 @@ public class EvidenceCaptures {
         try (admission;
                 lease;
                 provenance) {
-            capture.receipt().set("identities", mapper.valueToTree(people(capture)));
-            capture.receipt()
-                    .set("repositories", mapper.valueToTree(capture.provenance().repositoryIds()));
+            recordCopies(capture);
             indexDependencies(capture);
             updateReceipt(capture);
         } finally {
@@ -214,7 +211,12 @@ public class EvidenceCaptures {
         capture.receipt().path("repositories").forEach(repositories::add);
         capture.receipt().path(INHERITED_REPOSITORIES).forEach(repositories::add);
         repositories.addAll(dependencies.repositories());
+        // The people of the copied jobs are only quoted, so none of them joins the writers.
+        var writers = new LinkedHashSet<JsonNode>();
+        capture.receipt().path(EvidenceReceipts.WRITERS).forEach(writers::add);
+        capture.receipt().path(INHERITED_WRITERS).forEach(writers::add);
         capture.receipt().set("identities", mapper.valueToTree(identities));
+        capture.receipt().set(EvidenceReceipts.WRITERS, mapper.valueToTree(writers));
         capture.receipt().set("repositories", mapper.valueToTree(repositories));
         capture.receipt().set("copiedJobs", mapper.valueToTree(sources));
         capture.receipt()
@@ -402,11 +404,36 @@ public class EvidenceCaptures {
         capture.receipt().path(INHERITED_IDENTITIES).forEach(identities::add);
         original.path("identities").forEach(identities::add);
         capture.receipt().set(INHERITED_IDENTITIES, mapper.valueToTree(identities));
+        var writers = new LinkedHashSet<JsonNode>();
+        capture.receipt().path(INHERITED_WRITERS).forEach(writers::add);
+        EvidenceReceipts.writers(original).forEach(writers::add);
+        capture.receipt().set(INHERITED_WRITERS, mapper.valueToTree(writers));
         var repositories = new LinkedHashSet<JsonNode>();
         capture.receipt().path(INHERITED_REPOSITORIES).forEach(repositories::add);
         original.path("repositories").forEach(repositories::add);
         capture.receipt().set(INHERITED_REPOSITORIES, mapper.valueToTree(repositories));
         capture.receipt().put("inheritedCopy", originalCopyId.toString());
+    }
+
+    /**
+     * Adds the writers of earlier attempts' copies to the receipt of the capture that a seal reads its results under. A
+     * sealed review can hold practices that earlier attempts staged, with quotes from their own captures, and every later
+     * call asks this one receipt, which {@link EvidenceReceipts#writers} reads. The caller holds copy admission.
+     */
+    public void adoptWriters(UUID jobId, long workspaceId, int sealedAttempt, Collection<UUID> stagedCopies) {
+        if (stagedCopies.isEmpty()) return;
+        jdbc.update("""
+                UPDATE person_evidence_copy sealed SET payload=jsonb_set(payload,'{writers}',(
+                    SELECT COALESCE(jsonb_agg(DISTINCT person),'[]'::jsonb)
+                    FROM person_evidence_copy c,
+                      jsonb_array_elements(COALESCE(c.payload->'writers',c.payload->'identities','[]'::jsonb)) person
+                    WHERE c.job_id=sealed.job_id AND c.workspace_id=sealed.workspace_id
+                      AND (c.id=sealed.id OR c.id=ANY(?))))
+                WHERE job_id=? AND workspace_id=? AND state='READY' AND CAST(payload->>'attempt' AS integer)=(
+                    SELECT max(CAST(latest.payload->>'attempt' AS integer)) FROM person_evidence_copy latest
+                    WHERE latest.job_id=sealed.job_id AND latest.workspace_id=sealed.workspace_id
+                      AND latest.state='READY' AND CAST(latest.payload->>'attempt' AS integer) <= ?)
+                """, new SqlArrayValue("uuid", stagedCopies.toArray()), jobId, workspaceId, sealedAttempt);
     }
 
     private ActiveCapture requireCapture(ReviewJob job) {
@@ -416,10 +443,15 @@ public class EvidenceCaptures {
         return capture;
     }
 
-    private void recordProgress(ActiveCapture capture) {
+    private void recordCopies(ActiveCapture capture) {
+        var copied = capture.provenance();
         capture.receipt().set("identities", mapper.valueToTree(people(capture)));
-        capture.receipt()
-                .set("repositories", mapper.valueToTree(capture.provenance().repositoryIds()));
+        capture.receipt().set(EvidenceReceipts.WRITERS, mapper.valueToTree(copied.writers()));
+        capture.receipt().set("repositories", mapper.valueToTree(copied.repositoryIds()));
+    }
+
+    private void recordProgress(ActiveCapture capture) {
+        recordCopies(capture);
         String payload = mapper.writeValueAsString(capture.receipt());
         var controls = capture.admission().jdbc();
         int changed = controls.update("""
