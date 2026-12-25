@@ -193,20 +193,20 @@ The check asks GitHub or GitLab again and posts nothing.
 While a comment is unconfirmed, later reviews post no new feedback for that developer on that work.
 Hephaestus never posts a confirmed comment again.
 
-After you [mark an observation incorrect](#correct-an-observation), Hephaestus tries several times to take the comment back.
-If GitHub or GitLab did not confirm it, the comment can stay on the work.
-Open the comment there to check. If it still shows the feedback, remove the mark and mark the observation incorrect again.
+After you [mark an observation incorrect](#correct-an-observation), Hephaestus tries for a few minutes to take the comment back.
+Until GitHub or GitLab confirms it, the feedback says that the comment can still be on the work.
+If it still says so later, open the feedback and select **Retry removal**.
+Hephaestus then tries again to take back the comments that rest on the incorrect observation, and changes no other comment.
 
 Feedback that someone withdrew in an earlier version can still show **Retraction incomplete**.
-If it also shows **Retry withdrawal**, select it to remove the copy again.
+If it also shows **Retry removal**, select it to remove the copy again.
+The developer cannot remove the comments of such feedback with **Disagree**.
 
 A copy can also stay when the workspace now uses another GitHub or GitLab account than the one that wrote it.
-The feedback then says that another account wrote the comment, and Hephaestus could not remove it.
 You have two ways to remove the comment:
 
 - Ask someone who can delete other people's comments in that repository or project to delete it on the work.
-- Connect the earlier account to the workspace again. Then remove the mark and mark the observation incorrect again.
-  For feedback that was withdrawn in an earlier version, select **Retry withdrawal** instead.
+- Connect the earlier account to the workspace again. Then select **Retry removal**.
 
 For the same reason, Hephaestus can withhold an edit of a comment. The earlier words then stay on the work.
 

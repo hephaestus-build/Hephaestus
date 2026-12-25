@@ -337,4 +337,4 @@ A command was one more way to correct a comment, beside the mark and the disagre
 - A right observation with wrong words has no staff correction in the app, and neither has a personal review. The way left is a deletion at the provider.
 - The withdrawals and the restorations in `feedback_decision` stay, and withdrawn feedback stays hidden. A send that runs during the upgrade ends as before.
 - The upgrade ends each open command in `card_command` with the state `ENDED`. The rows stay for the person's export, and nothing writes the table.
-- **Retry withdrawal** stays for feedback that an earlier release withdrew.
+- **Retry removal** replaces **Retry withdrawal**. It tries again to take back comments on an incorrect observation, or on feedback that an earlier release withdrew. It says nothing of a removal that the person asked for.
