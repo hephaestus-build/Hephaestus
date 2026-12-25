@@ -184,15 +184,16 @@ groups:
         annotations:
           summary: A monitored repository has waited more than 26 hours for proof, or renewed proof, of who can see it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The daily erasure keeps a closed workspace while GitHub does not confirm that the app is gone; two days is two runs.
+      # The daily erasure keeps a closed workspace while GitHub does not confirm that the app is gone.
+      # If a review is still open, the first run cancels it and a later run erases. Three days leave room for both.
       # The gauge also counts a workspace that its owner deleted, from the time of the deletion.
       - alert: HephaestusClosedWorkspaceErasureOverdue
-        expr: max(workspace_erasure_overdue_seconds{job="hephaestus"}) > 172800
+        expr: max(workspace_erasure_overdue_seconds{job="hephaestus"}) > 259200
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: A closed or deleted workspace has waited more than two days for its erasure
+          summary: A closed or deleted workspace has waited more than three days for its erasure
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An hour leaves time to reopen a workspace after a short uninstall.
       - alert: HephaestusClosedWorkspaceOwnersUnreachable

@@ -35,6 +35,7 @@ function renderMutation(client: QueryClient) {
 			usePracticeReviewSettingsMutation(workspaceSlug, {
 				success: "Updated",
 				error: "Failed",
+				changedElsewhere: "Changed elsewhere",
 			}),
 		{ wrapper: wrapper(client) },
 	);

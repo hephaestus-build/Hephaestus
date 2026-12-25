@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798226100000-1" author="hephaestus">
+        <comment>Accounts promises other modules one answer for their statements: the type and the address of an identity provider. Other modules read this view and not the table identity_provider. It holds no data, and it runs with the rights of the reader.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.identity_provider_view WITH (security_invoker = true) AS
+    SELECT p.id, p.type, p.server_url FROM public.identity_provider p;
+COMMENT ON VIEW public.identity_provider_view IS 'The type and the address of each identity provider. Accounts owns it. Statements of other modules read it instead of the table identity_provider.';
+COMMENT ON COLUMN public.identity_provider_view.server_url IS 'The address as it is stored, not normalized. Two spellings of one address are different here, so a reader that compares servers must normalize it first.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.identity_provider_view</sql></rollback>
+    </changeSet>
+    <changeSet id="1798226100000-2" author="hephaestus">
+        <comment>Accounts promises other modules one answer for their statements: which provider accounts an account has linked now. Other modules read this view and not the table identity. It holds no data, and it runs with the rights of the reader.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.standing_link_view WITH (security_invoker = true) AS
+    SELECT i.account_id, i.id AS link_id, i.provider_id, i.provider_team_id, i.provider_user_key
+    FROM public.identity i
+    WHERE i.disabled_at IS NULL;
+COMMENT ON VIEW public.standing_link_view IS 'The provider accounts that each account has linked now. Accounts owns it. Statements of other modules read it instead of the table identity. A link that the person removed is not in it, so an erasure or an export must never read it: it would miss the data of that link.';
+COMMENT ON COLUMN public.standing_link_view.link_id IS 'The key of the link. It gives a stable order. A link that the person removed and made again can keep its earlier key.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.standing_link_view</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

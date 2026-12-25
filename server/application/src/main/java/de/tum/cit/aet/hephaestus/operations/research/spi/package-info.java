@@ -1,6 +1,6 @@
 /**
- * The contract of the research export. Instance reads one workspace's research rows through it, and each owner of
- * those rows implements its part (ADR 0192).
+ * The contract of the research export. Reviews and the Mentor implement it, and Instance reads their research rows of
+ * one workspace through it (ADR 0192).
  */
 @org.springframework.modulith.NamedInterface("research-spi")
 @org.jspecify.annotations.NullMarked

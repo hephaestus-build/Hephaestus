@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.review;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
@@ -43,18 +42,6 @@ public record PracticeReviewSettingsDTO(
         PracticeDeliveryStatus deliveryStatus,
 
         @NonNull PracticeReviewScopeSummaryDTO scopeSummary,
-
-        @NonNull @Schema(description = "The default feedback mode when neither the practice nor its group selects one.")
-        FeedbackMode defaultFeedbackMode,
-
-        @Schema(description = "Raw override; null inherits AUTOMATIC with no copy on the work") @Nullable
-        FeedbackMode defaultFeedbackModeOverride,
-
-        @NonNull
-        @Schema(
-                description = "Whether the default lets a copy appear on the work. False keeps Results and the private"
-                        + " destinations. A default with no stored mode has it off.")
-        Boolean workCopyEnabled,
 
         @NonNull
         @Schema(

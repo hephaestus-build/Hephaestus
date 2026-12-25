@@ -14,6 +14,7 @@ INSERT INTO workspace (id, account_login, account_type, display_name, slug, stat
 VALUES (987100, 'lf-proof', 'ORG', 'Synthetic team proof', 'lf-proof', 'ACTIVE', false, 'PAUSED'),
        (987101, 'lf-refused', 'ORG', 'Synthetic refused team proof', 'lf-refused', 'ACTIVE', false, 'PAUSED')
 ON CONFLICT DO NOTHING;
+INSERT INTO practice_settings (workspace_id, version) VALUES (987100, 0), (987101, 0) ON CONFLICT DO NOTHING;
 UPDATE workspace SET team_mentor_enabled = (id = 987100) WHERE id IN (987100, 987101);
 INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, public_activity_seen, joined_at)
 SELECT w.id, a.id, 'OWNER', 'PERSON', false, false, 0, false, now()

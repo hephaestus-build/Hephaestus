@@ -7,6 +7,7 @@ import type {
 	Practice,
 	PracticeGroup,
 	PracticeReviewSettings,
+	PracticeSettings,
 } from "@/api/types.gen";
 import {
 	type BulkReviewer,
@@ -114,7 +115,8 @@ type AutomaticPromotion =
 	| { scope: "bulk"; slugs: string[] };
 
 export interface PracticeFeedbackModePendingState {
-	workspace: boolean;
+	workspaceDefault: boolean;
+	sending: boolean;
 	groupSlugs: ReadonlySet<string>;
 	practiceSlugs: ReadonlySet<string>;
 	bulk: { done: number; total: number } | null;
@@ -136,7 +138,8 @@ export type FeedbackModeTreeState =
 
 export interface PracticeFeedbackModePageProps {
 	workspaceSlug: string;
-	settings: PracticeReviewSettings;
+	practiceSettings: PracticeSettings;
+	reviewSettings: PracticeReviewSettings;
 	tree: FeedbackModeTreeState;
 	pending: PracticeFeedbackModePendingState;
 	overridesOnly: boolean;
@@ -161,7 +164,8 @@ export interface PracticeFeedbackModePageProps {
 
 export function PracticeFeedbackModePage({
 	workspaceSlug,
-	settings,
+	practiceSettings,
+	reviewSettings,
 	tree,
 	pending,
 	overridesOnly,
@@ -191,7 +195,7 @@ export function PracticeFeedbackModePage({
 		tree.status === "ready"
 			? groupPracticesByGroup(tree.groups, tree.practices, { overridesOnly })
 			: [];
-	const workspaceCopy = workspaceWorkCopy(settings);
+	const workspaceCopy = workspaceWorkCopy(practiceSettings);
 	const openValue = overridesOnly ? buckets.map((bucket) => bucket.key) : openGroups;
 
 	const shownSlugs = new Set(
@@ -311,8 +315,8 @@ export function PracticeFeedbackModePage({
 				</AlertDialogContent>
 			</AlertDialog>
 			<WorkspaceDecisionCard
-				settings={settings}
-				pending={pending.workspace}
+				settings={practiceSettings}
+				pending={pending.workspaceDefault}
 				onSetWorkspaceDefault={(feedbackMode) => {
 					if (feedbackMode === "AUTOMATIC") {
 						setAutomaticPromotion({ scope: "workspace" });
@@ -324,8 +328,8 @@ export function PracticeFeedbackModePage({
 				onSetWorkspaceWorkCopy={onSetWorkspaceWorkCopy}
 			/>
 			<WorkspaceFeedbackSendingSettings
-				settings={settings}
-				pending={pending.workspace}
+				settings={reviewSettings}
+				pending={pending.sending}
 				onSet={onSetSending}
 				onClearDeliverToMerged={onClearDeliverToMerged}
 			/>
@@ -479,7 +483,7 @@ function WorkspaceDecisionCard({
 	onClearWorkspaceDefault,
 	onSetWorkspaceWorkCopy,
 }: {
-	settings: PracticeReviewSettings;
+	settings: PracticeSettings;
 	pending: boolean;
 	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
 	onClearWorkspaceDefault: () => void;
