@@ -255,14 +255,15 @@ void test("the host reads the context the worker serves", async () => {
 	}
 });
 
-void test("the host defaults to restricted access when the worker omits loadContext", async () => {
+void test("the host defaults to restricted access when the worker omits loadContext and linkFeedback", async () => {
 	const served = contract("context.response.json");
 	assert.ok(isRecord(served));
-	const { loadContext: _loadContext, ...restricted } = served;
+	const { loadContext: _loadContext, linkFeedback: _linkFeedback, ...restricted } = served;
 	const worker = await fakeWorker([{ status: 200, body: restricted }]);
 	try {
 		const context = await worker.api.context();
 		assert.equal(context.loadContext, false);
+		assert.equal(context.linkFeedback, false);
 	} finally {
 		worker.close();
 	}

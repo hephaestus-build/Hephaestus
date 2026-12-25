@@ -253,6 +253,7 @@ export function contextOf(
 		prompt,
 		situation: SITUATION,
 		loadContext: true,
+		linkFeedback: true,
 		systemPrompt,
 		documents: tarOf(DOCUMENTS).toString("base64"),
 		model: {

@@ -365,6 +365,29 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                     Collection<ConversationEntry.Kind> kinds,
                     Collection<ConversationEntry.Surface> surfaces);
 
+    /**
+     * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
+     * must not stand in for one that was erased. A message without a text of its own counts only in a turn that is done:
+     * its answer can be the words of a link. In a turn that failed or was stopped, it counts as no answer.
+     */
+    @Query("""
+            SELECT e FROM ConversationEntry e
+            WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq < :seq
+              AND e.kind IN :kinds AND e.surface IN :surfaces
+              AND (e.text <> '' OR e.redactedAt IS NOT NULL OR EXISTS (
+                SELECT t.id FROM ConversationTurn t
+                WHERE t.id = e.turnId AND t.workspaceId = :workspaceId
+                  AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
+            ORDER BY e.seq DESC
+            LIMIT 1
+            """)
+    Optional<ConversationEntry> findLastAnsweredOrRedacted(
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("seq") long seq,
+            @Param("kinds") Collection<ConversationEntry.Kind> kinds,
+            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
+
     @Query("""
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
             WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq > :afterSeq
