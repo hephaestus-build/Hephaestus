@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
@@ -154,6 +155,7 @@ class ConnectionsStartsAloneIntegrationTest {
             AccountCapturedWorkExport.class,
             AccountConversationExport.class,
             AccountFeedbackExport.class,
+            AccountMentoringPlanExport.class,
             AccountPersonalContextExport.class,
             AccountPersonalGoalExport.class,
             AccountPrivateReviewExport.class,

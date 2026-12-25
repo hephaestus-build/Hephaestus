@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
@@ -314,7 +314,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -379,7 +379,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 attemptRows,
                 copies,
                 workspaceLocks,
-                fence,
+                removals,
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),

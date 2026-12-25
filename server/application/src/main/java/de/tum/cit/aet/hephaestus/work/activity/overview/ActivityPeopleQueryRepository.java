@@ -7,17 +7,21 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCoverageDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.ActivityWorkReferenceDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -109,8 +113,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND u.id IN (SELECT id FROM public_people)
               AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED')
         """;
-    String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")" + """
-              AND (:person = 0 OR e.actor_id = :person)
+    String COUNTED_EVENTS = """
               AND e.repository_id IN (:#{#scope.repositoryIds()})
               AND (:#{#scope.teamIds().isEmpty()} = true OR (
                   EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
@@ -130,6 +133,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED',
                   'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED', 'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'PULL_REQUEST_CLOSED', 'ISSUE_CLOSED')
         """;
+    String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")"
+            + " AND (:person = 0 OR e.actor_id = :person)\n" + COUNTED_EVENTS;
     String SOURCE = SOURCE_HEAD + PUBLIC_SOURCE + SOURCE_TAIL;
     String INTERNAL_SOURCE = SOURCE_HEAD + SOURCE_TAIL;
     String NORMALIZED_EVENTS_END = """
@@ -262,6 +267,46 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return scope.publicOnly()
                 ? findPublicPerson(scope, range, person, own)
                 : findInternalPerson(scope, range, person, own);
+    }
+
+    /**
+     * The latest activity of each of {@code people}, from the events that the counts read. It does not check who is
+     * hidden: {@code people} come from {@link #findPeople} in the same transaction. One index search for each person;
+     * sorting the events of the period reads all of them.
+     */
+    @Query(value = """
+        SELECT last.actor_id, last.occurred_at, work.issue_type AS type, work.number, work.title, work.state,
+            coalesce(work.is_draft, false) AS draft, work.html_url,
+            r.id AS repository_id, r.name_with_owner AS repository_key, r.name AS repository_name
+        FROM "user" person CROSS JOIN LATERAL (
+            SELECT e.actor_id, e.occurred_at, e.target_type, e.target_id, e.repository_id, prr.pull_request_id
+        """ + SOURCE_HEAD + COUNTED_EVENTS + """
+              AND e.actor_id = person.id
+              AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()}
+            ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
+        ) last
+        LEFT JOIN issue_comment comment ON last.target_type = 'issue_comment' AND comment.id = last.target_id
+        LEFT JOIN pull_request_review_comment code_comment
+            ON last.target_type = 'review_comment' AND code_comment.id = last.target_id
+        LEFT JOIN issue work ON work.deleted_at IS NULL AND work.id = CASE last.target_type
+            WHEN 'review' THEN last.pull_request_id
+            WHEN 'issue_comment' THEN comment.issue_id
+            WHEN 'review_comment' THEN code_comment.pull_request_id
+            ELSE last.target_id END
+            AND work.repository_id = last.repository_id
+        LEFT JOIN repository r ON r.id = work.repository_id
+        WHERE person.id IN (:people)
+        """, nativeQuery = true)
+    List<LastWorkRow> findLastWork(
+            @Param("scope") ActivityScope scope,
+            @Param("range") TimeRange range,
+            @Param("people") Collection<Long> people);
+
+    default Map<Long, ActivityLastWorkDTO> lastWork(ActivityScope scope, TimeRange range, Collection<Long> people) {
+        return people.isEmpty()
+                ? Map.of()
+                : findLastWork(scope, range, people).stream()
+                        .collect(Collectors.toMap(LastWorkRow::getActorId, LastWorkRow::lastWork));
     }
 
     @Query(value = INTERNAL_PERSON, nativeQuery = true)
@@ -629,6 +674,50 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     getDiscussionComments(),
                     getCodeComments(),
                     getIssuesClosed());
+        }
+    }
+
+    interface LastWorkRow {
+        long getActorId();
+
+        Instant getOccurredAt();
+
+        @Nullable
+        String getType();
+
+        int getNumber();
+
+        String getTitle();
+
+        String getState();
+
+        boolean getDraft();
+
+        @Nullable
+        String getHtmlUrl();
+
+        long getRepositoryId();
+
+        String getRepositoryKey();
+
+        String getRepositoryName();
+
+        /** Without a type there is no work, and no other column of it is read. */
+        default ActivityLastWorkDTO lastWork() {
+            String type = getType();
+            return new ActivityLastWorkDTO(
+                    getOccurredAt(),
+                    type == null
+                            ? null
+                            : ActivityWorkReferenceDTO.of(
+                                    type,
+                                    getNumber(),
+                                    getTitle(),
+                                    getState(),
+                                    getDraft(),
+                                    getHtmlUrl(),
+                                    new ActivityRepositoryDTO(
+                                            getRepositoryId(), getRepositoryKey(), getRepositoryName())));
         }
     }
 

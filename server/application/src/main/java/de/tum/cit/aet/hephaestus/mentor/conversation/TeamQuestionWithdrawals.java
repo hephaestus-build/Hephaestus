@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -38,7 +38,7 @@ public class TeamQuestionWithdrawals {
     private final ContentAudienceGuard guard;
     private final ProjectTeams teams;
     private final WorkspaceLocks workspaceLocks;
-    private final PersonDataWriteFence writes;
+    private final Removals removals;
     private final TeamRedactionLock redaction;
     private final PrivacyJournal journal;
 
@@ -55,7 +55,7 @@ public class TeamQuestionWithdrawals {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(long workspaceId, UUID reviewId, UUID messageId, long asker) {
         if (!workspaceLocks.holdActive(workspaceId)
-                || !writes.holdForAccountRecordWrite(asker)
+                || !removals.holdForAccount(asker, Removals.AccountWrite.RECORD)
                 || !guard.inAudienceForOwnWords(workspaceId, reviewId, asker)) throw notFound(reviewId);
         var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
         // The account tells a repeat by the author apart from a request by anyone else.

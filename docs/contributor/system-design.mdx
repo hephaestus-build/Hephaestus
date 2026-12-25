@@ -190,6 +190,13 @@ This order is where the server goes ([#7479](https://github.com/hephaestus-build
 If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
 After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` refuses more uses of one module by another than the base has.
 
+The same lists hold the uses of the tables of other modules.
+`ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
+
+The test counts the classes that use a table, and the tables whose triggers use it, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one follows the rules for a class. A new foreign key to a table of a higher module is refused.
+
+If the owner of the table is lower, call its contract. If it is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
+
 If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
 To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
 
@@ -213,10 +220,11 @@ These tests apply the module rules:
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
 | No new published type other than interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
-| SQL reads no table of another module. The test reads string literals, joined literals and text blocks in the source, and the compiled `@Query` annotations. It also forbids SQL built at run time: plain JDBC, `JdbcClient`, `JdbcOperations` and `EntityManager.createNativeQuery`. | `TableOwnershipArchTest` |
+| No new class uses a higher module, writes a table of another module, or reads a table of a higher or closed one. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
+| The Mentor's own code adds no SQL outside `@Query` annotations: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
 | Another module, or another part of Connections, uses only the types of Connections that `connections-interfaces.tsv` lists for it. | `ConnectionsComponentsArchTest` |
-| Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
+| Every table has an owner module, and no new foreign key points to a table of a higher module. | `ForeignKeyDirectionDatabaseTest` |
 | The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
 | Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
@@ -229,13 +237,13 @@ These tests apply the module rules:
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
 
-The rules for tables and entities allow no new exception for the Mentor.
+The rules for entities allow no new exception for the Mentor.
 The `moved-*.txt` lists hold the uses that the move to the twelve owners exposed.
 [ADR 0188 § Confirmation](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md#confirmation) names each list and its content.
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
-They cover SQL reads, entity uses, foreign keys, provider names, database clocks and direct JDBC access.
+They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `borders/` cover classes, tables and foreign keys across a module border.
 Each entry must match the code. When you fix a violation, remove its entry or reduce its count.
 
 `MentoringLogFieldArchitectureTest` lists the framework dependencies and published ports that mentoring code can use.
@@ -250,9 +258,7 @@ This also applies to a renamed entry and the first entries in a new list.
 Removing another entry does not excuse a missing reason.
 
 The total for an existing list must not increase, even with a reason.
-The one exception is `split-foreign-keys.txt`. Modules that still declare each other need an entry for each new key between them.
-Each new key needs its own reason, and the gate refuses a reason that another entry already gives.
-The exception ends when the list is down to 10 entries.
+The one exception is a package move: some lists accept a use that it exposes ([rules](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/verticals/README.md#when-a-list-refuses-an-entry)).
 
 For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
 For an entry without a count, write `Reader | The seal transaction must record the event.`

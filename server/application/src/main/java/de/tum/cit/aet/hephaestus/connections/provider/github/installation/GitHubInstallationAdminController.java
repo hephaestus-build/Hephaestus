@@ -47,8 +47,9 @@ public class GitHubInstallationAdminController {
     @PostMapping("/{installationId}/adopt")
     @Operation(
             operationId = "adoptGitHubInstallation",
-            summary = "Create the installation's workspace, with the signed-in admin as its owner")
-    @ApiResponse(responseCode = "200", description = "The installation and its new workspace")
+            summary =
+                    "Give the installation its workspace: the one its GitHub account already has, or a new one that the signed-in admin owns")
+    @ApiResponse(responseCode = "200", description = "The installation and its workspace")
     @ApiResponse(
             responseCode = "404",
             description = "No GitHub App installation has this ID",

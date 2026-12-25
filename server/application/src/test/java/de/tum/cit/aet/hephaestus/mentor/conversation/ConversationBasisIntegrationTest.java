@@ -154,6 +154,28 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(bound).containsExactlyInAnyOrder(sibling.question(), sibling.answer());
     }
 
+    /** #7710: a message that a search returned only as a neighbour of its hit is a source like the hit itself. */
+    @Test
+    void shouldEraseAnAnswerWhenTheDeveloperDeletesAMessageThatTheSearchReadBesideItsHit() {
+        Answered opening = answer(main, "Hello", "How can I help?");
+        Answered asked = answer(main, "What does " + marker + " do?", "It steps over a row. Why is that fine?");
+        Answered concluded = answer(main, "Because the mails stand alone.", "Right.");
+        ConversationTurn searching =
+                claim(ask(conversations.openThread(workspace.getId(), opening.answer()), "Can I use it here too?"));
+        String prompt = context(searching).prompt();
+        assertThat(sources(searching)).doesNotContain(concluded.question());
+
+        assertThat(search(searching, marker))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .contains(asked.question(), concluded.question());
+        assertThat(sources(searching)).contains(concluded.question());
+        UUID derived = end(searching, prompt, "No. You said that the mails stand alone.");
+
+        entries.deleteMessage(workspace.getId(), concluded.question());
+
+        assertThat(redacted(derived)).containsExactly(true);
+    }
+
     /**
      * #5256 and A0 13: a developer's delete erases every entry derived from the message, through history, through a
      * search hit and through an earlier derived answer, and nothing else. The next attempt's context and search hold
@@ -221,12 +243,18 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         null)));
         String slackPrompt = context(slackTurn).prompt();
         assertThat(sources(slackTurn)).contains(source.question());
+        // Written the day before, so the search below does not read these messages as neighbours of its hit.
+        jdbc.update(
+                "UPDATE conversation_entry SET created_at = created_at - interval '1 day' WHERE workspace_id = ? AND id IN (?, ?)",
+                workspace.getId(),
+                source.question(),
+                source.answer());
         UUID slackAnswer = end(slackTurn, slackPrompt, "The code for Finch is " + marker);
         ConversationTurn searching = claim(ask(thread, "Find the code from Slack"));
         String prompt = context(searching).prompt();
         assertThat(search(searching, marker))
                 .extracting(ConversationSearch.SearchHit::entryId)
-                .containsExactly(slackAnswer);
+                .contains(slackAnswer);
         assertThat(sources(searching)).contains(slackAnswer).doesNotContain(source.question(), source.answer());
         UUID derived = end(searching, prompt, "Finch has code " + marker);
         redaction.redact(List.of(slackAnswer));
@@ -257,7 +285,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         String prompt = context(searching).prompt();
         assertThat(search(searching, marker))
                 .extracting(ConversationSearch.SearchHit::entryId)
-                .containsExactly(slackAnswer);
+                .contains(slackAnswer);
         UUID derived = end(searching, prompt, "The code is " + marker);
 
         if (redactSourceFirst) {
@@ -562,7 +590,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(search(running, marker))
                 .extracting(ConversationSearch.SearchHit::entryId)
-                .containsExactly(earlier.answer());
+                .contains(earlier.answer());
 
         UUID answer = end(running, context(running).prompt(), "Pin by digest.");
         assertThat(entryRepository.findById(answer).orElseThrow().getBasisId()).isNull();

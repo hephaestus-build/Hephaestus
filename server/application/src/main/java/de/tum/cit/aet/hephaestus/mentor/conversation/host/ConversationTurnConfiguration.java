@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -40,12 +40,12 @@ public class ConversationTurnConfiguration {
     ConversationTurns conversationTurns(
             ConversationTurnAccess rows,
             ConversationAccess conversations,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             PersonDataCopyFence copyFence,
             AgentRuns runs,
             ConversationTurnService turns,
             AgentSandboxes sandboxes,
             TransactionTemplate transactions) {
-        return new ConversationTurns(rows, conversations, writeFence, copyFence, runs, turns, sandboxes, transactions);
+        return new ConversationTurns(rows, conversations, removals, copyFence, runs, turns, sandboxes, transactions);
     }
 }

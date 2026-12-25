@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +16,44 @@ import org.springframework.data.repository.query.Param;
  */
 @org.springframework.stereotype.Repository
 interface CommitErasureRepository extends Repository<Commit, Long> {
+    /** An address, in lower case, that a user has at their provider. */
+    interface UserAddress {
+        long getProviderId();
+
+        String getAddress();
+    }
+
+    /** The addresses on the profiles of these users, and beside each link of a commit to them. */
+    @WorkspaceAgnostic("An erasure reads the addresses of one person at their providers")
+    @Query(value = """
+        SELECT DISTINCT u.provider_id AS "providerId", lower(btrim(held.address)) AS address FROM (
+            SELECT id AS user_id, email AS address FROM "user" WHERE id IN (:userIds)
+            UNION ALL SELECT author_id, author_email FROM git_commit WHERE author_id IN (:userIds)
+            UNION ALL SELECT committer_id, committer_email FROM git_commit WHERE committer_id IN (:userIds)
+            UNION ALL SELECT user_id, email FROM commit_contributor WHERE user_id IN (:userIds)
+        ) held JOIN "user" u ON u.id = held.user_id
+        WHERE btrim(held.address) <> ''
+        """, nativeQuery = true)
+    List<UserAddress> addressesOf(@Param("userIds") Collection<Long> userIds);
+
+    /** Whether a user who is not erased has the address on their profile, or beside a link of a commit to them. */
+    @WorkspaceAgnostic("An erasure asks who holds an address at a provider")
+    @Query(value = """
+        SELECT EXISTS (
+            SELECT 1 FROM (
+                SELECT id AS user_id FROM "user" WHERE lower(btrim(email)) = lower(btrim(:address))
+                UNION SELECT author_id FROM git_commit
+                    WHERE author_id IS NOT NULL AND lower(author_email) = lower(:address)
+                UNION SELECT committer_id FROM git_commit
+                    WHERE committer_id IS NOT NULL AND lower(committer_email) = lower(:address)
+                UNION SELECT user_id FROM commit_contributor
+                    WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
+            ) held JOIN "user" u ON u.id = held.user_id
+            WHERE u.provider_id = :providerId
+              AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), ''))
+        """, nativeQuery = true)
+    boolean heldBySomeoneNotErased(@Param("providerId") long providerId, @Param("address") String address);
+
     /** Commits after {@code after} that hold the email as author, committer or contributor. */
     @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
     @Query(value = """

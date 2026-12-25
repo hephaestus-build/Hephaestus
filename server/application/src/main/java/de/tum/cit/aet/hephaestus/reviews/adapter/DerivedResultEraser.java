@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * their text in the same transaction, with what derives from them.
  *
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
- * feedback composition takes them. A composer that cites a selected result shares its key, so its feedback commits
+ * feedback composition takes them. A composer that cites a selected result holds it, so its feedback commits
  * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
  * Unless the results reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.

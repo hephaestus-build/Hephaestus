@@ -20,19 +20,21 @@ import java.util.stream.Collectors;
 
 /**
  * The uses across the borders of {@link TargetModules} that must go, one file for each module below
- * {@code architecture/borders}. A line names the other module, the class, and the number of classes that use it. It
- * names no package, so a class can move inside its module. {@code scripts/check-module-borders.ts} compares the files
+ * {@code architecture/borders}. A line names the other module, the class, and the number of classes that use it. The line
+ * of a table also names the kind of use, and its number counts the places ({@link TableUses}). A line names no package, so a class can move inside its
+ * module. A test compares only the lines of its kinds. {@code scripts/check-module-borders.ts} compares the files
  * with the base of a pull request.
  */
 final class Borders {
     private static final Path LISTED = Path.of("src/test/resources/architecture/borders");
     private static final Path FOUND = Path.of("build/architecture/borders");
     private static final String MARKER = "# debt: shrink-only";
-    private static final Pattern LINE = Pattern.compile("(\\w+ \\w+) x([1-9][0-9]*)");
+    private static final Pattern LINE =
+            Pattern.compile("(\\w+ \\w+(?: (?:reads|writes|database-reads|database-writes|key))?) x([1-9][0-9]*)");
 
     private Borders() {}
 
-    /** A top-level class that uses another one. */
+    /** A top-level class, or the table of a trigger or a foreign key, that uses another class or table. */
     record Use(String user, String used) implements Comparable<Use> {
         @Override
         public int compareTo(Use other) {
@@ -77,14 +79,14 @@ final class Borders {
         found.forEach((line, uses) -> {
             int permitted = listed.getOrDefault(line, 0);
             if (uses.size() > permitted)
-                problems.add("%s uses %s in %d of its classes, and its list permits %d: %s"
+                problems.add("%s uses %s in %d places, and its list permits %d: %s"
                         .formatted(
                                 module,
                                 line,
                                 uses.size(),
                                 permitted,
                                 uses.stream()
-                                        .map(use -> use.user().substring(BASE_PACKAGE.length() + 1))
+                                        .map(use -> use.user().replace(BASE_PACKAGE + ".", ""))
                                         .distinct()
                                         .collect(Collectors.joining(", "))));
         });
@@ -94,24 +96,32 @@ final class Borders {
         return problems;
     }
 
-    static void assertListed(TargetModules modules, Map<String, Map<String, Set<Use>>> found) {
+    /** Compares the uses with the lines of their kinds. The kind of a class is empty. */
+    static void assertListed(TargetModules modules, Set<String> kinds, Map<String, Map<String, Set<Use>>> found) {
         var problems = new ArrayList<String>();
         for (String module : modules.order()) {
             var uses = found.getOrDefault(module, Map.of());
-            write(module, uses);
-            problems.addAll(problems(module, read(module), uses));
+            var listed = new TreeMap<>(read(module));
+            listed.keySet().removeIf(line -> !kinds.contains(kind(line)));
+            write(module, kinds, uses);
+            problems.addAll(problems(module, listed, uses));
         }
         assertThat(problems)
                 .as(
                         "A module uses a lower one through its contract, and never a higher one. If the lower module needs a"
                                 + " decision or data of the higher one, it declares an interface in its own package, and the"
-                                + " higher module implements it (docs/contributor/system-design.mdx § Module borders)."
+                                + " higher module implements it. Only the owner writes a table, also in a function (docs/contributor/system-design.mdx § Module borders)."
                                 + " After a rename or a removal, take the changed lines from server/application/"
                                 + FOUND)
                 .isEmpty();
     }
 
-    static Map<String, Integer> read(String module) {
+    private static String kind(String line) {
+        String[] words = line.split(" ", -1);
+        return words.length == 3 ? words[2] : "";
+    }
+
+    private static Map<String, Integer> read(String module) {
         Path file = LISTED.resolve(file(module));
         try {
             return Files.exists(file) ? parse(Files.readAllLines(file)) : Map.of();
@@ -132,17 +142,20 @@ final class Borders {
         return listed;
     }
 
-    private static void write(String module, Map<String, Set<Use>> uses) {
+    /** The file as it would be now: the lines of the other kinds stay as they are listed. */
+    private static void write(String module, Set<String> kinds, Map<String, Set<Use>> uses) {
+        var lines = new TreeMap<>(read(module));
+        lines.keySet().removeIf(line -> kinds.contains(kind(line)));
+        uses.forEach((line, places) -> lines.put(line, places.size()));
         try {
             Files.createDirectories(FOUND);
             Path file = FOUND.resolve(file(module));
-            if (uses.isEmpty()) Files.deleteIfExists(file);
+            if (lines.isEmpty()) Files.deleteIfExists(file);
             else
                 Files.writeString(
                         file,
-                        uses.entrySet().stream()
-                                .map(line ->
-                                        line.getKey() + " x" + line.getValue().size() + "\n")
+                        lines.entrySet().stream()
+                                .map(line -> line.getKey() + " x" + line.getValue() + "\n")
                                 .collect(Collectors.joining("", MARKER + "\n", "")));
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

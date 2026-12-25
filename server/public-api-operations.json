@@ -2136,6 +2136,10 @@
 		]
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		"access": "internal"
 	},

@@ -216,8 +216,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt", "checkable");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
+        assertThat(card.path("checkable").asBoolean()).isFalse();
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
     }
 
@@ -230,9 +231,16 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt", "checkable");
         assertThat(card.path("copyState").asString()).isEqualTo("READBACK_FAILED");
+        assertThat(card.path("checkable").asBoolean()).isTrue();
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
+
+        // A complete read did not find the comment, so there is nothing left to check.
+        jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", summary.getId());
+        var notFound = read(page);
+        assertThat(notFound.path("copyState").asString()).isEqualTo("READBACK_FAILED");
+        assertThat(notFound.path("checkable").asBoolean()).isFalse();
     }
 
     @Test

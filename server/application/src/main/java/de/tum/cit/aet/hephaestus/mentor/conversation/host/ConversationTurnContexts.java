@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.ContextFolderPaths;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnEvidence;
+import de.tum.cit.aet.hephaestus.mentor.memory.GoalForAnswer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -88,6 +90,20 @@ public class ConversationTurnContexts {
         this.models = models;
     }
 
+    /**
+     * What a turn does with a question about a talk that only the summary holds. It stands beside the question and only
+     * where it applies: in the prompt, the model often answered from general knowledge and did not search.
+     */
+    private static final String OLDER_TALKS = """
+            You see only a summary of their older messages, not the words. When this message speaks of a talk that \
+            is not in the messages above, first call `search_conversation` with two or three words of it, also when \
+            you could answer without it or it names a person. Search at most three times. Then begin with the reason \
+            or the fact that they gave in that talk, in their last hit `from` "developer" there: "In May you said \
+            that …". Answer the new question from that. Your own old advice is a hit `from` "you", not what they \
+            said: do not begin with it, also when they ask for it. A deleted message does not come back: when their \
+            answer is missing there, say that you cannot find it, never that they did not give it.
+            """;
+
     /** The model a loop runs a turn with: the one the turn was admitted with. */
     public record Model(
             String apiProtocol,
@@ -124,10 +140,11 @@ public class ConversationTurnContexts {
             String documents) {}
 
     /**
-     * A built context and the sources outside the conversation that its archive and situation hold. The handoff that
-     * releases the context binds them ({@link #bindSources}).
+     * A built context, the sources outside the conversation that its archive and situation hold, and the goal whose words
+     * the situation gives. The handoff that releases the context binds the sources ({@link #bindSources}).
      */
-    record Prepared(Context context, List<ConversationBasis.Source> sources, Access access) {}
+    record Prepared(
+            Context context, List<ConversationBasis.Source> sources, Access access, Optional<GoalForAnswer> goal) {}
 
     /**
      * The turn's context: its path, situation, model and documents. Each part reads in a short transaction of its own.
@@ -147,17 +164,18 @@ public class ConversationTurnContexts {
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
+        Optional<GoalForAnswer> goal = full ? situations.goal(turn) : Optional.empty();
         String situation;
         // The turn gets the tool only where the situation names a repository to load.
         String loadable = full ? folder.situation(turn) : "";
         boolean canLoad = !loadable.isEmpty();
         if (full) {
-            situation = situations.render(turn, zone, admitted.route(), sources)
+            situation = withOlderTalks(path, situations.render(turn, zone, admitted.route(), goal, sources))
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);
         } else {
-            situation = situations.restricted(turn, zone) + "\n" + ConversationTurnEvidence.START;
+            situation = withOlderTalks(path, situations.restricted(turn, zone)) + "\n" + ConversationTurnEvidence.START;
         }
         var effort = admitted.reasoningEffort();
         var context = new Context(
@@ -181,7 +199,13 @@ public class ConversationTurnContexts {
                                 ContextTimes.local(clock.instant(), zone),
                                 full,
                                 canLoad)));
-        return new Prepared(context, List.copyOf(sources), access);
+        return new Prepared(context, List.copyOf(sources), access, goal);
+    }
+
+    private static String withOlderTalks(ConversationContextPathBuilder.TurnContext path, String situation) {
+        if (!path.holdsASummary()) return situation;
+        int close = situation.lastIndexOf(TurnSituation.CLOSE);
+        return situation.substring(0, close) + OLDER_TALKS + situation.substring(close);
     }
 
     /**
@@ -193,6 +217,9 @@ public class ConversationTurnContexts {
         if (prepared.access() == Access.GRANTED && access(turn) != Access.GRANTED) throw ConversationTurns.busy();
         // A source erased after the build read it: the loop asks again and gets a context built on current data.
         if (!turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources())) throw ConversationTurns.busy();
+        // The person changed or forgot the goal during the build, or saved it for another workspace.
+        if (prepared.access() == Access.FULL && !situations.goal(turn).equals(prepared.goal()))
+            throw ConversationTurns.busy();
     }
 
     private Map<String, byte[]> prettyDocuments(Map<String, byte[]> documents) {
@@ -314,9 +341,11 @@ public class ConversationTurnContexts {
      * One hit of {@code search_conversation}, with the conversation it belongs to named as Hephaestus sees it.
      *
      * @param createdAt in the developer's zone, as every time a turn reads ({@link ContextTimes})
+     * @param from {@code developer} or {@code you}, which is Hephaestus: with the ledger's own kinds, the model gave
+     *     its old words as the developer's
      */
     public record SearchHit(
-            UUID entryId, String branch, String createdAt, String surface, String kind, String excerpt) {}
+            UUID entryId, String branch, String createdAt, String surface, String from, String excerpt) {}
 
     /** The hits of {@code search_conversation}, each bound to the attempt's basis before it answers. */
     public List<SearchHit> search(TurnAttempt turn, ConversationSearch.SearchQuery query) {
@@ -331,7 +360,7 @@ public class ConversationTurnContexts {
                                 : hit.conversationId().equals(main) ? "main" : "thread",
                         ContextTimes.local(hit.createdAt(), zone),
                         hit.surface().name(),
-                        hit.kind().name(),
+                        hit.kind() == ConversationEntry.Kind.USER ? "developer" : "you",
                         hit.excerpt()))
                 .toList();
     }

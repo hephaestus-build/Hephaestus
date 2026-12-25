@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime } from "@/lib/dates";
 
 import {
+	COPY_CHECKABLE_TEXT,
 	COPY_STATE_TEXT,
 	COPY_TITLE,
 	copyEditText,
@@ -86,11 +87,19 @@ function CopyBody({ copy, copyOnly }: { copy: CopyOnTheWorkData; copyOnly: boole
 				</>
 			);
 		}
-		case "POSTING":
+		case "POSTING": {
+			return (
+				<Lead text={COPY_STATE_TEXT.POSTING} detail={`Posting started ${at(copy.startedAt)}.`} />
+			);
+		}
 		case "READBACK_FAILED": {
 			return (
 				<Lead
-					text={COPY_STATE_TEXT[copy.copyState]}
+					text={
+						copy.checkable
+							? `${COPY_STATE_TEXT.READBACK_FAILED} ${COPY_CHECKABLE_TEXT}`
+							: COPY_STATE_TEXT.READBACK_FAILED
+					}
 					detail={`Posting started ${at(copy.startedAt)}.`}
 				/>
 			);

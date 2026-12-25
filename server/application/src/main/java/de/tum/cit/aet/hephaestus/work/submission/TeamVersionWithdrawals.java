@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.submission;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
@@ -30,7 +30,7 @@ class TeamVersionWithdrawals {
 
     private final TeamItemVersionRepository versions;
     private final WorkspaceLocks workspaceLocks;
-    private final PersonDataWriteFence writes;
+    private final Removals removals;
     private final ProjectTeams teams;
     private final PrivacyJournal journal;
 
@@ -44,7 +44,7 @@ class TeamVersionWithdrawals {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(long workspaceId, UUID teamId, UUID versionId, long accountId) {
         boolean admitted = workspaceLocks.holdActive(workspaceId)
-                && writes.holdForAccountRecordWrite(accountId)
+                && removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
                 && teams.lockCurrentMember(workspaceId, teamId, accountId);
         // One answer for each refusal, as for a version that does not exist.
         if (!admitted) throw notFound(versionId);

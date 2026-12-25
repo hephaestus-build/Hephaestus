@@ -542,9 +542,8 @@ export async function checkRenders(
 		stories.map(({ id }) => id),
 		concurrency,
 	);
-	const blocking = failed.filter((failure) => failure.blocking);
-	if (blocking.length > 0) {
-		throw new Error(blocking.map(describeResult).join("\n"));
+	if (failed.length > 0) {
+		throw new Error(failed.map(describeResult).join("\n"));
 	}
 }
 
@@ -855,7 +854,9 @@ export function reviewRow(row: ReviewRow): string {
 		)
 		.join("");
 	const errors =
-		failures === "" ? "" : `<ul>${failures}</ul><p>Check this story in the Webapp stories job.</p>`;
+		failures === ""
+			? ""
+			: `<ul>${failures}</ul><p>Check this story in the Webapp Storybook build job.</p>`;
 	return `<section id="${html(row.id)}"><h3>${title}</h3>${changes}${instability}${errors}</section>`;
 }
 

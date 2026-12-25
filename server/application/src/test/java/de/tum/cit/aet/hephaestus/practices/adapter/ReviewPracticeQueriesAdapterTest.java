@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -26,9 +25,6 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
 
     @Mock
     private PracticeGroupRepository groups;
-
-    @Mock
-    private PracticeDrafts drafts;
 
     @Mock
     private ReviewPracticeFilterRepository filters;
@@ -65,6 +61,6 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
         assertThat(queries.reviewDigestsAt(1, Set.of(), Instant.EPOCH)).isEmpty();
         assertThat(queries.matchingPracticeIds(1, null, null)).isEmpty();
         assertThat(queries.versionsWithCurrentDigest(1, Set.of())).isEmpty();
-        verifyNoInteractions(practices, versions, groups, drafts, filters);
+        verifyNoInteractions(practices, versions, groups, filters);
     }
 }

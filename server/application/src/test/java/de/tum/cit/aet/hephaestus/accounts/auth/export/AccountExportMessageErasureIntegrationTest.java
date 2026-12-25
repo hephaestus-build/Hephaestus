@@ -720,6 +720,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
                         ignored -> null,
                         ignored -> List.of(),
                         ignored -> List.of(),
+                        ignored -> List.of(),
                         ignored -> List.of()),
                 objectMapper,
                 writer,

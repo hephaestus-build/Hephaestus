@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
-import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
+import type { GitHubInstallation } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";
@@ -20,8 +20,6 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface AdminGitHubInstallationsTableProps {
 	installations: GitHubInstallation[];
-	/** Who a waiting installation waits for. Absent while it is not known. */
-	creationPolicy?: WorkspacePropertiesCreationPolicy;
 	loading: boolean;
 	/** The list could not be read: a refusal, or a first read that failed. No installation is listed. */
 	loadFailure?: ReadRetry & { error: unknown };
@@ -42,22 +40,14 @@ const STATUS_LABELS: Record<InstallationStatus, string> = {
 	ADOPTED: "Adopted",
 };
 
-/**
- * Under self-service no installation needs an approval. One waits only for a person who connects GitHub now, or who
- * disconnected it before.
- */
-const WAITING_LABELS: Record<WorkspacePropertiesCreationPolicy, string> = {
-	ADMIN_ONLY: "Waiting for approval",
-	SELF_SERVICE: "Waiting for a connection",
+const WAITING_LABELS: Record<NonNullable<GitHubInstallation["waitsFor"]>, string> = {
+	APPROVAL: "Waiting for approval",
+	CONNECTION: "Waiting for a connection",
+	DELETION: "Waiting for a deletion",
 };
 
-function statusLabel(
-	status: InstallationStatus,
-	creationPolicy: WorkspacePropertiesCreationPolicy | undefined,
-): string {
-	return status === "PENDING" && creationPolicy !== undefined
-		? WAITING_LABELS[creationPolicy]
-		: STATUS_LABELS[status];
+function statusLabel({ status, waitsFor }: GitHubInstallation): string {
+	return waitsFor === undefined ? STATUS_LABELS[status] : WAITING_LABELS[waitsFor];
 }
 
 const STATUS_VARIANTS: Record<InstallationStatus, "outline" | "secondary" | "destructive"> = {
@@ -135,15 +125,18 @@ function InstallationActions({
 	}
 	return (
 		<div className="flex justify-end gap-2">
-			<Button
-				size="sm"
-				disabled={deciding}
-				aria-label={`Adopt the installation on ${login}`}
-				onClick={onAdopt}
-			>
-				<Check aria-hidden />
-				Adopt
-			</Button>
+			{/* The server refuses an adoption until the deletion ends. */}
+			{installation.waitsFor !== "DELETION" && (
+				<Button
+					size="sm"
+					disabled={deciding}
+					aria-label={`Adopt the installation on ${login}`}
+					onClick={onAdopt}
+				>
+					<Check aria-hidden />
+					Adopt
+				</Button>
+			)}
 			{installation.status === "PENDING" && (
 				<Button
 					variant="outline"
@@ -162,11 +155,11 @@ function InstallationActions({
 
 /**
  * GitHub App installations that an instance admin decides on. Adopting one creates its workspace, with the
- * admin as its owner. A declined installation stays listed, so it can still be adopted.
+ * admin as its owner, or continues the workspace that the account already has. A declined installation stays
+ * listed, so it can still be adopted.
  */
 export function AdminGitHubInstallationsTable({
 	installations,
-	creationPolicy,
 	loading,
 	loadFailure,
 	refreshFailure,
@@ -208,13 +201,20 @@ export function AdminGitHubInstallationsTable({
 				<TableBody>
 					{installations.map((installation) => (
 						<TableRow key={installation.installationId}>
-							<TableCell className="font-medium">{accountOf(installation)}</TableCell>
+							<TableCell className="font-medium">
+								{accountOf(installation)}
+								{installation.joinsWorkspace && (
+									<p className="text-sm font-normal text-muted-foreground">
+										Already has a workspace
+									</p>
+								)}
+							</TableCell>
 							<TableCell className="text-muted-foreground">
 								{ACCOUNT_TYPE_LABELS[installation.accountType]}
 							</TableCell>
 							<TableCell>
 								<Badge variant={STATUS_VARIANTS[installation.status]}>
-									{statusLabel(installation.status, creationPolicy)}
+									{statusLabel(installation)}
 								</Badge>
 							</TableCell>
 							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">

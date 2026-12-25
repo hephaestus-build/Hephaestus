@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -164,7 +164,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OnWorkFeedback onWork;
@@ -955,7 +955,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 attemptRows,
                 copies,
                 workspaceLocks,
-                fence,
+                removals,
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),

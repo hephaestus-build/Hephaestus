@@ -25,6 +25,10 @@ class PlanDocuments {
         return mapper.treeToValue(stored, PlanDocument.class);
     }
 
+    PlanDocument read(String stored) {
+        return mapper.readValue(stored, PlanDocument.class);
+    }
+
     /** Takes a draft with problems. It refuses only what the database cannot hold or what no plan needs. */
     JsonNode write(PlanDocument plan) {
         JsonNode json = mapper.valueToTree(plan);

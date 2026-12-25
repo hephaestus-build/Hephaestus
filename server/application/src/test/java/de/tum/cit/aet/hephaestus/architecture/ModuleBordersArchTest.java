@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -15,7 +17,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Refuses a new use of a higher module, and of a closed one outside its contract, for the ten modules of
- * {@link TargetModules}. {@link ModulithVerificationTest} checks the packages as they are today.
+ * {@link TargetModules}. A use is one of a class, or of a table in the SQL of the source. The functions, the triggers
+ * and the foreign keys are in {@link ForeignKeyDirectionDatabaseTest}. {@link ModulithVerificationTest} checks the packages as they are today.
  */
 class ModuleBordersArchTest extends HephaestusArchitectureTest {
     private static final TargetModules MODULES = TargetModules.parse(List.of(
@@ -33,13 +36,24 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
             "practices.old.Told\tMentor"));
 
     @Test
-    void shouldAddNoUseAcrossABorder() {
+    void shouldAddNoUseAcrossABorder() throws IOException {
         Set<String> annotations = classes.stream()
                 .filter(JavaClass::isAnnotation)
                 .map(JavaClass::getName)
                 .collect(Collectors.toSet());
         var modules = TargetModules.read();
-        Borders.assertListed(modules, Borders.refused(uses(classes.stream()), modules, annotations));
+        var refused = Borders.refused(uses(classes.stream()), modules, annotations);
+        var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), classes);
+        var tables = TableUses.inSource(TableUses.statements(classes), schema);
+        assertThat(TableUses.acrossPlatform(tables, modules, schema))
+                .as(
+                        "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
+                                + " it from TableUses.PLATFORM_USES")
+                .isEqualTo(TableUses.PLATFORM_USES);
+        TableUses.refused(tables, modules, schema)
+                .forEach((module, lines) ->
+                        refused.computeIfAbsent(module, key -> new TreeMap<>()).putAll(lines));
+        Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);
     }
 
     @Test
@@ -112,8 +126,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                 use("practices.A", "mentor.New"));
         assertThat(Borders.problems("Practices", listed, found.getOrDefault("Practices", Map.of())))
                 .containsExactly(
-                        "Practices uses Mentor More in 2 of its classes, and its list permits 1: practices.A, practices.B",
-                        "Practices uses Mentor New in 1 of its classes, and its list permits 0: practices.A",
+                        "Practices uses Mentor More in 2 places, and its list permits 1: practices.A, practices.B",
+                        "Practices uses Mentor New in 1 places, and its list permits 0: practices.A",
                         "Practices uses Mentor Gone no more: remove its line");
     }
 

@@ -324,7 +324,7 @@ For a Slack digest or notice, a complete readback with no match ends the action 
 The executor deletes an ended action 30 days after it ended, except a `SLACK_POST` that wants its answer present.
 Slack actions retain their outcome and idempotency key while their question or digest entry remains unredacted.
 The durable ledger change event removes the terminal action, or takes its answer back, after source redaction commits.
-If only the answer is redacted and Slack never confirmed its post, the action stays with the question: a later delete of the question finds the answer by its delivery key.
+If only the answer is redacted and Slack never confirmed its post, the action stays with the question: a later delete of the question can find the answer by its delivery key.
 If an action is still live then, its settlement removes it after recording any feedback receipts.
 A turn notification never enqueues an action, so a late notification cannot repeat a removed post.
 

@@ -226,6 +226,7 @@ enum TableScope {
                         "mentor_message",
                         "mentor_owner",
                         "mentor_place",
+                        "mentoring_plan_person_milestone",
                         "notification_subscription",
                         "passkey_challenge",
                         "passkey_credential",

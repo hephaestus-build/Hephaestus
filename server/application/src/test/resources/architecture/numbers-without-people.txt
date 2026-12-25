@@ -25,6 +25,7 @@ ActivityRepositoryDTO.id  # identifier
 ActivitySparklineWeekDTO.contributions
 ActivityTeamDTO.id  # identifier
 ActivityTeamDTO.parentId  # identifier
+ActivityWorkReferenceDTO.number
 AdminAccountViewDTO.id  # identifier
 AdminWorkspaceLlmUsageDTO.events
 AdminWorkspaceLlmUsageDTO.instanceMonthlyBudgetUsd
@@ -234,6 +235,7 @@ OutcomeVectorDTO.notMet
 OutlineCollectionDTO.documentCount
 OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
+OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
 PersonDataScopeDTO.accountId  # identifier

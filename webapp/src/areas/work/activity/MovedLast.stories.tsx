@@ -1,0 +1,123 @@
+import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { WORK_LOG, WORKSPACE_WORK_LOG } from "@/stories/activity-story-data";
+import { withProvider, withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+
+import type { ActivityWorkLogState } from "./ActivityWorkLog";
+import { MovedLast } from "./MovedLast";
+
+const ready = {
+	status: "ready",
+	stale: false,
+	items: WORKSPACE_WORK_LOG,
+	hasMore: true,
+	isLoadingMore: false,
+	onLoadMore: fn(),
+} as const satisfies ActivityWorkLogState;
+
+const meta = preview.meta({
+	component: MovedLast,
+	decorators: [withStandardPage],
+	tags: ["autodocs"],
+	args: { state: ready, providerType: "GITHUB" },
+});
+
+/** Five rows at most, in the order of the timeline, each with a link to the work. */
+export const Default = meta.story({
+	args: { state: { ...ready, items: [...WORKSPACE_WORK_LOG, ...WORK_LOG] } },
+	play: async ({ canvas }) => {
+		const list = canvas.getByRole("list", { name: "Moved last" });
+		await expect(list.children).toHaveLength(5);
+		const [newest] = within(list).getAllByRole("link");
+		await expect(newest).toHaveAttribute("href", WORKSPACE_WORK_LOG[0]?.work?.htmlUrl);
+	},
+});
+
+/** Nothing moved in the range: the people below say so, and the section is not there. */
+export const Empty = meta.story({
+	args: { state: { ...ready, items: [], hasMore: false } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
+	},
+});
+
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Loading the newest work…").closest("[aria-busy='true']"),
+		).not.toBeNull();
+	},
+});
+
+const onRetry = fn();
+
+export const Failed = meta.story({
+	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the newest work");
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+/** A failed refresh keeps the rows already read, with a warning and Retry above them. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			...ready,
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not refresh the newest work",
+		);
+		await expect(canvas.getByRole("list", { name: "Moved last" })).toBeVisible();
+	},
+});
+
+/** An empty range that could not be read again says so, because it may no longer be empty. */
+export const RefreshFailedEmpty = meta.story({
+	args: {
+		state: {
+			...ready,
+			items: [],
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not refresh the newest work",
+		);
+		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
+	},
+});
+
+/** The previous range's rows stand in while the next range loads, and are marked so. */
+export const Stale = meta.story({
+	args: { state: { ...ready, stale: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Moved last" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+	},
+});
+
+export const GitLab = meta.story({
+	decorators: [withProvider("GITLAB")],
+	args: { providerType: "GITLAB" },
+});
+
+export const Dark = meta.story({ globals: { theme: "dark" } });
+
+export const Reflow = meta.story({
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});

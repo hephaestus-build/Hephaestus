@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +47,7 @@ public class GitHubInstallations {
     private final GitHubInstallationRepository requests;
     private final WorkspaceProperties workspaceProperties;
     private final GitProviderRegistry providers;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final PersonDataCopyFence copies;
     private final WorkspaceClosing closing;
     private final StoredConnectionQuery connections;
@@ -58,7 +60,7 @@ public class GitHubInstallations {
             GitHubInstallationRepository requests,
             WorkspaceProperties workspaceProperties,
             GitProviderRegistry providers,
-            PersonDataWriteFence fence,
+            Removals removals,
             PersonDataCopyFence copies,
             WorkspaceClosing closing,
             StoredConnectionQuery connections,
@@ -69,7 +71,7 @@ public class GitHubInstallations {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
-        this.fence = fence;
+        this.removals = removals;
         this.copies = copies;
         this.closing = closing;
         this.connections = connections;
@@ -82,14 +84,6 @@ public class GitHubInstallations {
     /** Whether a new installation waits for an instance admin instead of creating its workspace. */
     public boolean requiresApproval() {
         return workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
-    }
-
-    /**
-     * Whether no installation gets a workspace now without a person: an instance admin decides, or someone is connecting
-     * a workspace to GitHub and the installation can be theirs.
-     */
-    public boolean awaitsDecision() {
-        return requiresApproval() || isSomeoneConnecting();
     }
 
     /** Whether someone on the instance is connecting a workspace to GitHub. GitHub does not say which installation is theirs. */
@@ -107,7 +101,7 @@ public class GitHubInstallations {
         if (!requiresApproval()) return false;
         return kind != AccountType.USER
                 || accountId == null
-                || lockJoined(accountId).isEmpty();
+                || joined(accountId, workspaces::findStateForUpdate).isEmpty();
     }
 
     /** Whether the workspace's connection to the installation waits for a person to connect it again. */
@@ -155,7 +149,8 @@ public class GitHubInstallations {
     /**
      * Whether an admin disconnected GitHub in the account's latest workspace. A new installation of the
      * account then waits for a person. The account matches by its immutable ID and kind, never by its login. A workspace
-     * that GitHub's uninstall closed does not count: no person of it decided to end the connection.
+     * that GitHub's uninstall closed does not count: no person of it decided to end the connection. One that an owner
+     * deletes does not count either: its deletion ends the connection, and nobody can connect it again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, AccountType kind) {
@@ -167,7 +162,9 @@ public class GitHubInstallations {
         return requests.findBoundByAccount(accountId, kind, Limit.of(1)).stream()
                 .anyMatch(latest -> {
                     long workspaceId = Objects.requireNonNull(latest.getWorkspaceId());
-                    return !closing.isClosed(workspaceId) && waits(workspaceId, latest.getInstallationId());
+                    return !closing.isClosed(workspaceId)
+                            && !closing.isBeingDeleted(workspaceId)
+                            && waits(workspaceId, latest.getInstallationId());
                 });
     }
 
@@ -181,15 +178,20 @@ public class GitHubInstallations {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> lockWorkspaceOfPerson(long accountId) {
-        return lockJoined(accountId);
+        return joined(accountId, workspaces::findStateForUpdate);
     }
 
-    private Optional<Long> lockJoined(long accountId) {
+    /** Whether {@link #lockWorkspaceOfPerson} would find a workspace now. It locks nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean joinsWorkspaceOfPerson(long accountId) {
+        return joined(accountId, workspaces::findState).isPresent();
+    }
+
+    private Optional<Long> joined(long accountId, LongFunction<Optional<WorkspaceState>> state) {
         GitHubInstallation earlier = latestOfPerson(accountId).orElse(null);
         if (earlier == null) return Optional.empty();
         long workspaceId = Objects.requireNonNull(earlier.getWorkspaceId());
-        boolean joins = workspaces
-                        .findStateForUpdate(workspaceId)
+        boolean joins = state.apply(workspaceId)
                         .filter(workspace -> !WorkspaceStatus.PURGED.name().equals(workspace.status()))
                         .isPresent()
                 && !closing.isBeingDeleted(workspaceId)
@@ -288,7 +290,7 @@ public class GitHubInstallations {
         if (accountId == null) {
             return false;
         }
-        return fence.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
+        return removals.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
     }
 
     private long gitHubProviderId() {

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -176,7 +176,7 @@ public final class MentorModelProxy {
         });
         var checks = new PersonalCallChecks(
                 leases,
-                context.getBean(PersonDataWriteFence.class),
+                context.getBean(Removals.class),
                 context.getBean(PersonalModelAdmission.class),
                 context.getBean(LlmModelPriceRepository.class),
                 context.getBean(PlatformTransactionManager.class));

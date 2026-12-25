@@ -13,6 +13,13 @@ Mentor SlackMessageTime x1
 Mentor SlackParticipantConsentGate x1
 Mentor SlackPersonalContextGrantRepository x1
 Mentor SlackSendException x4
+Mentor team_advice_revision database-reads x1
+Mentor team_advice_revision database-writes x1
+Mentor team_advice_source database-reads x1
+Mentor team_message database-reads x1
+Mentor team_message database-writes x1
+Mentor team_message_source database-reads x1
+Mentor team_message_source database-writes x1
 Reviews PracticeReviewPolicy x1
 Reviews ReviewCompleted x1
 Reviews ReviewRepositoryScope x1
@@ -21,3 +28,4 @@ Reviews ReviewScopeRepository x1
 Reviews ReviewScopeRepositoryRepository x1
 Reviews ReviewService x1
 Reviews ReviewSnapshot x1
+Reviews review reads x1

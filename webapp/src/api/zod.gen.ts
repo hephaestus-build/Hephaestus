@@ -1596,6 +1596,7 @@ export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 export const zGitHubInstallationClaimOutcome = z.enum([
 	"READY",
 	"AWAITING_APPROVAL",
+	"WAITING_FOR_DELETION",
 	"DECLINED",
 	"SETTING_UP",
 ]);
@@ -1614,6 +1615,8 @@ export const zGitHubInstallationClaimRequest = z.object({
 
 export const zGitHubInstallationStatus = z.enum(["PENDING", "DECLINED", "ADOPTED"]);
 
+export const zGitHubInstallationWait = z.enum(["APPROVAL", "CONNECTION", "DELETION"]);
+
 /**
  * A GitHub App installation and an instance admin's decision on it
  */
@@ -1622,8 +1625,10 @@ export const zGitHubInstallation = z.object({
 	accountType: zGitHubAccountType,
 	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	installationId: z.int(),
+	joinsWorkspace: z.boolean(),
 	receivedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	status: zGitHubInstallationStatus,
+	waitsFor: zGitHubInstallationWait.optional(),
 	workspaceSlug: z.string().optional(),
 });
 
@@ -3287,9 +3292,18 @@ export const zOwnItemEvent = z.object({
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
-export const zOwnMilestoneDate = z.object({
+export const zOwnMilestoneStatus = z.enum(["OPEN", "DONE", "LEFT_OUT"]);
+
+export const zOwnMilestone = z.object({
 	date: z.string(),
+	daysLater: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	doneAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	milestone: z.string(),
+	planDate: z.string(),
+	status: zOwnMilestoneStatus,
 });
 
 export const zOwner = z.object({
@@ -3393,14 +3407,6 @@ export const zPersonalAiState = z.enum([
  */
 export const zPersonalAiReadiness = z.object({
 	readiness: zPersonalAiState,
-});
-
-/**
- * The goal in the signed-in account's own words, with the revision of the goal slot.
- */
-export const zPersonalGoal = z.object({
-	revision: z.int(),
-	words: z.string().optional(),
 });
 
 export const zPersonalModelProblem = z.enum(["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"]);
@@ -6075,6 +6081,7 @@ export const zReleaseStatus = z.object({
 export const zSavePersonalGoal = z.object({
 	revision: z.int(),
 	words: z.string().min(0).max(500),
+	workspaceSlug: z.string().min(0).max(64).optional(),
 });
 
 export const zScanCounts = z.object({
@@ -6555,6 +6562,14 @@ export const zSetMentoringPlanContactRequest = z.object({
 export const zSetMentoringPlanStatusRequest = z.object({
 	revision: z.int(),
 	status: zMentoringPlanStatus,
+});
+
+/**
+ * Everything that a person says about one milestone. It replaces what they said before.
+ */
+export const zSetOwnMilestoneRequest = z.object({
+	daysLater: z.number().gte(0).lte(365),
+	status: zOwnMilestoneStatus,
 });
 
 /**
@@ -8533,6 +8548,23 @@ export const zReviewTrace = z.object({
 });
 
 /**
+ * One workspace of the account, by its address and its name.
+ */
+export const zUsedIn = z.object({
+	workspaceName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * The goal in the signed-in account's own words, with the revision of the goal slot.
+ */
+export const zPersonalGoal = z.object({
+	revision: z.int(),
+	usedIn: zUsedIn.optional(),
+	words: z.string().optional(),
+});
+
+/**
  * Information about a user from the git provider
  */
 export const zUserInfo = z.object({
@@ -8542,25 +8574,6 @@ export const zUserInfo = z.object({
 	id: z.int(),
 	login: z.string(),
 	name: z.string(),
-});
-
-export const zActivityPerson = z.object({
-	counts: zActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zActivityContributorKind,
-	person: zUserInfo,
-	weeks: z.array(zActivitySparklineWeek),
-});
-
-export const zActivityPeople = z.object({
-	automation: z.array(zActivityPerson),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	highlights: zActivityHighlights,
-	people: z.array(zActivityPerson),
-	repositories: z.array(zActivityRepository),
-	teams: z.array(zActivityTeam),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
 export const zActivityPersonDetail = z.object({
@@ -8861,8 +8874,8 @@ export const zMentoringPlanVersion = z.object({
  */
 export const zOwnMentoringPlan = z.object({
 	contactName: z.string().optional(),
-	dates: z.array(zOwnMilestoneDate),
 	id: z.uuid(),
+	ownMilestones: z.array(zOwnMilestone),
 	plan: zMentoringPlanDocument,
 	youAreContact: z.boolean(),
 });
@@ -8933,6 +8946,50 @@ export const zCursorPageDtoScanReportItem = z.object({
 });
 
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
+
+/**
+ * A pull request or issue, with what a link to it shows
+ */
+export const zActivityWorkReference = z.object({
+	htmlUrl: z.string().optional(),
+	isDraft: z.boolean(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	repository: zActivityRepository,
+	state: zIssueState,
+	title: z.string(),
+	type: zWorkItemType,
+});
+
+/**
+ * The latest activity of a person in a time range
+ */
+export const zActivityLastWork = z.object({
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	work: zActivityWorkReference.optional(),
+});
+
+export const zActivityPerson = z.object({
+	counts: zActivityCounts,
+	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zActivityContributorKind,
+	lastWork: zActivityLastWork.optional(),
+	person: zUserInfo,
+	weeks: z.array(zActivitySparklineWeek),
+});
+
+export const zActivityPeople = z.object({
+	automation: z.array(zActivityPerson),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	highlights: zActivityHighlights,
+	people: z.array(zActivityPerson),
+	repositories: z.array(zActivityRepository),
+	teams: z.array(zActivityTeam),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
 
 export const zPublicActivityWorkSummary = z.object({
 	htmlUrl: z.string(),
@@ -9631,6 +9688,7 @@ export const zCursorPageDtoScanReportProblem = z.object({
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export const zWriteStartedCard = z.object({
+	checkable: z.boolean(),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

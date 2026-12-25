@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
@@ -60,7 +60,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAttemptRepository attempts;
     private final PersonDataCopyFence copies;
     private final WorkspaceLocks workspaces;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
@@ -91,7 +91,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             long account, MentorRequest.@Nullable Kind kind, WorkClass workClass, int limit, Duration lease) {
         // A lease that is already over would spend one of the attempt's claims on nothing.
         if (!lease.isPositive()) throw new IllegalArgumentException("A lease must last: " + lease);
-        if (limit <= 0 || !fence.holdForAccountWrite(account)) return List.of();
+        if (limit <= 0 || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return List.of();
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return List.of();
         long room = limit;
@@ -180,7 +180,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
     public boolean renew(AttemptLease lease, Duration duration) {
         long account = lease.accountId();
         owners.ofJob(account);
-        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return false;
+        if (holdWorkspace(lease) == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return false;
         if (attempts.shareLiveRequest(account, lease.requestId(), lease.requestVersion())
                         .isEmpty()
                 || attempts.lockHeldLease(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
@@ -197,7 +198,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     public void returnClaim(AttemptLease lease) {
         long account = lease.accountId();
         owners.ofJob(account);
-        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return;
+        if (holdWorkspace(lease) == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return;
         var _ = attempts.returnClaim(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
     }
 
@@ -216,7 +217,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
         if (limit <= 0) return 0;
-        boolean writable = fence.holdForAccountWrite(account);
+        boolean writable = removals.holdForAccount(account, Removals.AccountWrite.CONTENT);
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         @Nullable MentorRequestKindRules rules = rules(kind);
@@ -272,7 +273,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         long account = lease.accountId();
         copies.holdForCapture();
         owners.ofJob(account);
-        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
+        if (holdWorkspace(lease) == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return new PrepareResult.Lost();
         if (attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
         var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
@@ -340,7 +342,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         copies.holdForCapture();
         owners.ofJob(account);
         var answers = holdWorkspace(lease);
-        if (answers == null || !fence.holdForAccountWrite(account)) return new CommitResult.Lost();
+        if (answers == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return new CommitResult.Lost();
         var kind = MentorRequest.Kind.valueOf(answers.getKind());
         boolean review = kind == MentorRequest.Kind.REVIEW;
         if ((outcome instanceof Outcome.Reviewed) != review && !(outcome instanceof Outcome.Failed))
@@ -742,7 +745,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {
         long account = credential.accountId();
         @Nullable MentorRequestKindRules rules = rules(MentorRequest.Kind.REVIEW);
-        if (rules == null || !fence.holdForAccountWrite(account)) return false;
+        if (rules == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return false;
         if (attempts.shareLiveReview(account, answers.getRequest(), answers.getVersion())
                         .isEmpty()
                 || attempts.shareHeldLease(

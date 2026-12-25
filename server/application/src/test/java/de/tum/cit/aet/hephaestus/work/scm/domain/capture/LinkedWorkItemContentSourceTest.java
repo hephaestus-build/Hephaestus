@@ -221,7 +221,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         var pr = new PullRequest();
         pr.setBody(body);
         pr.setHeadRefName("feature/auth-fix");
-        when(pullRequestRepository.findByIdWithAllForGate(PR_ID)).thenReturn(Optional.of(pr));
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
     }
 
     private void commitMessages(String... messages) {
@@ -354,7 +354,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             mr.setMerged(false);
             mr.setTitle("#1: Add a short demo learner introduction");
             mr.setBody("Closes #1");
-            when(pullRequestRepository.findByIdWithAllForGate(PR_ID)).thenReturn(Optional.of(mr));
+            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(mr));
             when(pullRequestRepository.findClosingIssuesById(PR_ID))
                     .thenReturn(List.of(issue(1, "Add a short demo learner introduction", "")));
 
@@ -379,7 +379,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             var pr = new PullRequest();
             pr.setId(PR_ID);
             pr.setBody("Closes #42, see also #7");
-            when(pullRequestRepository.findByIdWithAllForGate(PR_ID)).thenReturn(Optional.of(pr));
+            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
             when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
             when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 7))
                     .thenReturn(Optional.of(issue(7, "Mentioned one", "")));
@@ -522,7 +522,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             var pr = new PullRequest();
             pr.setTitle("#18: Improve logging");
             pr.setBody("Implementation only.");
-            when(pullRequestRepository.findByIdWithAllForGate(PR_ID)).thenReturn(Optional.of(pr));
+            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
             when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 18))
                     .thenReturn(Optional.of(issue(18, "Improve logging", "criteria")));
 

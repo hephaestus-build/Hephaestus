@@ -6,8 +6,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -36,7 +36,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setUpdatedBySubject("editor");
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("creator", "editor", "unknown-profile"));
-        new OutlineRosterIdentityResolver(connections, providers, memberships, mock(PersonDataWriteFence.class))
+        new OutlineRosterIdentityResolver(connections, providers, memberships, mock(Removals.class))
                 .recordAuthors(document);
         // Both authors in one call, and no collaborator without a known profile.
         verify(memberships)
@@ -52,22 +52,22 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     void shouldStripOnlyTheRefusedPeopleAndKeepTheWordsWhenAWriteAdmitsADocument() {
         var connections = mock(OutlineSources.class);
         var providers = mock(GitProviderRegistry.class);
-        var fence = mock(PersonDataWriteFence.class);
+        var removals = mock(Removals.class);
         String url = "https://wiki.example.com";
         var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         // The editor is erased: the whole set is refused, and so is the editor alone.
-        when(fence.holdForWrite(List.of(
+        when(removals.holdForWrite(List.of(
                         new PersonIdentity(3L, "creator", "team-a"),
                         new PersonIdentity(3L, "editor", "team-a"),
                         new PersonIdentity(3L, "colleague", "team-a"))))
                 .thenReturn(false);
-        when(fence.holdForWrite(List.of(new PersonIdentity(3L, "editor", "team-a"))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(3L, "editor", "team-a"))))
                 .thenReturn(false);
-        when(fence.holdForWrite(List.of(new PersonIdentity(3L, "creator", "team-a"))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(3L, "creator", "team-a"))))
                 .thenReturn(true);
-        when(fence.holdForWrite(List.of(new PersonIdentity(3L, "colleague", "team-a"))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(3L, "colleague", "team-a"))))
                 .thenReturn(true);
         var document = new OutlineDocument();
         document.setWorkspaceId(7L);
@@ -82,7 +82,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("editor", "colleague"));
 
-        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), fence)
+        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), removals)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
@@ -101,12 +101,12 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     void shouldKeepADocumentWhosePeopleAreAllAdmitted() {
         var connections = mock(OutlineSources.class);
         var providers = mock(GitProviderRegistry.class);
-        var fence = mock(PersonDataWriteFence.class);
+        var removals = mock(Removals.class);
         String url = "https://wiki.example.com";
         var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
-        when(fence.holdForWrite(List.of(
+        when(removals.holdForWrite(List.of(
                         new PersonIdentity(3L, "creator", "team-a"), new PersonIdentity(3L, "colleague", "team-a"))))
                 .thenReturn(true);
         var document = new OutlineDocument();
@@ -117,7 +117,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setCreatedBySubject("creator");
         document.setCollaboratorSubjects(List.of("colleague"));
 
-        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), fence)
+        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), removals)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");

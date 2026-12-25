@@ -42,7 +42,7 @@ const meta = preview.meta({
 		onTeamChange: fn(),
 		repo: [],
 		onRepoChange: fn(),
-		order: { sort: "contributions", desc: true },
+		order: { sort: "last-work", desc: true },
 		onOrderChange: fn(),
 		people: readyPeople(peopleOf(PEOPLE, { automation: AUTOMATION })),
 		facets: { teams: TEAMS, repositories: REPOSITORIES },
@@ -77,12 +77,12 @@ export const Default = meta.story({
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Activity by person", "Automation"]);
+		await expect(headings).toStrictEqual(["Moved last", "Activity by person", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
 		await expect(people.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
-		// Automation stays out of the people and their positions.
+		// Automation stays out of the people.
 		await expect(within(people).queryByText("dependabot[bot]")).not.toBeInTheDocument();
 		const automation = within(canvas.getByRole("region", { name: "Automation" }));
 		await expect(automation.getByText("Bot")).toBeVisible();
@@ -161,9 +161,22 @@ export const NoCompleteHistory = meta.story({
 
 /** Nobody contributed in the period; the period and the team can still change. */
 export const Empty = meta.story({
-	args: { people: readyPeople(peopleOf([])) },
+	args: {
+		people: readyPeople(peopleOf([])),
+		timeline: {
+			status: "ready",
+			stale: false,
+			items: [],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
 	play: async ({ canvas }) => {
+		// The people say it once; the newest work does not say it again.
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Moved last" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("Everyone");
 	},
 });
@@ -178,13 +191,15 @@ export const GitLab = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow = meta.story({
+const NARROW = {
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-});
+} as const;
+
+export const Reflow = meta.story(NARROW);
 
 export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },
@@ -214,14 +229,31 @@ export const Failed = meta.story({
 	},
 });
 
+export const LoadingReflow = meta.story({ ...NARROW, args: Loading.input.args });
+
+export const EmptyReflow = meta.story({ ...NARROW, args: Empty.input.args });
+
+export const FailedReflow = meta.story({ ...NARROW, args: Failed.input.args });
+
+/** The newest work and the people are two reads: one can fail while the other stands. */
+export const MovedLastFailed = meta.story({
+	args: {
+		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the newest work");
+		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
+	},
+});
+
 /** Changing views keeps a person's search and the shared scope controls. */
 export const SwitchViews = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "Ada");
-		// The People panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
+		// The Overview panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
 		// hides it only once its exit animation completes, so the play waits for that.
-		const peoplePanel = canvas.getByRole("tabpanel", { name: "People" });
+		const overviewPanel = canvas.getByRole("tabpanel", { name: "Overview" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
 		await userEvent.click(canvas.getByRole("tab", { name: "Timeline" }));
@@ -231,18 +263,18 @@ export const SwitchViews = meta.story({
 		);
 		await waitFor(async () => {
 			await expect(canvas.getByRole("tabpanel", { name: "Timeline" })).toBeVisible();
-			await expect(peoplePanel).not.toBeVisible();
+			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Copy as text/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
-		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "Overview" }));
+		await expect(canvas.getByRole("tab", { name: "Overview" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(peoplePanel).toBeVisible();
+			await expect(overviewPanel).toBeVisible();
 			await expect(table).toBeVisible();
 		});
 		await expect(canvas.getByRole("searchbox", { name: "Search people" })).toHaveValue("Ada");

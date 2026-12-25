@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -19,12 +20,15 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Where a Mentoring Plan names the person: as one of its people, as its contact or as the admin who published it. The
  * versions of a plan name nobody, so they stay. A request spans workspaces and keeps its account binding, so it reaches
- * the rows only through the functions that compare the bound account.
+ * these rows only through the functions that compare the bound account.
+ *
+ * <p>Also what the person changed about the milestones of a plan. Those rows answer to the bound account itself, also in
+ * a workspace that the person left.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores("mentoring_plan_person")
+@PersonDataStores({"mentoring_plan_person", "mentoring_plan_person_milestone"})
 @ErasesColumns("mentoring_plan_person.account_id")
 public class MentoringPlanPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
@@ -32,7 +36,19 @@ public class MentoringPlanPersonDataCatalog implements PersonDataCatalog {
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(new Names(jdbc, mapper));
+        return List.of(
+                new Names(jdbc, mapper),
+                // Live: the person can change a milestone until the erasure stops the writers.
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "mentoring_plan_person_milestone",
+                        "mentoring_plan_person_milestone",
+                        "t.account_id=:account",
+                        "plan_id,milestone,workspace_id,days_later,left_out,done_at",
+                        "account_id,plan_id,milestone,workspace_id",
+                        "",
+                        388));
     }
 
     private record Names(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) implements PersonDataContributor {

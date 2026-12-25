@@ -14,7 +14,7 @@ class PersonalGoalExportAdapter implements AccountPersonalGoalExport {
 
     // ExportGenerationWorker binds the owner and holds the source fence before this read.
     @Override
-    public @Nullable String words(long accountId) {
-        return goals.wordsForExport(accountId);
+    public @Nullable Goal goal(long accountId) {
+        return goals.goalForExport(accountId);
     }
 }

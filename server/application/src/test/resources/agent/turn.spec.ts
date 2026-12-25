@@ -33,6 +33,7 @@ import {
 	partialStream,
 	proxyModels,
 	THINKING_STAGE,
+	theirLastWords,
 	tooLarge,
 	turnStage,
 	type TurnApi,
@@ -413,11 +414,8 @@ void test(
 	async (t) => {
 		// Pi waits before it repeats the call. The answer to the repeat cannot start before that wait ends, however short.
 		const realSetTimeout = globalThis.setTimeout;
-		t.mock.method(
-			globalThis,
-			"setTimeout",
-			(...[run, delay, ...rest]: Parameters<typeof realSetTimeout>) =>
-				realSetTimeout(run, delay === PI_RETRY_MS ? 0 : delay, ...rest),
+		t.mock.method(globalThis, "setTimeout", (run: () => void, delay?: number, ...rest: unknown[]) =>
+			realSetTimeout(run, delay === PI_RETRY_MS ? 0 : delay, ...rest),
 		);
 		const interrupted = Promise.withResolvers<undefined>();
 		const answered = Promise.withResolvers<undefined>();
@@ -746,6 +744,41 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.searched, [query]);
+});
+
+const hit = (branch: string, createdAt: string, from: string, excerpt: string) => ({
+	branch,
+	createdAt,
+	from,
+	excerpt,
+});
+
+void test("a search ends with the developer's last words in the talk that matches best", () => {
+	const talk = [
+		hit("this", "Thu 2026-10-01 10:14 +02:00", "developer", "My updates get long."),
+		hit("this", "Thu 2026-10-01 10:17 +02:00", "developer", 'Nobody cared about "the rest".'),
+		hit("this", "Thu 2026-10-01 10:17 +02:00", "you", "Then stop there."),
+	];
+	const first = String.raw`the developer said last (Thu 2026-10-01): "Nobody cared about \"the rest\"."`;
+
+	// Another branch, a long pause and a step back in time each start another talk.
+	for (const other of [
+		hit("this", "Fri 2026-10-02 09:00 +02:00", "developer", "Another day."),
+		hit("main", "Thu 2026-10-01 10:20 +02:00", "developer", "Another branch."),
+		hit("this", "Thu 2026-10-01 15:00 +02:00", "developer", "Later that day."),
+		hit("this", "Thu 2026-10-01 10:02 +02:00", "developer", "Earlier that day."),
+	]) {
+		assert.ok((theirLastWords({ hits: [...talk, other] }) ?? "").includes(first));
+	}
+	assert.ok((theirLastWords({ hits: talk }) ?? "").includes(first));
+	const overMidnight = [
+		hit("this", "Thu 2026-10-01 23:58 +02:00", "developer", "Before midnight."),
+		hit("this", "Fri 2026-10-02 00:03 +02:00", "developer", "After midnight."),
+	];
+	assert.ok((theirLastWords({ hits: overMidnight }) ?? "").includes("After midnight."));
+	for (const none of [undefined, {}, { hits: [] }, { hits: talk.slice(2) }, { hits: [null] }]) {
+		assert.equal(theirLastWords(none), undefined);
+	}
 });
 
 void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {

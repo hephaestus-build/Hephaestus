@@ -103,6 +103,7 @@ import type {
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
 	GetOwnMembershipResponse,
+	GetOwnMentoringPlanResponse,
 	GetOwnPracticePageFeedbackResponse,
 	GetOwnPracticeProfileOverviewResponse,
 	GetOwnPracticeStandingsResponse,
@@ -162,6 +163,7 @@ import type {
 	ListOutlineCollectionsResponse,
 	ListOwnGroupReviewsResponse,
 	ListOwnItemReviewsResponse,
+	ListOwnMentoringPlansResponse,
 	ListOwnResultsResponse,
 	ListOwnReviewsResponse,
 	ListPersonDataDeliveriesResponse,
@@ -230,6 +232,7 @@ import type {
 	SetMentoringPlanAudienceResponse,
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
+	SetOwnMilestoneResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
@@ -1625,9 +1628,17 @@ export const getOpenWorkResponseTransformer = async (data: any): Promise<GetOpen
 	return data;
 };
 
+const activityLastWorkSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
 const activityPersonSchemaResponseTransformer = (data: any) => {
 	if (data.firstContributionAt) {
 		data.firstContributionAt = new Date(data.firstContributionAt);
+	}
+	if (data.lastWork) {
+		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
 	}
 	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
 	return data;
@@ -2547,6 +2558,41 @@ export const followProviderRoleResponseTransformer = async (
 	data: any,
 ): Promise<FollowProviderRoleResponse> => {
 	data = workspaceMembershipSchemaResponseTransformer(data);
+	return data;
+};
+
+const ownMilestoneSchemaResponseTransformer = (data: any) => {
+	if (data.doneAt) {
+		data.doneAt = new Date(data.doneAt);
+	}
+	return data;
+};
+
+const ownMentoringPlanSchemaResponseTransformer = (data: any) => {
+	data.ownMilestones = data.ownMilestones.map((item: any) =>
+		ownMilestoneSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listOwnMentoringPlansResponseTransformer = async (
+	data: any,
+): Promise<ListOwnMentoringPlansResponse> => {
+	data = data.map((item: any) => ownMentoringPlanSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getOwnMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<GetOwnMentoringPlanResponse> => {
+	data = ownMentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setOwnMilestoneResponseTransformer = async (
+	data: any,
+): Promise<SetOwnMilestoneResponse> => {
+	data = ownMentoringPlanSchemaResponseTransformer(data);
 	return data;
 };
 

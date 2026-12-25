@@ -97,7 +97,7 @@ public class GitHubInstallationAdoptionService {
                     .orElseThrow(
                             () -> new ResponseStatusException(
                                     HttpStatus.CONFLICT,
-                                    "Hephaestus cannot adopt this installation. A deleted workspace used its GitHub account, or an admin of its workspace disconnected it."));
+                                    "Hephaestus cannot adopt this installation. The workspace of its GitHub account was deleted or is being deleted, or an admin of that workspace disconnected it."));
             // The role was checked when the request came, and it can have changed while GitHub answered.
             // The adoption locked the row of the workspace, so the row of the account comes after it.
             if (roles.hold(adminAccountId) != HeldRole.INSTANCE_ADMIN) {
@@ -140,7 +140,9 @@ public class GitHubInstallationAdoptionService {
     }
 
     private GitHubInstallationDTO view(long installationId) {
-        return described(requests.findView(installationId).stream().toList()).stream()
+        return Objects.requireNonNull(transactions.execute(status ->
+                        described(requests.findView(installationId).stream().toList())))
+                .stream()
                 .findFirst()
                 .orElseThrow(GitHubInstallationAdoptionService::notFound);
     }
@@ -151,6 +153,9 @@ public class GitHubInstallationAdoptionService {
         return views.stream()
                 .map(view -> {
                     WorkspaceSummary workspace = view.workspaceId() == null ? null : described.get(view.workspaceId());
+                    var outlook = view.status() == GitHubInstallationStatus.ADOPTED
+                            ? null
+                            : binding.foresee(view.accountId(), view.accountLogin(), view.accountType());
                     return new GitHubInstallationDTO(
                             view.installationId(),
                             view.accountLogin(),
@@ -158,6 +163,10 @@ public class GitHubInstallationAdoptionService {
                             view.status(),
                             view.receivedAt(),
                             view.decidedAt(),
+                            outlook == null || view.status() != GitHubInstallationStatus.PENDING
+                                    ? null
+                                    : outlook.waitsFor(),
+                            outlook != null && outlook.joinsWorkspace(),
                             workspace == null ? null : workspace.slug());
                 })
                 .toList();

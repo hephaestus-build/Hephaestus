@@ -202,10 +202,10 @@ public final class SandboxLayout {
     public static final String RUNTIME_CONTRACT_LABEL = "hephaestus.agent.runtime-contract";
 
     /** Runtime contract required by the staged runners. */
-    public static final int RUNTIME_CONTRACT_VERSION = 20;
+    public static final int RUNTIME_CONTRACT_VERSION = 21;
 
     /** Node major required by the staged runners. */
-    public static final int NODE_MAJOR = 24;
+    public static final int NODE_MAJOR = 26;
 
     /** Pi SDK major required by the staged runners. */
     public static final int PI_SDK_MAJOR = 1;

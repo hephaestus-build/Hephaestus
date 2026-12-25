@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
@@ -37,7 +37,7 @@ class MentorTeamAttemptsBasisTest {
             mock(ReviewKeyLock.class),
             mock(TeamAiReviewCheck.class),
             mock(ProjectTeams.class),
-            mock(PersonDataWriteFence.class),
+            mock(Removals.class),
             List.of(),
             basis);
 

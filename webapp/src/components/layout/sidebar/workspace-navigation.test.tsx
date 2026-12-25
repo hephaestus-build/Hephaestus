@@ -17,6 +17,7 @@ import { NavYou } from "./NavYou";
 const paths = [
 	"practice-profile",
 	"activity",
+	"mentoring-plans",
 	"conversation",
 	"practices-across-the-workspace",
 	"workspace-activity",
@@ -49,6 +50,7 @@ describe("workspace navigation", () => {
 	it.each([
 		["practice-profile?detail=observation", "Practice profile"],
 		["activity", "Activity"],
+		["mentoring-plans", "Your Mentoring Plans"],
 		["conversation?thread=11111111-1111-4111-8111-111111111111", "Ask Hephaestus"],
 		["practices-across-the-workspace", "Practices across the workspace"],
 		["workspace-activity", "Workspace activity"],
@@ -67,6 +69,7 @@ describe("workspace navigation", () => {
 		const workspace = within(screen.getByRole("list", { name: "Workspace" }));
 		expect(personal.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
 			"Activity",
+			"Your Mentoring Plans",
 			"Ask Hephaestus",
 		]);
 		expect(workspace.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([

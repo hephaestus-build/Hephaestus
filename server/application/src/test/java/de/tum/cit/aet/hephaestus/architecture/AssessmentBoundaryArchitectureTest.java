@@ -145,7 +145,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .or(assignableTo(PersonDataContributor.class))
             .or(assignableTo(AccountAbsorptionContributor.class));
     // The ledger subscriber uses a JDBC statement for LISTEN and a ping. It does not fetch rows.
-    private static final ArchRule DECLARED_SQL = TableOwnershipArchTest.checkedSqlOnly(
+    private static final ArchRule DECLARED_SQL = DeclaredSqlArchTest.checkedSqlOnly(
             CONSUMER.and(not(PRIVACY_ADAPTER).or(assignableTo(ContentSource.class))),
             assignableTo(PreparedStatement.class).or(assignableTo(ResultSet.class)));
     private static final ArchRule RAW_METHODS = noClasses()

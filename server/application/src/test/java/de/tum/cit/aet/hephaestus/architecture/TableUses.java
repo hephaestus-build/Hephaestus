@@ -1,0 +1,314 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
+import jakarta.persistence.Entity;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.modulith.core.ApplicationModules;
+
+/**
+ * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. A use
+ * names a table and its place: a class, or the table whose trigger runs the SQL. A further statement in the same place
+ * adds none. A function counts whole for each place that calls it, also the branches that the place does not reach. Only
+ * {@link #SHARED_ERASURE} counts once, in a list of its own.
+ *
+ * <p>It does not see:
+ *
+ * <ul>
+ *   <li>a table name in a constant or an argument, and a store of {@link PersonDataStores} that has another name than its
+ *       table
+ *   <li>a table after a subquery or a function in a comma list, or in a join in parentheses
+ *   <li>SQL without a keyword in capitals, outside a query annotation
+ *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
+ *   <li>a function that {@link #SHARED_ERASURE} calls
+ *   <li>a path in JPQL that joins without the name of the entity
+ *   <li>a trigger that only the {@code prod} context of Liquibase creates, because the tests migrate without it
+ * </ul>
+ */
+final class TableUses {
+    static final String READS = "reads";
+    static final String WRITES = "writes";
+    /** The uses in functions, and the foreign keys, which only the migrated database shows. */
+    static final String DATABASE_READS = "database-reads";
+
+    static final String DATABASE_WRITES = "database-writes";
+    static final String KEY = "key";
+
+    /** Changes or deletes rows of several modules for callers in several modules. */
+    static final String SHARED_ERASURE = "person_row_sweep";
+    /**
+     * Each table with an owner that {@link #SHARED_ERASURE} writes. No test lists what it reads. A border must not stop an
+     * erasure, so a new table there needs only its name here, until each module erases its own rows (#7575). Each migration
+     * replaces the whole function, so it can lose a table without intent.
+     */
+    static final Set<String> SHARED_ERASURE_WRITES = Set.of(
+            "account_export",
+            "captured_version",
+            "captured_work",
+            "conversation",
+            "conversation_entry",
+            "conversation_turn",
+            "feedback_copy_location",
+            "mentoring_plan",
+            "mentoring_plan_person",
+            "review_feedback");
+
+    /**
+     * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and
+     * only it writes its own tables. The two uses wait for a contract of the owner. A module can read a table of the
+     * platform.
+     */
+    static final Map<String, Set<Use>> PLATFORM_USES = Map.of(
+            READS, Set.of(new Use(RowSweepAdmissionKey.class.getName(), "jwt_signing_key")),
+            WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
+
+    private static final Pattern KEYWORD = Pattern.compile(
+            "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
+            Pattern.CASE_INSENSITIVE);
+    private static final Set<String> READING = Set.of("from", "join", "using", "lock table");
+    /** One table of a list, schema-qualified and quoted or not, with its alias and the comma before the next. */
+    private static final Pattern LISTED_TABLE = Pattern.compile(
+            "\\s*(?:only\\s+)?(?:\"?[a-z_][a-z0-9_]*\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*)\"?"
+                    + "(?:\\s+(?:as\\s+)?(?!on\\b|where\\b|set\\b|using\\b)[a-z_][a-z0-9_]*)?(\\s*,)?",
+            Pattern.CASE_INSENSITIVE);
+    /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
+    private static final Pattern NO_UPDATE =
+            Pattern.compile("\\b(?:for|no key|do|before|after|or|on) $", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern DISTINCT = Pattern.compile("\\bdistinct $", Pattern.CASE_INSENSITIVE);
+    /** The code writes the keywords of SQL in capitals, which tells a query apart from a log message. */
+    private static final Pattern SQL =
+            Pattern.compile("\\b(?:SELECT|INSERT|UPDATE|DELETE|WITH|FROM|JOIN|INTO|LOCK|MERGE|TRUNCATE)\\b");
+
+    private static final Pattern CALL = Pattern.compile("\\b([a-z_][a-z0-9_]*)\\s*\\(");
+
+    private TableUses() {}
+
+    /** A table that a statement names, and whether the statement changes it. */
+    record Named(String table, boolean written) {}
+
+    /**
+     * The owner of each table.
+     *
+     * @param tables a type or a package of the module that owns each table, below the base package
+     * @param entities the table of each entity name in JPQL
+     */
+    record Schema(Map<String, String> tables, Map<String, String> entities) {
+        static Schema of(ApplicationModules modules, Iterable<JavaClass> classes) {
+            var tables = new TreeMap<String, String>();
+            TableOwners.byTable(modules).forEach((table, owner) -> tables.put(table, BASE_PACKAGE + "." + owner));
+            var entities = new TreeMap<String, String>();
+            for (JavaClass type : classes) {
+                if (!type.isAnnotatedWith(Entity.class)) continue;
+                String table = TableOwners.table(type);
+                tables.put(table, type.getName());
+                String name = type.getAnnotationOfType(Entity.class).name();
+                entities.put(name.isEmpty() ? type.getSimpleName() : name, table);
+            }
+            return new Schema(tables, entities);
+        }
+    }
+
+    /** The tables that normalized SQL names. */
+    static Set<Named> tables(String sql, Set<String> known) {
+        return named(sql, name -> {
+            String table = name.toLowerCase(Locale.ROOT);
+            return known.contains(table) ? table : "";
+        });
+    }
+
+    /** The tables of the entities that normalized JPQL names. An entity name is case-sensitive. */
+    static Set<Named> entities(String jpql, Map<String, String> tables) {
+        return named(jpql, name -> tables.getOrDefault(name, ""));
+    }
+
+    private static Set<Named> named(String sql, Function<String, String> tableOf) {
+        var found = new HashSet<Named>();
+        Matcher keywords = KEYWORD.matcher(sql);
+        Matcher listed = LISTED_TABLE.matcher(sql);
+        while (keywords.find()) {
+            String keyword = keywords.group(1).toLowerCase(Locale.ROOT);
+            String before = sql.substring(Math.max(0, keywords.start() - 12), keywords.start());
+            if (keyword.startsWith("update") && NO_UPDATE.matcher(before).find()) continue;
+            if (keyword.equals("from") && DISTINCT.matcher(before).find()) continue;
+            int from = keywords.end();
+            boolean more = true;
+            while (more && listed.region(from, sql.length()).lookingAt()) {
+                String table = tableOf.apply(listed.group(1));
+                if (!table.isEmpty()) found.add(new Named(table, !READING.contains(keyword)));
+                more = listed.group(2) != null;
+                from = listed.end();
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The SQL and JPQL of each top-level production class: its string literals, and the compiled value of each query
+     * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataStores} that
+     * has the name of a table counts as a write to it, because its contributor builds the SQL from an argument.
+     */
+    static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
+        var statements = new TreeMap<String, List<String>>();
+        for (Path root : PRODUCTION_SOURCES) {
+            try (var paths = Files.walk(root)) {
+                for (Path source :
+                        paths.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    String type =
+                            root.relativize(source).toString().replace('/', '.').replaceAll("\\.java$", "");
+                    statements.put(
+                            type,
+                            new ArrayList<>(
+                                    SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)))
+                                            .stream()
+                                            .filter(text -> SQL.matcher(text).find())
+                                            .toList()));
+                }
+            }
+        }
+        for (JavaClass type : classes) {
+            var sql = statements.get(type.getName().replaceAll("\\$.*", ""));
+            if (sql == null) continue;
+            type.getMethods().forEach(method -> sql.addAll(SourceSql.annotationSql(method, false)));
+            if (type.isAnnotatedWith(PersonDataStores.class))
+                for (String store :
+                        type.getAnnotationOfType(PersonDataStores.class).value()) sql.add("DELETE FROM " + store);
+        }
+        return statements;
+    }
+
+    /** What the SQL of each class reads and writes, by kind. */
+    static Map<String, Set<Use>> inSource(Map<String, List<String>> statements, Schema schema) {
+        var reads = new HashSet<Use>();
+        var writes = new HashSet<Use>();
+        statements.forEach((type, texts) -> {
+            for (String text : texts) {
+                var named = new HashSet<>(tables(text, schema.tables().keySet()));
+                named.addAll(entities(text, schema.entities()));
+                named.forEach(table -> (table.written() ? writes : reads).add(new Use(type, table.table())));
+            }
+        });
+        return Map.of(READS, reads, WRITES, writes);
+    }
+
+    /**
+     * What each trigger, and each class that calls a function, reads and writes in functions, also in the functions
+     * that those call.
+     *
+     * @param triggers the functions that the triggers of each table run
+     * @param bodies the source of each function
+     */
+    static Map<String, Set<Use>> inFunctions(
+            Map<String, Set<String>> triggers,
+            Map<String, String> bodies,
+            Map<String, List<String>> statements,
+            Schema schema) {
+        var normalized = new TreeMap<String, String>();
+        bodies.forEach((name, body) -> normalized.put(name, SourceSql.normalized(body)));
+        normalized.remove(SHARED_ERASURE);
+        var roots = new TreeMap<String, Set<String>>(triggers);
+        statements.forEach((type, texts) -> {
+            var called = new TreeSet<String>();
+            texts.forEach(text -> called.addAll(calls(text, bodies.keySet())));
+            if (!called.isEmpty()) roots.put(type, called);
+        });
+        var reads = new HashSet<Use>();
+        var writes = new HashSet<Use>();
+        roots.forEach((place, functions) -> {
+            var open = new ArrayList<>(functions);
+            var seen = new HashSet<>(functions);
+            while (!open.isEmpty()) {
+                String body = normalized.getOrDefault(open.removeLast(), "");
+                for (String called : calls(body, bodies.keySet())) if (seen.add(called)) open.add(called);
+                for (Named table : tables(body, schema.tables().keySet()))
+                    (table.written() ? writes : reads).add(new Use(place, table.table()));
+            }
+        });
+        return Map.of(DATABASE_READS, reads, DATABASE_WRITES, writes);
+    }
+
+    /** The tables that a function writes itself. */
+    static Set<String> written(String body, Schema schema) {
+        var written = new TreeSet<String>();
+        for (Named table : tables(SourceSql.normalized(body), schema.tables().keySet()))
+            if (table.written()) written.add(table.table());
+        return written;
+    }
+
+    private static Set<String> calls(String sql, Set<String> functions) {
+        var calls = new TreeSet<String>();
+        Matcher call = CALL.matcher(sql);
+        while (call.find()) if (functions.contains(call.group(1))) calls.add(call.group(1));
+        return calls;
+    }
+
+    /**
+     * The uses that must go, for each module by line. A write to a table of another module always does, a read and a
+     * foreign key do against the order, and a read of a closed module does too. A place is a class, or the table of a
+     * trigger or a key.
+     */
+    static Map<String, Map<String, Set<Use>>> refused(
+            Map<String, ? extends Collection<Use>> uses, TargetModules modules, Schema schema) {
+        var refused = new TreeMap<String, Map<String, Set<Use>>>();
+        uses.forEach((kind, places) -> {
+            for (Use use : places) {
+                String module = modules.moduleOf(schema.tables().getOrDefault(use.user(), use.user()))
+                        .orElse("");
+                String owner = modules.moduleOf(schema.tables().getOrDefault(use.used(), ""))
+                        .orElse("");
+                if (module.isEmpty() || owner.isEmpty() || module.equals(owner)) continue;
+                boolean write = writes(kind);
+                boolean closed = !kind.equals(KEY) && modules.closed().contains(owner);
+                if (!write && !closed && modules.isBelow(owner, module)) continue;
+                refused.computeIfAbsent(module, key -> new TreeMap<>())
+                        .computeIfAbsent(owner + " " + use.used() + " " + kind, key -> new TreeSet<>())
+                        .add(use);
+            }
+        });
+        return refused;
+    }
+
+    /**
+     * The uses across the border of the platform, by kind: its own code or a trigger or a key of its tables uses a table of a
+     * module, or a module writes a table of the platform.
+     */
+    static Map<String, Set<Use>> acrossPlatform(
+            Map<String, ? extends Collection<Use>> uses, TargetModules modules, Schema schema) {
+        var across = new TreeMap<String, Set<Use>>();
+        uses.forEach((kind, places) -> {
+            for (Use use : places) {
+                boolean fromModule = modules.moduleOf(schema.tables().getOrDefault(use.user(), use.user()))
+                        .isPresent();
+                boolean ofModule = modules.moduleOf(schema.tables().getOrDefault(use.used(), ""))
+                        .isPresent();
+                if (fromModule ? !ofModule && writes(kind) : ofModule)
+                    across.computeIfAbsent(kind, key -> new TreeSet<>()).add(use);
+            }
+        });
+        return across;
+    }
+
+    private static boolean writes(String kind) {
+        return kind.equals(WRITES) || kind.equals(DATABASE_WRITES);
+    }
+}

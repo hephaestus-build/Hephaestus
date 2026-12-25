@@ -4,17 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.google.errorprone.annotations.Immutable;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -22,26 +24,33 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
+class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityRestrictionService suppression;
@@ -81,11 +90,11 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var tx = new TransactionTemplate(transactions);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         var identities = List.of(new PersonIdentity(1L, "native-subject", null));
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> fence.holdForErasure(identities)))
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> removals.holdForErasure(identities)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("READ_COMMITTED");
         assertThatThrownBy(() -> tx.executeWithoutResult(
-                        status -> assertThat(fence.holdForWrite(identities)).isTrue()))
+                        status -> assertThat(removals.holdForWrite(identities)).isTrue()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("READ_COMMITTED");
     }
@@ -113,13 +122,13 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var other = users.saveAndFlush(otherActor);
         long targetAccountId = accountId(target);
         long otherAccountId = accountId(other);
-        assertThat(suppression.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
                 .isTrue();
-        assertThat(suppression.isAccountRemoved(targetAccountId)).isTrue();
-        assertThat(suppression.isAccountRemoved(otherAccountId)).isFalse();
-        assertThat(suppression.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
+        assertThat(removals.removedAccounts(Set.of(targetAccountId))).containsExactly(targetAccountId);
+        assertThat(removals.removedAccounts(Set.of(otherAccountId))).isEmpty();
+        assertThat(removals.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
                 .isFalse();
-        assertThat(suppression.isRemoved(Objects.requireNonNull(otherType.getId()), "42", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(otherType.getId()), "42", null))
                 .isFalse();
         var seed = new SchemaRowSeeder(jdbc);
         long workspaceId = Objects.requireNonNull(workspaces
@@ -186,8 +195,10 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         assertThat(sources.isSuppressed(workspaceId, "scm.issue", 812205L)).isTrue();
         assertThat(sources.isSuppressed(-1L, "scm.issue", 812205L)).isFalse();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(fence.holdForAccountWrite(otherAccountId)).isTrue();
-            assertThat(fence.holdForAccountWrite(targetAccountId)).isFalse();
+            assertThat(removals.holdForAccount(otherAccountId, Removals.AccountWrite.CONTENT))
+                    .isTrue();
+            assertThat(removals.holdForAccount(targetAccountId, Removals.AccountWrite.CONTENT))
+                    .isFalse();
         });
     }
 
@@ -203,7 +214,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var request = requests.saveAndFlush(new PersonDataRequest());
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(identity));
+            removals.holdForErasure(List.of(identity));
             suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
         });
 
@@ -214,9 +225,9 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         alias.getId()))
                 .as("the alias carries the restriction and the request that owns it")
                 .isEqualTo(request.getId());
-        assertThat(suppression.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
                 .isTrue();
-        assertThat(suppression.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
                 .isFalse();
     }
 
@@ -234,15 +245,15 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var request = requests.saveAndFlush(new PersonDataRequest());
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(identity));
+            removals.holdForErasure(List.of(identity));
             suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
         });
 
-        assertThat(suppression.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
                 .as("login registration stores the bare origin of the same instance")
                 .isTrue();
-        assertThat(suppression.isAccountRemoved(otherAccount)).isFalse();
-        assertThat(suppression.isRemoved(Objects.requireNonNull(instanceB.getId()), "42", null))
+        assertThat(removals.removedAccounts(Set.of(otherAccount))).isEmpty();
+        assertThat(removals.isRemoved(Objects.requireNonNull(instanceB.getId()), "42", null))
                 .as("another path on the same host is another instance, whose person 42 is someone else")
                 .isFalse();
     }
@@ -263,7 +274,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         alias))
                 .isEqualTo(1L);
-        assertThat(suppression.isRemoved(alias, "42", null)).isTrue();
+        assertThat(removals.isRemoved(alias, "42", null)).isTrue();
     }
 
     @Test
@@ -278,7 +289,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var eraserPid = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                assertThat(fence.holdForWrite(identities)).isTrue();
+                assertThat(removals.holdForWrite(identities)).isTrue();
                 admitted.countDown();
                 waitFor(release);
                 jdbc.update("UPDATE \"user\" SET name='Admitted" + " profile' WHERE id=?", user.getId());
@@ -287,7 +298,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 eraserPid.set(
                         Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                fence.holdForErasure(identities);
+                removals.holdForErasure(identities);
                 return jdbc.queryForObject(
                         "SELECT count(*) FROM \"user\"" + " WHERE id=? AND" + " name='Admitted profile'",
                         Long.class,
@@ -320,7 +331,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var aliasIdentity = new PersonIdentity(Objects.requireNonNull(alias.getId()), "UFENCE", "T1");
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                fence.holdForErasure(identities);
+                removals.holdForErasure(identities);
                 locked.countDown();
                 waitFor(release);
                 suppression.suppress(new PersonScope(null, identities, List.of()), request.getId(), false, false);
@@ -329,7 +340,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
             var writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                 writerPid.set(
                         Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                return fence.holdForWrite(List.of(aliasIdentity));
+                return removals.holdForWrite(List.of(aliasIdentity));
             }));
             try {
                 await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLock(writerPid.get()));
@@ -340,7 +351,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
             eraser.get(10, TimeUnit.SECONDS);
             assertThat(writer.get(10, TimeUnit.SECONDS)).isFalse();
             new TransactionTemplate(transactions)
-                    .executeWithoutResult(status -> assertThat(fence.holdForWrite(
+                    .executeWithoutResult(status -> assertThat(removals.holdForWrite(
                                     List.of(new PersonIdentity(aliasIdentity.providerId(), identity.subject(), "T2"))))
                             .isTrue());
             assertThat(jdbc.queryForList(
@@ -358,6 +369,150 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
             providers.deleteById(aliasIdentity.providerId());
         }
         assertThat(providers.findById(aliasIdentity.providerId())).isEmpty();
+    }
+
+    /** What a writer holds after each hold: the person's lock, and how it locks the account row. */
+    enum WriterHold {
+        HOLD_FOR_WRITE(RowLock.NONE, (removals, person, account) -> removals.holdForWrite(List.of(person))),
+        HOLD_FOR_CONTENT(
+                RowLock.SHARED,
+                (removals, person, account) -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT)),
+        HOLD_FOR_RECORD(
+                RowLock.SHARED,
+                (removals, person, account) -> removals.holdForAccount(account, Removals.AccountWrite.RECORD)),
+        HOLD_FOR_RECORD_UPDATE(
+                RowLock.EXCLUSIVE,
+                (removals, person, account) -> removals.holdForAccount(account, Removals.AccountWrite.RECORD_UPDATE)),
+        HOLD_BEFORE_ADMISSION(RowLock.NONE, (removals, person, account) -> {
+            removals.holdBeforeAdmission(List.of(person));
+            return true;
+        }),
+        HOLD_ACCOUNTS_BEFORE_ADMISSION(RowLock.NONE, (removals, person, account) -> {
+            removals.holdAccountsBeforeAdmission(List.of(account));
+            return true;
+        });
+
+        private final RowLock row;
+        private final Take take;
+
+        WriterHold(RowLock row, Take take) {
+            this.row = row;
+            this.take = take;
+        }
+
+        @Immutable
+        private interface Take {
+            boolean admits(Removals removals, PersonIdentity person, long account);
+        }
+
+        private enum RowLock {
+            NONE,
+            SHARED,
+            EXCLUSIVE
+        }
+    }
+
+    /** The second connection asks while the first one holds, and never waits longer than its short lock timeout. */
+    @ParameterizedTest
+    @EnumSource(WriterHold.class)
+    void shouldKeepARemovalOutUntilTheWriterEnds(WriterHold hold) {
+        var account = linkedAccount();
+        new TransactionTemplate(transactions).executeWithoutResult(writer -> {
+            assertThat(hold.take.admits(removals, account.person(), account.id()))
+                    .isTrue();
+
+            assertThat(locksInASecondConnection(() -> removals.holdForErasure(List.of(account.person()))))
+                    .as("a removal starts while the writer's transaction runs")
+                    .isFalse();
+            assertThat(locksInASecondConnection(() -> assertThat(removals.holdForWrite(List.of(account.person())))
+                            .isTrue()))
+                    .as("writers about one person do not wait for each other")
+                    .isTrue();
+            assertThat(locksInASecondConnection(() -> lockRow(account.id(), "FOR SHARE")))
+                    .as("another writer shares the account row")
+                    .isEqualTo(hold.row != WriterHold.RowLock.EXCLUSIVE);
+            assertThat(locksInASecondConnection(() -> lockRow(account.id(), "FOR NO KEY UPDATE")))
+                    .as("another writer changes the account row")
+                    .isEqualTo(hold.row == WriterHold.RowLock.NONE);
+        });
+        assertThat(locksInASecondConnection(() -> removals.holdForErasure(List.of(account.person()))))
+                .as("the writer's locks end with its transaction")
+                .isTrue();
+    }
+
+    /** The removal takes the account row while the writer waits, so the writer cannot hold that row already. */
+    @ParameterizedTest
+    @EnumSource(WriterHold.class)
+    void shouldWaitForARemovalBeforeItLocksTheAccountRow(WriterHold hold) throws Exception {
+        var account = linkedAccount();
+        var tx = new TransactionTemplate(transactions);
+        var removal = HeldTransaction.holdIn(
+                tx,
+                jdbc,
+                () -> removals.holdForErasure(List.of(account.person())),
+                () -> lockRow(account.id(), "FOR UPDATE NOWAIT"));
+        var writer = CompletableFuture.supplyAsync(
+                () -> tx.execute(status -> hold.take.admits(removals, account.person(), account.id())),
+                Thread::startVirtualThread);
+
+        removal.commitAfter(
+                writer,
+                () -> assertThat(writer).as("the writer waits for the removal").isNotDone());
+
+        assertThat(writer.get(10, TimeUnit.SECONDS))
+                .as("this removal wrote no restriction")
+                .isTrue();
+    }
+
+    /** Each kind of write admits its own accounts, so a writer that names the wrong kind is refused or let through. */
+    @Test
+    void shouldAdmitTheAccountsThatTheKindOfWriteIsFor() {
+        long active = linkedAccount().id();
+        long unclaimed = linkedAccount().id();
+        jdbc.update("UPDATE account SET status = 'UNCLAIMED' WHERE id = ?", unclaimed);
+        long unlinked = linkedAccount().id();
+        jdbc.update("DELETE FROM identity WHERE account_id = ?", unlinked);
+
+        assertThat(admitted(active)).containsExactlyInAnyOrder(Removals.AccountWrite.values());
+        assertThat(admitted(unclaimed)).containsExactly(Removals.AccountWrite.CONTENT);
+        assertThat(admitted(unlinked))
+                .containsExactly(Removals.AccountWrite.RECORD, Removals.AccountWrite.RECORD_UPDATE);
+    }
+
+    private List<Removals.AccountWrite> admitted(long account) {
+        return Arrays.stream(Removals.AccountWrite.values())
+                .filter(kind -> Boolean.TRUE.equals(new TransactionTemplate(transactions)
+                        .execute(status -> removals.holdForAccount(account, kind))))
+                .toList();
+    }
+
+    private record LinkedAccount(long id, PersonIdentity person) {}
+
+    private LinkedAccount linkedAccount() {
+        var provider = providers.saveAndFlush(new IdentityProvider(
+                IdentityProviderType.GITLAB, "https://holds-" + UUID.randomUUID() + ".example.test"));
+        long id = accountId(users.saveAndFlush(TestUserFactory.createUser(42L, "holds", provider)));
+        return new LinkedAccount(id, new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
+    }
+
+    private void lockRow(long account, String mode) {
+        jdbc.queryForObject("SELECT id FROM account WHERE id = ? " + mode, Long.class, account);
+    }
+
+    private boolean locksInASecondConnection(Runnable lock) {
+        var second = new TransactionTemplate(transactions);
+        second.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            second.executeWithoutResult(status -> {
+                jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+                lock.run();
+            });
+            return true;
+        } catch (DataAccessException failure) {
+            if (failure.getMostSpecificCause() instanceof SQLException sql && "55P03".equals(sql.getSQLState()))
+                return false;
+            throw failure;
+        }
     }
 
     private boolean waitingForLock(int pid) {

@@ -64,6 +64,11 @@ async function sameSteps(
 		timeZone: "Europe/Berlin",
 		weekday: "MONDAY",
 	});
+	await person.json(
+		"PUT",
+		`${place}/mentoring-plans/${asString(values.plan, "plan")}/milestones/${asString(values.milestone, "milestone")}`,
+		{ status: "DONE", daysLater: 3 },
+	);
 	await person.json("POST", "/user/passkeys/registration-options");
 	const known = workspace.people.find(({ username }) => username === person.name);
 	return {

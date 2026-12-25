@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
@@ -2597,8 +2598,69 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
             // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(after.cost().statements()).isEqualTo(11);
+            assertThat(after.cost().statements()).isEqualTo(12);
             assertThat(after.cost().entities()).isZero();
+        }
+
+        @Test
+        void shouldNameTheLatestWorkOfEachPersonInTheRange() {
+            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
+            Issue discussed = issue(monitored, Issue.State.OPEN, zoe);
+            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, zoesWork.getId(), DAY);
+            record(
+                    zoe,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    comment(discussed, zoe).getId(),
+                    DAY.plusSeconds(60));
+            record(
+                    ada,
+                    ActivityEventType.REVIEW_APPROVED,
+                    ActivityTargetType.REVIEW,
+                    review(zoesWork, ada, PullRequestReview.State.APPROVED).getId(),
+                    DAY.plusSeconds(120));
+            record(
+                    ada,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    discussed.getId(),
+                    Instant.parse(TO).plusSeconds(60));
+            record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, Long.MAX_VALUE, DAY);
+            record(
+                    zoe,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    issue(unmonitored, Issue.State.OPEN, zoe).getId(),
+                    DAY.plusSeconds(180),
+                    unmonitored);
+
+            var people = members(uri -> uri);
+
+            assertThat(lastWork(people, zoe).occurredAt())
+                    .as("the later issue is in a repository outside the workspace")
+                    .isEqualTo(DAY.plusSeconds(60));
+            assertThat(lastWork(people, zoe).work()).satisfies(work -> {
+                assertThat(work.type()).isEqualTo(WorkItemDTO.WorkItemType.ISSUE);
+                assertThat(work.number()).isEqualTo(discussed.getNumber());
+                assertThat(work.title()).isEqualTo(discussed.getTitle());
+                assertThat(work.repository().key()).isEqualTo(monitored.getNameWithOwner());
+            });
+            assertThat(lastWork(people, ada).occurredAt())
+                    .as("the range ends before the issue")
+                    .isEqualTo(DAY.plusSeconds(120));
+            assertThat(lastWork(people, ada).work())
+                    .satisfies(work -> assertThat(work.number()).isEqualTo(zoesWork.getNumber()));
+            assertThat(lastWork(people, caller).work())
+                    .as("work that is no longer known keeps its time")
+                    .isNull();
+        }
+
+        private static ActivityLastWorkDTO lastWork(List<ActivityPersonDTO> people, User user) {
+            return Objects.requireNonNull(people.stream()
+                    .filter(row -> row.person().id().equals(user.getId()))
+                    .findFirst()
+                    .orElseThrow()
+                    .lastWork());
         }
 
         @Test
@@ -2760,7 +2822,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
             // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(measured.cost().statements()).isEqualTo(11);
+            assertThat(measured.cost().statements()).isEqualTo(12);
             assertThat(measured.cost().entities()).isZero();
         }
 
@@ -3409,6 +3471,32 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as("by name: Ada before Zoe, though a-zoe logs in before z-ada")
                     .extracting(person -> person.id())
                     .containsExactly(ada.getId(), zoe.getId());
+        }
+
+        @Test
+        void shouldNotMoveWorkUpWhenOnlyAnAutomationActsOnIt() {
+            User machine = persistUser("machine-contributor");
+            PullRequest older = pullRequest(zoe, monitored, work -> work);
+            PullRequest newer = pullRequest(ada, monitored, work -> work);
+            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, older.getId(), DAY);
+            record(
+                    ada,
+                    ActivityEventType.PULL_REQUEST_OPENED,
+                    ActivityTargetType.PULL_REQUEST,
+                    newer.getId(),
+                    DAY.plusSeconds(60));
+            record(
+                    machine,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    comment(older, machine).getId(),
+                    DAY.plusSeconds(120));
+            automationService.classify(workspace.getId(), machine.getId(), true);
+
+            assertThat(work(uri -> uri).content())
+                    .extracting(ActivityWorkDTO::id)
+                    .containsExactly("work:" + newer.getId(), "work:" + older.getId());
+            assertThat(entry(work(uri -> uri), older).lastOccurredAt()).isEqualTo(DAY);
         }
 
         @Test

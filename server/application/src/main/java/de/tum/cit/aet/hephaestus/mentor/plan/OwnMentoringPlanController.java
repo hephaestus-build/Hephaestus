@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
@@ -54,6 +58,33 @@ class OwnMentoringPlanController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     OwnMentoringPlanDTO getOwnMentoringPlan(WorkspaceContext workspace, @PathVariable UUID planId) {
         return plans.get(workspace.id(), planId, PersonAct.fromPrincipal().requireSelf());
+    }
+
+    @PutMapping("/{planId}/milestones/{milestone}")
+    @RecentSignInExempt(reason = "A member changes their own dates of a plan; it grants no access")
+    @Operation(
+            operationId = "setOwnMilestone",
+            summary = "Say how far you are with a milestone",
+            description = "Marks the milestone as done, leaves it out or moves it some days later, for you alone. To"
+                    + " take every change back, send OPEN with 0 days later. Nobody else sees your changes, and the"
+                    + " plan stays as it is.")
+    @ApiResponse(responseCode = "200", description = "The plan with your change")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No published plan that is for you or names you, or the plan has no such milestone",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    OwnMentoringPlanDTO setOwnMilestone(
+            WorkspaceContext workspace,
+            @PathVariable UUID planId,
+            @PathVariable @Parameter(description = "The key of the milestone") String milestone,
+            @Valid @RequestBody SetOwnMilestoneRequestDTO change) {
+        return plans.setMilestone(
+                workspace.id(),
+                planId,
+                milestone,
+                PersonAct.fromPrincipal().requireSelf(),
+                change.status(),
+                change.daysLater().intValueExact());
     }
 
     @DeleteMapping("/{planId}/contact")

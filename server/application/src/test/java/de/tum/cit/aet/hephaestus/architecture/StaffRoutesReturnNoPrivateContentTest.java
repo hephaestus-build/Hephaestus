@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * and workspace owners.
  *
  * <p>Private content is found from the routes that serve it, not listed by hand. Each type that a route of the person's
- * own conversation, Practice profile or personal goal returns is private. Then the response of every staff handler is
+ * own conversation, Mentoring Plans, Practice profile or personal goal returns is private. Then the response of every staff handler is
  * walked, field by field, and must reach none of them. A new type on a person's route is private from its first route.
  */
 class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
@@ -41,6 +41,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
     /** The routes that only their person reads, as their controllers map them. */
     private static final List<String> PRIVATE_PATHS = List.of(
             "/conversation",
+            "/mentoring-plans",
             "/practice-profile",
             "/practices/standings",
             "/practice-groups/standings",

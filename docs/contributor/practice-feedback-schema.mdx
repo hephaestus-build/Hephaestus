@@ -156,7 +156,8 @@ New copies use their UUID as their write key.
 A confirmed copy records its provider reference and appearance time.
 An unresolved sibling keeps the parent Unconfirmed without erasing the confirmed time.
 Readback can establish FOUND, ABSENT or UNKNOWN.
-Only an explicit admin retry after proved absence can reopen a write.
+A write can start again only when the provider never took it.
+A copy that a complete read did not find is never written again.
 Unknown visibility never authorizes another POST.
 
 Practice-page delivery uses the feedback record's first authenticated developer read time.
