@@ -2884,7 +2884,7 @@ Without a filter it can keep the plan of a query, but not of a query with a list
 `DraftPracticeFilterArchTest` fails on:
 
 - a method of `PracticeRepository` that names neither the state nor drafts.
-- a declared query of another repository that reads practices, or a derived query of `PracticeVersionRepository` that does. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
+- a declared JPQL query of another repository that reads practices, or a derived query of `PracticeVersionRepository` that does. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
 - other code that names `Practice.class`, has `FROM Practice` or `JOIN Practice` in a query, or joins the practice of a version. The test does not see each form of a query that code builds itself.
 - an inherited read, such as `findAll`.
 - a new association that leads to practices.
