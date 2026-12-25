@@ -9,6 +9,7 @@ import {
 	replaySample,
 	ROLL_CALL_LIMIT,
 	ROLL_ECHO,
+	ROLL_HOLD,
 	rollStep,
 	seenCounts,
 	sensitivityGrid,
@@ -136,6 +137,11 @@ await test("the roll fake counts the kept requests that contain a text, and need
 	assert.deepEqual(seenCounts(bodies, "removal-drill-1"), { requests: 3, containing: 2 });
 	assert.deepEqual(seenCounts([], "removal-drill-1"), { requests: 0, containing: 0 });
 	assert.throws(() => seenCounts(bodies, ""), /needs a text/u);
+});
+
+await test("the released roll fake still holds the turn of a question that asks for it", () => {
+	const messages = [{ role: "user", content: `${ROLL_HOLD}Is it the right tag?` }];
+	assert.deepEqual(rollStep(messages, true), { command: "sleep 30; echo rolled-1" });
 });
 
 await test("the released roll fake answers an echo question with its text, as an answer can quote a question", () => {

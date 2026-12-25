@@ -151,6 +151,9 @@ export const rollOutput = (ordinal: number) => `rolled-${ordinal}`;
 /** A released question that starts with this gets the rest of its text back as the answer. */
 export const ROLL_ECHO = "Echo: ";
 
+/** A question that starts with this gets the command also after the release, so its turn keeps running. */
+export const ROLL_HOLD = "Hold: ";
+
 /** The completion bodies that roll mode keeps for `/seen`: enough for the drills' few turns. */
 export const SEEN_LIMIT = 500;
 
@@ -192,12 +195,12 @@ export function rollStep(
 		.filter((row) => !(row.role === "user" && messageText(row.content).startsWith("<situation>")));
 	const question = rows.findLastIndex((row) => row.role === "user");
 	const results = rows.slice(question + 1).filter((row) => row.role === "tool");
-	if (!released && results.length < ROLL_CALL_LIMIT) {
+	const asked = question === -1 ? "" : messageText(rows[question]?.content);
+	if ((!released || asked.includes(ROLL_HOLD)) && results.length < ROLL_CALL_LIMIT) {
 		// Below the 60 s that one command may run (`MAX_COMMAND_MS` in `heph-tools.ts`).
 		return { command: `sleep 30; echo ${rollOutput(results.length + 1)}` };
 	}
 	// The turn-removal drill needs an answer that quotes its question, as a model's answer can.
-	const asked = question === -1 ? "" : messageText(rows[question]?.content);
 	const echo = asked.indexOf(ROLL_ECHO);
 	if (echo !== -1) {
 		return { text: asked.slice(echo + ROLL_ECHO.length) };

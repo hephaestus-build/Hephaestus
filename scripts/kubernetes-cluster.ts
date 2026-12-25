@@ -67,7 +67,7 @@ import { readInventory } from "./commit-image-lock.ts";
 import { clusterSandboxIcmpTable, sandboxIcmpScript } from "./host-firewall.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
-import { ROLL_ECHO, rollOutput } from "./lib/capacity-replay.ts";
+import { ROLL_ECHO, ROLL_HOLD, rollOutput } from "./lib/capacity-replay.ts";
 import {
 	bindLiveModel,
 	bindReplayModel,
@@ -4142,16 +4142,14 @@ export async function turnRemoval(
 			"turn removal",
 		);
 
-		// The other person deletes their account. The fake answers with the text of the question, so the answer holds the
-		// marker too, and the files of the conversation's sandbox hold it.
+		// The other person deletes their account while a turn runs. The fake answered their question with its text, so an
+		// answer holds the marker too. A sandbox that received context ends with its turn, so only a running turn has one.
 		const told = `account-drill-${randomUUID().slice(0, 8)}`;
 		const last = await ask(conversation, keeper, `${ROLL_ECHO}Pin the image by ${told}.`);
 		await answered(last.id);
 		await quotingAnswer(last.id, told);
-		const { claim: copy } = await drillTurnState(last.id);
-		if (copy === null) {
-			throw new Error("turn removal: the answered turn has no conversation sandbox");
-		}
+		const running = await ask(conversation, keeper, `${ROLL_HOLD}Is ${told} the right tag?`);
+		const copy = await holdsItsCommand(running.id);
 		const before = {
 			tables: await tablesWith([kept.marker, told]),
 			sandbox: (await sandboxHolds(copy, told)) ? copy : null,
