@@ -1,0 +1,351 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import type {
+	MentoringPlan,
+	MentoringPlanDocument,
+	SaveMentoringPlanDraftRequest,
+	SetMentoringPlanAudienceRequest,
+	SetMentoringPlanStatusRequest,
+} from "@/api/types.gen";
+import {
+	DRAFT_PLAN,
+	NEW_PLAN,
+	PUBLISHED_PLAN,
+	TIMELINES,
+} from "@/areas/mentor/admin/plans/fixtures";
+import { problemType } from "@/lib/problem-detail";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { server } from "@/mocks/server";
+import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+
+const LIST = "/w/acme/admin/mentoring-plans";
+const PLAN = `${LIST}/${DRAFT_PLAN.id}`;
+const API = "*/workspaces/acme/admin/mentoring-plans";
+
+beforeAll(async () => loadRouteCode(LIST, PLAN), ROUTE_RENDER_WAIT.timeout);
+
+/** One plan as the server holds it. A test changes it to play another admin. */
+interface Held {
+	plan: MentoringPlan;
+	/** What the server finds wrong with a draft. */
+	check: (draft: MentoringPlanDocument) => MentoringPlan["problems"];
+	/** Every body that a write sent, with the name of the write. */
+	writes: [string, unknown][];
+}
+
+function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
+	const held: Held = { plan, check, writes: [] };
+	/** A write against the revision that it names, as the server does it. */
+	const write = (
+		name: string,
+		body: { revision: number },
+		change: () => Partial<MentoringPlan>,
+	) => {
+		held.writes.push([name, body]);
+		if (body.revision !== held.plan.revision) {
+			return HttpResponse.json(
+				{ type: problemType("changed-since-shown"), title: "Conflict", status: 409 },
+				{ status: 409 },
+			);
+		}
+		held.plan = { ...held.plan, ...change(), revision: held.plan.revision + 1 };
+		return HttpResponse.json(held.plan);
+	};
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/workspaces/:workspaceSlug/members/me", () =>
+			HttpResponse.json(ownMembership("ADMIN")),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/members", () =>
+			HttpResponse.json({
+				content: ["Ada Lovelace", "Alan Turing"].map((displayName, index) =>
+					ownMembership("MEMBER", {
+						account: {
+							id: String(index + 1),
+							status: "ACTIVE",
+							displayName,
+							identities: [{ provider: "GITHUB", login: displayName.slice(0, 3).toLowerCase() }],
+						},
+					}),
+				),
+				page: 0,
+				size: 100,
+				totalElements: 2,
+				totalPages: 1,
+			}),
+		),
+		http.get(API, () => HttpResponse.json([])),
+		http.post<never, { draft: MentoringPlanDocument }>(API, async ({ request }) => {
+			const { draft } = await request.json();
+			held.writes.push(["create", draft]);
+			held.plan = { ...held.plan, draft, problems: held.check(draft) };
+			return HttpResponse.json(held.plan, { status: 201 });
+		}),
+		http.get(`${API}/:planId`, () => HttpResponse.json(held.plan)),
+		http.put<never, SaveMentoringPlanDraftRequest>(`${API}/:planId/draft`, async ({ request }) => {
+			const body = await request.json();
+			return write("draft", body, () => ({
+				draft: body.draft,
+				problems: held.check(body.draft),
+				unpublishedChanges: true,
+			}));
+		}),
+		http.patch<never, SetMentoringPlanStatusRequest>(
+			`${API}/:planId/status`,
+			async ({ request }) => {
+				const body = await request.json();
+				return write("status", body, () =>
+					body.status === "PUBLISHED"
+						? { status: "PUBLISHED", publishedVersion: 1, unpublishedChanges: false }
+						: { status: "WITHDRAWN", publishedVersion: undefined },
+				);
+			},
+		),
+		http.put<never, SetMentoringPlanAudienceRequest>(
+			`${API}/:planId/audience`,
+			async ({ request }) => {
+				const body = await request.json();
+				return write("audience", body, () => ({
+					audience: body.audience,
+					people: body.accountIds.map((accountId) => ({ accountId, name: "Alan Turing" })),
+				}));
+			},
+		),
+		http.delete(`${API}/:planId`, ({ request }) => {
+			held.writes.push(["delete", new URL(request.url).searchParams.get("revision")]);
+			return new HttpResponse(null, { status: 204 });
+		}),
+		http.get(`${API}/:planId/preview`, () =>
+			HttpResponse.json({
+				revision: held.plan.revision,
+				problems: held.plan.problems,
+				timelines: held.plan.problems.length > 0 ? [] : TIMELINES,
+			}),
+		),
+		http.get(`${API}/:planId/versions`, () =>
+			HttpResponse.json(
+				held.plan.publishedVersion === undefined
+					? []
+					: [{ number: 1, publishedAt: "2027-01-02T10:00:00Z" }],
+			),
+		),
+	);
+	return held;
+}
+
+const byRole = async (...query: Parameters<typeof screen.findByRole>) =>
+	screen.findByRole(query[0], query[1], ROUTE_RENDER_WAIT);
+
+/** Moves with Tab alone until the control has the focus, as somebody without a mouse does. */
+async function tabTo(user: ReturnType<typeof userEvent.setup>, control: () => HTMLElement) {
+	const seen = new Set<Element | null>();
+	while (document.activeElement !== control()) {
+		await user.tab();
+		const { activeElement } = document;
+		if (activeElement !== document.body && seen.has(activeElement)) {
+			throw new Error(`Tab never reached ${control().outerHTML.slice(0, 200)}`);
+		}
+		seen.add(activeElement);
+	}
+}
+
+const needsGoal: Held["check"] = ({ goal }) =>
+	goal === undefined ? [{ field: "goal", message: "Say what people work toward." }] : [];
+
+/** The first part of the date input with this name. */
+const firstPartOf = (name: string) => () => {
+	const [first] = within(screen.getByRole("group", { name })).getAllByRole("spinbutton");
+	if (first === undefined) {
+		throw new Error(`The date input "${name}" has no parts`);
+	}
+	return first;
+};
+
+describe("an admin prepares a Mentoring Plan", () => {
+	it("goes from no plan to a published one with the keyboard alone", async () => {
+		const held = serve(NEW_PLAN, needsGoal);
+		const user = userEvent.setup();
+		renderRouteAt(LIST);
+		await byRole("textbox", { name: "Plan name" });
+
+		await tabTo(user, () => screen.getByRole("textbox", { name: "Plan name" }));
+		await user.keyboard("Spring project{Enter}");
+
+		// The server checked the new draft, and its problem stands beside the field.
+		const goal = await byRole("textbox", { name: "What people work toward" });
+		await waitFor(() =>
+			expect(goal.getAttribute("aria-describedby")?.split(" ").map(textOf)).toContain(
+				"Say what people work toward.",
+			),
+		);
+		screen.getByText(/There is no preview yet/u);
+
+		await tabTo(user, () => screen.getByRole("textbox", { name: "What people work toward" }));
+		await user.keyboard("Show a prototype");
+		await tabTo(user, firstPartOf("First day"));
+		await user.keyboard("01042027");
+		await tabTo(user, firstPartOf("Last day"));
+		await user.keyboard("02262027");
+
+		await tabTo(user, () => screen.getByRole("button", { name: "Add milestone" }));
+		await user.keyboard("{Enter}");
+		// The new milestone takes the focus, so the reader types its name at once.
+		await user.keyboard("First demo");
+		await tabTo(user, firstPartOf("Date"));
+		await user.keyboard("01222027");
+
+		await tabTo(user, () => screen.getByRole("button", { name: "Add weekly moment" }));
+		await user.keyboard("{Enter}");
+		await user.keyboard("{Enter}");
+		await byRole("option", { name: "Monday" });
+		await user.keyboard("Mon{Enter}");
+		await tabTo(user, () => screen.getByLabelText("Time"));
+		await user.keyboard("09:00");
+		await tabTo(user, () =>
+			screen.getByRole("textbox", { name: "What Hephaestus should help with" }),
+		);
+		await user.keyboard("Plan the week");
+
+		await tabTo(user, () => screen.getByRole("button", { name: "Save draft" }));
+		await user.keyboard("{Enter}");
+		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
+		screen.getByText(/These four people are invented/u);
+
+		await tabTo(user, () => screen.getByRole("button", { name: "Publish plan" }));
+		await user.keyboard("{Enter}");
+		await byRole("button", { name: "Withdraw plan" });
+
+		expect(held.writes.map(([name]) => name)).toStrictEqual(["create", "draft", "status"]);
+		expect(held.plan).toMatchObject({
+			status: "PUBLISHED",
+			draft: {
+				name: "Spring project",
+				goal: "Show a prototype",
+				startsOn: "2027-01-04",
+				endsOn: "2027-02-26",
+				milestones: [{ name: "First demo", date: "2027-01-22" }],
+				moments: [{ type: "WEEKLY", day: "MONDAY", time: "09:00", help: "Plan the week" }],
+			},
+		});
+	});
+
+	it("saves an incomplete draft, and shows its problem and no preview", async () => {
+		const held = serve(DRAFT_PLAN, needsGoal);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		await user.clear(await byRole("textbox", { name: "What people work toward" }));
+		await screen.findByText(/without your unsaved changes/u);
+		await user.click(screen.getByRole("button", { name: "Save draft" }));
+
+		await byRole("link", { name: "Say what people work toward." });
+		screen.getByText(/There is no preview yet/u);
+		// Everything else of the plan went back unchanged, with both kinds of moment.
+		const { goal: _goal, moments, ...rest } = DRAFT_PLAN.draft;
+		expect(held.writes).toStrictEqual([
+			[
+				"draft",
+				{
+					revision: 4,
+					draft: {
+						...rest,
+						moments: moments?.map((moment) => ({ ...moment, time: moment.time?.slice(0, 5) })),
+					},
+				},
+			],
+		]);
+	});
+
+	it("keeps what was typed when another admin changed the plan, and does not save again by itself", async () => {
+		const held = serve(DRAFT_PLAN);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
+		held.plan = {
+			...held.plan,
+			revision: 8,
+			draft: { ...held.plan.draft, goal: "The goal of another admin" },
+		};
+		await user.click(screen.getByRole("button", { name: "Save draft" }));
+
+		await screen.findByText("Somebody changed this plan while you edited it");
+		expect(valueOf("Name")).toBe("Final project plan 2027");
+		expect(valueOf("What people work toward")).toBe("The goal of another admin");
+		expect(held.writes).toHaveLength(1);
+
+		await user.click(screen.getByRole("button", { name: "Save draft" }));
+		await waitFor(() => expect(held.writes).toHaveLength(2));
+		expect(held.writes[1]).toMatchObject([
+			"draft",
+			{
+				revision: 8,
+				draft: { name: "Final project plan 2027", goal: "The goal of another admin" },
+			},
+		]);
+		await waitFor(() =>
+			expect(screen.queryByText("Somebody changed this plan while you edited it")).toBeNull(),
+		);
+	});
+
+	it("shows the new state when a plan changed before it was withdrawn", async () => {
+		const held = serve(PUBLISHED_PLAN);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		const withdraw = await byRole("button", { name: "Withdraw plan" });
+		held.plan = { ...held.plan, revision: 12, draft: { ...held.plan.draft, name: "New name" } };
+		await user.click(withdraw);
+
+		await screen.findByText("We could not withdraw the plan");
+		await byRole("heading", { name: "New name" });
+		expect(held.plan.status).toBe("PUBLISHED");
+
+		await user.click(screen.getByRole("button", { name: "Withdraw plan" }));
+		await byRole("button", { name: "Publish again" });
+	});
+
+	it("names the people of a plan at once, and leaves unsaved changes of the draft alone", async () => {
+		const held = serve(DRAFT_PLAN);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
+		await user.click(screen.getByRole("button", { name: "Change people" }));
+		const dialog = within(await byRole("dialog", { name: "Change who the plan is for" }));
+		await user.click(dialog.getByRole("radio", { name: "Named people" }));
+		await user.click(await dialog.findByRole("combobox", { name: "Members" }));
+		await user.click(await byRole("option", { name: /Alan Turing/u }));
+		await user.keyboard("{Escape}");
+		await user.click(dialog.getByRole("button", { name: "Save people" }));
+
+		await screen.findByText("1 named person:");
+		expect(held.writes).toStrictEqual([
+			["audience", { revision: 4, audience: "NAMED_PEOPLE", accountIds: ["2"] }],
+		]);
+		expect(valueOf("Name")).toBe("Final project plan 2027");
+	});
+
+	it("deletes a plan after a warning, and goes back to the list", async () => {
+		const held = serve(DRAFT_PLAN);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
+		await user.click(screen.getByRole("button", { name: "Delete plan" }));
+		const dialog = within(await byRole("alertdialog"));
+		dialog.getByText(/You cannot undo this/u);
+		await user.click(dialog.getByRole("button", { name: "Delete plan" }));
+
+		await byRole("heading", { name: "Mentoring Plans" });
+		expect(held.writes).toStrictEqual([["delete", "4"]]);
+	});
+});
+
+function textOf(id: string): string | null | undefined {
+	return document.getElementById(id)?.textContent;
+}
+
+function valueOf(name: string): string {
+	return screen.getByRole<HTMLInputElement>("textbox", { name }).value;
+}

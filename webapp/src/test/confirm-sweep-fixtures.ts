@@ -7,6 +7,7 @@ import type {
 	ActivityWorkList,
 	ConsentStatus,
 	IdentityView,
+	MentoringPlan,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -47,6 +48,12 @@ import type {
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import {
+	DRAFT_PLAN,
+	PLAN_SUMMARIES,
+	TIMELINES,
+	VERSIONS,
+} from "@/areas/mentor/admin/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -148,6 +155,16 @@ export function seedJoinLink(): void {
 	);
 }
 
+export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
+/** One row of each kind: more of them would only repeat the same controls. */
+const SWEPT_PLAN: MentoringPlan = {
+	...DRAFT_PLAN,
+	draft: {
+		...DRAFT_PLAN.draft,
+		milestones: DRAFT_PLAN.draft.milestones?.slice(0, 2),
+		moments: DRAFT_PLAN.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
+	},
+};
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
 export const TEAM_VERSION_ID = "3b000000-0000-4000-8000-000000000001";
@@ -1087,6 +1104,18 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/mine`, () =>
 			HttpResponse.json([{ id: TEAM_PROJECT_ID, name: "Wayfinding" }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
+			HttpResponse.json(PLAN_SUMMARIES),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
+			HttpResponse.json(SWEPT_PLAN),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/preview`, () =>
+			HttpResponse.json({ revision: DRAFT_PLAN.revision, problems: [], timelines: TIMELINES }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
+			HttpResponse.json(VERSIONS),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects/${TEAM_PROJECT_ID}/join-link`, () =>
 			HttpResponse.json({

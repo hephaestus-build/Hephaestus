@@ -7,6 +7,7 @@ import {
 	Handshake,
 	LayoutGridIcon,
 	ListChecks,
+	Milestone,
 	PlugZapIcon,
 	ScanEye,
 	ScrollText,
@@ -52,6 +53,9 @@ export function NavAdmin({
 	const onTeams = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/teams", fuzzy: true }));
 	const onTeamProjects = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/team-projects", fuzzy: true }),
+	);
+	const onMentoringPlans = Boolean(
+		matchRoute({ to: "/w/$workspaceSlug/admin/mentoring-plans", fuzzy: true }),
 	);
 	const onReview = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/review", fuzzy: true }),
@@ -176,6 +180,18 @@ export function NavAdmin({
 					>
 						<Users />
 						<span>Team projects</span>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
+				<SidebarMenuItem>
+					<SidebarMenuButton
+						tooltip="Mentoring Plans"
+						isActive={onMentoringPlans}
+						render={
+							<Link to="/w/$workspaceSlug/admin/mentoring-plans" params={{ workspaceSlug }} />
+						}
+					>
+						<Milestone />
+						<span>Mentoring Plans</span>
 					</SidebarMenuButton>
 				</SidebarMenuItem>
 				{isOwner && (

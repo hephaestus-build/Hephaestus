@@ -330,12 +330,6 @@
 		"removeWhen": "STALE moves to the shared base."
 	},
 	{
-		"id": "work>accounts:CheckInsSection>TimeZoneCombobox",
-		"owner": "work",
-		"reason": "A product module of work uses TimeZoneCombobox from accounts.",
-		"removeWhen": "TimeZoneCombobox moves to the shared base."
-	},
-	{
 		"id": "workspaces>accounts:WorkspaceDangerZoneSettings>ConfirmAccessDialog",
 		"owner": "workspaces",
 		"reason": "A product module of workspaces uses ConfirmAccessDialog from accounts.",

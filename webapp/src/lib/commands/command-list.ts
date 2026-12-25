@@ -242,6 +242,13 @@ export function commandList({
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
 			);
+			page(
+				"mentoring-plans",
+				"Mentoring Plans",
+				"Administration",
+				linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
+				["plan", "milestones"],
+			);
 			if (isOwner) {
 				page(
 					"member-onboarding",
