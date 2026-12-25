@@ -12,6 +12,7 @@ import {
 	listPracticesQueryKey,
 	movePracticeMutation,
 	previewGroupAdoptionQueryKey,
+	setPracticeStateMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type * as ReactQueryGen from "@/api/@tanstack/react-query.gen";
 import type { Practice } from "@/api/types.gen";
@@ -32,6 +33,7 @@ vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
 		deletePracticeGroupMutation: vi.fn(),
 		deletePracticeMutation: vi.fn(),
 		movePracticeMutation: vi.fn(),
+		setPracticeStateMutation: vi.fn(),
 	};
 });
 
@@ -267,13 +269,13 @@ describe("usePracticeCatalogMutations", () => {
 			refusal: {
 				status: 409,
 				detail:
-					"This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to Nobody.",
+					"This practice has recorded review history and cannot be deleted. Use Stop instead.",
 			},
 			shown: [
 				"We could not delete the practice",
 				{
 					description:
-						"This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to Nobody.",
+						"This practice has recorded review history and cannot be deleted. Use Stop instead.",
 				},
 			],
 		},
@@ -312,6 +314,70 @@ describe("usePracticeCatalogMutations", () => {
 		);
 
 		await waitFor(() => expect(error.mock.calls).toStrictEqual([shown]));
+		expect(client.getQueryData<Practice[]>(queryKey)).toStrictEqual([kept]);
+	});
+
+	it.each([
+		{ state: "STOPPED", said: "Practice stopped" },
+		{ state: "ACTIVE", said: "Practice resumed" },
+	] as const)("shows the practice as the server returned it: $said", async ({ state, said }) => {
+		const success = vi.spyOn(toast, "success").mockReturnValue("toast");
+		const client = queryClient();
+		const other = practice("other", "quality", 1);
+		const before = practice("changed", "quality", 0);
+		const after: Practice = { ...before, state };
+		client.setQueryData(queryKey, [before, other]);
+		const detailKey = getPracticeQueryKey({
+			path: { workspaceSlug: WORKSPACE, practiceSlug: "changed" },
+		});
+		client.setQueryData(detailKey, before);
+		vi.mocked(setPracticeStateMutation).mockReturnValue({
+			mutationFn: vi.fn().mockResolvedValue(after),
+		});
+		const { result } = renderHook(() => usePracticeCatalogMutations(WORKSPACE), {
+			wrapper: wrapper(client),
+		});
+
+		act(() =>
+			result.current.setPracticeState.mutate({
+				path: { workspaceSlug: WORKSPACE, practiceSlug: "changed" },
+				body: { state },
+			}),
+		);
+
+		await waitFor(() => expect(success.mock.calls).toStrictEqual([[said]]));
+		expect(client.getQueryData<Practice[]>(queryKey)).toStrictEqual([after, other]);
+		expect(client.getQueryData(detailKey)).toStrictEqual(after);
+	});
+
+	it.each([
+		{ state: "STOPPED", name: "leaves a refused stop to the dialog that asked for it", shown: [] },
+		{
+			state: "ACTIVE",
+			name: "says why a resume was refused",
+			shown: [["We could not resume the practice", { description: "Reload and try again." }]],
+		},
+	] as const)("$name", async ({ state, shown }) => {
+		const error = vi.spyOn(toast, "error").mockReturnValue("toast");
+		const client = queryClient();
+		const kept = practice("kept", "quality", 0);
+		client.setQueryData(queryKey, [kept]);
+		vi.mocked(setPracticeStateMutation).mockReturnValue({
+			mutationFn: vi.fn().mockRejectedValue({ status: 409, detail: "Reload and try again." }),
+		});
+		const { result } = renderHook(() => usePracticeCatalogMutations(WORKSPACE), {
+			wrapper: wrapper(client),
+		});
+
+		act(() =>
+			result.current.setPracticeState.mutate({
+				path: { workspaceSlug: WORKSPACE, practiceSlug: "kept" },
+				body: { state },
+			}),
+		);
+
+		await waitFor(() => expect(result.current.setPracticeState.isError).toBe(true));
+		expect(error.mock.calls).toStrictEqual(shown);
 		expect(client.getQueryData<Practice[]>(queryKey)).toStrictEqual([kept]);
 	});
 

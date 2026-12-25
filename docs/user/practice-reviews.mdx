@@ -293,14 +293,14 @@ When you delete a practice, Hephaestus removes it from each review setup that of
 If it was the last practice of a setup, Hephaestus withdraws the setup.
 The configuration audit shows each team's set of practices before and after the change.
 
-When you stop a practice, its setups keep it.
-To stop a practice, set its **Reviewed by** to **People** or **Nobody** in **Practice setup**, and to start it again, set it to **Hephaestus**.
+When you [stop a practice](practices.mdx#stop-a-practice), its setups keep it.
+They also keep a practice whose **Reviewed by** you set to **People** or **Nobody**.
 
 A review checks only the practices of the setup that Hephaestus reviews.
-The team shows a note on each practice that People or Nobody review: Hephaestus gives no review for it.
-If Hephaestus reviews none of them, the request is refused, and the answer names the stopped practices.
-After you start a practice again, the next request includes it, unless you replaced the setup in between.
-A new offer holds only practices that Hephaestus reviews, so the dialog names a stopped practice that leaves.
+The team shows a note on each practice that is stopped, or that People or Nobody review: Hephaestus gives no review for it.
+If Hephaestus reviews none of them, the request is refused, and the answer names them.
+After you resume a practice, or set its **Reviewed by** to **Hephaestus** again, the next request includes it, unless you replaced the setup in between.
+A new offer holds only practices that Hephaestus reviews, so the dialog names each other practice that leaves.
 
 A member of the team asks for the review of a version that the team submitted.
 They do it in the Figma plugin with **Get feedback**, which sends the selected work as a version and asks for its review.

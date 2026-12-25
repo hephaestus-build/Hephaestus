@@ -1118,6 +1118,7 @@ export { setConversationVoteMutation } from "./react-query/setConversationVote.g
 export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
 export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
+export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
 export { setTeamProjectWorkEndMutation } from "./react-query/setTeamProjectWorkEnd.gen.js";
 export { setTeamWorkRetentionMutation } from "./react-query/setTeamWorkRetention.gen.js";

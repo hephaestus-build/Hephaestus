@@ -3,12 +3,13 @@ import preview from "#.storybook/preview";
 
 import {
 	BOARD_CLARITY,
+	BOARD_LABELS,
 	FACILITATION,
 	MODEL_FIT,
 	OFFERED,
 	PRACTICES,
 	WAYFINDING,
-	WITH_STOPPED_PRACTICE,
+	WITH_PRACTICE_OF_PEOPLE,
 } from "./fixtures";
 import { OfferReviewSetupDialog } from "./OfferReviewSetupDialog";
 import type { TeamReviewPractice } from "./team-projects";
@@ -52,7 +53,7 @@ export const ChoosePractices = meta.story({
 });
 
 /** A practice that people review shows who reviews it and cannot join a setup. */
-export const StoppedPracticeCannotBeChosen = meta.story({
+export const UnreviewedPracticeCannotBeChosen = meta.story({
 	play: async () => {
 		const offer = await dialog();
 		await expect(offer.getByRole("checkbox", { name: FACILITATION.name })).toBeDisabled();
@@ -120,9 +121,9 @@ export const OtherKindCannotJoin = meta.story({
 	},
 });
 
-/** A replace offers only practices that Hephaestus reviews, so the dialog names a stopped practice that leaves. */
-export const StoppedPracticeLeavesTheSetup = meta.story({
-	args: { team: WITH_STOPPED_PRACTICE },
+/** A replace offers only practices that Hephaestus reviews, so the dialog names a practice that leaves. */
+export const UnreviewedPracticeLeavesTheSetup = meta.story({
+	args: { team: WITH_PRACTICE_OF_PEOPLE },
 	play: async () => {
 		const offer = await dialog();
 		await expect(
@@ -131,7 +132,19 @@ export const StoppedPracticeLeavesTheSetup = meta.story({
 	},
 });
 
-/** A practice of the setup that is no longer active leaves it too, and the dialog names it. */
+/** A stopped practice cannot be chosen until an admin resumes it. */
+export const StoppedPracticeCannotBeChosen = meta.story({
+	args: { practices: [BOARD_CLARITY, { ...BOARD_LABELS, stopped: true }] },
+	play: async () => {
+		const offer = await dialog();
+		await expect(offer.getByRole("checkbox", { name: BOARD_LABELS.name })).toBeDisabled();
+		await expect(
+			offer.getByText("Stopped. Hephaestus gives no review for it, so it cannot join a setup."),
+		).toBeVisible();
+	},
+});
+
+/** A practice of the setup that is no longer in use leaves it too, and the dialog names it. */
 export const RemovedPracticeLeavesTheSetup = meta.story({
 	args: {
 		team: {
@@ -145,7 +158,7 @@ export const RemovedPracticeLeavesTheSetup = meta.story({
 	play: async () => {
 		const offer = await dialog();
 		await expect(
-			offer.getByText("retired-practice leaves the setup: it is no longer an active practice."),
+			offer.getByText("retired-practice leaves the setup: it is no longer in use."),
 		).toBeVisible();
 	},
 });

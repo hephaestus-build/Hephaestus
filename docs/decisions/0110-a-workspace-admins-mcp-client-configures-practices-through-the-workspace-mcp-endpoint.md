@@ -159,18 +159,19 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 
 | Tool | Maps to | Role | Reverse |
 |---|---|---|---|
-| `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `update_practice` to reviewed by nobody |
+| `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `set_practice_state` with STOPPED |
 | `adopt_catalog_group` | `CatalogAdoptionController.adoptGroup` | admin | `remove_practice` for each added practice, and `move_practice_to_group` for each moved practice to the group that `list_practices` showed before. A group that the adoption created stays, without practices |
 | `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice_draft` ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)) |
 | `update_practice` | `PracticeCatalogController.update` | admin | `update_practice` with the earlier definition, or `reset_practice` |
 | `reset_practice` | `PracticeCatalogController.reset` | admin | `update_practice` with the local definition, and `move_practice_to_group` with the group, which `get_practice` returned before |
 | `remove_practice` | `PracticeCatalogController.delete` | admin | `adopt_catalog_practice` or `create_practice` |
+| `set_practice_state` | `PracticeCatalogController.setState` | admin | the same tool with the other state (*[Update — 2026-12-22](#update--2026-12-22-a-client-stops-and-resumes-a-practice)*) |
 | `set_practice_feedback_mode` | `PracticeFeedbackModeController.mode` | admin | the same tool with the earlier value; `null` inherits |
 | `move_practice_to_group` | `PracticeGroupPlacementController.bind` | admin | the same tool with the earlier group |
 | `set_review_scope` | `PracticeReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
 | `set_default_feedback_mode` | the same | admin | the same tool with the earlier `defaultFeedbackModeOverride`, which is null when the workspace inherits |
 | `set_feedback_delivery` | the same, `deliveryStatus` | admin | `PAUSED` and `ACTIVE` reverse each other |
-| `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_feedback_mode` with OFF, then `update_practice` to reviewed by nobody. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_state` with STOPPED. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `set_team_review_setup` | `TeamReviewSetupController.offer` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects`, or `remove_team_review_setup` when the team had no setup (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects` |
 | `request_review` | `ReviewRequestController.requestReview` | member | `cancel_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
@@ -182,7 +183,7 @@ A reverse restores what a person sees in the web app, with two limits that the w
 `update_practice` takes the changed fields of the definition and the `expectedVersionId`.
 It applies them to the current definition and calls the same update, so the service still validates the whole definition, writes a new version and audits it.
 A practice with review history cannot be deleted (409).
-`remove_practice` then fails with an error that names this reason and the tool to use instead: `update_practice` with reviewed by nobody.
+`remove_practice` then fails with an error that names this reason and the tool to use instead: `set_practice_state` with STOPPED.
 
 Not in the first tool set, and added by addition when needed: group writes, catalog update accept and decline, scans, batches and schedules, and member role changes.
 Never offered without a new ADR: catalog include and exclude (instance admin), observations, problems, marks, feedback, scan reports, traces, conversations, practice profiles, model connections and their keys, integration connections and their tokens, and the config audit log.
@@ -641,6 +642,23 @@ A budget is now an annotation on the operation, `@RateLimited`. The rest of deci
 
 **Confirmation.** `AuthRateLimitFilterTest` fails when one of these operations spends another budget.
 `AuthRateLimitStoreIntegrationTest` fails when two servers do not share one budget.
+
+## Update — 2026-12-22: a client stops and resumes a practice
+
+**What happened.** The reverse of `put_practice_in_use` was two calls: feedback mode Off, then reviewed by nobody.
+The second one changed the definition.
+
+**The change.** `set_practice_state` stands for `PracticeCatalogController.setState` and calls its service (decision 15).
+It uses `practices:write` and is admin-only. **Stop practice** and **Resume practice** in **Practice setup** do the same.
+[ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) owns what a stop does.
+
+- **Input.** The slug and the state, `STOPPED` or `ACTIVE`. A draft practice is not found, because only `put_practice_in_use` puts one in use.
+- **Reverse.** The same tool with the other state. A review queued before the stop leaves the practice out, and feedback that waited stays unsent.
+- **Reads.** `get_practice` and `list_practice_proposals` return the state. `list_practices` says whether a practice is `stopped`, which keeps its page in the size budget.
+- **Audit.** A change writes one row for the practice. A repeated call changes nothing.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when the tool does not stop and resume a practice.
+`McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
 
 ## Update — 2026-12-22: a refusal carries the problem that HTTP answers
 

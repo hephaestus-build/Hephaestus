@@ -5987,6 +5987,7 @@ export const FeedbackStopReasonSchema = {
 		"RESTORE_HELD",
 		"LINEAGE_CLOSED",
 		"WRITTEN_BY_ANOTHER_ACCOUNT",
+		"PRACTICE_STOPPED",
 	],
 } as const;
 
@@ -10507,6 +10508,11 @@ export const PendingCardCommandSchema = {
 	required: ["command", "confirmedAt", "operationId", "state"],
 } as const;
 
+export const PersonDataAdminPersonDataStoreStateSchema = {
+	type: "string",
+	enum: ["NOT_DONE", "DONE", "NOT_CONFIRMED"],
+} as const;
+
 export const PersonDataCopyHandlerSchema = {
 	type: "string",
 	enum: ["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"],
@@ -10551,19 +10557,10 @@ export const PersonDataProviderSchema = {
 export const PersonDataRequestSchema = {
 	type: "object",
 	properties: {
-		completed: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-		counts: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int64",
-			},
+		dataFound: {
+			type: "boolean",
+			description:
+				"Whether the request found any data beside requests about the person. An identity with a typing error finds none.",
 		},
 		deliveredAt: {
 			type: "string",
@@ -10594,11 +10591,17 @@ export const PersonDataRequestSchema = {
 		state: {
 			$ref: "#/components/schemas/PersonDataRequestState",
 		},
+		stores: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PersonDataStore",
+			},
+		},
 		waitingFor: {
 			$ref: "#/components/schemas/PersonDataWaitingFor",
 		},
 	},
-	required: ["completed", "counts", "expiresAt", "externalDeliveries", "id", "state"],
+	required: ["dataFound", "expiresAt", "externalDeliveries", "id", "state", "stores"],
 } as const;
 
 export const PersonDataRequestStateSchema = {
@@ -10613,14 +10616,33 @@ export const PersonDataScopeSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		accountName: {
+			type: "string",
+			description: "The name of the account. Absent without an account, and after its deletion",
+		},
 		identities: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/Identity",
+				$ref: "#/components/schemas/ResolvedIdentity",
 			},
 		},
 	},
 	required: ["identities"],
+} as const;
+
+export const PersonDataStoreSchema = {
+	type: "object",
+	description:
+		"One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much\n a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).",
+	properties: {
+		name: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/PersonDataAdminPersonDataStoreState",
+		},
+	},
+	required: ["name", "state"],
 } as const;
 
 export const PersonDataWaitingForSchema = {
@@ -10840,6 +10862,11 @@ export const PracticeSchema = {
 		slug: {
 			type: "string",
 		},
+		state: {
+			$ref: "#/components/schemas/PracticeState",
+			description:
+				"A stopped practice starts no review and sends no feedback until an admin resumes it",
+		},
 		updatedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -10857,6 +10884,7 @@ export const PracticeSchema = {
 		"portable",
 		"position",
 		"slug",
+		"state",
 		"updatedAt",
 	],
 } as const;
@@ -12407,7 +12435,7 @@ export const PracticeStandingResultSchema = {
 
 export const PracticeStateSchema = {
 	type: "string",
-	enum: ["ACTIVE", "DRAFT"],
+	enum: ["ACTIVE", "STOPPED", "DRAFT"],
 } as const;
 
 export const PracticeTraceEntrySchema = {
@@ -14953,6 +14981,29 @@ export const ReserveResearchDaysSchema = {
 		},
 	},
 	required: ["days", "workspaceId"],
+} as const;
+
+export const ResolvedIdentitySchema = {
+	type: "object",
+	description:
+		"One identity of the person. The login lets the administrator check that the ID belongs to the right person.",
+	properties: {
+		login: {
+			type: "string",
+			description: "The login at the provider. Absent if Hephaestus knows none",
+		},
+		providerId: {
+			type: "integer",
+			format: "int64",
+		},
+		providerTeamId: {
+			type: "string",
+		},
+		subject: {
+			type: "string",
+		},
+	},
+	required: ["providerId", "subject"],
 } as const;
 
 export const ResourceCountsSchema = {
@@ -20334,6 +20385,18 @@ export const SetMemberHiddenRequestSchema = {
 		},
 	},
 	required: ["hidden"],
+} as const;
+
+export const SetPracticeStateRequestSchema = {
+	type: "object",
+	description:
+		"Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).",
+	properties: {
+		state: {
+			$ref: "#/components/schemas/PracticeState",
+		},
+	},
+	required: ["state"],
 } as const;
 
 export const SetReviewScheduleEnabledRequestSchema = {

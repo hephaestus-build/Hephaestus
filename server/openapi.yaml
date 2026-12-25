@@ -20469,6 +20469,56 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-catalog
+  /workspaces/{workspaceSlug}/practices/{practiceSlug}/state:
+    patch:
+      description: "A stopped practice starts no review and sends no feedback. It\
+        \ keeps its version, results, feedback mode and group. A resume starts nothing\
+        \ by itself: a review that was queued before the stop leaves the practice\
+        \ out, and feedback that waited is not sent."
+      operationId: setPracticeState
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetPracticeStateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Practice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop or resume a practice
+      tags:
+      - practice-catalog
   /workspaces/{workspaceSlug}/practices/{practiceSlug}/versions:
     get:
       operationId: listPracticeVersions
@@ -28069,6 +28119,7 @@ components:
       - RESTORE_HELD
       - LINEAGE_CLOSED
       - WRITTEN_BY_ANOTHER_ACCOUNT
+      - PRACTICE_STOPPED
     FeedbackTriage:
       type: object
       properties:
@@ -31945,6 +31996,12 @@ components:
       - confirmedAt
       - operationId
       - state
+    PersonDataAdminPersonDataStoreState:
+      type: string
+      enum:
+      - NOT_DONE
+      - DONE
+      - NOT_CONFIRMED
     PersonDataCopyHandler:
       type: string
       enum:
@@ -31984,16 +32041,10 @@ components:
     PersonDataRequest:
       type: object
       properties:
-        completed:
-          type: object
-          additionalProperties:
-            type: integer
-            format: int64
-        counts:
-          type: object
-          additionalProperties:
-            type: integer
-            format: int64
+        dataFound:
+          type: boolean
+          description: Whether the request found any data beside requests about the
+            person. An identity with a typing error finds none.
         deliveredAt:
           type: string
           format: date-time
@@ -32015,15 +32066,19 @@ components:
           $ref: "#/components/schemas/PersonDataScope"
         state:
           $ref: "#/components/schemas/PersonDataRequestState"
+        stores:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonDataStore"
         waitingFor:
           $ref: "#/components/schemas/PersonDataWaitingFor"
       required:
-      - completed
-      - counts
+      - dataFound
       - expiresAt
       - externalDeliveries
       - id
       - state
+      - stores
     PersonDataRequestState:
       type: string
       enum:
@@ -32038,12 +32093,29 @@ components:
         accountId:
           type: integer
           format: int64
+        accountName:
+          type: string
+          description: "The name of the account. Absent without an account, and after\
+            \ its deletion"
         identities:
           type: array
           items:
-            $ref: "#/components/schemas/Identity"
+            $ref: "#/components/schemas/ResolvedIdentity"
       required:
       - identities
+    PersonDataStore:
+      type: object
+      description: |-
+        One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+         a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+      properties:
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/PersonDataAdminPersonDataStoreState"
+      required:
+      - name
+      - state
     PersonDataWaitingFor:
       type: string
       enum:
@@ -32230,6 +32302,10 @@ components:
           format: int32
         slug:
           type: string
+        state:
+          $ref: "#/components/schemas/PracticeState"
+          description: A stopped practice starts no review and sends no feedback until
+            an admin resumes it
         updatedAt:
           type:
           - string
@@ -32247,6 +32323,7 @@ components:
       - portable
       - position
       - slug
+      - state
       - updatedAt
     PracticeDefinition:
       type: object
@@ -33463,6 +33540,7 @@ components:
       type: string
       enum:
       - ACTIVE
+      - STOPPED
       - DRAFT
     PracticeTraceEntry:
       type: object
@@ -35581,6 +35659,24 @@ components:
       required:
       - days
       - workspaceId
+    ResolvedIdentity:
+      type: object
+      description: One identity of the person. The login lets the administrator check
+        that the ID belongs to the right person.
+      properties:
+        login:
+          type: string
+          description: The login at the provider. Absent if Hephaestus knows none
+        providerId:
+          type: integer
+          format: int64
+        providerTeamId:
+          type: string
+        subject:
+          type: string
+      required:
+      - providerId
+      - subject
     ResourceCounts:
       type: object
       description: Resource-level rollup for the connection overview badge
@@ -39934,6 +40030,14 @@ components:
           type: boolean
       required:
       - hidden
+    SetPracticeStateRequest:
+      type: object
+      description: Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
+      properties:
+        state:
+          $ref: "#/components/schemas/PracticeState"
+      required:
+      - state
     SetReviewScheduleEnabledRequest:
       type: object
       properties:

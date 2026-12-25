@@ -47,7 +47,11 @@ public class CommitIdentityResolutionService {
             }
             case Answer.NoAccount ignored -> {
                 int changed = write(repositoryId, email, NO_USER, "no_account");
-                yield finish(resolutionId, State.NO_ACCOUNT, "no_account", changed);
+                var result = finish(resolutionId, State.NO_ACCOUNT, "no_account", changed);
+                // After the answer is applied, because it finds its email through the question. The delete can take the
+                // question along, if it points at one of these rows.
+                changes.deleteUnlinkedInErasedRoles(repositoryId, email);
+                yield result;
             }
             case Answer.Erased ignored -> erased(resolutionId, providerId, email);
         };

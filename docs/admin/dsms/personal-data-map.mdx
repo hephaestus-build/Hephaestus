@@ -457,10 +457,15 @@ An explicit choice removes the row of the account. Erasure deletes it, and the p
 Milestones are selected by their exact creator reference. Commit file-change copies are selected by
 the exact author or co-author reference, never by a path, name or email. Erasure clears milestone
 content and attribution while retaining its operational row, and deletes selected file-change copies
-before contributor attribution is detached. A person who only applied another developer's commit
-loses their committer attribution. The other developer's file-change rows remain.
+before contributor attribution is detached.
+
+A commit that keeps its message also keeps its file-change
+rows. This occurs when a corrected link gives the commit to another person while the erasure waits.
+A person who only applied another developer's commit loses their committer attribution. The other developer's file-change rows remain.
 
 Erasure also clears the login of the commit signature on the person's authored and committed commits.
+This includes a commit that a corrected link gave to another person while the erasure waited.
+There, the login of a linked author or committer stays.
 The diff context of a review comment stays: it is the repository code that the comment points at.
 
 A mark that an erased administrator removed, and a decision that an erased administrator took on another person's feedback, both stay.
@@ -484,9 +489,9 @@ Other tool results copy no one's data.
 
 The server stores a context folder result as a note of what was read and when, never its output (ADR 0154).
 A summary that a turn wrote after its question can quote such an output, so the server does not store it.
-A result that an earlier release stored keeps its output until a later release converts it.
-A server of this release replays the note in its place, so no model reads that output again.
-During a rolling upgrade, a server of the earlier release still replays it.
+The upgrade replaces each output that an earlier release stored by the same note.
+It also replaces the text of each stored summary, because an older summary can quote an output.
+A backup from before the upgrade still holds them. If you restore one, the migration converts them again before a server of this release starts.
 
 The preview freezes every workspace that holds
 the person's data. Erasure redacts every context folder result in those workspaces, including results
@@ -558,7 +563,8 @@ unresolved commit actors. It updates only admitted authors. An erased author can
 
 An activity row with no resolved actor is still included when its stable work reference identifies
 the person's authored commit, issue, pull request or comment. Another person's resolved actor is
-not replaced or removed by that source-based selection.
+not replaced or removed by that source-based selection. An erasure also keeps an activity row that the
+provider's answer gave to another person after the selection and before the deletion.
 
 ## Git repository history and short-lived attempts
 

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -75,6 +76,7 @@ class FeedbackGateTest {
                 mock(PracticeVersionRepository.class),
                 mock(ResultFreshness.class),
                 reviews,
+                mock(StoppedPractices.class),
                 mock(FeedbackModeQuery.class),
                 mock(EvidenceAuthorization.class),
                 mock(PersonProcessingSuppression.class),

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The one way to read draft practices. Every session hides them ({@link Practice#ACTIVE}); the admin paths that create,
+ * The one way to read draft practices. Every session hides them ({@link Practice#IN_USE}); the admin paths that create,
  * try, list, activate and delete drafts read through here (ADR 0118 decision 7).
  */
 @Component
@@ -28,13 +28,13 @@ public class PracticeDrafts {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    /** The practice with this slug, active or draft. */
+    /** The practice with this slug, in use or draft. */
     @Transactional(readOnly = true)
     public Optional<Practice> find(long workspaceId, String slug) {
         return inSessionWithDrafts(() -> practices.findByWorkspaceIdAndSlug(workspaceId, slug));
     }
 
-    /** The slug of each practice, active or draft, by practice ID. */
+    /** The slug of each practice, in use or draft, by practice ID. */
     @Transactional(readOnly = true)
     public Map<Long, String> slugs(long workspaceId, Collection<Long> ids) {
         return inSessionWithDrafts(() -> practices.findByWorkspaceIdAndIdIn(workspaceId, ids)).stream()
@@ -50,12 +50,12 @@ public class PracticeDrafts {
     private <T> T inSessionWithDrafts(Supplier<T> work) {
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         // A nested call finds the filter already off and leaves it off for the outer work.
-        boolean hidden = session.getEnabledFilter(Practice.ACTIVE) != null;
-        if (hidden) session.disableFilter(Practice.ACTIVE);
+        boolean hidden = session.getEnabledFilter(Practice.IN_USE) != null;
+        if (hidden) session.disableFilter(Practice.IN_USE);
         try {
             return work.get();
         } finally {
-            if (hidden) session.enableFilter(Practice.ACTIVE);
+            if (hidden) session.enableFilter(Practice.IN_USE);
         }
     }
 }

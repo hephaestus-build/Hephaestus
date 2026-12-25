@@ -3075,7 +3075,8 @@ export type FeedbackStopReason =
 	| "DEADLINE_PASSED"
 	| "RESTORE_HELD"
 	| "LINEAGE_CLOSED"
-	| "WRITTEN_BY_ANOTHER_ACCOUNT";
+	| "WRITTEN_BY_ANOTHER_ACCOUNT"
+	| "PRACTICE_STOPPED";
 
 export type FeedbackTriage = {
 	resolved: boolean;
@@ -5606,6 +5607,8 @@ export type PendingCardCommand = {
 	state: "PENDING";
 };
 
+export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
+
 export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
 
 export type PersonDataDelivery = {
@@ -5621,12 +5624,10 @@ export type PersonDataProvider = {
 };
 
 export type PersonDataRequest = {
-	completed: {
-		[key: string]: number;
-	};
-	counts: {
-		[key: string]: number;
-	};
+	/**
+	 * Whether the request found any data beside requests about the person. An identity with a typing error finds none.
+	 */
+	dataFound: boolean;
 	/**
 	 * When the preview was delivered to the person's own data exports. The person can download it until expiresAt.
 	 */
@@ -5637,6 +5638,7 @@ export type PersonDataRequest = {
 	id: string;
 	scope?: PersonDataScope;
 	state: PersonDataRequestState;
+	stores: Array<PersonDataStore>;
 	waitingFor?: PersonDataWaitingFor;
 };
 
@@ -5644,7 +5646,20 @@ export type PersonDataRequestState = "PREVIEW" | "ERASING" | "FAILED" | "COMPLET
 
 export type PersonDataScope = {
 	accountId?: number;
-	identities: Array<Identity>;
+	/**
+	 * The name of the account. Absent without an account, and after its deletion
+	 */
+	accountName?: string;
+	identities: Array<ResolvedIdentity>;
+};
+
+/**
+ * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+ * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+ */
+export type PersonDataStore = {
+	name: string;
+	state: PersonDataAdminPersonDataStoreState;
 };
 
 export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT" | "OPEN_WRITES";
@@ -5760,6 +5775,10 @@ export type Practice = {
 	portable: boolean;
 	position: number;
 	slug: string;
+	/**
+	 * A stopped practice starts no review and sends no feedback until an admin resumes it
+	 */
+	state: PracticeState;
 	updatedAt: Date | null;
 };
 
@@ -6301,7 +6320,7 @@ export type PracticeStandingResult = {
 	title: string;
 };
 
-export type PracticeState = "ACTIVE" | "DRAFT";
+export type PracticeState = "ACTIVE" | "STOPPED" | "DRAFT";
 
 export type PracticeTraceEntry = {
 	about: AboutRole | null;
@@ -7423,6 +7442,19 @@ export type ResearchReservedDays = {
 export type ReserveResearchDays = {
 	days: ResearchDays;
 	workspaceId: string;
+};
+
+/**
+ * One identity of the person. The login lets the administrator check that the ID belongs to the right person.
+ */
+export type ResolvedIdentity = {
+	/**
+	 * The login at the provider. Absent if Hephaestus knows none
+	 */
+	login?: string;
+	providerId: number;
+	providerTeamId?: string;
+	subject: string;
 };
 
 /**
@@ -9133,6 +9165,13 @@ export type SetFeedbackModeRequest = {
 
 export type SetMemberHiddenRequest = {
 	hidden: boolean;
+};
+
+/**
+ * Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
+ */
+export type SetPracticeStateRequest = {
+	state: PracticeState;
 };
 
 export type SetReviewScheduleEnabledRequest = {
@@ -28627,6 +28666,41 @@ export type GetPracticeGuidanceResponses = {
 
 export type GetPracticeGuidanceResponse =
 	GetPracticeGuidanceResponses[keyof GetPracticeGuidanceResponses];
+
+export type SetPracticeStateData = {
+	body: SetPracticeStateRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/state";
+};
+
+export type SetPracticeStateErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPracticeStateError = SetPracticeStateErrors[keyof SetPracticeStateErrors];
+
+export type SetPracticeStateResponses = {
+	/**
+	 * OK
+	 */
+	200: Practice;
+};
+
+export type SetPracticeStateResponse = SetPracticeStateResponses[keyof SetPracticeStateResponses];
 
 export type ListPracticeVersionsData = {
 	body?: never;

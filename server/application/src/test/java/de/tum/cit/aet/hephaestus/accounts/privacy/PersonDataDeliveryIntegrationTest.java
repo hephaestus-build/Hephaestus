@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -21,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,6 +33,7 @@ import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * ADR 0164 decision 2 (#5390): an instance admin answers an access request by delivering the preview's records to the
@@ -56,6 +62,9 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private PersonDataDelivery delivery;
 
+    @Autowired
+    private ObjectMapper mapper;
+
     private Workspace workspace;
     private long person;
     private long admin;
@@ -75,13 +84,9 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         slackMessage("1795680000.000001", "Text written in Slack");
         UUID request = previewPerson();
 
-        deliver(request)
-                .isOk()
-                .expectBody()
-                .jsonPath("$.deliveredAt")
-                .exists()
-                .jsonPath("$.stores")
-                .doesNotExist();
+        deliver(request).isOk().expectBody().jsonPath("$.deliveredAt").exists();
+        assertThat(storesForTheAdmin(request))
+                .allSatisfy(store -> assertThat(store.propertyNames()).containsExactlyInAnyOrder("name", "state"));
 
         assertThat(deliveries(person)).extracting(PersonDataDeliveryDTO::id).containsExactly(request);
         assertThat(download(person, request).path("stores").path("slack_message"))
@@ -92,6 +97,182 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         downloadStatus(other, request).isNotFound().expectBody(Void.class);
         assertThat(deliveries(admin)).extracting(PersonDataDeliveryDTO::id).doesNotContain(request);
         assertThat(deliveries(other)).isEmpty();
+    }
+
+    /** How much a store holds, or that it holds nothing, would show the admin how the person uses Hephaestus. */
+    @Test
+    void shouldAnswerTheAdminTheSameWhetherOrNotAStoreHoldsRows() {
+        UUID without = previewPerson();
+        slackMessage("1795680000.000001", "Text written in Slack");
+        UUID with = previewPerson();
+
+        assertThat(personData.get(without).request().getCountsJson()).contains("\"slack_message\":0");
+        assertThat(personData.get(with).request().getCountsJson()).contains("\"slack_message\":1");
+        assertThat(storesForTheAdmin(with))
+                .isNotEmpty()
+                .isEqualTo(storesForTheAdmin(without))
+                .allSatisfy(store -> {
+                    assertThat(store.propertyNames()).containsExactlyInAnyOrder("name", "state");
+                    assertThat(store.path("state").asString()).isEqualTo("NOT_DONE");
+                });
+    }
+
+    @Test
+    void shouldTellTheAdminHowFarAnErasureIsWithEachStore() {
+        UUID request = previewPerson();
+        personData.requestErasure(request, admin, true, false);
+        jdbc.update(
+                "UPDATE person_data_request SET completed_json=? WHERE id=?",
+                mapper.writeValueAsString(Map.of("slack_message", new PersonDataStoreReceipt(3, Instant.now(), admin))),
+                request);
+        assertThat(stateForTheAdmin(request, "slack_message")).isEqualTo("DONE");
+        assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_DONE");
+
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED' WHERE id=?",
+                request);
+        assertThat(stateForTheAdmin(request, "slack_message")).isEqualTo("DONE");
+        assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_CONFIRMED");
+    }
+
+    /** The account is gone when a later step of the erasure stops, and its row holds a stand-in for the name. */
+    @Test
+    void shouldShowNoNameWhenTheErasureStoppedAfterItDeletedTheAccount() {
+        UUID request = previewPerson();
+        assertThat(answerToTheAdmin(request).path("scope").path("accountName").asString())
+                .isEqualTo("Delivered person");
+
+        personData.requestErasure(request, admin, true, false);
+        jdbc.update("UPDATE account SET status='DELETED',display_name='deleted-account' WHERE id=?", person);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED' WHERE id=?",
+                request);
+
+        JsonNode scope = answerToTheAdmin(request).path("scope");
+        assertThat(scope.path("accountId").asLong()).isEqualTo(person);
+        assertThat(scope.has("accountName")).isFalse();
+    }
+
+    /** The admin sees no numbers, so the answer must tell an identity with a typing error from the right one. */
+    @Test
+    void shouldTellTheAdminWhetherTheIdentitiesFoundAnyData() {
+        long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
+        var mistyped = List.<Map<String, Object>>of(Map.of("providerId", provider, "subject", unlinkedUserId()));
+        preview(null, mistyped);
+
+        assertThat(answerToTheAdmin(preview(null, mistyped)).path("dataFound").asBoolean(true))
+                .as("an earlier preview of the same identity is no data of a person")
+                .isFalse();
+        assertThat(answerToTheAdmin(previewPerson()).path("dataFound").asBoolean(false))
+                .isTrue();
+    }
+
+    /** The name and the login let the admin see whose ID it is. A completed request holds neither. */
+    @Test
+    void shouldShowTheNameAndTheLoginOfThePersonOnlyWhileThePersonIsKnown() {
+        String login = "resolved-" + ThreadLocalRandom.current().nextLong(1_000_000L);
+        var user = persistUser(login);
+        long account = accountId(user);
+        jdbc.update("UPDATE account SET display_name='Resolved Person' WHERE id=?", account);
+
+        UUID request = preview(account, List.of());
+
+        JsonNode scope = answerToTheAdmin(request).path("scope");
+        assertThat(scope.path("accountName").asString()).isEqualTo("Resolved Person");
+        assertThat(scope.path("identities")).singleElement().satisfies(identity -> {
+            assertThat(identity.path("subject").asString()).isEqualTo(Long.toString(user.getNativeId()));
+            assertThat(identity.path("login").asString()).isEqualTo(login);
+        });
+        assertThat(auditDetails("PERSON_DATA_PREVIEWED", request)).containsExactly("{\"request\":\"" + request + "\"}");
+
+        personData.requestErasure(request, admin, true, false);
+        personData.run(request);
+
+        JsonNode erased = answerToTheAdmin(request);
+        assertThat(erased.path("state").asString()).isEqualTo("COMPLETE");
+        assertThat(erased.path("stores"))
+                .isNotEmpty()
+                .allSatisfy(store -> assertThat(store.path("state").asString()).isEqualTo("DONE"));
+        assertThat(erased.has("scope")).isFalse();
+        assertThat(erased.toString()).doesNotContain("Resolved Person", login);
+        assertThat(jdbc.queryForObject(
+                        "SELECT row_to_json(r)::text FROM person_data_request r WHERE id=?", String.class, request))
+                .contains(request.toString())
+                .doesNotContain("Resolved Person", login);
+
+        // The person's ID is still known here, but the row holds a stand-in for the login.
+        var formerId = List.<Map<String, Object>>of(
+                Map.of("providerId", user.getProviderId(), "subject", Long.toString(user.getNativeId())));
+        assertThat(answerToTheAdmin(preview(null, formerId)).path("scope").path("identities"))
+                .singleElement()
+                .satisfies(identity -> assertThat(identity.has("login")).isFalse());
+    }
+
+    @Test
+    void shouldLogNeitherTheNameNorTheLoginOfThePerson() {
+        String login = "unlogged-" + ThreadLocalRandom.current().nextLong(1_000_000L);
+        long account = accountId(persistUser(login));
+        jdbc.update("UPDATE account SET display_name='Unlogged Person' WHERE id=?", account);
+        var logger = (Logger) LoggerFactory.getLogger("de.tum.cit.aet.hephaestus");
+        Level level = logger.getLevel();
+        var logged = new ListAppender<ILoggingEvent>();
+        logged.start();
+        logger.addAppender(logged);
+        logger.setLevel(Level.TRACE);
+        try {
+            UUID request = preview(account, List.of());
+            assertThat(answerToTheAdmin(request).toString()).contains("Unlogged Person", login);
+            personData.requestErasure(request, admin, true, false);
+            personData.run(request);
+            answerToTheAdmin(request);
+        } finally {
+            logger.setLevel(level);
+            logger.detachAppender(logged);
+        }
+
+        assertThat(List.copyOf(logged.list))
+                .extracting(event -> event.getFormattedMessage() + event.getKeyValuePairs() + event.getMDCPropertyMap())
+                .anyMatch(line -> line.contains("hard-deleted accountId=" + account))
+                .noneMatch(line -> line.contains("Unlogged Person") || line.contains(login));
+    }
+
+    @Test
+    void shouldGiveAnUnknownIdentityNoLoginWhenAnotherIdentityOfTheRequestHasOne() {
+        var known = persistUser("known-" + ThreadLocalRandom.current().nextLong(1_000_000L));
+        String unknown = unlinkedUserId();
+
+        JsonNode scope = answerToTheAdmin(preview(
+                        null,
+                        List.of(
+                                Map.of(
+                                        "providerId",
+                                        known.getProviderId(),
+                                        "subject",
+                                        Long.toString(known.getNativeId())),
+                                Map.of("providerId", known.getProviderId(), "subject", unknown))))
+                .path("scope");
+
+        assertThat(scope.has("accountName")).isFalse();
+        assertThat(scope.path("identities")).hasSize(2).allSatisfy(identity -> {
+            if (identity.path("subject").asString().equals(unknown))
+                assertThat(identity.has("login")).isFalse();
+            else assertThat(identity.path("login").asString()).isEqualTo(known.getLogin());
+        });
+    }
+
+    /** When another person takes over a login, Hephaestus gives the former holder a stand-in until the next sync. */
+    @Test
+    void shouldShowNoLoginWhenTheRowHoldsAStandInForATakenLogin() {
+        var user = persistUser("taken-" + ThreadLocalRandom.current().nextLong(1_000_000L));
+        jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE id=?", user.getId());
+
+        UUID request = preview(
+                null,
+                List.of(Map.of("providerId", user.getProviderId(), "subject", Long.toString(user.getNativeId()))));
+
+        assertThat(answerToTheAdmin(request).path("scope").path("identities"))
+                .singleElement()
+                .satisfies(identity -> assertThat(identity.has("login")).isFalse());
     }
 
     /** The account row carries when the person last answered the first agreement choices. */
@@ -393,6 +574,30 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .returnResult()
                 .getResponseBody();
         return UUID.fromString(Objects.requireNonNull(preview).path("id").asString());
+    }
+
+    private List<JsonNode> storesForTheAdmin(UUID request) {
+        return answerToTheAdmin(request).path("stores").valueStream().toList();
+    }
+
+    private String stateForTheAdmin(UUID request, String name) {
+        return storesForTheAdmin(request).stream()
+                .filter(store -> store.path("name").asString().equals(name))
+                .map(store -> store.path("state").asString())
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private JsonNode answerToTheAdmin(UUID request) {
+        return Objects.requireNonNull(client.get()
+                .uri("/admin/person-data/{id}", request)
+                .headers(h -> h.setBearerAuth(admin(admin)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private StatusAssertions deliver(UUID request) {

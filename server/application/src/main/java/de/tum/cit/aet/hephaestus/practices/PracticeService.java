@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -53,6 +55,7 @@ public class PracticeService {
     private final PracticeDrafts drafts;
     private final TeamRedactionLock redaction;
     private final ObjectProvider<TeamReviewSetupService> teamSetups;
+    private final Clock clock;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -64,6 +67,7 @@ public class PracticeService {
 
     public List<Practice> listReviewedPractices(WorkspaceContext ctx) {
         return practices.findAllForCatalog(ctx.id()).stream()
+                .filter(practice -> !practice.isStopped())
                 .filter(practice -> versions.definitionOf(practice.getCurrentVersion())
                                 .reviewedBy()
                                 .by()
@@ -272,8 +276,8 @@ public class PracticeService {
 
     /**
      * Puts a draft practice in use. It starts in feedback mode Off, so its first observations count for nobody until
-     * an admin chooses a mode (ADR 0118 decision 5). An active practice cannot become a draft again: removing it, or
-     * Reviewed by Nobody, takes it out of use.
+     * an admin chooses a mode (ADR 0118 decision 5). A practice in use cannot become a draft again: {@link
+     * #setState} stops it, and only one without review history can be removed.
      */
     @Transactional
     public Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
@@ -288,6 +292,27 @@ public class PracticeService {
         var group = practice.getGroup();
         practice.setPosition(practices.findMaxPosition(ctx.id(), group == null ? null : group.getId()) + 1);
         practices.save(practice);
+        record(ctx, practice, before);
+        return practice;
+    }
+
+    /**
+     * Stops a practice in use, or resumes it. Neither changes its definition, so the practice keeps its version,
+     * results, feedback mode and group. A repeated call changes nothing: the audit recorder writes no row for an
+     * unchanged practice.
+     */
+    @Transactional
+    public Practice setState(WorkspaceContext ctx, String slug, PracticeState state) {
+        if (state == PracticeState.DRAFT)
+            throw new InvalidInputException("A practice in use cannot become a draft again.");
+        lock(ctx);
+        Practice practice = getPractice(ctx, slug);
+        var before = PracticeDefinitionSnapshot.of(practice, mapper);
+        if (practice.getState() != state) {
+            if (state == PracticeState.STOPPED) practice.stop(clock.instant().truncatedTo(ChronoUnit.MICROS));
+            else practice.resume();
+            practices.save(practice);
+        }
         record(ctx, practice, before);
         return practice;
     }
@@ -336,9 +361,7 @@ public class PracticeService {
             practices.flush();
         } catch (DataIntegrityViolationException exception) {
             throw ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
-                    "This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to"
-                            + " Nobody.",
-                    exception);
+                    "This practice has recorded review history and cannot be deleted. Use Stop instead.", exception);
         }
     }
 

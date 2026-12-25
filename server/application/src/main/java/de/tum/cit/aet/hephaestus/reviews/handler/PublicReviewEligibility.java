@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -35,6 +36,7 @@ public class PublicReviewEligibility {
     private final ReviewSnapshotQuery reviews;
     private final ItemDescriptorRegistry catalog;
     private final FeedbackModeQuery feedbackModes;
+    private final StoppedPractices stoppedPractices;
     private final AnsweredProblems answeredProblems;
 
     public Set<UUID> publicResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
@@ -54,7 +56,7 @@ public class PublicReviewEligibility {
 
     /**
      * The results of a linked author that only their practice's feedback places keep off the work: the practice is Off
-     * or On request, or the workspace turned work copies off.
+     * or On request, an admin stopped it after the review was asked for, or the workspace turned work copies off.
      */
     public Set<UUID> placeWithheldResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
         return authorResults(job, results, false).stream()
@@ -83,10 +85,11 @@ public class PublicReviewEligibility {
                         .noneMatch(capability ->
                                 capability == CopyCapability.SUMMARY || capability == CopyCapability.LINE_NOTE))
             return List.of();
-        // An Off, On request or work-copy-off practice's result stays recorded; it only cannot reach the work.
+        // An Off, On request, stopped or work-copy-off practice's result stays recorded; it only cannot reach the work.
         var places = feedbackModes.effectivePlaces(
                 job.getWorkspaceId(),
                 results.stream().map(result -> result.candidate().practiceId()).toList());
+        var stopped = stoppedPractices.ofReview(job.getWorkspaceId(), job.getReviewId());
         return results.stream()
                 .filter(result -> result.candidate().itemId() == snapshot.item().itemId()
                         && snapshot.practices().stream()
@@ -95,8 +98,11 @@ public class PublicReviewEligibility {
                                         && practice.practiceVersionId()
                                                 == result.candidate().practiceVersionId()
                                         && practice.definition().about() == AboutRole.AUTHOR)
-                        && places.getOrDefault(result.candidate().practiceId(), FeedbackPlaces.of(FeedbackMode.OFF))
-                                        .allowsUnasked(FeedbackDestination.ON_WORK)
+                        && (!stopped.contains(result.candidate().practiceId())
+                                        && places.getOrDefault(
+                                                        result.candidate().practiceId(),
+                                                        FeedbackPlaces.of(FeedbackMode.OFF))
+                                                .allowsUnasked(FeedbackDestination.ON_WORK))
                                 == onWork)
                 .toList();
     }

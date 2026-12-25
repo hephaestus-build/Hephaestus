@@ -1,0 +1,69 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class StoppedPracticesQuery implements StoppedPractices {
+    private final ReviewRepository reviews;
+    private final ReviewPracticeRepository assignments;
+    private final ReviewPracticeQueries practices;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> ofReview(long workspaceId, UUID reviewId) {
+        return Optional.ofNullable(findStopped(workspaceId, List.of(reviewId)).get(reviewId))
+                .orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<Long>> ofReviews(long workspaceId, Collection<UUID> reviewIds) {
+        return findStopped(workspaceId, reviewIds);
+    }
+
+    private Map<UUID, Set<Long>> findStopped(long workspaceId, Collection<UUID> reviewIds) {
+        var found = reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds);
+        var assigned =
+                assignments
+                        .findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(workspaceId, reviewIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                ReviewPractice::getReviewId,
+                                Collectors.mapping(ReviewPractice::getPracticeId, Collectors.toSet())));
+        var inUse = practices.inUseById(
+                workspaceId, assigned.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+        Map<UUID, Set<Long>> stopped = new HashMap<>();
+        for (var review : found) {
+            if (review.getOrigin() == ReviewOrigin.TRIAL) {
+                stopped.put(review.getId(), Set.of());
+                continue;
+            }
+            stopped.put(
+                    review.getId(),
+                    assigned.getOrDefault(review.getId(), Set.of()).stream()
+                            .filter(id -> {
+                                var practice = inUse.get(id);
+                                return practice != null && practice.stoppedSince(review.getCreatedAt());
+                            })
+                            .collect(Collectors.toUnmodifiableSet()));
+        }
+        return stopped;
+    }
+}

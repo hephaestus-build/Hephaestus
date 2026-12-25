@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -2402,6 +2403,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .contains("the occasion's own record");
     }
 
+    /** A stop ends what the reviews from before it owe, so none of them asks again, also after the resume. */
+    @ParameterizedTest
+    @EnumSource(
+            value = PracticeState.class,
+            names = {"STOPPED", "ACTIVE"})
+    void shouldAskForNoFollowUpOfAPracticeThatWasStoppedAfterItsReviewWasAskedFor(PracticeState now) {
+        String version = "item-version-" + UUID.randomUUID();
+        var owing = eventReviewOwing(version, occasionAt(version));
+        // The minute keeps the stop after the review when the clock of the database is behind.
+        jdbcTemplate.update(
+                "UPDATE practice SET state=?, stopped_at=now() + interval '1 minute' WHERE id IN"
+                        + " (SELECT practice_id FROM review_item WHERE review_id=? AND state='WITHHELD')",
+                now.name(),
+                owing.review().getId());
+
+        close(owing);
+
+        assertThat(followUps(version)).isEmpty();
+    }
+
     /**
      * A newer review that did not select the owed practice never measures it, so the follow-up still runs it. The last
      * review of the version to end asks for it.
@@ -2673,8 +2694,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         var followUps = followUps(version);
         assertThat(followUps).hasSize(expectedFollowUps);
-        var carried =
-                memberRows.lastWithheldPracticeIds(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED);
+        var carried = memberRows.lastWithheld(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED).stream()
+                .map(ReviewItemRepository.OwedPractice::getPracticeId)
+                .toList();
         if (expectedFollowUps == 0) {
             assertThat(carried).doesNotContain(practice);
             return;
@@ -2787,8 +2809,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         endWith(failed, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
 
         assertThat(followUps(version)).isEmpty();
-        assertThat(memberRows.lastWithheldPracticeIds(
+        assertThat(memberRows.lastWithheld(
                         scenario.workspace().getId(), scenario.item().getId(), ReviewWithholdings.CARRIED))
+                .extracting(ReviewItemRepository.OwedPractice::getPracticeId)
                 .doesNotContain(scenario.practice().getId());
     }
 
