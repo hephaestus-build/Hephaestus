@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
@@ -101,8 +100,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     }
 
     private void eraseRows(long workspaceId) {
-        events.deleteQueuedAndHandledByHeader(
-                workspaceId, IntegrationKind.SLACK, ProviderEvent.PRODUCER, Producer.MENTOR.name());
+        events.deleteQueuedAndHandledByProducer(workspaceId, IntegrationKind.SLACK, Producer.MENTOR.name());
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         slackThreadRepository.deleteByWorkspaceId(workspaceId);
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);

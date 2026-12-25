@@ -219,7 +219,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private List<Map<String, @Nullable Object>> rows() {
         return jdbc.queryForList("""
-                SELECT subject, scope_key, delivery_key, state, headers::text AS headers,
+                SELECT subject, scope_key, delivery_key, state, source_server_url, about::text AS resources, author, producer,
                        convert_from(payload, 'UTF8') AS payload
                 FROM provider_event WHERE workspace_id = ?
                 """, workspaceId);

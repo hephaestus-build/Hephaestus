@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSub
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -49,7 +50,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 /** An event that fails while the provider refuses the credential of its connection waits for a working one. */
 class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(5);
-    private static final String HEADER = "Hephaestus-Slack-Source";
 
     /** Outline is off in the context of the integration tests, so its server claims no event of Outline. */
     private static final ProviderEventHandlerResolver OUTLINE_SERVER = StoredEventHandling.dispatcher(
@@ -213,7 +213,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 "slack.T1.workspace.app_uninstalled",
                 "notice",
                 true,
-                Map.of(),
+                ProviderEvents.details(),
                 new byte[0])));
         refuse(connection);
         var notice = claim().orElseThrow();
@@ -275,7 +275,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                         "slack.T1.D9.message_im",
                         "deletion",
                         true,
-                        Map.of(),
+                        ProviderEvents.details(),
                         new byte[0]))))
                 .isOne();
         long active = stored(connected(IntegrationKind.GITLAB), "active");
@@ -359,6 +359,41 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheVerifiedConnectionAndTraceWhenTheInboxClaimsAnEvent() {
+        var connection = connected(IntegrationKind.GITLAB);
+        var sender = new ProviderEvent.Webhook(
+                "https://gitlab.example.org",
+                connection.getWorkspaceId(),
+                connection.getId(),
+                42,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                99L,
+                connection.getLifecycleGeneration());
+        var details = new ProviderEvent.Details(
+                sender.serverUrl(), sender, List.of(), null, null, Map.of("traceparent", "parent"));
+        var delivery = new Arrival(
+                sender.workspaceId(),
+                IntegrationKind.GITLAB,
+                "gitlab.?connection." + sender.connectionId() + ".note",
+                "verified",
+                false,
+                details,
+                "{}".getBytes(StandardCharsets.UTF_8));
+        assertThat(store.store(List.of(delivery))).isOne();
+
+        var event = claim().orElseThrow().event();
+        assertThat(event.details()).isEqualTo(details);
+        assertThat(event.tool()).contains(IntegrationKind.GITLAB);
+        assertThat(event.kind()).isEqualTo("note");
+        var receivedAt = jdbc.queryForObject(
+                "SELECT received_at FROM provider_event WHERE workspace_id = ? AND delivery_key = 'verified'",
+                (row, index) -> row.getTimestamp(1).toInstant(),
+                sender.workspaceId());
+        assertThat(event.receivedAt()).isEqualTo(receivedAt);
+    }
+
+    @Test
     void shouldEndOnlyTheOpenEventsOfOneItemAndKeepNoPayload() {
         var connection = connected(IntegrationKind.SLACK);
         var other = connected(IntegrationKind.SLACK);
@@ -370,7 +405,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'x' WHERE id = ?", dead);
         jdbc.update("UPDATE provider_event SET state = 'DONE', ended_at = now() WHERE id = ?", done);
 
-        assertThat(storedEvents.endByHeader(connection.getWorkspaceId(), IntegrationKind.SLACK, HEADER, "D9/100.1"))
+        assertThat(storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, "message:D9/100.1"))
                 .isEqualTo(2);
 
         for (long ended : List.of(queued, dead)) {
@@ -399,8 +434,8 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         stored(other, "foreign after", "D9/100.1");
         jdbc.update("UPDATE provider_event SET payload = delivery_key::bytea");
 
-        assertThat(events.hasEarlierOpen(event, HEADER)).isTrue();
-        assertThat(texts(events.laterOpenPayloads(event, HEADER))).containsExactly("later", "last");
+        assertThat(events.hasEarlierOpen(event)).isTrue();
+        assertThat(texts(events.laterOpenPayloads(event))).containsExactly("later", "last");
 
         for (String state : List.of("DEAD", "DONE")) {
             jdbc.update(
@@ -409,11 +444,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                     "DEAD".equals(state) ? "x" : null,
                     earlier,
                     last);
-            assertThat(events.hasEarlierOpen(event, HEADER)).as(state).isFalse();
-            assertThat(texts(events.laterOpenPayloads(event, HEADER))).as(state).containsExactly("later");
+            assertThat(events.hasEarlierOpen(event)).as(state).isFalse();
+            assertThat(texts(events.laterOpenPayloads(event))).as(state).containsExactly("later");
         }
-        assertThat(events.hasEarlierOpen(later, "No-Such-Header")).isFalse();
-        assertThat(events.laterOpenPayloads(event, "No-Such-Header")).isEmpty();
+        jdbc.update("UPDATE provider_event SET about = '{}' WHERE id IN (?, ?)", event, later);
+        assertThat(events.hasEarlierOpen(later)).isFalse();
+        assertThat(events.laterOpenPayloads(event)).isEmpty();
     }
 
     private static List<String> texts(List<byte[]> payloads) {
@@ -428,7 +464,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         long event = stored(connection, "leased", "D9/100.1");
         var claimed = claim(event);
 
-        storedEvents.endByHeader(connection.getWorkspaceId(), IntegrationKind.SLACK, HEADER, "D9/100.1");
+        storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, "message:D9/100.1");
 
         assertThatThrownBy(() -> store.claimStep(event, claimed.leaseEpoch(), "slack.message"))
                 .isInstanceOf(ProviderEventFenceException.class);
@@ -495,7 +531,9 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 subject,
                 delivery,
                 false,
-                Map.of(HEADER, item),
+                connection.getKind() == IntegrationKind.SLACK
+                        ? ProviderEvents.details("message:" + item)
+                        : ProviderEvents.details(),
                 "{}".getBytes(StandardCharsets.UTF_8));
     }
 

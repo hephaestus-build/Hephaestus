@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
@@ -486,7 +487,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
                 false,
-                Map.of(),
+                ProviderEvents.details(),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         return StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
@@ -515,7 +516,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        verified.headers(),
+                        new ProviderEvent.Details(null, null, verified.about(), null, null, Map.of()),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(
@@ -1297,7 +1298,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
         var arrival = new InboxArrivals.Arrival(
-                workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, false, Map.of(), payload);
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                "slack.T1.D9.message_im",
+                delivery,
+                false,
+                ProviderEvents.details(),
+                payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 

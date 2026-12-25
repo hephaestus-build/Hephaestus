@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 public class ProviderEventStore {
 
-    private static final TypeReference<Map<String, String>> HEADERS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, String>> TRACE_CONTEXT = new TypeReference<>() {};
 
     private final ProviderEventRepository events;
     private final ObjectMapper mapper;
@@ -250,16 +250,21 @@ public class ProviderEventStore {
         }
 
         private Assignment assignment(ProviderEventRepository.ClaimedRow row, boolean newRound) {
+            String sender = row.getSender();
+            String trace = row.getTraceContext();
+            var details = new ProviderEvent.Details(
+                    row.getSourceServerUrl(),
+                    sender == null ? null : mapper.readValue(sender, ProviderEvent.Sender.class),
+                    List.of(row.getAbout()),
+                    row.getAuthor(),
+                    row.getProducer(),
+                    trace == null ? Map.of() : mapper.readValue(trace, TRACE_CONTEXT));
             return new Assignment(
                     row.getProvider(),
                     new Claimed(
                             row.getId(),
                             row.getWorkspaceId(),
-                            new ProviderEvent(
-                                    row.getSubject(),
-                                    mapper.readValue(row.getHeaders(), HEADERS),
-                                    row.getPayload(),
-                                    row.getReceivedAt()),
+                            new ProviderEvent(row.getSubject(), details, row.getPayload(), row.getReceivedAt()),
                             row.getAttempt(),
                             row.getFailures(),
                             row.getLeaseEpoch(),
@@ -484,7 +489,14 @@ public class ProviderEventStore {
                 handlerKey,
                 scopeKey(arrival),
                 arrival.deliveryKey(),
-                mapper.writeValueAsString(arrival.headers()),
+                arrival.details().sourceServerUrl(),
+                arrival.details().sender() == null
+                        ? null
+                        : mapper.writeValueAsString(arrival.details().sender()),
+                arrival.details().about().toArray(String[]::new),
+                arrival.details().traceContext().isEmpty()
+                        ? null
+                        : mapper.writeValueAsString(arrival.details().traceContext()),
                 arrival.payload());
     }
 

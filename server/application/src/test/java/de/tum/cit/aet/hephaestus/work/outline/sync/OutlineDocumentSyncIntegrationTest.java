@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -70,7 +71,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookEventHandler;
+import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineMirrorChanges;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -268,7 +269,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 storedCredentials,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
-        return new OutlineWebhookEventHandler(admitting, admitting, scheduler, retention);
+        return new OutlineWebhookEventHandler(admitting, new OutlineMirrorChanges(scheduler, retention));
     }
 
     private void retireConnection() {
@@ -387,7 +388,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(ProviderEvent.ROUTE, "key/route"),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
                         .getBytes(StandardCharsets.UTF_8),
@@ -418,7 +420,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(ProviderEvent.ROUTE, "key/route"),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
                 """
                 {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s","model":
                 {"id":"%s","collectionId":"%s","updatedAt":"%s","deletedAt":"%s"}}}
@@ -431,6 +434,26 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
         verify(outlineApiClient, never()).getDocumentInfo(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.update", "documents.delete"})
+    void shouldDropAnEventWhenTheSubscriptionNowUsesAnotherRoute(String event) {
+        saveBody(connectionId, COLLECTION_ID, "keep this body");
+        long delivery = received(event, DOC_ONE, COLLECTION_ID, T2);
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/replaced"));
+
+        handle(delivery);
+
+        assertThat(bodyOf(connectionId)).isEqualTo("keep this body");
+        assertThat(stateAndSize(delivery)).startsWith("DONE");
+        verifyNoInteractions(outlineApiClient);
     }
 
     /** The edit arrived before the suspension and waits for the resume with the words of the document in it. */
@@ -541,7 +564,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 verified.subject(),
                 key,
                 verified.onlyRemoves(),
-                verified.headers(),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), verified.about(), null, null, Map.of()),
                 content)));
         return Objects.requireNonNull(
                 eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
@@ -558,7 +582,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 "SELECT subject, payload FROM provider_event WHERE id = ?",
                 (row, line) -> new ProviderEvent(
                         row.getString("subject"),
-                        Map.of(ProviderEvent.ROUTE, "key/route"),
+                        new ProviderEvent.Details(
+                                null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
                         row.getBytes("payload"),
                         RECEIVED_AT),
                 event);

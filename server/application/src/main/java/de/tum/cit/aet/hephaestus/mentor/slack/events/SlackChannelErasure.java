@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -148,8 +148,7 @@ public class SlackChannelErasure {
 
     /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */
     void endWaiting(long workspaceId, String channelId, String ts) {
-        providerEvents.endByHeader(
-                workspaceId, IntegrationKind.SLACK, SlackEventHeaders.SOURCE, SlackEventHeaders.source(channelId, ts));
+        providerEvents.endAbout(workspaceId, IntegrationKind.SLACK, SlackEventResources.source(channelId, ts));
     }
 
     /** Orders the erasure after the turn writes in flight and revokes the workspace's turns when it commits. */

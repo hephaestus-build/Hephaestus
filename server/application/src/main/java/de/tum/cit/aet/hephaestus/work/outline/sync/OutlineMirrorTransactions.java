@@ -173,9 +173,9 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(WorkspaceConnectionRef source, String header, String id, EventAttempt attempt) {
+    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventAttempt attempt) {
         if (sharesStored(source) && attempt.claim("outline.deletion.end-events." + id))
-            inbox.endByHeader(source.workspaceId(), IntegrationKind.OUTLINE, header, id);
+            inbox.endAbout(source.workspaceId(), IntegrationKind.OUTLINE, resource);
     }
 
     /**

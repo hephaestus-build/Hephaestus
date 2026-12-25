@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.time.Instant;
@@ -27,7 +26,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineConnectionResolver implements OutlineAccess, OutlineDeliveries, OutlineKeys {
+public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final StoredConnectionQuery connections;
@@ -102,7 +101,6 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineDeliveri
      * The subscription ID comes from the body of the delivery, so it costs one indexed read and never a scan of all
      * connections.
      */
-    @Override
     public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
         var grant = connections
@@ -117,7 +115,6 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineDeliveri
         return grant;
     }
 
-    @Override
     public Optional<WorkspaceConnectionRef> forDeletion(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
         return connections

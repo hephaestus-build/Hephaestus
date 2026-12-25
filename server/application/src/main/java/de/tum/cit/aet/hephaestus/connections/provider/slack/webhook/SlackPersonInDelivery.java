@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.PersonInDelivery;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +20,6 @@ public class SlackPersonInDelivery implements PersonInDelivery {
     public String condition() {
         return "CASE WHEN i.\"teamId\" IS NOT NULL AND split_part(t.subject, '.', 2) <> i.\"teamId\" THEN false"
                 + " ELSE split_part(t.subject, '.', 3) = i.subject"
-                + " OR t.headers->>'" + SlackEventHeaders.SOURCE_AUTHOR + "' = i.subject OR " + WHOLE_ID + " END";
+                + " OR t.author = i.subject OR " + WHOLE_ID + " END";
     }
 }

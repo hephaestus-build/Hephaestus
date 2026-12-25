@@ -62,7 +62,22 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
         String getSubject();
 
-        String getHeaders();
+        @Nullable
+        String getSourceServerUrl();
+
+        @Nullable
+        String getSender();
+
+        String[] getAbout();
+
+        @Nullable
+        String getAuthor();
+
+        @Nullable
+        String getProducer();
+
+        @Nullable
+        String getTraceContext();
 
         byte[] getPayload();
 
@@ -144,7 +159,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             nativeQuery = true)
     List<BacklogRow> backlog();
 
-    /** One row as the receiver stores it. {@code headers} is a JSON object. */
+    /** One row as the receiver stores it. */
     @SuppressWarnings("ArrayRecordComponent") // The payload is the bytes as received; the record is only a parameter.
     record NewEvent(
             @Nullable Long workspaceId,
@@ -153,7 +168,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Nullable String handlerKey,
             String scopeKey,
             String deliveryKey,
-            String headers,
+            @Nullable String sourceServerUrl,
+            @Nullable String sender,
+            String[] about,
+            @Nullable String traceContext,
             byte[] payload) {}
 
     @WorkspaceAgnostic(
@@ -161,10 +179,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Modifying
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, headers, payload, received_at, available_at,
+              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, source_server_url, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch)
             VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
-                    :#{#event.handlerKey()}, :#{#event.scopeKey()}, :#{#event.deliveryKey()}, CAST(:#{#event.headers()} AS jsonb),
+                    :#{#event.handlerKey()}, :#{#event.scopeKey()}, :#{#event.deliveryKey()},
+                    :#{#event.sourceServerUrl()}, CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
+                    CAST(:#{#event.traceContext()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'QUEUED', 0, 0, 0)
             ON CONFLICT (workspace_id, provider, delivery_key) DO NOTHING
             """, nativeQuery = true)
@@ -178,10 +198,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, received_at, available_at,
+              (workspace_id, provider, subject, scope_key, delivery_key, source_server_url, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch, ended_at)
             VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
-                    :#{#event.scopeKey()}, :#{#event.deliveryKey()}, CAST(:#{#event.headers()} AS jsonb),
+                    :#{#event.scopeKey()}, :#{#event.deliveryKey()},
+                    :#{#event.sourceServerUrl()}, CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
+                    CAST(:#{#event.traceContext()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'DONE', 0, 0, 0, clock_timestamp())
             ON CONFLICT (workspace_id, provider, delivery_key) DO NOTHING
             RETURNING id, received_at AS "receivedAt"
@@ -191,13 +213,17 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     /** Fills a handled row that was stored without its content. */
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET headers = CAST(:headers AS jsonb), payload = :payload
+            UPDATE provider_event SET producer = :producer, author = :author,
+                about = CASE WHEN CAST(:resource AS text) IS NULL THEN about ELSE ARRAY[CAST(:resource AS text)] END,
+                payload = :payload
             WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
             """, nativeQuery = true)
     int keepHandled(
             @Param("workspaceId") long workspaceId,
             @Param("id") long id,
-            @Param("headers") String headers,
+            @Param("producer") @Nullable String producer,
+            @Param("resource") @Nullable String resource,
+            @Param("author") @Nullable String author,
             @Param("payload") byte[] payload);
 
     /** Queues a row that was stored as handled, with the content that its handler reads. */
@@ -218,18 +244,17 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     int deleteHandled(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
-    /** One header of a handled row of the workspace whose headers hold every pair of {@code match}, a JSON object. */
     @Query(value = """
-            SELECT headers ->> :name FROM provider_event
+            SELECT author FROM provider_event
             WHERE workspace_id = :workspaceId AND provider = :provider AND state = 'DONE'
-              AND headers @> CAST(:match AS jsonb) AND headers ->> :name IS NOT NULL
+              AND producer = :producer AND :resource = ANY(about) AND author IS NOT NULL
             ORDER BY id LIMIT 1
             """, nativeQuery = true)
-    Optional<String> handledHeader(
+    Optional<String> handledAuthor(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
-            @Param("match") String match,
-            @Param("name") String name);
+            @Param("producer") String producer,
+            @Param("resource") String resource);
 
     /** Bounds implicit waits such as foreign keys and unique indexes for the caller's transaction. */
     @WorkspaceAgnostic("Sets a bound of the current transaction; it reads no table")
@@ -302,7 +327,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
               FROM picked WHERE e.id = picked.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
                       e.available_at AS "availableAt",
-                      CAST(e.headers AS text) AS headers, e.payload AS payload, e.received_at AS "receivedAt",
+                      e.source_server_url AS "sourceServerUrl", CAST(e.sender AS text) AS sender, e.about AS about,
+                      e.author AS author, e.producer AS producer, CAST(e.trace_context AS text) AS "traceContext", e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """,
             nativeQuery = true)
@@ -515,25 +541,25 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     boolean isOlderThan(@Param("eventId") long eventId, @Param("seconds") long seconds);
 
-    /** Whether an earlier open event of the same workspace and provider has the event's value of the header. */
+    /** Whether an earlier open event of the same workspace and provider shares a resource with this event. */
     @WorkspaceAgnostic("The event id identifies the claimed row; only rows of its own workspace match")
     @Query(value = """
             SELECT EXISTS(SELECT 1 FROM provider_event e JOIN provider_event o
               ON o.workspace_id = e.workspace_id AND o.provider = e.provider
-             AND o.headers ->> :header = e.headers ->> :header
+             AND o.about && e.about
             WHERE e.id = :eventId AND o.id < e.id AND o.state IN ('QUEUED', 'LEASED'))
             """, nativeQuery = true)
-    boolean hasEarlierOpen(@Param("eventId") long eventId, @Param("header") String header);
+    boolean hasEarlierOpen(@Param("eventId") long eventId);
 
     @WorkspaceAgnostic("The event id identifies the claimed row; only rows of its own workspace match")
     @Query(value = """
             SELECT o.payload FROM provider_event e JOIN provider_event o
               ON o.workspace_id = e.workspace_id AND o.provider = e.provider
-             AND o.headers ->> :header = e.headers ->> :header
+             AND o.about && e.about
             WHERE e.id = :eventId AND o.id > e.id AND o.state IN ('QUEUED', 'LEASED')
             ORDER BY o.id
             """, nativeQuery = true)
-    List<byte[]> laterOpenPayloads(@Param("eventId") long eventId, @Param("header") String header);
+    List<byte[]> laterOpenPayloads(@Param("eventId") long eventId);
 
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
     @Modifying
@@ -561,8 +587,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     int deleteWaitingForResume(@Param("before") Instant before);
 
     /**
-     * Ends each other event that no server handled yet and that has the value in its header, without its payload. A header
-     * can hold several values, with commas between them. The row stays, so the provider cannot deliver the event again. A
+     * Ends each other event that no server handled yet and that is about the resource. The row stays, so the provider cannot deliver the event again. A
      * handler that holds the event loses its lease before its next write.
      *
      * <p>A step shares the key of its event, and an update of the other columns does not wait for that. The lock does, so
@@ -573,17 +598,16 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WITH unhandled AS MATERIALIZED (
               SELECT id FROM provider_event
               WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE'
-                AND :value = ANY(string_to_array(headers ->> :key, ',')) AND id <> :handledEvent
+                AND :resource = ANY(about) AND id <> :handledEvent
               ORDER BY id FOR UPDATE)
             UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL, lock_wait_started_at = NULL,
                    credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp()
               FROM unhandled WHERE e.id = unhandled.id
             """, nativeQuery = true)
-    int endByHeader(
+    int endAbout(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
-            @Param("key") String key,
-            @Param("value") String value,
+            @Param("resource") String resource,
             @Param("handledEvent") long handledEvent);
 
     @Query(value = """
@@ -606,13 +630,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Query(value = """
             DELETE FROM provider_event
             WHERE workspace_id = :workspaceId AND provider = :provider
-              AND (state = 'QUEUED' OR (state = 'DONE' AND headers->>:key = :value))
+              AND (state = 'QUEUED' OR (state = 'DONE' AND producer = :producer))
             """, nativeQuery = true)
-    int deleteQueuedAndHandledByHeader(
+    int deleteQueuedAndHandledByProducer(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
-            @Param("key") String key,
-            @Param("value") String value);
+            @Param("producer") String producer);
 
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
     @Query(value = """

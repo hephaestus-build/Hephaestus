@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -928,7 +929,13 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 """.formatted(installation, account.type(), account.id(), account.login(), account.type())
                 .getBytes(StandardCharsets.UTF_8);
         inbox.store(List.of(new InboxArrivals.Arrival(
-                null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, false, Map.of(), payload)));
+                null,
+                IntegrationKind.GITHUB,
+                "github.?.?.installation",
+                delivery,
+                false,
+                ProviderEvents.details(),
+                payload)));
         return delivery;
     }
 

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -81,7 +80,7 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
                 if (!isEditOfAPerson(message)) {
                     return;
                 }
-                if (events.followsOpenEvent(SlackEventHeaders.SOURCE)) {
+                if (events.followsOpenEvent()) {
                     // Without this the edit finds nothing to change, and the message is stored later with its old text.
                     throw new IllegalStateException("The message that this edit changes is not handled yet");
                 }
@@ -127,7 +126,7 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
 
     /** What happened to the message of this event since then and is not handled yet, oldest first. */
     private List<JsonNode> laterEvents() {
-        return events.laterOpenPayloads(SlackEventHeaders.SOURCE).stream()
+        return events.laterOpenPayloads().stream()
                 .map(payload -> mapper.readTree(payload).path("event"))
                 .toList();
     }

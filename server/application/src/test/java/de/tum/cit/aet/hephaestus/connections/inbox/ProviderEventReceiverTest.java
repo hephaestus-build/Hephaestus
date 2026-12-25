@@ -26,8 +26,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -61,9 +61,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     void shouldStoreOneEventForEachConnectionWithTheServerOfThatConnection() {
         found(List.of(FIRST, SECOND), List.of());
         when(store.store(anyList())).thenReturn(2);
-        var headers = Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://forged.example.test", "Kept", "yes");
+        var resources = List.of("issue:1");
 
-        assertThat(receive(receiver(), headers)).isEqualTo(new Stored(2));
+        assertThat(receive(receiver(), resources)).isEqualTo(new Stored(2));
 
         var arrivals = arrivals();
         assertThat(arrivals).extracting(Arrival::workspaceId).containsExactly(7L, 8L);
@@ -72,10 +72,10 @@ class ProviderEventReceiverTest extends BaseUnitTest {
             assertThat(arrival.subject()).isEqualTo(SUBJECT);
             assertThat(arrival.deliveryKey()).isEqualTo("delivery");
             assertThat(arrival.payload()).isEqualTo(BODY);
-            assertThat(arrival.headers()).containsEntry("Kept", "yes");
+            assertThat(arrival.details().about()).containsExactly("issue:1");
         });
         assertThat(arrivals)
-                .extracting(arrival -> arrival.headers().get(ProviderEvent.SOURCE_SERVER_URL))
+                .extracting(arrival -> arrival.details().sourceServerUrl())
                 .containsExactly("https://gitlab.example.test", "https://other.example.test");
     }
 
@@ -83,7 +83,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     void shouldCountEachRefusalAndStoreNoPayload() {
         found(List.of(), List.of("no-subscription", "connection-not-active"));
 
-        assertThat(receive(receiver(), Map.of())).isEqualTo(new Stored(0));
+        assertThat(receive(receiver(), List.of())).isEqualTo(new Stored(0));
 
         assertThat(arrivals()).isEmpty();
         for (String reason : List.of("no-subscription", "connection-not-active")) {
@@ -101,11 +101,11 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 .thenReturn(new Recipients.Installation("https://gitlab.example.test"));
         when(store.store(anyList())).thenReturn(1);
 
-        assertThat(receive(receiver(), Map.of())).isEqualTo(new Stored(1));
+        assertThat(receive(receiver(), List.of())).isEqualTo(new Stored(1));
 
         assertThat(arrivals()).singleElement().satisfies(arrival -> {
             assertThat(arrival.workspaceId()).isNull();
-            assertThat(arrival.headers()).containsEntry(ProviderEvent.SOURCE_SERVER_URL, "https://gitlab.example.test");
+            assertThat(arrival.details().sourceServerUrl()).isEqualTo("https://gitlab.example.test");
         });
     }
 
@@ -113,15 +113,15 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     void shouldStoreTheLifecycleOfTheConnectionWithTheDeliveryOfAHook() {
         found(List.of(FIRST), List.of());
 
-        receive(
-                receiver(),
-                Map.of(ProviderEvent.ROUTE_REGISTRATION, "registration", ProviderEvent.ROUTE_LIFECYCLE, "99"));
+        var webhook = new VerifiedEvent.Webhook(
+                "https://gitlab.example.test", 7L, 11L, 42L, UUID.randomUUID(), UUID.randomUUID(), null);
+        receiver().receive(KIND, new VerifiedEvent(SUBJECT, webhook, false, List.of()), "delivery", BODY);
 
         assertThat(arrivals())
                 .singleElement()
-                .satisfies(arrival -> assertThat(arrival.headers())
-                        .containsEntry(ProviderEvent.ROUTE_REGISTRATION, "registration")
-                        .containsEntry(ProviderEvent.ROUTE_LIFECYCLE, "3"));
+                .satisfies(arrival -> assertThat(arrival.details().sender())
+                        .isEqualTo(new ProviderEvent.Webhook(
+                                webhook.serverUrl(), 7L, 11L, 42L, webhook.registration(), webhook.hook(), null, 3)));
     }
 
     @Test
@@ -130,7 +130,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         when(resolver.dispatch(SUBJECT)).thenReturn(Optional.empty());
         when(resolver.unhandledEventLabel(KIND, SUBJECT)).thenReturn("push");
 
-        assertThat(receive(receiver, Map.of())).isEqualTo(new Reception.Unread("push"));
+        assertThat(receive(receiver, List.of())).isEqualTo(new Reception.Unread("push"));
 
         verifyNoInteractions(connections, store, inboxArrivals);
     }
@@ -140,7 +140,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         var failure = new DataAccessResourceFailureException("database unavailable");
         when(connections.recipients(any(), any())).thenThrow(failure);
 
-        assertThatThrownBy(() -> receive(receiver(), Map.of())).isSameAs(failure);
+        assertThatThrownBy(() -> receive(receiver(), List.of())).isSameAs(failure);
 
         verify(store, never()).store(anyList());
     }
@@ -154,7 +154,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         when(inboxArrivals.receive(eq(11L), any(), eq(admission))).thenReturn(true);
         when(inboxArrivals.receive(eq(12L), any(), eq(admission))).thenReturn(false);
 
-        assertThat(receive(receiver(admission), Map.of())).isEqualTo(new Stored(1));
+        assertThat(receive(receiver(admission), List.of())).isEqualTo(new Stored(1));
 
         var arrival = ArgumentCaptor.forClass(Arrival.class);
         verify(inboxArrivals).receive(eq(11L), arrival.capture(), eq(admission));
@@ -180,8 +180,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         when(resolver.dispatch(SUBJECT)).thenReturn(Optional.empty());
         when(resolver.unhandledEventLabel(KIND, SUBJECT)).thenReturn("click");
 
-        assertThat(receive(receiver, Map.of())).isEqualTo(new Stored(1));
-        assertThat(receive(withoutClicks, Map.of())).isEqualTo(new Reception.Unread("click"));
+        assertThat(receive(receiver, List.of())).isEqualTo(new Stored(1));
+        assertThat(receive(withoutClicks, List.of())).isEqualTo(new Reception.Unread("click"));
 
         verify(inboxArrivals, never()).receive(anyLong(), any(), eq(others));
     }
@@ -190,8 +190,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         when(connections.recipients(eq(KIND), any())).thenReturn(new Recipients.Connections(active, refusals));
     }
 
-    private static Reception receive(ProviderEventReceiver receiver, Map<String, String> headers) {
-        return receiver.receive(KIND, new VerifiedEvent(SUBJECT, null, false, headers), "delivery", BODY);
+    private static Reception receive(ProviderEventReceiver receiver, List<String> resources) {
+        return receiver.receive(KIND, new VerifiedEvent(SUBJECT, null, false, resources), "delivery", BODY);
     }
 
     private ProviderEventReceiver receiver(ProviderEventAdmission<?>... admissions) {

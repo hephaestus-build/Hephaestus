@@ -29,32 +29,32 @@ class ModuleStoredEvents implements StoredEvents {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
-        return events.deleteQueuedAndHandledByHeader(workspaceId, provider.path(), key, value);
+    public int deleteQueuedAndHandledByProducer(long workspaceId, IntegrationKind provider, String producer) {
+        return events.deleteQueuedAndHandledByProducer(workspaceId, provider.path(), producer);
     }
 
     @Override
     @Transactional
-    public int endByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
+    public int endAbout(long workspaceId, IntegrationKind provider, String resource) {
         if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
         long handled = ProviderEventDispatch.handledEvent().orElse(0);
-        return events.endByHeader(workspaceId, provider.path(), key, value, handled);
+        return events.endAbout(workspaceId, provider.path(), resource, handled);
     }
 
     @Override
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The event of this thread names the workspace; only rows of that workspace match")
-    public boolean followsOpenEvent(String header) {
+    public boolean followsOpenEvent() {
         var event = ProviderEventDispatch.handledEvent();
-        return event.isPresent() && events.hasEarlierOpen(event.getAsLong(), header);
+        return event.isPresent() && events.hasEarlierOpen(event.getAsLong());
     }
 
     @Override
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The event of this thread names the workspace; only rows of that workspace match")
-    public List<byte[]> laterOpenPayloads(String header) {
+    public List<byte[]> laterOpenPayloads() {
         var event = ProviderEventDispatch.handledEvent();
-        return event.isPresent() ? events.laterOpenPayloads(event.getAsLong(), header) : List.of();
+        return event.isPresent() ? events.laterOpenPayloads(event.getAsLong()) : List.of();
     }
 
     @Override

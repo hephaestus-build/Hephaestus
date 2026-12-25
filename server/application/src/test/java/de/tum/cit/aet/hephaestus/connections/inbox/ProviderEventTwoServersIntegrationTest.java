@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -365,7 +364,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                                                     installation,
                                                     new VerifiedEvent.Work("Quiet" + i, "app")),
                                             false,
-                                            Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation)),
+                                            List.of()),
                                     delivery,
                                     ("\"" + delivery + "\"").getBytes(StandardCharsets.UTF_8)))
                             .isEqualTo(new Stored(1));

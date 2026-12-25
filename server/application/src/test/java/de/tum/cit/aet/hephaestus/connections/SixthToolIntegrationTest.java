@@ -157,7 +157,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(consumer.claimAndHandle()).isFalse();
         assertThat(received.events()).singleElement().satisfies(event -> {
             assertThat(event.subject()).isEqualTo("figma.team-a.changed");
-            assertThat(event.header(ProviderEvent.SOURCE_SERVER_URL)).isEqualTo(TestTool.SERVER);
+            assertThat(event.details().sourceServerUrl()).isEqualTo(TestTool.SERVER);
         });
     }
 
@@ -509,7 +509,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return new VerificationResult.Verified(() -> "sixth-1", payload -> {
                         String team = payload.path("team").asString();
                         return new VerifiedEvent(
-                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, Map.of());
+                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, List.of());
                     });
                 }
             };

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -32,7 +33,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -142,9 +142,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
         String laterDelivery = delivery + "-later";
         store.store(List.of(
-                new InboxArrivals.Arrival(first.getId(), kind, subject, delivery, false, Map.of(), payload),
-                new InboxArrivals.Arrival(first.getId(), kind, subject, laterDelivery, false, Map.of(), payload),
-                new InboxArrivals.Arrival(other.getId(), kind, subject, delivery, false, Map.of(), payload)));
+                new InboxArrivals.Arrival(
+                        first.getId(), kind, subject, delivery, false, ProviderEvents.details(), payload),
+                new InboxArrivals.Arrival(
+                        first.getId(), kind, subject, laterDelivery, false, ProviderEvents.details(), payload),
+                new InboxArrivals.Arrival(
+                        other.getId(), kind, subject, delivery, false, ProviderEvents.details(), payload)));
         // Prioritize only this fixture's rows; unrelated queued events stay untouched.
         jdbc.update(
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE delivery_key IN (?,?)",
