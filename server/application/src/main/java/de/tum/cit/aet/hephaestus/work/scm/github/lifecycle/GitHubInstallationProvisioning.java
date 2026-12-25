@@ -82,7 +82,9 @@ public class GitHubInstallationProvisioning {
                 .findId(accountId, githubProviderId())
                 .flatMap(workspaceLocks::lockForNewInstallation)
                 .map(workspace -> new OrganizationWorkspace(
-                        workspace.getId(), workspace.getStatus() == Workspace.WorkspaceStatus.PURGED));
+                        workspace.getId(),
+                        workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
+                        workspace.getDeletionRequestedAt() != null));
     }
 
     /** {@link WorkspaceSetup#provision}. */

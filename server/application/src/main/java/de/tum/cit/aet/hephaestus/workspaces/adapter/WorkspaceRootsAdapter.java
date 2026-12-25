@@ -133,7 +133,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     public Optional<Workspace> lockForNewInstallation(long organizationId) {
         var workspace = workspaces.findByOrganizationIdForUpdate(organizationId);
         workspace.ifPresent(found -> {
-            if (found.reopen()) {
+            if (found.getDeletionRequestedAt() == null && found.reopen()) {
                 workspaces.save(found);
                 log.info("Reopened workspace after reinstall: workspaceId={}", found.getId());
             }

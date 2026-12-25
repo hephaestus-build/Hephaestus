@@ -158,6 +158,10 @@ If an instance admin adopts the installation instead, it gets another workspace.
 A disconnect from before the upgrade to this release has no record of the GitHub account.
 Under `SELF_SERVICE`, a new installation of that account can then create its own workspace.
 
+Under both values, a new installation on an organization waits while the deletion of its former workspace runs.
+The deletion does not uninstall it, and an instance admin cannot adopt it in that time.
+After the deletion, the installation gets a new workspace within about five minutes, or waits for approval under `ADMIN_ONLY`.
+
 Adopt and decline need a recent sign-in.
 The audit log records each decision with the installation ID.
 To undo an adoption, delete the workspace.

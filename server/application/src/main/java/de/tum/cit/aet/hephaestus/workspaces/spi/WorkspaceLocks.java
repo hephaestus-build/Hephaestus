@@ -52,7 +52,8 @@ public interface WorkspaceLocks {
 
     /**
      * The one workspace that binds the organization, locked, for a new installation on the organization. A workspace
-     * that an earlier uninstall closed reopens; an admin or provider pause stays.
+     * that an earlier uninstall closed reopens; an admin or provider pause stays. While an owner's deletion runs, the
+     * workspace does not reopen.
      */
     Optional<Workspace> lockForNewInstallation(long organizationId);
 

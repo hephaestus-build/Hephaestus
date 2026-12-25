@@ -42,11 +42,13 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -247,6 +249,34 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(connections.findActive(unrelated.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
         assertRecordedWithNothingToDecide(organizations);
+    }
+
+    @Test
+    void shouldLetAnAdminAdoptAnInstallationOnlyAfterTheDeletionOfTheOrganizationsWorkspace() {
+        Workspace deleted = createWorkspace(login, login, login, AccountType.ORG, persistUser("deleting-" + accountId));
+        deleted.setOrganizationId(organizationService
+                .upsertIdentity(accountId, login, githubProviderId())
+                .getId());
+        workspaces.saveAndFlush(deleted);
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        Account admin = persistInstanceAdmin("Adopting admin");
+        givenGitHubConfirms("Organization");
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
+
+        adopt(admin, HttpStatus.CONFLICT);
+
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+
+        assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
+                        workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null)))
+                .isTrue();
+        adopt(admin, HttpStatus.OK);
+
+        assertThat(installationConnections.findWorkspaceId(installationId))
+                .isPresent()
+                .get()
+                .isNotEqualTo(deleted.getId());
     }
 
     @Test
