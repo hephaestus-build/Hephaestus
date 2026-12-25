@@ -45,7 +45,7 @@ export const Optional = meta.story({
 export const WithAChoice = meta.story({
 	args: { choice: REMOVE_COMMENT_CHOICE },
 	play: async ({ args, canvas }) => {
-		const choice = canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
+		const choice = await canvas.findByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
 		await expect(choice).not.toBeChecked();
 		await expect(choice).toHaveAccessibleDescription(REMOVE_COMMENT_CHOICE.description);
 		await userEvent.click(choice);

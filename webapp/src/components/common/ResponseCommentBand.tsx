@@ -3,10 +3,10 @@ import { useId, useState } from "react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+import { LazyResponseChoice } from "./LazyResponseChoice";
 
 /** `FeedbackResponseRequestDTO.comment` caps the comment. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
@@ -64,13 +64,13 @@ export function ResponseCommentBand({
 				autoComplete="off"
 			/>
 			{choice !== undefined && (
-				<Field orientation="horizontal">
-					<Checkbox checked={chosen} onCheckedChange={setChosen} disabled={pending} />
-					<FieldContent>
-						<FieldLabel>{choice.label}</FieldLabel>
-						<FieldDescription>{choice.description}</FieldDescription>
-					</FieldContent>
-				</Field>
+				<LazyResponseChoice
+					label={choice.label}
+					description={choice.description}
+					chosen={chosen}
+					onChosenChange={setChosen}
+					disabled={pending}
+				/>
 			)}
 			<div className="flex flex-wrap items-center justify-end gap-2">
 				<Button type="button" variant="outline" disabled={pending} onClick={onSkip}>

@@ -724,7 +724,9 @@ export const DisagreeWithACommentOnTheWork = meta.story({
 		openBand: "disagreement",
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label }));
+		await userEvent.click(
+			await canvas.findByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label }),
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendDisagreement).toHaveBeenCalledWith("", true);
 	},

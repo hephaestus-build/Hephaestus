@@ -161,7 +161,7 @@ export const DisagreementThatRemovesTheComment = meta.story({
 	render: (args) => <Answerable {...args} onWrite={removalWrite} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
-		const choice = canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
+		const choice = await canvas.findByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
 		await expect(choice).not.toBeChecked();
 		await userEvent.click(choice);
 		await expect(choice).toBeChecked();
