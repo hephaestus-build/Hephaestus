@@ -3,33 +3,23 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The person's own Hephaestus conversations are exported and deleted. Copies of the person's data in other people's
- * conversations are redacted: feedback Hephaestus showed about the person, and tool results that read the person's data.
+ * The person's own Hephaestus conversations are exported and deleted. Hephaestus messages in other people's conversations
+ * that showed feedback about the person are redacted. {@link ConversationToolResultCopyPersonDataCatalog} redacts what
+ * other people's conversations read of the person's data.
  */
 @Component
 @ConditionalOnServerRole
@@ -45,7 +35,6 @@ import tools.jackson.databind.ObjectMapper;
     "support_share.recipient_account_id"
 })
 @PersonDataStores({
-    ConversationEntryRepository.COPIES_PERSON_DATA_STORE,
     "conversation_entry_feedback_copy",
     "conversation_entry",
     "conversation_turn",
@@ -65,33 +54,11 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final ObjectMapper mapper;
     private final ConversationRedaction redaction;
     private final List<PersonConversationCopySource> copySources;
-    private final ConversationContextChanges contextChanges;
-    private final ConversationContextFence contextFence;
-    private final ConversationSandboxCopies sandboxCopies;
-    private final WorkspaceMemberships memberships;
-    private final PersonChannelWorkspaces channelWorkspaces;
-    private final Optional<OutlinePersonCopyScope> outline;
-    private final ConversationBasis basis;
     private final AgentActions actions;
-    private final RecordedScmWork work;
-    private final ResultFactsQuery results;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new ConversationToolResultCopyPersonDataStore(
-                        jdbc,
-                        mapper,
-                        redaction,
-                        contextChanges,
-                        contextFence,
-                        sandboxCopies,
-                        memberships,
-                        channelWorkspaces,
-                        outline,
-                        basis,
-                        work,
-                        results),
                 new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources, actions),
                 new ConversationEntryPersonDataStore(
                         jdbc,

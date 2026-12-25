@@ -178,6 +178,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             Set<String> nativeSqlRepositoryMethods = Set.of(
                     "TeamAdviceRevisionRepository.insertWritten",
                     "TeamAdviceSourceRepository.insertSource",
+                    // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
+                    // @Param.
+                    "BasisSourceEdgeRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",

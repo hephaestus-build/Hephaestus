@@ -1172,7 +1172,7 @@ After the erasure is requested, the fence refuses each later write:
 
 The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
 In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).
-As its last step, it redacts what the attempts stored that could read the person's work (`ConversationToolResultCopyPersonDataStore`).
+As its last step, it redacts what the attempts stored that could read the person's work (`ConversationToolResultCopyPersonDataCatalog`).
 
 That step holds the context fence of each workspace that it selects and revokes the turn sandboxes there (`ConversationContextFence`).
 So a turn there either ended before the step selected, or cannot end after it and starts again on the erased data.

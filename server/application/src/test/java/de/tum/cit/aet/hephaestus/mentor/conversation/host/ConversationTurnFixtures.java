@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.util.Objects;
@@ -93,8 +92,7 @@ final class ConversationTurnFixtures {
                 beans.getBean(ObjectMapper.class),
                 beans.getBean(Clock.class),
                 folder,
-                beans.getBean(RunModelStarts.class),
-                beans.getBean(RecordedScmWork.class));
+                beans.getBean(RunModelStarts.class));
     }
 
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */

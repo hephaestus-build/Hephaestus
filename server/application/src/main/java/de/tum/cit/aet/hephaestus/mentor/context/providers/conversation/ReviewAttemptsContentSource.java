@@ -81,7 +81,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
         });
     }
 
-    /** Names the reviewed work, whose title each attempt shows. A review has the title of its pull request. */
+    /** Names the reviewed work, whose title each attempt shows, and its parent: a review has the title of its pull request. */
     private void name(long workspaceId, JsonNode document, ConversationContextRequest.Sources sources, String file) {
         var reviewed = items.findAll(
                         workspaceId,
@@ -90,24 +90,20 @@ public class ReviewAttemptsContentSource implements ContentSource {
                                 .distinct()
                                 .toList())
                 .values();
-        var pullRequests = items.findAll(
+        var parents = items.findAll(
                         workspaceId,
                         reviewed.stream()
-                                .filter(item -> item.kind().value().equals("scm.pull_request_review"))
                                 .map(ItemRef::parentId)
                                 .filter(Objects::nonNull)
                                 .distinct()
                                 .toList())
                 .values();
-        Stream.concat(reviewed.stream(), pullRequests.stream()).forEach(item -> {
+        Stream.concat(reviewed.stream(), parents.stream()).forEach(item -> {
             Long sourceId = item.sourceId();
             if (sourceId == null) return;
-            switch (item.kind().value()) {
-                case "scm.issue", "scm.pull_request" -> sources.scmItem(sourceId, file);
-                case "docs.document" -> sources.outlineDocument(sourceId, file);
-                // The label of any other kind has no person's words.
-                default -> {}
-            }
+            if (segmentOf(item.kind()).isPresent()) sources.scmItem(sourceId, file);
+            // The label of any other kind has no person's words.
+            else if (item.kind().value().equals("docs.document")) sources.outlineDocument(sourceId, file);
         });
     }
 

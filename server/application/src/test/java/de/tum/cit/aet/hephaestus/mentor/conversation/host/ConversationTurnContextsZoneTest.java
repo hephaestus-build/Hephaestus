@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -64,9 +63,6 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
     @Mock
     private WorkspaceContextBuilder documents;
 
-    @Mock
-    private RecordedScmWork work;
-
     private ConversationTurnContexts contexts;
 
     @BeforeEach
@@ -83,8 +79,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
                 new JsonMapper(),
                 Clock.systemUTC(),
                 mock(TurnContextLoads.class),
-                mock(RunModelStarts.class),
-                work);
+                mock(RunModelStarts.class));
     }
 
     private String searchedTime() {
@@ -132,7 +127,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
                     sources.scmItem(42L, path);
                     return Optional.of(JsonNodeFactory.instance.objectNode());
                 });
-        when(work.peopleOn(Set.of(41L, 42L))).thenReturn(Map.of(41L, Set.of(7L, 8L), 42L, Set.of(8L)));
+        when(turns.peopleOn(Set.of(41L, 42L))).thenReturn(Map.of(41L, Set.of(7L, 8L), 42L, Set.of(8L)));
 
         assertThat(contexts.document(TURN, path).orElseThrow().sources())
                 .containsExactlyInAnyOrder(

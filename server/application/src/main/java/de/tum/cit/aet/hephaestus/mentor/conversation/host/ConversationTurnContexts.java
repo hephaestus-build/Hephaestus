@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -65,7 +64,6 @@ public class ConversationTurnContexts {
     private final Clock clock;
     private final TurnContextLoads folder;
     private final RunModelStarts models;
-    private final RecordedScmWork work;
 
     public ConversationTurnContexts(
             ConversationContextPathBuilder paths,
@@ -79,8 +77,7 @@ public class ConversationTurnContexts {
             ObjectMapper mapper,
             Clock clock,
             TurnContextLoads folder,
-            RunModelStarts models,
-            RecordedScmWork work) {
+            RunModelStarts models) {
         this.paths = paths;
         this.situations = situations;
         this.turns = turns;
@@ -93,7 +90,6 @@ public class ConversationTurnContexts {
         this.clock = clock;
         this.folder = folder;
         this.models = models;
-        this.work = work;
     }
 
     /**
@@ -291,7 +287,7 @@ public class ConversationTurnContexts {
 
     /** Names everyone who has a role on an item now, because an erasure cannot see a comment that is deleted by then. */
     private void namePeople(NamedSources sources) {
-        var people = work.peopleOn(
+        var people = turns.peopleOn(
                 sources.items().values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
         sources.items()
                 .forEach((file, items) -> items.stream()

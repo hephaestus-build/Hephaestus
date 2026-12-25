@@ -7,6 +7,7 @@
 # OWN_EXPORT_E2 (the person's own export, decision E2). A read that no tag fits gets a TeamAudience fragment instead.
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 ContentAudienceGuardRepository#findTeamObservations ALL_ROWS NEVER_SERVED the guard itself reads each observation's team to decide who may read it
+ConversationToolResultCopyPersonDataStore#feedbackWithoutWords ALL_ROWS NEVER_SERVED erasure finds the recorded feedback that is gone or was in an erased answer; ids only
 DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that findDelivered returned, whose SQL applies TeamAudience.FEEDBACK; result ids only
 DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA findDelivered reads the copies of pieces that its own query returned under TeamAudience.FEEDBACK
 DeliveredWorkFeedbackRepository#practices CHECKED_IN_JAVA findDelivered reads the practices of pieces that its own query returned under TeamAudience.FEEDBACK
@@ -140,6 +141,7 @@ ResultRepository#findCurrentClaim ALL_ROWS NEVER_SERVED the claim writer ends th
 ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previous results, scoped to the report review's lineage; reuse never crosses a team boundary
 ResultRepository#findEndedIds ALL_ROWS NEVER_SERVED the mentor's prompt drops the results that ended after the seal; it returns ids only
 ResultRepository#findIdsOfItems ALL_ROWS NEVER_SERVED erasure finds the results about work that a person changed; it returns ids only
+ResultRepository#findIdsWithWords ALL_ROWS NEVER_SERVED erasure asks which results that an answer read are still stored; it returns ids only
 ResultRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_V, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer
 ResultRepository#findPeopleOfNotMet ONE_REVIEW the review being closed: its end tells the mentor whose results were not met; account ids only

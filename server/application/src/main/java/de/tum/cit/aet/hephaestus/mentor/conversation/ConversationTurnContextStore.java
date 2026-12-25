@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.Collection;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +19,7 @@ public class ConversationTurnContextStore {
     private final ConversationBasis basis;
     private final ConversationRepository conversations;
     private final PersonalContextGrant personalContextGrant;
+    private final RecordedScmWork work;
 
     /** Checks whether the person granted this turn's audience access to personal context. */
     public interface PersonalContextGrant {
@@ -41,6 +45,11 @@ public class ConversationTurnContextStore {
     /** Whether the turn reads the entries of every surface ({@link ConversationTurn.Surface#readsEverySurface}). */
     public boolean readsEverySurface(long workspaceId, UUID turnId) {
         return turns.require(workspaceId, turnId).getSurface().readsEverySurface();
+    }
+
+    /** Who has a role on each of these issues and pull requests now ({@link RecordedScmWork#peopleOn}). */
+    public Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds) {
+        return work.peopleOn(itemIds);
     }
 
     /**

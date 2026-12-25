@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -70,6 +72,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
+    private IdentityRepository links;
+
+    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -109,6 +114,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     private long workspaceId;
+    private long provider;
     private List<PersonIdentity> person = List.of();
 
     /** The answers by the case that they are, in the order of the questions. */
@@ -121,7 +127,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         var gitlab = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://recorded-reads.example.test"));
         var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
-        long provider = Objects.requireNonNull(gitlab.getId());
+        provider = Objects.requireNonNull(gitlab.getId());
         long target = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "target", gitlab))
                 .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(84L, "other", gitlab))
@@ -334,8 +340,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** A colleague asks, the server releases the sources to the attempt, and the attempt ends with an answer. */
     private void answer(String question, Consumer<ConversationTurn> release) {
-        long colleague = Objects.requireNonNull(accounts.saveAndFlush(new Account("Colleague " + answered.size()))
-                .getId());
+        long colleague = colleague();
         var membership = new Membership();
         membership.setWorkspace(workspaces.findById(workspaceId).orElseThrow());
         membership.setId(new Membership.Id(workspaceId, colleague));
@@ -371,6 +376,19 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         null,
                         null));
         answered.put(question, turn);
+    }
+
+    /** An account may write only with a linked identity. */
+    private long colleague() {
+        String subject = "90" + answered.size();
+        var account = accounts.saveAndFlush(new Account("Colleague " + subject));
+        var link = new Identity();
+        link.setAccount(account);
+        link.setProviderId(provider);
+        link.setProviderUserKey(subject);
+        link.setProviderTeamId("");
+        links.saveAndFlush(link);
+        return Objects.requireNonNull(account.getId());
     }
 
     private UUID result() {
