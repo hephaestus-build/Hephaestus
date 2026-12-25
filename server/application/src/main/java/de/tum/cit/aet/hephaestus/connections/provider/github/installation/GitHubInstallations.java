@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -187,12 +189,21 @@ public class GitHubInstallations {
         return lockJoined(accountId);
     }
 
+    /** Whether {@link #lockWorkspaceOfPerson} would find a workspace now. It locks nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean joinsWorkspaceOfPerson(long accountId) {
+        return joined(accountId, workspaces::findState).isPresent();
+    }
+
     private Optional<Long> lockJoined(long accountId) {
+        return joined(accountId, workspaces::findStateForUpdate);
+    }
+
+    private Optional<Long> joined(long accountId, LongFunction<Optional<WorkspaceState>> state) {
         GitHubInstallation earlier = latestOfPerson(accountId).orElse(null);
         if (earlier == null) return Optional.empty();
         long workspaceId = Objects.requireNonNull(earlier.getWorkspaceId());
-        boolean joins = workspaces
-                        .findStateForUpdate(workspaceId)
+        boolean joins = state.apply(workspaceId)
                         .filter(workspace -> !WorkspaceStatus.PURGED.name().equals(workspace.status()))
                         .isPresent()
                 && !closing.isBeingDeleted(workspaceId)

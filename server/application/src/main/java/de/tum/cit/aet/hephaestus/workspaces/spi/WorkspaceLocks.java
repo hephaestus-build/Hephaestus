@@ -57,7 +57,7 @@ public interface WorkspaceLocks {
      */
     Optional<OrganizationHolder> lockForNewInstallation(long organizationId);
 
-    /** The workspace that binds an organization, as {@link #lockForNewInstallation} left it. */
+    /** The workspace that binds an organization. */
     record OrganizationHolder(long workspaceId, boolean purged, boolean beingDeleted) {}
 
     /**

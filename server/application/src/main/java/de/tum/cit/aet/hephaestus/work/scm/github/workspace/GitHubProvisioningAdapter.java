@@ -47,6 +47,11 @@ public class GitHubProvisioningAdapter implements WorkspaceSetup {
     }
 
     @Override
+    public Optional<OrganizationWorkspace> findForOrganization(long accountId) {
+        return installationProvisioning.findForOrganization(accountId);
+    }
+
+    @Override
     public Optional<Long> provision(
             InstallationData installation,
             @Nullable RepositorySelection selection,

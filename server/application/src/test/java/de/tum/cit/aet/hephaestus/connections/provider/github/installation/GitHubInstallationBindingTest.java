@@ -45,6 +45,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -230,6 +231,45 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         verify(work, never()).provision(any(), any(), any(), any());
         assertNothingBound();
         verify(gitHubInstallations).recordPending(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // policy asks, organization has a workspace, it uses a token, filter allows
+        "true,  false, false, true,  APPROVAL",
+        "true,  true,  false, true,  CONNECTION",
+        "true,  true,  true,  true,  APPROVAL",
+        "true,  true,  false, false, APPROVAL",
+        "false, false, false, true,  CONNECTION",
+        "false, true,  false, true,  CONNECTION",
+        "false, false, false, false, APPROVAL",
+    })
+    void shouldForeseeAnApprovalOnlyWhenNothingElseGivesTheInstallationItsWorkspace(
+            boolean policyAsks, boolean hasWorkspace, boolean token, boolean allowed, GitHubInstallationWait expected) {
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(policyAsks);
+        when(work.findForOrganization(ACCOUNT))
+                .thenReturn(
+                        hasWorkspace
+                                ? Optional.of(new OrganizationWorkspace(WORKSPACE, false, false))
+                                : Optional.empty());
+        lenient().when(connector.usesToken(WORKSPACE)).thenReturn(token);
+        when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(allowed);
+
+        assertThat(binding.foresee(ACCOUNT, "acme", AccountType.ORGANIZATION))
+                .isEqualTo(new GitHubInstallationBinding.Outlook(expected, hasWorkspace));
+        verify(work, never()).lockForOrganization(anyLong());
+    }
+
+    /** Under each policy: the deletion comes first, and an adoption before its end is refused. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldForeseeTheDeletionOfTheOrganizationsWorkspaceUnderEachPolicy(boolean policyAsks) {
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(policyAsks);
+        when(work.findForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, true)));
+
+        assertThat(binding.foresee(ACCOUNT, "acme", AccountType.ORGANIZATION))
+                .isEqualTo(new GitHubInstallationBinding.Outlook(GitHubInstallationWait.DELETION, false));
     }
 
     @Test

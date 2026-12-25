@@ -192,6 +192,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         someoneStartsToConnect();
         installationCreated(WorkspaceSetup.AccountType.USER);
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
+        assertThat(listed(persistInstanceAdmin("Listing admin"))).satisfies(waiting -> {
+            assertThat(waiting.waitsFor()).isEqualTo(GitHubInstallationWait.CONNECTION);
+            assertThat(waiting.joinsWorkspace()).isTrue();
+        });
         assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
                 .isNotNull();
         jdbc.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day'");
@@ -213,6 +217,64 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         adopt(admin, HttpStatus.OK);
 
+        assertReopenedWithTheInstallation(closed);
+    }
+
+    @Test
+    void shouldTellTheInstallerThatTheClosedWorkspaceOfAPersonalAccountReopensWithoutAnApproval() {
+        Workspace closed = closedWorkspaceOfAPerson(persistInstanceAdmin("Adopting admin"));
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenGitHubConfirms("User");
+        givenTheCodeProves(4242L, true);
+
+        assertThat(claim(installer, HttpStatus.OK).outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.SETTING_UP);
+
+        assertThat(requests.findById(installationId)).isEmpty();
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+    }
+
+    @Test
+    void shouldTellTheInstallerThatTheClosedWorkspaceOfAnOrganizationReopensWithoutAnApproval() {
+        Workspace closed = createWorkspace(login, login, login, AccountType.ORG, persistUser("closed-" + accountId));
+        closed.setOrganizationId(organizationService
+                .upsertIdentity(accountId, login, githubProviderId())
+                .getId());
+        closed.close();
+        workspaces.saveAndFlush(closed);
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenGitHubConfirms("Organization");
+        givenTheCodeProves(4242L, true);
+
+        assertThat(claim(installer, HttpStatus.OK).outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.SETTING_UP);
+
+        assertThat(requests.findById(installationId)).isEmpty();
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+    }
+
+    @Test
+    void shouldSayThatADeclinedInstallationContinuesTheWorkspaceOfItsAccountWhenAnAdminAdoptsItAfterAll() {
+        Account admin = persistInstanceAdmin("Adopting admin");
+        Workspace closed = closedWorkspaceOfAPerson(admin);
+        someoneStartsToConnect();
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        client.post()
+                .uri("/admin/github-installations/{id}/decline", installationId)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(listed(admin)).satisfies(declined -> {
+            assertThat(declined.status()).isEqualTo(GitHubInstallationStatus.DECLINED);
+            assertThat(declined.waitsFor()).isNull();
+            assertThat(declined.joinsWorkspace()).isTrue();
+        });
+
+        givenGitHubConfirms("User");
+        adopt(admin, HttpStatus.OK);
         assertReopenedWithTheInstallation(closed);
     }
 
@@ -267,10 +329,19 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
         assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(listed(admin).waitsFor()).isEqualTo(GitHubInstallationWait.DELETION);
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenTheCodeProves(4242L, true);
+        assertThat(claim(installer, HttpStatus.OK).outcome())
+                .isEqualTo(GitHubInstallationClaimDTO.Outcome.WAITING_FOR_DELETION);
 
         assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
                         workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null)))
                 .isTrue();
+        assertThat(listed(admin)).satisfies(freed -> {
+            assertThat(freed.waitsFor()).isEqualTo(GitHubInstallationWait.APPROVAL);
+            assertThat(freed.joinsWorkspace()).isFalse();
+        });
         adopt(admin, HttpStatus.OK);
 
         assertThat(installationConnections.findWorkspaceId(installationId))
@@ -538,6 +609,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
             assertThat(waiting.accountType()).isEqualTo(WorkspaceSetup.AccountType.ORGANIZATION);
             assertThat(waiting.status()).isEqualTo(GitHubInstallationStatus.PENDING);
             assertThat(waiting.decidedAt()).isNull();
+            assertThat(waiting.waitsFor()).isEqualTo(GitHubInstallationWait.APPROVAL);
+            assertThat(waiting.joinsWorkspace()).isFalse();
             assertThat(waiting.workspaceSlug()).isNull();
         });
 
@@ -551,6 +624,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(listed(admin)).satisfies(decided -> {
             assertThat(decided.status()).isEqualTo(GitHubInstallationStatus.ADOPTED);
             assertThat(decided.decidedAt()).isNotNull();
+            assertThat(decided.waitsFor()).isNull();
             assertThat(decided.workspaceSlug()).isEqualTo(adopted.getWorkspaceSlug());
         });
     }
