@@ -8,10 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -52,9 +50,12 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
 
     // Only the reviewed version can prove a line unpositionable; any other answer stops before a write.
     GitLabDiffPositions.Version read(
-            long workspaceId, GitLabCalls.Access access, GitLabMrResolver.MrCoordinates mr, ItemVersion pinned) {
-        var version = find(
-                workspaceId, access, mr, Objects.requireNonNull(pinned.baseVersion()), ScmVersion.reviewedHead(pinned));
+            long workspaceId,
+            GitLabCalls.Access access,
+            GitLabMrResolver.MrCoordinates mr,
+            @Nullable String base,
+            String head) {
+        var version = find(workspaceId, access, mr, Objects.requireNonNull(base), head);
         try {
             var detail = access.read(
                             GRAPHQL_TIMEOUT,

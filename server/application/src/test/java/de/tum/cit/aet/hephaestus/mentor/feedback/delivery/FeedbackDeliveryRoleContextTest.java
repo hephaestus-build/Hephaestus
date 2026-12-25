@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
@@ -71,7 +70,6 @@ class FeedbackDeliveryRoleContextTest {
         for (Class<?> dependency : dependencies) configured = withMock(configured, dependency);
         configured.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=true").run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(WorkRestoreTarget.class);
             CAPTURE_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));
             assertThat(context).hasSingleBean(ConversationFeedbackTtlPurger.class);
             SERVER_READ_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));

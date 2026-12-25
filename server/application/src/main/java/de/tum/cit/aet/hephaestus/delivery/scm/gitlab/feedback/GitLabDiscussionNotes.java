@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -84,9 +82,9 @@ public final class GitLabDiscussionNotes {
     }
 
     static @Nullable CopyForm copyForm(Map<?, ?> note, String body, LineNote item, FeedbackTarget target) {
-        ItemVersion version = target.version();
+        var place = target.reachable();
         FeedbackAnchor diff = item.anchor();
-        String revision = diff.side() == CitationSide.OLD ? version.baseVersion() : ScmVersion.reviewedHead(version);
+        String revision = diff.side() == CitationSide.OLD ? place.base() : place.reviewedHead();
         if (diff.endLine() != null && diff.side() == null) return null;
         // Only a position the response answered with null proves an ordinary comment; a missing one
         // proves nothing.
@@ -102,8 +100,8 @@ public final class GitLabDiscussionNotes {
                 && position.get(diff.side() == CitationSide.OLD ? "oldLine" : "newLine") instanceof Number line
                 && line.intValue() == diff.endLine()
                 && position.get("diffRefs") instanceof Map<?, ?> diffRefs
-                && Objects.equals(version.baseVersion(), diffRefs.get("baseSha"))
-                && Objects.equals(ScmVersion.reviewedHead(version), diffRefs.get("headSha"))
+                && Objects.equals(place.base(), diffRefs.get("baseSha"))
+                && Objects.equals(place.reviewedHead(), diffRefs.get("headSha"))
                 && diffRefs.get("startSha") instanceof String startSha
                 && GitLabLineNoteWriter.COMMIT_SHA.matcher(startSha).matches();
         return lineCopy ? CopyForm.LINE_NOTE : null;

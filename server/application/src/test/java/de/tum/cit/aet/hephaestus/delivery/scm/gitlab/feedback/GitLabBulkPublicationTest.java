@@ -73,7 +73,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
     private static final FeedbackTarget COMMAND =
-            new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
+            new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private final ScriptedGitLabNotes provider = new ScriptedGitLabNotes(guard);
     private final GitLabDiffVersionReader versions = mock(GitLabDiffVersionReader.class);
@@ -100,7 +100,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     @BeforeEach
     void setUp() {
         writer = writerFor(ScmFeedbackFixtures.resolver());
-        lenient().when(versions.read(eq(1L), any(), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
+        lenient().when(versions.read(eq(1L), any(), any(), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
     }
 
     @Test
@@ -153,7 +153,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldWaitWhenGitLabLimitsTheReadOfTheDiffVersion() {
-        when(versions.read(eq(1L), any(), any(), any()))
+        when(versions.read(eq(1L), any(), any(), any(), any()))
                 .thenThrow(new FeedbackDeliveryException(
                         "GitLab diff versions could not be read", new ProviderReply.ThrottleException(Instant.EPOCH)));
         var publication = publication();
@@ -310,7 +310,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldExplainAnUnavailableDiffBeforeCreatingDrafts() {
-        when(versions.read(eq(1L), any(), any(), any())).thenThrow(new FeedbackDeliveryException("No matching diff"));
+        when(versions.read(eq(1L), any(), any(), any(), any()))
+                .thenThrow(new FeedbackDeliveryException("No matching diff"));
         var publication = publication();
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.DIFF_VERSION_UNAVAILABLE));
@@ -392,7 +393,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         var mr = ScriptedGitLabNotes.mergeRequest(42);
         provider.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
         provider.threads().publish(mr, "gid://gitlab/Note/88", "/hephaestus review");
-        var other = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 88L);
+        var other = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 88L, TARGET.place());
         var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
         provider.loseDraftAnswer(1);
         writer.postPackage(COMMAND, summaryOnly, (ids, done) -> true);

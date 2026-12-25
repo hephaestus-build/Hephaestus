@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.Collection;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +19,7 @@ public class ConversationTurnContextStore {
     private final ConversationBasis basis;
     private final ConversationRepository conversations;
     private final PersonalContextGrant personalContextGrant;
+    private final RecordedScmWork work;
 
     /** Checks whether the person granted this turn's audience access to personal context. */
     public interface PersonalContextGrant {
@@ -43,6 +47,16 @@ public class ConversationTurnContextStore {
         return turns.require(workspaceId, turnId).getSurface().readsEverySurface();
     }
 
+    /** Who has a role on each of these issues and pull requests now ({@link RecordedScmWork#peopleOn}). */
+    public Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds) {
+        return work.peopleOn(itemIds);
+    }
+
+    /** Those of them that can get another person later ({@link RecordedScmWork#withUnlinkedAuthors}). */
+    public Set<Long> withUnlinkedAuthors(Collection<Long> itemIds) {
+        return work.withUnlinkedAuthors(itemIds);
+    }
+
     /**
      * Binds the prepared context's sources in the handoff that releases it ({@link ConversationBasis#bindSources}).
      *
@@ -55,8 +69,8 @@ public class ConversationTurnContextStore {
 
     /** Binds the sources of a fetched document in the handoff that answers it ({@link ConversationBasis#bindFetch}). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void bindFetch(long workspaceId, UUID turnId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
-        basis.bindFetch(workspaceId, turnId, kind, sourceIds);
+    public void bindFetch(long workspaceId, UUID turnId, Collection<ConversationBasis.Source> sources) {
+        basis.bindFetch(workspaceId, turnId, sources);
     }
 
     /** Binds a loaded source at its revision in the load's last handoff ({@link ConversationBasis#bindLoad}). */

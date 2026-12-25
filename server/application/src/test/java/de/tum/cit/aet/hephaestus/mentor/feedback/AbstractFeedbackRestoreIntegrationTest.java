@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import java.sql.Timestamp;
@@ -45,8 +43,10 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     protected final List<String> nextDeliveryKeys = new ArrayList<>();
     protected final Map<String, Integer> floors = new ConcurrentHashMap<>();
     protected final List<List<WorkCopyGenerations.FoundPart>> adoptions = new ArrayList<>();
-    protected final List<DeliveryMarkers.WorkItem> reads = new ArrayList<>();
-    private final Map<DeliveryMarkers.WorkItem, List<DeliveryMarkers.Marker>> history = new ConcurrentHashMap<>();
+    /** The targets that were read, in order. */
+    protected final List<String> reads = new ArrayList<>();
+
+    private final Map<String, List<DeliveryMarkers.Marker>> history = new ConcurrentHashMap<>();
     protected @Nullable Instant held;
     protected final DeliveryMarkers markerReader = new DeliveryMarkers() {
         @Override
@@ -62,7 +62,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
         @Override
         public Read read(long workspaceId, MarkerTarget target) {
             assertThat(workspaceId).isEqualTo(workspace.getId());
-            var work = (WorkItem) target;
+            String work = ((WorkItem) target).providerTarget();
             reads.add(work);
             return new Complete(Objects.requireNonNull(history.get(work)));
         }
@@ -89,8 +89,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 WHERE workspace_id=? AND id=?
                 """, workspaceId, actionId);
             int next = floors.merge(lane, 1, Integer::sum);
-            var target = reads.getLast();
-            String key = deliveryKey(target.providerTarget(), FeedbackSendAction.EDIT, next);
+            String key = deliveryKey(reads.getLast(), FeedbackSendAction.EDIT, next);
             nextDeliveryKeys.add(key);
             UUID edit = actions.enqueue(request(next, FeedbackSendAction.EDIT, key, RestoreScope.NotNeeded.INSTANCE));
             jdbc.update("UPDATE agent_action SET next_attempt_at=now()+interval '1 hour' WHERE id=?", edit);
@@ -162,7 +161,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     }
 
     protected void markHistory(String providerTarget, List<DeliveryMarkers.Marker> markers) {
-        history.put(new DeliveryMarkers.WorkItem(providerTarget), markers);
+        history.put(providerTarget, markers);
     }
 
     protected Runnable settle(UUID id, Runnable beforeFollowUp) {
@@ -229,9 +228,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     }
 
     protected void keepCopiesWithoutTheirOriginalSend(String target, boolean note) {
-        doReturn(Optional.of(new WorkRestoreTarget.Target(target, itemId, null, AT)))
-                .when(restoreTargets)
-                .restoreTarget(workspace.getId(), itemId);
+        workIs(itemId, target);
         prepare(note);
         // By owner: the seal send runs in its work-target lane, not the feedback's lane.
         jdbc.update(

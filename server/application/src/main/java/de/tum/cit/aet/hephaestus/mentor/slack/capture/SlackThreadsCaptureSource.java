@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
@@ -24,10 +25,13 @@ public class SlackThreadsCaptureSource implements ContentSource {
     public static final String OUTPUT_KEY = OUTPUT_PREFIX + "slack_conversations.json";
 
     private final ThreadProjection projection;
+    private final SlackThreadRepository threads;
     private final ObjectMapper objectMapper;
 
-    public SlackThreadsCaptureSource(ThreadProjection projection, ObjectMapper objectMapper) {
+    public SlackThreadsCaptureSource(
+            ThreadProjection projection, SlackThreadRepository threads, ObjectMapper objectMapper) {
         this.projection = projection;
+        this.threads = threads;
         this.objectMapper = objectMapper;
     }
 
@@ -45,6 +49,12 @@ public class SlackThreadsCaptureSource implements ContentSource {
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = projection.buildPayload(request.workspaceId(), request.developerId());
+        payload.path("conversations")
+                .forEach(thread -> threads.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(
+                                request.workspaceId(),
+                                thread.path("channel").asString(),
+                                thread.path("threadTs").asString())
+                        .ifPresent(stored -> request.sources().chatThread(stored.getId(), OUTPUT_KEY)));
         try {
             files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
