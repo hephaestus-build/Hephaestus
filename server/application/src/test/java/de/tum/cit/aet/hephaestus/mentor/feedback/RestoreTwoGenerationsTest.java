@@ -42,7 +42,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         keepCopiesWithoutTheirOriginalSend(target, anchored);
         barrier(true);
         var id = enqueue(target, 1, "new-key");
-        var first = marker(target, deliveryKey(target, FeedbackSendAction.POST, 1), 1, "summary");
+        // Not the key of the first post: the prepared copy has that key, so the check would find the copy itself.
+        var first = marker(target, "lost", 1, "summary");
         String secondKey = deliveryKey(target, FeedbackSendAction.EDIT, 2);
         var second = marker(target, secondKey, 2, "summary");
         var note = marker(target, secondKey, 2, "line-1");
