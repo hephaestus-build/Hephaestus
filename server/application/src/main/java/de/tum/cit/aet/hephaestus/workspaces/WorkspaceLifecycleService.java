@@ -191,10 +191,6 @@ public class WorkspaceLifecycleService {
         Long workspaceId = workspace.getId();
         dataPurge.delete(workspaceId);
 
-        // Bulk deletion would leave these managed children queued for a second orphan-removal
-        // delete.
-        workspace.getRepositoriesToMonitor().clear();
-
         slugs.forgetEarlier(workspaceId);
         // Not a purge contributor: the erasure of an account runs those in a transaction that is bound to the person.
         stoppedRepositories.erase(workspaceId);

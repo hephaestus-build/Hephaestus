@@ -6,7 +6,6 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -133,8 +132,6 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                     return monitor;
                 })
                 .toList();
-        workspace.getRepositoriesToMonitor().addAll(monitors);
-        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         mirror(monitors);
         return workspace;
@@ -169,15 +166,15 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Test
     void erase_clearsThisWorkspacesMonitorsAndFlushesBeforeTheOrphanCheckReadsThem() {
-        Workspace workspace = workspaceWithMonitors("acme/alpha");
+        workspaceWithMonitors("acme/alpha");
+        var monitors = repositoryToMonitorRepository.findByWorkspaceId(WORKSPACE_ID);
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        assertThat(workspace.getRepositoriesToMonitor()).isEmpty();
-        // saveAndFlush, not save: a pending orphanRemoval DELETE is invisible to
-        // countForRepository.
-        InOrder order = inOrder(workspaceRepository, unusedRepositories);
-        order.verify(workspaceRepository).saveAndFlush(workspace);
+        // countForRepository is a native query that does not see a deletion that waits for the flush.
+        InOrder order = inOrder(repositoryToMonitorRepository, unusedRepositories);
+        order.verify(repositoryToMonitorRepository).deleteAll(monitors);
+        order.verify(repositoryToMonitorRepository).flush();
         order.verify(unusedRepositories).deleteIfUnused(101L);
     }
 
@@ -290,7 +287,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         assertThat(workspace.getOrganizationId()).isNull();
         // Flushed first, or the guard's COUNT still reads the stale link.
         InOrder order = inOrder(workspaceRepository);
-        order.verify(workspaceRepository, times(2)).saveAndFlush(workspace);
+        order.verify(workspaceRepository).saveAndFlush(workspace);
         order.verify(workspaceRepository).countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID);
     }
 

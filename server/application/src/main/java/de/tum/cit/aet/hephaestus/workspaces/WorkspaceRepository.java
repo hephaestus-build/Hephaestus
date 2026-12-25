@@ -155,8 +155,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
 
-    Optional<Workspace> findByRepositoriesToMonitor_NameWithOwner(String nameWithOwner);
-
     Optional<Workspace> findByOrganizationId(Long organizationId);
 
     /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */

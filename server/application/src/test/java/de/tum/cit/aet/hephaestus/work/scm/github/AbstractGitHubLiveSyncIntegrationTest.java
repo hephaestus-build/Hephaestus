@@ -193,10 +193,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         monitor.setNameWithOwner(fullName);
         monitor.setNativeId(fixtureService.getRepositoryInfo(fullName).databaseId());
         monitor.setWorkspace(workspace);
-        RepositoryToMonitor saved = repositoryToMonitorRepository.save(monitor);
-        workspace.getRepositoriesToMonitor().add(saved);
-        workspaceRepository.save(workspace);
-        return saved;
+        return repositoryToMonitorRepository.save(monitor);
     }
 
     protected RepositoryToMonitor registerRepositoryToMonitor(GitHubTestFixtureService.CreatedRepository repository) {

@@ -75,6 +75,9 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         lenient()
                 .when(workspaceScopeFilter.mayMonitor(any(Workspace.class), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
+        lenient()
+                .when(repositoryToMonitorRepository.findByWorkspaceId(anyLong()))
+                .thenAnswer(call -> List.of(monitor(workspace(call.getArgument(0)))));
     }
 
     private WorkspaceSyncTargetProvider scope(WorkspaceScopeFilter filter) {
@@ -108,13 +111,18 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         workspace.setWorkspaceSlug("workspace-" + id);
         workspace.setDisplayName("Workspace " + id);
         workspace.setAccountLogin("org-" + id);
+        return workspace;
+    }
+
+    /** The only repository that the workspace follows. */
+    private static RepositoryToMonitor monitor(Workspace workspace) {
+        long id = workspace.getId();
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(id);
         monitor.setId(id * 10);
         monitor.setNameWithOwner("org-" + id + "/repo");
         monitor.setWorkspace(workspace);
-        workspace.getRepositoriesToMonitor().add(monitor);
-        return workspace;
+        return monitor;
     }
 
     private static CredentialUnreadableException unreadable(IntegrationKind kind) {
@@ -187,8 +195,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     void shouldReturnNoSyncTargetsWhenWorkspaceHasNoActiveConnection() {
         Workspace unconnected = workspace(7);
         when(workspaceRepository.findById(7L)).thenReturn(Optional.of(unconnected));
-        when(repositoryToMonitorRepository.findById(70L))
-                .thenReturn(unconnected.getRepositoriesToMonitor().stream().findFirst());
+        when(repositoryToMonitorRepository.findById(70L)).thenReturn(Optional.of(monitor(unconnected)));
 
         assertThat(provider.getSyncTargetsForScope(7L)).isEmpty();
         assertThat(provider.findSyncTargetById(70L)).isEmpty();
@@ -201,8 +208,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         provider = new RepositorySyncTargets(scope(filter), sources);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
-        RepositoryToMonitor monitor =
-                nested.getRepositoriesToMonitor().iterator().next();
+        RepositoryToMonitor monitor = monitor(nested);
         monitor.setNameWithOwner("acme/platform/api");
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(nested));
         when(repositoryToMonitorRepository.findByWorkspaceId(9L)).thenReturn(List.of(monitor));
@@ -292,8 +298,6 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     void shouldThrowUnreadableCredentialWhenTargetsOfThatWorkspaceAreRequested() {
         Workspace workspace = workspace(5);
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace));
-        when(repositoryToMonitorRepository.findByWorkspaceId(5L))
-                .thenReturn(List.copyOf(workspace.getRepositoriesToMonitor()));
         when(sourceConnection.activeKind(5)).thenReturn(Optional.of(IntegrationKind.GITLAB));
         when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
         when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));

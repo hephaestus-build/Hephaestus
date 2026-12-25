@@ -430,9 +430,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/demo-repo");
         repository.setWorkspace(workspaceAlpha);
-        repository = repositoryToMonitorRepository.save(repository);
-        workspaceAlpha.getRepositoriesToMonitor().add(repository);
-        workspaceRepository.save(workspaceAlpha);
+        repositoryToMonitorRepository.save(repository);
 
         String[] alphaRepositories = webTestClient
                 .get()
@@ -628,9 +626,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
         repository.setWorkspace(workspace);
-        repository = repositoryToMonitorRepository.save(repository);
-        workspace.getRepositoriesToMonitor().add(repository);
-        workspaceRepository.save(workspace);
+        repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -1193,8 +1189,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspace(workspace);
-        monitor = repositoryToMonitorRepository.save(monitor);
-        workspace.getRepositoriesToMonitor().add(monitor);
+        repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 
         connectActivitySource(workspace, ensureGitLabProvider());

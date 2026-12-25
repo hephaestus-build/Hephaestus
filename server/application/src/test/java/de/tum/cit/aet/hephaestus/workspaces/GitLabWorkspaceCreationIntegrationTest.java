@@ -364,19 +364,32 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .exchange();
     }
 
-    /** The connection comes after the workspace row, so its failure must take the row back with it. */
+    /** The connection comes after the workspace row and its list, so its failure must take both back with it. */
     @Test
     void shouldKeepNothingWhenTheConnectionFailsAndCreateTheSameWorkspaceNextTime() {
         Consumer<HttpHeaders> caller = gitLabCaller("attach-failed");
         long connections = countConnections();
         // The connection reads its tool from the settings, after the workspace is stored.
         ConnectionConfig unusable = mock(ConnectionConfig.class);
-        when(unusable.kind()).thenThrow(new InvalidInputException("The connection fails"));
-        doReturn(new Answer.Confirmed(unusable, new TokenCheck.Account("my-group", AccountType.ORG), List.of()))
+        List<Long> followers = new ArrayList<>();
+        when(unusable.kind()).thenAnswer(call -> {
+            followers.addAll(repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner("attach-failed/five"));
+            throw new InvalidInputException("The connection fails");
+        });
+        doReturn(new Answer.Confirmed(
+                        unusable,
+                        new TokenCheck.Account("my-group", AccountType.ORG),
+                        List.of(new TokenCheck.Repository(5L, "attach-failed/five"))))
                 .when(fixtureGitLabGroups)
                 .check(any());
-
-        postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
+        webTestClient
+                .post()
+                .uri("/workspaces")
+                .headers(caller)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(selecting(
+                        "gitlab-attach-failed", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of(5L)))
+                .exchange()
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
@@ -384,6 +397,11 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
                 .isEmpty();
         assertThat(countConnections()).isEqualTo(connections);
+        assertThat(followers)
+                .as("the list was written before the connection failed")
+                .hasSize(1);
+        assertThat(repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner("attach-failed/five"))
+                .isEmpty();
 
         doAnswer(GitLabWorkspaceCreationIntegrationTest::confirmedGroup)
                 .when(fixtureGitLabGroups)
@@ -800,6 +818,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(tokenOf(source)).isEqualTo(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.
         assertThat(persisted.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.id()))
+                .isEmpty();
         User instanceActor = userRepository
                 .findByLoginAndProviderId("conversation", persistedId(instance.getId()))
                 .orElseThrow();

@@ -36,7 +36,7 @@ public interface RepositorySyncScope {
 
     Optional<Workspace> syncScope(Long workspaceId, IntegrationKind kind);
 
-    /** The workspace's monitors that the scope filter allows, read from the loaded workspace. */
+    /** The workspace's monitors that the scope filter allows. */
     List<RepositoryToMonitor> allowedMonitors(Workspace workspace);
 
     void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);

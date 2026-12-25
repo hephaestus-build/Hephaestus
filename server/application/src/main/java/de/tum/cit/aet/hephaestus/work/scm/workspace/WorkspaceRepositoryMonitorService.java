@@ -147,7 +147,7 @@ public class WorkspaceRepositoryMonitorService {
     public List<String> getMonitoredRepositories(String slug) {
         Workspace workspace = requireWorkspace(slug);
         log.debug("Retrieved monitored repositories: workspaceId={}", workspace.getId());
-        return workspace.getRepositoriesToMonitor().stream()
+        return monitors.monitors(workspace.getId()).stream()
                 .map(RepositoryToMonitor::getNameWithOwner)
                 .toList();
     }
@@ -157,7 +157,7 @@ public class WorkspaceRepositoryMonitorService {
         String slug = requireSlug(workspaceContext);
         Workspace workspace = requireWorkspace(slug);
         log.debug("Retrieved monitored repositories: workspaceId={}", workspace.getId());
-        return workspace.getRepositoriesToMonitor().stream()
+        return monitors.monitors(workspace.getId()).stream()
                 .map(RepositoryToMonitor::getNameWithOwner)
                 .toList();
     }

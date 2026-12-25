@@ -5,18 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 
 @Tag("unit")
 class WorkspaceContextResolverAdapterTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
-    private final WorkspaceContextResolverAdapter resolver = new WorkspaceContextResolverAdapter(workspaces);
+    private final RepositoryToMonitorRepository monitors = mock(RepositoryToMonitorRepository.class);
+    private final WorkspaceContextResolverAdapter resolver = new WorkspaceContextResolverAdapter(workspaces, monitors);
 
     @Test
     void shouldUseTheDispatchWorkspaceForOrganizationAndRepositoryLookups() {
@@ -33,8 +37,7 @@ class WorkspaceContextResolverAdapterTest {
         var workspace = new Workspace();
         workspace.setId(99L);
         when(workspaces.findByAccountLoginIgnoreCase("shared")).thenReturn(Optional.of(workspace));
-        when(workspaces.findByRepositoriesToMonitor_NameWithOwner("shared/repository"))
-                .thenReturn(Optional.of(workspace));
+        when(monitors.findWorkspaceIdsByNameWithOwner("shared/repository")).thenReturn(List.of(99L));
         new IntegrationDispatchScope(42L).call(() -> {
             new IntegrationDispatchScope(null).call(() -> {
                 assertThat(resolver.findScopeIdByOrgLogin("shared")).isEmpty();
@@ -45,6 +48,18 @@ class WorkspaceContextResolverAdapterTest {
             assertThat(resolver.findScopeIdByOrgLogin("shared")).contains(42L);
             return null;
         });
+    }
+
+    @Test
+    void shouldFindTheOnlyWorkspaceThatFollowsARepositoryAndChooseNoneOfSeveral() {
+        when(monitors.findWorkspaceIdsByNameWithOwner("acme/none")).thenReturn(List.of());
+        when(monitors.findWorkspaceIdsByNameWithOwner("acme/one")).thenReturn(List.of(99L));
+        when(monitors.findWorkspaceIdsByNameWithOwner("acme/shared")).thenReturn(List.of(42L, 99L));
+
+        assertThat(resolver.findScopeIdByRepositoryName("acme/none")).isEmpty();
+        assertThat(resolver.findScopeIdByRepositoryName("acme/one")).contains(99L);
+        assertThatThrownBy(() -> resolver.findScopeIdByRepositoryName("acme/shared"))
+                .isInstanceOf(IncorrectResultSizeDataAccessException.class);
     }
 
     @Test

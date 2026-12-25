@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -32,8 +33,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
@@ -44,7 +43,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceMembershipsAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
@@ -61,6 +59,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -85,7 +84,7 @@ class WorkspaceProvisioningServiceTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositories followed;
 
     @Mock
     private WorkspaceService workspaceService;
@@ -138,8 +137,7 @@ class WorkspaceProvisioningServiceTest {
         return new WorkspaceProvisioningService(
                 workspaceProperties,
                 roots(),
-                roots(),
-                monitors(),
+                followed,
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
@@ -202,8 +200,7 @@ class WorkspaceProvisioningServiceTest {
     private void gitHubConfirms() {
         when(firstSource.confirm(
                         new FirstSource.Request(IntegrationKind.GITHUB, "aet-org", null, null, "pat-token", null)))
-                .thenReturn(new FirstSource.Confirmed(
-                        "https://github.com", "aet-org", AccountType.ORG, null, List.of(), connection));
+                .thenReturn(new FirstSource.Confirmed("https://github.com", "aet-org", AccountType.ORG, connection));
     }
 
     @Test
@@ -241,8 +238,6 @@ class WorkspaceProvisioningServiceTest {
                 .thenReturn(Optional.empty());
         when(workspaceService.createWorkspace(anyString(), anyString(), anyString(), any(AccountType.class), anyLong()))
                 .thenReturn(workspace);
-        when(workspaceRepository.save(any(Workspace.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(workspaceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
         when(userRepository.findByLoginAndProviderId("aet-org", 100L)).thenReturn(Optional.of(owner));
         when(userRepository.findByLogin("admin")).thenReturn(Optional.of(admin));
 
@@ -281,13 +276,12 @@ class WorkspaceProvisioningServiceTest {
         when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(false);
         when(workspaceService.createWorkspace(anyString(), anyString(), anyString(), any(AccountType.class), anyLong()))
                 .thenReturn(workspace);
-        when(workspaceRepository.save(any(Workspace.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(workspaceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
 
         provisioningService.bootstrapDefaultPatWorkspace();
 
-        verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
-        assertThat(workspace.getRepositoriesToMonitor()).isEmpty();
+        ArgumentCaptor<List<FirstSource.Repository>> first = ArgumentCaptor.captor();
+        verify(followed).followFirst(eq(1L), eq(false), first.capture());
+        assertThat(first.getValue()).isEmpty();
     }
 
     @Test
@@ -314,8 +308,6 @@ class WorkspaceProvisioningServiceTest {
         when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(false);
         when(workspaceService.createWorkspace(anyString(), anyString(), anyString(), any(AccountType.class), anyLong()))
                 .thenReturn(workspace);
-        when(workspaceRepository.save(any(Workspace.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(workspaceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
         when(userRepository.findByLoginAndProviderId("aet-org", 100L)).thenReturn(Optional.of(owner));
         when(userRepository.findByLogin("admin")).thenReturn(Optional.empty());
 
@@ -398,8 +390,7 @@ class WorkspaceProvisioningServiceTest {
         provisioningService = new WorkspaceProvisioningService(
                 workspaceProperties,
                 roots(),
-                roots(),
-                monitors(),
+                followed,
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
@@ -517,8 +508,7 @@ class WorkspaceProvisioningServiceTest {
         when(gitLab.confirm(gitLabRequest(group))).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
-            return new FirstSource.Confirmed(
-                    GITLAB, group, AccountType.ORG, RepositorySelection.ALL, List.of(), id -> {});
+            return new FirstSource.Confirmed(GITLAB, group, AccountType.ORG, id -> {});
         });
         Workspace created = new Workspace();
         created.setId(91L);
@@ -543,8 +533,7 @@ class WorkspaceProvisioningServiceTest {
         return new WorkspaceProvisioningService(
                 settings,
                 roots(),
-                roots(),
-                monitors(),
+                followed,
                 workspaceService,
                 workspaceSlugs,
                 userRepository,
@@ -580,10 +569,6 @@ class WorkspaceProvisioningServiceTest {
 
     private WorkspaceRootsAdapter roots() {
         return new WorkspaceRootsAdapter(workspaceRepository, workspaceMembershipService);
-    }
-
-    private WorkspaceRepositoryMonitorsAdapter monitors() {
-        return new WorkspaceRepositoryMonitorsAdapter(repositoryToMonitorRepository, workspaceRepository);
     }
 
     private WorkspaceMembershipsAdapter memberships() {

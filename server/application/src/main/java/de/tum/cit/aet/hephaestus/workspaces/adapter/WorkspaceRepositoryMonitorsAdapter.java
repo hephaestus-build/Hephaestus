@@ -14,7 +14,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -128,11 +127,7 @@ public class WorkspaceRepositoryMonitorsAdapter
                 .findById(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         monitor.setWorkspace(workspace);
-        var saved = monitors.saveAndFlush(monitor);
-        // A monitor set that this transaction already loaded would miss the new row until it is read again.
-        if (Hibernate.isInitialized(workspace.getRepositoriesToMonitor()))
-            workspace.getRepositoriesToMonitor().add(saved);
-        return saved;
+        return monitors.saveAndFlush(monitor);
     }
 
     @Override
@@ -149,17 +144,16 @@ public class WorkspaceRepositoryMonitorsAdapter
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void remove(long workspaceId, long monitorId) {
-        var workspace = workspaces.findById(workspaceId).orElseThrow();
-        // The monitor set's orphan removal deletes the row.
-        workspace.getRepositoriesToMonitor().removeIf(monitor -> monitor.getId() == monitorId);
-        workspaces.saveAndFlush(workspace);
+        monitors.deleteAll(monitors.findByWorkspaceId(workspaceId).stream()
+                .filter(monitor -> monitor.getId() == monitorId)
+                .toList());
+        monitors.flush();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clear(long workspaceId) {
-        var workspace = workspaces.findById(workspaceId).orElseThrow();
-        workspace.getRepositoriesToMonitor().clear();
-        workspaces.saveAndFlush(workspace);
+        monitors.deleteAll(monitors.findByWorkspaceId(workspaceId));
+        monitors.flush();
     }
 }

@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -92,18 +90,13 @@ public interface FirstSource {
      * A source that the tool confirmed.
      *
      * @param account the login or path of the account
-     * @param selection what the workspace follows, or {@code null} if the tool knows no such choice
-     * @param repositories the chosen repositories, empty if the workspace follows its whole account
      * @param connection connects a workspace to exactly what the tool confirmed
      */
-    record Confirmed(
-            String serverUrl,
-            String account,
-            AccountType accountType,
-            @Nullable RepositorySelection selection,
-            List<Repository> repositories,
-            Attachment connection) {
-        /** Connects the new workspace, in the transaction that creates it. It asks the tool nothing. */
+    record Confirmed(String serverUrl, String account, AccountType accountType, Attachment connection) {
+        /**
+         * Connects the new workspace and stores which repositories it follows, in the transaction that creates it. It
+         * asks the tool nothing.
+         */
         public void attach(long workspaceId) {
             connection.attach(workspaceId);
         }

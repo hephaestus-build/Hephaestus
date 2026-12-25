@@ -525,14 +525,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private void removeMonitor(Long syncTargetId, boolean releasingScope) {
-        // The workspace's monitor set removes orphans. A monitor deleted while a loaded set still holds it would be
-        // persisted again at flush, so it is removed from that set as well.
         repositoryToMonitorRepository.findById(syncTargetId).ifPresent(monitor -> {
             Workspace workspace = monitor.getWorkspace();
             List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(syncTargetId);
-            if (workspace != null) {
-                workspace.getRepositoriesToMonitor().remove(monitor);
-            }
             repositoryToMonitorRepository.delete(monitor);
             repositoryToMonitorRepository.flush();
             if (workspace != null) {
@@ -767,7 +762,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     public List<RepositoryToMonitor> allowedMonitors(Workspace workspace) {
         // Filter repositories by workspace scope
-        return workspace.getRepositoriesToMonitor().stream()
+        return repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()).stream()
                 .filter(allowedIn(workspace))
                 .toList();
     }
