@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -133,6 +134,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.nio.charset.StandardCharsets;
@@ -649,7 +651,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("narrowed-before", Instant.now(), 0);
         // A sandbox reads only once its attempt's execution started; the claim bound the review's items to its job.
         UUID reviewId = jobRepository.findById(jobId).orElseThrow().getReviewId();
-        jdbc.update("UPDATE review_job SET execution_started_at = now() WHERE id = ?", jobId);
+        jdbc.update(
+                "UPDATE review_job SET execution_started_at = now(), output = '{\"rawOutput\": \"{}\"}',"
+                        + " measured_status = 'FAILED', measured_error = 'An earlier error.' WHERE id = ?",
+                jobId);
         jdbc.update("UPDATE review_item SET job_id=? WHERE review_id=?", jobId, reviewId);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
@@ -680,9 +685,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(ended.getOutput()).isNotNull();
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo("AUTHORITY_CHANGED");
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.AUTHORITY_CHANGED);
+        assertThat(ended.getOutput()).as("the outcome replaces the report").isNull();
+        assertThat(ended.getMeasuredStatus()).isNull();
+        assertThat(ended.getMeasuredError()).isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT state||'/'||stop_reason FROM agent_run WHERE id=?", String.class, fence.runId()))
                 .isEqualTo("ENDED/AUTHORITY_CHANGED");
@@ -776,6 +782,23 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
                 .isEqualTo(practicesOff ? "CANCELLED/PRACTICES_DISABLED" : "CANCELLED/AUTHORITY_CHANGED");
+    }
+
+    /** The workspace's rule on team work names no person, so the job may say it. */
+    @Test
+    void shouldStoreThatTheTeamMentorIsOffWhenARunIsRefusedForIt() {
+        UUID jobId = runningJobOwnedBy("team-ai-off", Instant.now(), 0);
+        ReviewJob running = jobRepository.findById(jobId).orElseThrow();
+        var run = new AgentRunRef(requireNonNull(running.getRunId()), workspace.getId());
+
+        transactionTemplate.executeWithoutResult(status -> {
+            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.TEAM_AI_OFF);
+            RuntimeJobTestData.agree(jdbc, jobId);
+        });
+
+        ReviewJob refused = jobRepository.findById(jobId).orElseThrow();
+        assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.TEAM_AI_NOT_PERMITTED);
     }
 
     /**
@@ -1301,6 +1324,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
         keepOriginalInputs(jobId, attempt, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         spentBeforeItWasLost(jobId, 2);
+        jdbc.update(
+                "UPDATE review_job SET outcome = 'WORKSPACE_REFUSED', measured_status = 'FAILED',"
+                        + " measured_error = 'An earlier error.' WHERE id = ?",
+                jobId);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
 
         assertThat(results()
@@ -1308,6 +1335,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ReviewJobStatus.TIMED_OUT);
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getOutput()).as("the attempt's own report").isNotNull();
+        assertThat(ended.getOutcome())
+                .as("an earlier outcome goes with the output")
+                .isNull();
+        assertThat(ended.getMeasuredStatus()).isNull();
+        assertThat(ended.getMeasuredError()).isNull();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
         assertThat(ended.getAttempt()).isEqualTo(attempt);
         assertThat(ended.getErrorMessage()).isEqualTo("The container timed out.");

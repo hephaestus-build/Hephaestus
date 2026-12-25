@@ -67,7 +67,7 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
-| Capture and output of a review job | 14 days after the job ends. A job that waits for delivery keeps them. | `hephaestus.agent.payload-retention` | A server job every 6 hours |
+| Capture and output of a review job, why the job ended, and how its measurement ended with the error | 14 days after the job ends. A job that waits for delivery keeps them. The job's own error message can repeat the error and stays with the row. | `hephaestus.agent.payload-retention` | A server job every 6 hours |
 | Review job rows, with their script runs | 90 days after the job ends | `hephaestus.agent.row-retention` | The same job |
 | Original review inputs and composition tool trace | Until their one-day expiry. An ended job deletes inputs with no pending delivery or tool trace. When a team project's version ends, the hourly job for its review results deletes the inputs earlier. | None | The same job |
 | Work-place copy of a pull or merge request review | Two hours after the review's seal, or earlier when the review's inputs expire | None | The same job |

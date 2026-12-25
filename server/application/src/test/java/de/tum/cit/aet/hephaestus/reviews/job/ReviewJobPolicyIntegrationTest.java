@@ -860,8 +860,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE.name());
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
         assertThat(ended.getAdmissionDigest())
                 .as("it admitted nothing about the work")
                 .isNull();
@@ -1063,8 +1062,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var ended = jobs.findById(claim.job().getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE.name());
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
         assertThat(ended.getAdmissionDigest()).as("its admitted results stay").isNotNull();
         assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
         assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
@@ -1146,7 +1144,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var refused = jobs.findById(job.getId()).orElseThrow();
         assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         var output = Objects.requireNonNull(refused.getOutput());
-        assertThat(output.path("outcome").asString()).isEqualTo(RefusalOutcome.WORKSPACE_REFUSED.name());
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.WORKSPACE_REFUSED);
+        assertThat(output.has("outcome")).isFalse();
         assertThat(output.path("reasonCode").asString()).isEqualTo("WORKSPACE_BUDGET_EXCEEDED");
         assertThat(refused.getCapture() == null
                         || refused.getCapture().path("preparationFailure").isMissingNode())

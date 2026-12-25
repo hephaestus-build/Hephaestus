@@ -244,9 +244,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         job.setExitCode(1);
-        var output = new JsonMapper().createObjectNode();
-        output.putObject(ReviewJobTerminal.MEASURED).put("status", ReviewJobStatus.FAILED.name());
-        job.setOutput(output);
+        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.FAILED, null);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -264,7 +262,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "COMPOSITION_UNCONFIRMED"));
+        job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -347,7 +345,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -372,7 +370,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -396,7 +394,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", refused.name()));
+        job.dropReport(RefusalOutcome.valueOf(refused.name()));
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -422,7 +420,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", refused.name()));
+        job.dropReport(RefusalOutcome.valueOf(refused.name()));
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -478,10 +476,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
      */
     @ParameterizedTest
     @CsvSource({"INSUFFICIENT_EVIDENCE,READINESS_REFUSED", "WORKSPACE_REFUSED,EVIDENCE_TOO_LARGE"})
-    void capturedRefusalClosesAsNotReviewedWithItsOwnReason(String outcome, ReviewStopReason reason) {
+    void capturedRefusalClosesAsNotReviewedWithItsOwnReason(RefusalOutcome outcome, ReviewStopReason reason) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
+        job.dropReport(outcome);
         service(job, ReviewKind.ITEM).tick();
         verify(members)
                 .fail(
@@ -555,9 +553,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        var output = new JsonMapper().createObjectNode();
-        output.putObject(ReviewJobTerminal.MEASURED).put("status", ReviewJobStatus.TIMED_OUT.name());
-        job.setOutput(output);
+        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.TIMED_OUT, null);
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim")
                 .putObject("snapshot")
@@ -587,7 +583,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
         job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
 
         service(job, ReviewKind.ITEM).tick();
@@ -717,12 +713,15 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"COMPLETED,,COMPLETE,", "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"})
     void shouldNotRelabelADeliveredReviewWhenTheTeamAiRuleChangesAfterwards(
-            ReviewJobStatus ended, @Nullable String outcome, ReviewStatus status, @Nullable ReviewStopReason reason) {
+            ReviewJobStatus ended,
+            @Nullable RefusalOutcome outcome,
+            ReviewStatus status,
+            @Nullable ReviewStopReason reason) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ended);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("delivered");
-        if (outcome != null) job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
+        if (outcome != null) job.dropReport(outcome);
         var capture = new JsonMapper().createObjectNode();
         keptResult(capture);
         job.setCapture(capture);
