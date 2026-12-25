@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +36,8 @@ class EvidenceAdapter implements Evidence {
     private final IdentityProviderLookup providers;
 
     /** Work in a source-control repository that the workspace monitors now. */
-    private record Monitored(Issue work, Repository repository, IntegrationKind provider, String serverUrl) {
+    private record Monitored(
+            ItemRef item, Issue work, Repository repository, IntegrationKind provider, String serverUrl) {
         String number() {
             return ScmItemAccess.nativeNumber(
                     provider, work instanceof PullRequest ? "pull request" : "issue", work.getNumber());
@@ -53,39 +55,39 @@ class EvidenceAdapter implements Evidence {
     }
 
     @Override
-    public Optional<Place> place(ItemRef item, ItemVersion version) {
-        try {
-            return monitored(items.require(item))
-                    .map(found -> new Place(
-                            found.provider(),
-                            found.serverUrl(),
-                            found.subject(),
-                            found.work().getNativeId(),
-                            version.baseVersion(),
-                            ScmVersion.parse(version)
-                                    .map(ScmVersion.Parsed::head)
-                                    .orElse(null)));
-        } catch (ItemCaptureException unavailable) {
-            return Optional.empty();
-        }
+    public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
+        return monitored(workspaceId, itemId)
+                .map(found -> new Place(
+                        found.provider().name(),
+                        found.serverUrl(),
+                        found.subject(),
+                        found.work().getNativeId(),
+                        baseVersion,
+                        ScmVersion.parse(new ItemVersion(version, baseVersion))
+                                .map(ScmVersion.Parsed::head)
+                                .orElse(null)));
     }
 
     @Override
     public Optional<Work> work(long workspaceId, long itemId) {
+        return monitored(workspaceId, itemId).map(found -> {
+            var item = found.item();
+            var author = found.work().getAuthor();
+            return new Work(
+                    found.target(),
+                    found.serverUrl(),
+                    found.repository().getNameWithOwner(),
+                    item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                            ? Objects.requireNonNull(item.parentId())
+                            : item.itemId(),
+                    author == null ? null : author.getId(),
+                    found.work().getCreatedAt());
+        });
+    }
+
+    private Optional<Monitored> monitored(long workspaceId, long itemId) {
         try {
-            return items.find(workspaceId, itemId)
-                    .flatMap(item -> monitored(item).map(found -> {
-                        var author = found.work().getAuthor();
-                        return new Work(
-                                found.target(),
-                                found.serverUrl(),
-                                found.repository().getNameWithOwner(),
-                                item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                                        ? Objects.requireNonNull(item.parentId())
-                                        : item.itemId(),
-                                author == null ? null : author.getId(),
-                                found.work().getCreatedAt());
-                    }));
+            return items.find(workspaceId, itemId).flatMap(this::monitored);
         } catch (ItemCaptureException unavailable) {
             return Optional.empty();
         }
@@ -99,7 +101,7 @@ class EvidenceAdapter implements Evidence {
         return providers.findById(repository.getProviderId()).flatMap(instance -> {
             var provider = IntegrationKind.of(instance.type());
             return provider != null && provider.family() == IntegrationFamily.SCM
-                    ? Optional.of(new Monitored(work, repository, provider, instance.serverUrl()))
+                    ? Optional.of(new Monitored(item, work, repository, provider, instance.serverUrl()))
                     : Optional.empty();
         });
     }

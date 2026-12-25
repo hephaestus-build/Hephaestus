@@ -60,6 +60,7 @@ class FeedbackOwnCopyEditorTest {
     private final FeedbackCopyReader reader = mock(FeedbackCopyReader.class);
     private final LineNoteWriter writer = mock(LineNoteWriter.class);
     private final FeedbackTarget target = mock(FeedbackTarget.class);
+    private final WorkspaceConnectionRef integration = mock(WorkspaceConnectionRef.class);
     private final UUID previous = UUID.randomUUID();
     private final UUID edit = UUID.randomUUID();
     private final FeedbackTargetResolver targets = FeedbackTargetResolverMocks.unmoved();
@@ -82,7 +83,6 @@ class FeedbackOwnCopyEditorTest {
 
     @BeforeEach
     void setUp() {
-        var integration = mock(WorkspaceConnectionRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITLAB);
         when(target.integration()).thenReturn(integration);
         when(reader.kind()).thenReturn(IntegrationKind.GITLAB);
@@ -167,6 +167,7 @@ class FeedbackOwnCopyEditorTest {
     void shouldEditANoteAtThePlaceThatWorkKnowsAfterTheRead() {
         first = note(edit, 1, FeedbackCopyState.POSTED);
         var renamed = mock(FeedbackTarget.class);
+        when(renamed.integration()).thenReturn(integration);
         when(targets.current(target)).thenReturn(target, renamed);
         when(writer.editOwn(eq(renamed), anyList()))
                 .thenReturn(List.of(new CopyUpdateReceipt(

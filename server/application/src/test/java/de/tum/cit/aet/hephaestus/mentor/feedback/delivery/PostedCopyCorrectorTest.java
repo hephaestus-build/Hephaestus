@@ -210,7 +210,8 @@ class PostedCopyCorrectorTest {
         when(writer.updateSummary(any(), any(), any())).thenAnswer(call -> {
             SummaryHandle note = call.getArgument(1);
             places.put(note, call.getArgument(0));
-            return new CopyUpdateReceipt(first, CopyUpdateKind.EDITED, "note", null, null);
+            SummaryContent content = call.getArgument(2);
+            return new CopyUpdateReceipt(content.copyId(), CopyUpdateKind.EDITED, note.externalRef(), null, null);
         });
 
         new PostedCopyCorrector(

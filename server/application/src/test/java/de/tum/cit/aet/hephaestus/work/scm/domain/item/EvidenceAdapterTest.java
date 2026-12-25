@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -69,11 +67,9 @@ class EvidenceAdapterTest extends BaseUnitTest {
     void shouldNameTheWorkAsItsProviderDoesWithTheCommitsOfTheVersion(
             IdentityProviderType type, boolean pullRequest, String subject, String target) {
         provider(type);
-        var item = stored(pullRequest);
+        stored(pullRequest);
 
-        assertThat(evidence.place(item, VERSION))
-                .contains(new Evidence.Place(
-                        requireNonNull(IntegrationKind.of(type)), SERVER, subject, 8720, BASE, HEAD));
+        assertThat(place(VERSION)).contains(new Evidence.Place(type.name(), SERVER, subject, 8720, BASE, HEAD));
         assertThat(evidence.work(WORKSPACE, ITEM))
                 .contains(new Evidence.Work(target, SERVER, "group/project", ITEM, null, Instant.EPOCH));
     }
@@ -81,11 +77,11 @@ class EvidenceAdapterTest extends BaseUnitTest {
     @Test
     void shouldKeepTheTargetAndGiveTheNewPathWhenTheRepositoryWasRenamed() {
         provider(IdentityProviderType.GITLAB);
-        var item = stored(true);
+        stored(true);
         var before = evidence.work(WORKSPACE, ITEM).orElseThrow();
         repository.setNameWithOwner("group/renamed");
 
-        assertThat(evidence.place(item, VERSION).orElseThrow().subject()).isEqualTo("group/renamed!23");
+        assertThat(place(VERSION).orElseThrow().subject()).isEqualTo("group/renamed!23");
         assertThat(evidence.work(WORKSPACE, ITEM)).hasValueSatisfying(now -> {
             assertThat(now.path()).isEqualTo("group/renamed");
             assertThat(now.target()).isEqualTo(before.target());
@@ -95,12 +91,12 @@ class EvidenceAdapterTest extends BaseUnitTest {
     @Test
     void shouldGiveTheWorkWithoutCommitsWhenTheVersionNamesNone() {
         provider(IdentityProviderType.GITHUB);
+        stored(false);
 
-        assertThat(evidence.place(stored(false), new ItemVersion("scm.issue:v1:digest", null)))
-                .hasValueSatisfying(place -> {
-                    assertThat(place.base()).isNull();
-                    assertThat(place.head()).isNull();
-                });
+        assertThat(place(new ItemVersion("scm.issue:v1:digest", null))).hasValueSatisfying(place -> {
+            assertThat(place.base()).isNull();
+            assertThat(place.head()).isNull();
+        });
     }
 
     @Test
@@ -116,9 +112,9 @@ class EvidenceAdapterTest extends BaseUnitTest {
                 .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null, null))
                 .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK + 5, null, null));
 
-        assertThat(evidence.place(item, VERSION).orElseThrow().subject()).isEqualTo("group/project!23");
+        assertThat(place(VERSION).orElseThrow().subject()).isEqualTo("group/project!23");
         assertThat(evidence.work(WORKSPACE, ITEM).orElseThrow().itemId()).isEqualTo(PARENT);
-        assertThat(evidence.place(item, VERSION)).isEmpty();
+        assertThat(place(VERSION)).isEmpty();
     }
 
     private enum Obstacle {
@@ -134,11 +130,10 @@ class EvidenceAdapterTest extends BaseUnitTest {
     @EnumSource(Obstacle.class)
     void shouldGiveNoPlaceWhenTheWorkspaceCannotReachTheWork(Obstacle obstacle) {
         provider(obstacle == Obstacle.NO_SOURCE_CONTROL ? IdentityProviderType.SLACK : IdentityProviderType.GITHUB);
-        var item = stored(false);
+        stored(false);
         switch (obstacle) {
             case NOT_VISIBLE -> {
                 var refused = new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Not in this workspace");
-                when(items.require(item)).thenThrow(refused);
                 when(items.find(WORKSPACE, ITEM)).thenThrow(refused);
             }
             case NOT_STORED ->
@@ -157,8 +152,12 @@ class EvidenceAdapterTest extends BaseUnitTest {
             case NO_SOURCE_CONTROL -> {}
         }
 
-        assertThat(evidence.place(item, VERSION)).isEmpty();
+        assertThat(place(VERSION)).isEmpty();
         assertThat(evidence.work(WORKSPACE, ITEM)).isEmpty();
+    }
+
+    private Optional<Evidence.Place> place(ItemVersion version) {
+        return evidence.place(WORKSPACE, ITEM, version.value(), version.baseVersion());
     }
 
     private void provider(IdentityProviderType type) {
@@ -166,14 +165,15 @@ class EvidenceAdapterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(PROVIDER, type, SERVER)));
     }
 
-    private ItemRef stored(boolean pullRequest) {
+    private void stored(boolean pullRequest) {
         if (pullRequest) {
             when(pullRequests.findByIdWithAuthorAndRepository(WORK))
                     .thenReturn(Optional.of((PullRequest) work(new PullRequest())));
-            return item(ScmItemEvents.PULL_REQUEST, WORK);
+            item(ScmItemEvents.PULL_REQUEST, WORK);
+        } else {
+            when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(work(new Issue())));
+            item(ScmItemEvents.ISSUE, WORK);
         }
-        when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(work(new Issue())));
-        return item(ScmItemEvents.ISSUE, WORK);
     }
 
     private Issue work(Issue work) {
@@ -191,7 +191,6 @@ class EvidenceAdapterTest extends BaseUnitTest {
 
     private ItemRef item(ItemKind kind, long sourceId) {
         var item = new ItemRef(WORKSPACE, ITEM, kind, sourceId, PARENT, null);
-        when(items.require(item)).thenReturn(item);
         when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(item));
         return item;
     }

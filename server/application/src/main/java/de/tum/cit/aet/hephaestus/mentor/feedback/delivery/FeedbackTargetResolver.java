@@ -39,8 +39,11 @@ public class FeedbackTargetResolver {
      * provider: in between, the repository can get a new path, or the workspace can stop monitoring it.
      */
     public FeedbackTarget current(FeedbackTarget target) {
-        return target.at(evidence.place(target.item(), target.version())
-                .filter(place -> place.provider() == target.integration().kind())
+        var item = target.item();
+        var version = target.version();
+        return target.at(evidence.place(item.workspaceId(), item.itemId(), version.value(), version.baseVersion())
+                .filter(place ->
+                        place.provider().equals(target.integration().kind().name()))
                 .map(place -> new FeedbackTarget.Place(
                         place.serverUrl(), place.subject(), place.nativeId(), place.base(), place.head()))
                 .orElse(null));

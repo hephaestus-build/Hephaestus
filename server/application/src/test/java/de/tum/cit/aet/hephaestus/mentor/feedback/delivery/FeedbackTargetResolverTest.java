@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -142,17 +139,15 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         var target = resolver.resolve(feedback);
 
         if (otherProvider) placedAt("group/project#42", IntegrationKind.GITHUB);
-        else when(evidence.place(any(), any())).thenReturn(Optional.empty());
+        else when(evidence.place(1, 2, "v1", null)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> resolver.current(target).reachable()).isInstanceOf(FeedbackNotSentException.class);
     }
 
     private void placedAt(String subject, IntegrationKind provider) {
-        when(evidence.place(
-                        argThat(item -> item.workspaceId() == 1L && item.itemId() == 2L),
-                        eq(new ItemVersion("v1", null))))
-                .thenReturn(
-                        Optional.of(new Evidence.Place(provider, "https://gitlab.com", subject, 42L, "base", "head")));
+        when(evidence.place(1, 2, "v1", null))
+                .thenReturn(Optional.of(
+                        new Evidence.Place(provider.name(), "https://gitlab.com", subject, 42L, "base", "head")));
     }
 
     private void command(long itemId, String kind) {
