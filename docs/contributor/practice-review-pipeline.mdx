@@ -2865,7 +2865,7 @@ Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native 
 It exempts only the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 
-A version that `PracticeVersionService.tryOut` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
+A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
 Activation starts a draft in feedback mode Off. Deleting a draft deletes its trials first: they are all that refer to it.
 
 ### Trial runs

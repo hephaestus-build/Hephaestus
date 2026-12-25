@@ -124,12 +124,12 @@ public class PracticeVersionService {
     }
 
     /**
-     * A version of the practice with this definition to try, beside its current one (ADR 0118 decision 7): the current
+     * A version of the practice with this definition, saved beside its current one (ADR 0118 decision 7): the current
      * version or a proposed one when either has the same definition, whatever accepted pin it was stored with, which
      * brings a dismissed one back; otherwise a new proposed version that never becomes current.
      */
     @Transactional
-    public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
+    public PracticeVersion propose(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));

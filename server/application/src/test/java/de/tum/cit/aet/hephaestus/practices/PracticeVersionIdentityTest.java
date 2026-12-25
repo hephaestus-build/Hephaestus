@@ -58,13 +58,13 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         when(versions.saveAndFlush(any(PracticeVersion.class))).thenAnswer(call -> call.getArgument(0));
 
         var appended = service.append(practice, edited, null);
-        var tried = service.tryOut(practice, original, null);
+        var proposed = service.propose(practice, original, null);
 
         assertThat(appended.getIdentityKey()).isEqualTo(KEY);
         assertThat(appended.getComparabilityClass()).isEqualTo(EDITED).isNotEqualTo(OLD);
         // A trial of the earlier judgement beside the edited version has the earlier class.
-        assertThat(tried.getIdentityKey()).isEqualTo(KEY);
-        assertThat(tried.getComparabilityClass()).isEqualTo(OLD);
+        assertThat(proposed.getIdentityKey()).isEqualTo(KEY);
+        assertThat(proposed.getComparabilityClass()).isEqualTo(OLD);
     }
 
     /** A question that was stored with a space differs from its definition until one new version holds it. */
@@ -82,15 +82,15 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         when(versions.saveAndFlush(any(PracticeVersion.class))).thenAnswer(call -> call.getArgument(0));
 
         assertThat(service.definitionOf(practice.getCurrentVersion())).isEqualTo(definition);
-        var tried = service.tryOut(practice, definition, null);
-        ReflectionTestUtils.setField(tried, "id", 9L);
+        var proposed = service.propose(practice, definition, null);
+        ReflectionTestUtils.setField(proposed, "id", 9L);
         when(versions.findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(41L, practice.getId()))
-                .thenReturn(List.of(tried));
-        assertThat(service.tryOut(practice, definition, null)).isSameAs(tried);
+                .thenReturn(List.of(proposed));
+        assertThat(service.propose(practice, definition, null)).isSameAs(proposed);
 
         var appended = service.append(practice, definition, null);
 
-        assertThat(service.tryOut(practice, definition, null)).isSameAs(appended);
+        assertThat(service.propose(practice, definition, null)).isSameAs(appended);
     }
 
     private static Practice practice() {

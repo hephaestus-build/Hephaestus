@@ -91,12 +91,12 @@ public class PracticeDraftService {
             var version = drafts.withDrafts(() -> practices.updateDraft(ctx, existing, draft));
             return view(existing, version, warnings);
         }
-        var tried = versions.tryOut(
+        var proposed = versions.propose(
                 existing,
                 document.definition(),
                 SecurityUtils.getCurrentAccountId().orElse(null));
         practices.recordUnchanged(ctx, existing);
-        return view(existing, tried, warnings);
+        return view(existing, proposed, warnings);
     }
 
     @Transactional(readOnly = true)
