@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
@@ -116,16 +117,33 @@ record FeedbackCardFacts(
 
     /**
      * Whether the copy keeps its card on the page, past the closed-card window, a narrowed mode or missing evidence: a
-     * send of it runs, or it is on the work. The row that replaced a copy keeps its own card. A withdrawn copy counts
-     * only while another try can still take it off the work, and an edit only once each write is known.
+     * send of it runs, or it is on the work. The row that replaced a copy keeps its own card. A copy that is withdrawn,
+     * or whose removal the person asked for, counts only while another try can still take it off the work, and an edit
+     * only once each write is known.
      */
     boolean live(FeedbackCardCopyState state, Feedback row) {
         return runningSend(row)
                 || (state == FeedbackCardCopyState.POSTED
                         && row.getState() != FeedbackState.REPLACED
                         && !editing(row)
-                        && (!withdrawn.contains(row.getId())
-                                || copies(row).stream().anyMatch(FeedbackCopy::removalRetryable)));
+                        && (!withdrawn.contains(row.getId()) || removalRetryable(row)))
+                || (state == FeedbackCardCopyState.REMOVAL_ASKED && removalRetryable(row));
+    }
+
+    private boolean removalRetryable(Feedback row) {
+        return copies(row).stream().anyMatch(FeedbackCopy::removalRetryable);
+    }
+
+    /**
+     * Whether the person can answer this on-work feedback now: the person could read it on the work, nobody withdrew
+     * it, and its first post has ended, so that the card links to each comment that an answer is about.
+     */
+    boolean answerable(Feedback row) {
+        return row.getDeliveredAt() != null
+                && !withdrawn.contains(row.getId())
+                && openSend(row)
+                        .filter(send -> send.getAction() == FeedbackSendAction.POST)
+                        .isEmpty();
     }
 
     /**

@@ -132,7 +132,14 @@ public class PracticePageFeedbackService {
                     shown.put(
                             piece.getId(),
                             new PracticePageCopyOnlyDTO(
-                                    piece.getId(), copy.item(), piece.getCreatedAt(), copy.summary()));
+                                    piece.getId(),
+                                    copy.item(),
+                                    piece.getCreatedAt(),
+                                    new FeedbackCopySummaryDTO(
+                                            copy.summary().state(),
+                                            copy.summary().deadline(),
+                                            copy.disagreeWith() != null),
+                                    copy.disagreeWith()));
                 });
         return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }

@@ -7,13 +7,17 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -32,17 +36,23 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -64,6 +74,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     @Autowired
     FeedbackSupersession supersession;
+
+    @Autowired
+    AnsweredProblems answeredProblems;
 
     // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
     @MockitoBean
@@ -416,7 +429,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
         var card = onThePage(unread);
 
-        assertThat(card.propertyNames()).containsExactlyInAnyOrder("kind", "id", "item", "preparedAt", "copy");
+        assertThat(card.propertyNames())
+                .containsExactlyInAnyOrder("kind", "id", "item", "preparedAt", "copy", "disagreeWith");
         assertThat(card.path("kind").asString()).isEqualTo("COPY_ONLY");
         assertThat(card.path("item").path("id").asString()).isEqualTo(String.valueOf(itemId));
         assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
@@ -424,6 +438,102 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var row = feedback.findById(unread).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(row.getDeliveredAt()).isNull();
+    }
+
+    /** The person answers the feedback on the work. The card's own feedback, which nobody read, gets no answer. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRemoveTheCommentsWhenThePersonDisagreesWithACardThatShowsOnlyItsCopy(boolean replaced) {
+        var unread = unreadWithAPostedCopy();
+        if (replaced) replaceUnanswered(unread, otherWork());
+        else narrowTheMode();
+        var problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                        workspace.getId(), List.of(supportingResult.getId()))
+                .getFirst()
+                .getId();
+        assertThat(answeredForALaterReview(problem)).isEmpty();
+
+        disagree(disagreeWith(unread)).isOk();
+        run();
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(answeredForALaterReview(problem)).containsExactly(problem);
+        assertThat(onThePage(unread).isMissingNode()).isTrue();
+        assertThat(feedback.findById(unread).orElseThrow().getDeliveredAt()).isNull();
+        assertThat(responses.findCurrent(workspace.getId(), unread)).isEmpty();
+    }
+
+    private Set<UUID> answeredForALaterReview(UUID problem) {
+        return answeredProblems.answered(
+                workspace.getId(), developerId, List.of(problem), Instant.now().plusSeconds(60), UUID.randomUUID());
+    }
+
+    @Test
+    void shouldKeepTheCardWhenTheRemovalFailsUntilThePersonAsksAgain() {
+        var unread = unreadWithAPostedCopy();
+        replaceUnanswered(unread, otherWork());
+        provider.deletion = CopyUpdateKind.TRANSIENT;
+        disagree(disagreeWith(unread)).isOk();
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
+        run();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+
+        assertThat(onThePage(unread).path("copy").path("state").asString()).isEqualTo("REMOVAL_ASKED");
+
+        provider.deletion = CopyUpdateKind.GONE;
+        disagree(disagreeWith(unread)).isOk();
+        run();
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(onThePage(unread).isMissingNode()).isTrue();
+    }
+
+    /** An answer would be refused. The card does not say why it offers none: somebody else can have withdrawn it. */
+    @Test
+    void shouldOfferNoDisagreementWithFeedbackThatWasWithdrawnBefore() {
+        var unread = unreadWithAPostedCopy();
+        replaceUnanswered(unread, otherWork());
+        provider.updateFailure = Failure.BEFORE_CREATE;
+        provider.retraction = CopyUpdateKind.TRANSIENT;
+        withdraw();
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
+        run();
+
+        var card = onThePage(unread);
+
+        assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
+        assertThat(card.path("copy").path("removable").asBoolean()).isFalse();
+        assertThat(card.path("disagreeWith").isNull()).isTrue();
+        disagree(feedbackId.toString()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void shouldNotLetAnotherMemberRemoveTheCommentsOfACardThatShowsOnlyItsCopy() {
+        var unread = unreadWithAPostedCopy();
+        replaceUnanswered(unread, otherWork());
+        String onWork = disagreeWith(unread);
+        asTheMember(anotherMember("Second member"));
+
+        disagree(onWork).isNotFound();
+
+        assertThat(children())
+                .allSatisfy(copy -> assertThat(copy.getRemovalAskedAt()).isNull());
+    }
+
+    /** The feedback that the card's disagreement answers, as the page names it. */
+    private String disagreeWith(UUID card) {
+        String onWork = onThePage(card).path("disagreeWith").asString();
+        assertThat(onWork).isEqualTo(feedbackId.toString());
+        return onWork;
+    }
+
+    private StatusAssertions disagree(String onWork) {
+        return client.put()
+                .uri(path(UUID.fromString(onWork)) + "/response")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, true))
+                .exchange()
+                .expectStatus();
     }
 
     /** The person closed the card long ago, but its copy is still on the work, so the card stays. */

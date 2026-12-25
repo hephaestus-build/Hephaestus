@@ -981,6 +981,20 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.physical).isEmpty();
     }
 
+    /** A card that shows none of the words answers the feedback on the work, which links to all of its comments. */
+    @Test
+    void shouldDeleteEachCommentOfTheFeedbackOnTheWorkThatTheDeveloperDisagreesWith() {
+        prepareSeparateSupport(negativeResult());
+        sender.send(workspace.getId(), feedbackId);
+        var ids = children().stream().map(FeedbackCopy::getId).toList();
+
+        disagree(feedbackId, true);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted).containsExactlyInAnyOrderElementsOf(ids);
+        assertThat(provider.physical).isEmpty();
+    }
+
     @Test
     void shouldLeaveTheCommentsWhenTheDeveloperOnlyDisagrees() {
         prepare(true);

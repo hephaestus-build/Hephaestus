@@ -395,6 +395,38 @@ class FeedbackCardFactsTest {
         assertThat(facts().missedWords(row)).as("deadline passed").isEqualTo(notesOnly);
     }
 
+    /** A removal that ended without success leaves the comment on the work, and the person can ask again. */
+    @Test
+    void shouldKeepTheCardOfACommentWhoseRemovalFailed() {
+        var row = row(FeedbackState.DELIVERED, null);
+        copies.add(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED)
+                .removalAskedAt(AT.plusSeconds(60))
+                .readback(FeedbackCopyReadback.TRANSIENT)
+                .lastError("Provider correction is not confirmed.")
+                .build());
+
+        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.REMOVAL_ASKED));
+        assertThat(live(row)).isTrue();
+    }
+
+    @Test
+    void shouldTakeAnAnswerToFeedbackOnTheWorkOnceItsFirstPostEndedAndNobodyWithdrewIt() {
+        var delivered = rowOf(FeedbackState.DELIVERED, null).deliveredAt(AT).build();
+        copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        assertThat(facts().answerable(delivered)).isTrue();
+        assertThat(facts().answerable(row(FeedbackState.UNCONFIRMED, null)))
+                .as("not delivered")
+                .isFalse();
+
+        send = send(FeedbackSendAction.POST, FeedbackSendState.PENDING, null);
+        assertThat(facts().answerable(delivered)).as("still posting").isFalse();
+        send = send(FeedbackSendAction.POST, FeedbackSendState.DONE, null);
+        assertThat(facts().answerable(delivered)).as("posted").isTrue();
+
+        withdraw(AT.plusSeconds(60), ADMIN);
+        assertThat(facts().answerable(delivered)).as("withdrawn").isFalse();
+    }
+
     private void assertHidden(Feedback row) {
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.NONE));
     }
@@ -485,8 +517,11 @@ class FeedbackCardFactsTest {
     }
 
     private static FeedbackSend send(FeedbackSendState state, @Nullable Instant expiresAt) {
-        return new FeedbackSend(
-                COPY, WORKSPACE, FeedbackSendAction.RETRACT, state, 0, QUEUED, null, expiresAt, QUEUED, QUEUED);
+        return send(FeedbackSendAction.RETRACT, state, expiresAt);
+    }
+
+    private static FeedbackSend send(FeedbackSendAction action, FeedbackSendState state, @Nullable Instant expiresAt) {
+        return new FeedbackSend(COPY, WORKSPACE, action, state, 0, QUEUED, null, expiresAt, QUEUED, QUEUED);
     }
 
     private void withdraw(Instant decidedAt, long actor) {

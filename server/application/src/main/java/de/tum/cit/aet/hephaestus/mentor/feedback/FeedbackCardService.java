@@ -94,9 +94,14 @@ public class FeedbackCardService {
 
     /**
      * What the practice page reads about one card's copy, and whether the copy keeps the card on the page ({@link
-     * FeedbackCardFacts#live}).
+     * FeedbackCardFacts#live}). {@code disagreeWith} is the on-work feedback that a card without words answers: a
+     * disagreement with it can remove its comments. It is {@code null} when that is not possible.
      */
-    public record CardCopy(ItemRefDTO item, FeedbackCopySummaryDTO summary, boolean stays) {}
+    public record CardCopy(
+            ItemRefDTO item,
+            FeedbackCopySummaryDTO summary,
+            boolean stays,
+            @Nullable UUID disagreeWith) {}
 
     /**
      * What the practice page reads about the copies of its cards. {@code cards} has the copy of each card that has one.
@@ -136,7 +141,16 @@ public class FeedbackCardService {
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         entry -> Objects.requireNonNull(carded.cards().get(entry.getKey()))
-                                .itemId()));
+                                .itemId(),
+                        (first, _) -> first,
+                        HashMap::new));
+        // A card without words answers the feedback on the work. Only one that its copy keeps on the page can need it.
+        statuses.forEach((id, status) -> {
+            var card = Objects.requireNonNull(carded.cards().get(id));
+            var row = card.row();
+            if (candidates.containsKey(id) && row != null && facts.live(status.state(), row) && facts.answerable(row))
+                candidates.put(row.getId(), card.itemId());
+        });
         var removable = candidates.isEmpty()
                 ? Set.<UUID>of()
                 : copyRows
@@ -149,6 +163,7 @@ public class FeedbackCardService {
         carded.cards().forEach((id, card) -> {
             var row = card.row();
             var status = Objects.requireNonNull(statuses.get(id));
+            boolean stays = row != null && facts.live(status.state(), row);
             if (held(card, status.state(), facts))
                 cards.put(
                         id,
@@ -158,7 +173,8 @@ public class FeedbackCardService {
                                         status.state(),
                                         status.state() == FeedbackCardCopyState.STAGED ? status.at() : null,
                                         removable.contains(id)),
-                                row != null && facts.live(status.state(), row)));
+                                stays,
+                                row != null && removable.contains(row.getId()) ? row.getId() : null));
         });
         var copyOnly = carded.discovered().stream()
                 .filter(row -> cards.containsKey(row.getId()))
