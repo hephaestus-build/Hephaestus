@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -42,13 +43,19 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -160,6 +167,18 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private ClosedWorkspaceErasure closedWorkspaces;
+
+    @Autowired
+    private PracticeModelTestFixtures modelFixtures;
+
+    @Autowired
+    private ReviewJobRepository reviewJobs;
+
+    @Autowired
+    private AgentRunReaper runReaper;
+
+    @Autowired
+    private ReviewJobCompletionService reviewCompletion;
 
     @Autowired
     private ConnectionQueries connectionQueries;
@@ -501,6 +520,56 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(eraseAfter(workspace)).isNull();
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(outline).doesNotContainKey(subscription));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"chat.thread", "docs.document"})
+    void shouldEraseTheClosedWorkspaceAtItsErasureDateWhenAReviewWasQueuedAtTheUninstall(String kind) throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var job = modelFixtures
+                .work(workspace, "queued-work-" + workspace.getId(), kind, 1L)
+                .job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
+        reviewJobs.saveAndFlush(job);
+        // Queued well before the erasure date, for everything that ends a run by its age.
+        jdbc.update("UPDATE agent_run SET available_at = now() - interval '60 days' WHERE id = ?", job.getRunId());
+        handle(installations, installationEvent("installation.deleted", installationId));
+        Instant eraseAfter = scheduleErasure(workspace);
+        appIsGone(workspace, installationId);
+
+        runReaper.reap();
+        Instant due = eraseAfter.plusSeconds(1);
+        erasure().eraseDue(due);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+            reviewCompletion.tick();
+            assertThat(reviewJobs.existsPurgeBlockingWork(workspace.getId())).isFalse();
+        });
+        // The next daily run.
+        erasure().eraseDue(due);
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldLeaveAQueuedReviewOfAClosedWorkspaceAloneWhenTheErasureIsNotDue() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var job = modelFixtures
+                .work(workspace, "waiting-work-" + workspace.getId(), "chat.thread", 1L)
+                .job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
+        reviewJobs.saveAndFlush(job);
+        handle(installations, installationEvent("installation.deleted", installationId));
+        Instant eraseAfter = scheduleErasure(workspace);
+
+        assertThat(closedWorkspaces.eraseIfDue(workspace.getId(), eraseAfter.minusSeconds(1)))
+                .isFalse();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT cancel_requested FROM review WHERE id = ?", Boolean.class, job.getReviewId()))
+                .isFalse();
     }
 
     /** An uninstall names an installation and no workspace, so a pause of the workspace holds nothing back. */
