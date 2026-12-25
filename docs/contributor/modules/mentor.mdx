@@ -69,7 +69,7 @@ Two modules would need this rule twice.
 | --- | --- | --- |
 | Feedback API | Somebody opens the practice page and reads the feedback about their last pull request. | **Yes** |
 | Conversation API | Somebody asks a question in the app and sees the answer grow. | **Yes** |
-| Plan API | An admin publishes a plan. Somebody says yes to it, or "only when I ask". | **Yes** for the admin. The answer of the person: **not built yet** ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)) |
+| Plan API | An admin publishes a plan. Somebody says yes to it, or "only when I ask". | **Yes** for the admin, and for the dates that a person keeps. The yes of the person: **not built yet** ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)) |
 | Memory API | Somebody saves a goal. Somebody reads what Hephaestus remembers, and forgets one sentence. | **Yes** for the goal. The other sentences: **not built yet** ([#7609](https://github.com/hephaestus-build/Hephaestus/issues/7609)) |
 | Event Handling | Somebody writes to Hephaestus in Slack and edits the message before the answer comes. | **Yes** |
 | Provider Calls | Conversation asks Slack about the account of the person who writes. | **Yes** |
@@ -91,7 +91,7 @@ Two modules would need this rule twice.
 | Mentor Figures | A study exports the feedback of a workspace, only from people who agreed. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
 | Text Basis | An answer repeats the words of earlier feedback, and Basis records this. When the result behind it is wrong, Basis tells Feedback and Conversation. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)) |
 | Personal Feedback | Somebody asks: "Why did you tell me that?" Feedback gives the words. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)) |
-| Personal Context | Somebody wants to write smaller pull requests. Hephaestus uses this goal in the answer and says so. | **Not built yet** ([#7583](https://github.com/hephaestus-build/Hephaestus/issues/7583), [#7606](https://github.com/hephaestus-build/Hephaestus/issues/7606)) |
+| Personal Context | Somebody wants to write smaller pull requests. Hephaestus uses this goal in the answer and says so. | **Yes** for the goal, in private answers in the app. The plan: **not built yet** ([#7606](https://github.com/hephaestus-build/Hephaestus/issues/7606)) |
 | Goal Forgotten | Somebody forgets their goal. The plan about this goal goes in the same transaction. | **Changes.** The check-in about the goal goes today |
 | Turns | It is Monday, and the person said yes to the plan. The plan starts a message without a question. | **Not built yet** ([#7606](https://github.com/hephaestus-build/Hephaestus/issues/7606)) |
 

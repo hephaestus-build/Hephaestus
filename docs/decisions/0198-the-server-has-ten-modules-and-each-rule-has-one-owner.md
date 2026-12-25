@@ -26,8 +26,8 @@ ADR 0188 put each package below one of twelve owners. The folders are now clear.
 - The Mentor uses more than 150 types of Reviews, and Reviews counts and selects feedback in its own SQL.
 - More than one place answers the same question, for example if work for a person may go on ([#7493](https://github.com/hephaestus-build/Hephaestus/issues/7493)).
 
-A move of packages alone changes little. We counted the uses between modules in the Java code in December 2026.
-The old borders had 7,369 uses, and the new ones 6,927.
+A move of packages alone changes little.
+By our count, the new borders have only about 6 % fewer uses between modules in the Java code than the old ones.
 The gain comes from narrow interfaces, and from the second copies that can then go.
 
 ## Decision drivers
@@ -104,10 +104,10 @@ The change goes in steps. A part moves only together with the change that needs 
 
 ## Confirmation
 
-- `ModulithVerificationTest`, `PublishedTypesArchTest`, `RepositoryOwnershipArchTest` and `TableOwnershipArchTest` check rules 1 to 3 for the modules as they are packaged today, which are twelve.
-- `ModuleBordersArchTest` knows the ten modules. It refuses a new use of a class of a higher module. It also reads the SQL in the source, and refuses a new class that writes a table of another module.
-- `ForeignKeyDirectionDatabaseTest` checks the functions, the triggers and the foreign keys of the migrated schema.
-- The lists of the uses that remain only get shorter: `vp run gate:architecture-debt` refuses more uses than the base has. The older lists go with [#7546](https://github.com/hephaestus-build/Hephaestus/issues/7546).
+- `ModulithVerificationTest`, `PublishedTypesArchTest` and `RepositoryOwnershipArchTest` check the modules as they are packaged today, which are twelve. They cover dependencies, published types, and the use of entities and repositories.
+- `ModuleBordersArchTest` knows the ten modules. It refuses a new use of a class of a higher module. It also reads the SQL in the source. It refuses a new class that writes a table of another module or reads a table of a higher one.
+- `ForeignKeyDirectionDatabaseTest` checks the functions, the triggers and the foreign keys of the migrated schema. It also refuses a table without an owner module.
+- The files in `borders/` list the uses that remain. `vp run gate:architecture-debt` refuses more uses than the base has, unless the map of the packages changes. The older lists for tables and foreign keys are empty, and their files go with [#7546](https://github.com/hephaestus-build/Hephaestus/issues/7546).
 - Rules 4 to 9 get their tests with the steps that build them. They are sub-issues of [#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479).
 - Rule 10: [#7549](https://github.com/hephaestus-build/Hephaestus/issues/7549).
 
