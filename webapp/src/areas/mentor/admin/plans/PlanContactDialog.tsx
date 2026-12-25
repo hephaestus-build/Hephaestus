@@ -1,0 +1,183 @@
+import { type SubmitEvent, useId, useState } from "react";
+
+import type { MentoringPlan } from "@/api/types.gen";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogForm,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
+import { Skeleton } from "@/components/ui/skeleton";
+import { hasText, nameOrder } from "@/lib/text";
+
+import type { PlanMember } from "./PlanAudienceDialog";
+
+export interface PlanContactDialogProps {
+	/** The plan whose contact is being chosen; `null` keeps the dialog closed. */
+	plan: Pick<MentoringPlan, "id" | "contact"> | null;
+	members: PanelState<{ members: readonly PlanMember[] }>;
+	pending: boolean;
+	/** Why the server refused the last try. */
+	error?: unknown;
+	/** The last try was refused because the plan had changed. `plan` holds its state now. */
+	changedElsewhere?: boolean;
+	/** `null` names nobody. */
+	onSave: (accountId: string | null) => void;
+	onClose: () => void;
+}
+
+/** Chooses the person whom people can ask about a plan. A change counts at once, as with the people of a plan. */
+export function PlanContactDialog({ plan, onClose, ...rest }: PlanContactDialogProps) {
+	return (
+		<Dialog
+			open={plan !== null}
+			onOpenChange={(open) => {
+				if (!open && !rest.pending) {
+					onClose();
+				}
+			}}
+		>
+			{plan !== null && <ContactContent key={plan.id} plan={plan} {...rest} />}
+		</Dialog>
+	);
+}
+
+const NOBODY = "nobody";
+
+function ContactContent({
+	plan: { contact },
+	members,
+	pending,
+	error,
+	changedElsewhere = false,
+	onSave,
+}: Omit<PlanContactDialogProps, "plan" | "onClose"> & {
+	plan: NonNullable<PlanContactDialogProps["plan"]>;
+}) {
+	const id = useId();
+	const [chosen, setChosen] = useState(contact?.accountId ?? NOBODY);
+	// The person sees that they are named only once they can sign in.
+	const signedIn =
+		members.status === "ready" ? members.members.filter((member) => member.signedIn) : [];
+	const people: Pick<PlanMember, "accountId" | "name" | "login">[] = [...signedIn].sort(
+		(one, other) => nameOrder.compare(one.name, other.name),
+	);
+	// The contact can have left the member list, and must stay visible to be replaced.
+	if (contact && !people.some(({ accountId }) => accountId === contact.accountId)) {
+		people.unshift(contact);
+	}
+
+	function submit(event: SubmitEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!pending) {
+			onSave(chosen === NOBODY ? null : chosen);
+		}
+	}
+
+	return (
+		<DialogContent data-agent-hidden showCloseButton={!pending} className="sm:max-w-lg">
+			<DialogForm onSubmit={submit}>
+				<DialogHeader>
+					<DialogTitle>Change the person to ask</DialogTitle>
+					<DialogDescription>
+						Everybody who sees the plan sees this person’s name. Ask them first: they see that they
+						are named, and can take their name off.
+					</DialogDescription>
+				</DialogHeader>
+				<DialogBody className="space-y-4 py-1">
+					{members.status === "loading" && (
+						<Skeleton role="status" aria-label="Loading members" className="h-8 w-full" />
+					)}
+					{members.status === "error" && (
+						<QueryErrorAlert
+							title="We could not load the members"
+							retrySubject="members"
+							error={members.error}
+							pending={members.pending}
+							onRetry={members.onRetry}
+						/>
+					)}
+					{members.status === "ready" && (
+						<Field>
+							<FieldLabel htmlFor={id}>Person to ask</FieldLabel>
+							<Select
+								id={id}
+								items={[
+									{ value: NOBODY, label: "Nobody" },
+									...people.map(({ accountId, name, login }) => ({
+										value: accountId,
+										label: name,
+										keywords: hasText(login) ? [login] : [],
+									})),
+								]}
+								value={chosen}
+								onValueChange={setChosen}
+								disabled={pending}
+							>
+								<SelectTrigger className="w-full justify-between font-normal">
+									<span className="truncate">
+										{people.find(({ accountId }) => accountId === chosen)?.name ?? "Nobody"}
+									</span>
+								</SelectTrigger>
+								<SelectContent align="start" alignItemWithTrigger={false} aria-label="Members">
+									<SelectInput placeholder="Search members…" aria-label="Search members" />
+									<SelectEmpty>No members found.</SelectEmpty>
+									<SelectList aria-label="Members">
+										<SelectItem value={NOBODY}>Nobody</SelectItem>
+										{people.map(({ accountId, name, login }) => (
+											<SelectItem key={accountId} value={accountId}>
+												<span className="truncate">{name}</span>
+												{hasText(login) && (
+													<span className="truncate text-muted-foreground">{login}</span>
+												)}
+											</SelectItem>
+										))}
+									</SelectList>
+								</SelectContent>
+							</Select>
+							<FieldDescription>
+								You can choose members who have signed in to Hephaestus.
+							</FieldDescription>
+						</Field>
+					)}
+					<AlertRegion>
+						{changedElsewhere && (
+							<Alert variant="warning">
+								<AlertTitle>Somebody changed this plan while you chose</AlertTitle>
+								<AlertDescription>
+									{contact === undefined
+										? "The plan names nobody to ask now."
+										: `The person to ask is ${contact.name} now.`}{" "}
+									Your choice here is not saved yet. Check it, then save again.
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
+					{error != null && (
+						<QueryErrorAlert title="We could not save the person to ask" error={error} />
+					)}
+				</DialogBody>
+				<DialogFooter>
+					<DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
+						Cancel
+					</DialogClose>
+					<Button type="submit" pending={pending} disabled={members.status !== "ready"}>
+						{pending ? "Saving…" : "Save person"}
+					</Button>
+				</DialogFooter>
+			</DialogForm>
+		</DialogContent>
+	);
+}

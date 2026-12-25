@@ -49,6 +49,7 @@ export interface MentoringPlanReady {
 	/** Deletes the plan as the confirmation showed it. Settles once the plan is gone and the page left, or with the refusal. */
 	onDelete: (revision: number) => Promise<unknown>;
 	onChangeAudience: () => void;
+	onChangeContact: () => void;
 	onReadVersion: (version: number) => void;
 }
 
@@ -98,6 +99,7 @@ function PlanEditor({
 	onWithdraw,
 	onDelete,
 	onChangeAudience,
+	onChangeContact,
 	onReadVersion,
 }: MentoringPlanReady & { back: ReactNode }) {
 	const id = useId();
@@ -151,6 +153,25 @@ function PlanEditor({
 			>
 				<PlanPeople plan={plan} />
 			</Section>
+			<Section
+				title="Person to ask"
+				description="Everybody who sees the plan sees this person’s name. The person sees that they are named, and can take their name off. A change counts at once."
+				actions={
+					<Button
+						variant="outline"
+						data-agent-hidden
+						disabled={pendingWrite !== undefined}
+						focusableWhenDisabled
+						onClick={onChangeContact}
+					>
+						{plan.contact === undefined ? "Choose person" : "Change person"}
+					</Button>
+				}
+			>
+				<p data-agent-hidden className="text-sm wrap-anywhere">
+					{plan.contact?.name ?? "Nobody is named."}
+				</p>
+			</Section>
 			<PublishSection
 				id={id}
 				plan={plan}
@@ -165,7 +186,7 @@ function PlanEditor({
 			</Section>
 			<Section
 				title="Delete this plan"
-				description="Deletes the draft, every published version and the list of people. You cannot undo it."
+				description="Deletes the draft, every published version, the list of people and what they changed for themselves. You cannot undo it."
 			>
 				<Button
 					variant="destructive-outline"
@@ -187,8 +208,8 @@ function PlanEditor({
 				}
 				description={
 					plan.status === "PUBLISHED"
-						? "The plan stops at once for everybody it is for. Its draft, its published versions and its list of people are deleted. You cannot undo this. To keep them, withdraw the plan instead."
-						: "Its draft, its published versions and its list of people are deleted. You cannot undo this."
+						? "The plan stops at once for everybody it is for. Its draft, its published versions, its list of people and what they changed for themselves are deleted. You cannot undo this. To keep them, withdraw the plan instead."
+						: "Its draft, its published versions, its list of people and what they changed for themselves are deleted. You cannot undo this."
 				}
 				confirmLabel="Delete plan"
 				onConfirm={({ revision }) => guard.track(onDelete(revision))}
@@ -304,8 +325,8 @@ function PublishSection({
 				</Alert>
 			)}
 			<p className="max-w-2xl text-sm">
-				Publishing contacts nobody: Hephaestus sends no message about it. There is no page yet where
-				the people of a plan see it.
+				Publishing contacts nobody: Hephaestus sends no message about it. The people of the plan see
+				it under Your Mentoring Plans. You do not see what they change there for themselves.
 			</p>
 			{published && (
 				<p className="max-w-2xl text-sm">

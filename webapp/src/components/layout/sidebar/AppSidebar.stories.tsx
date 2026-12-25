@@ -61,7 +61,7 @@ export const RegularUser = meta.story({
 			within(canvas.getByRole("list", { name: "You" }))
 				.getAllByRole("link")
 				.map((link) => link.textContent),
-		).toEqual(["Practice profile", "Activity", "Ask Hephaestus"]);
+		).toEqual(["Practice profile", "Activity", "Your Mentoring Plans", "Ask Hephaestus"]);
 		await expect(
 			within(canvas.getByRole("list", { name: "Workspace" }))
 				.getAllByRole("link")

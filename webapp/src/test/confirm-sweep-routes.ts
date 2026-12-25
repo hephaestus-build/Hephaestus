@@ -276,6 +276,11 @@ export const MEMBER_ROUTES = {
 		heading: "Activity",
 		mustReach: [CONVERSATION_DRAWER],
 	},
+	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
+		url: "/w/acme/mentoring-plans",
+		heading: "Your Mentoring Plans",
+		mustReach: [CONVERSATION_DRAWER],
+	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
 		heading: "Ask Hephaestus",
