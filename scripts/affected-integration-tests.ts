@@ -12,7 +12,7 @@
  *   the classes that the pull request itself adds or changes stay. When these are above it too, none
  *   does. The merge group runs every class, and a warning on the pull request says how many wait for
  *   it: a green pull request must not hide a skipped class. The log of the step names them.
- *   A changed repository also selects `REPOSITORY_CHECK`, whatever the budget says.
+ *   When `repository` is true, `REPOSITORY_CHECK` runs too, outside the budget.
  * - `repository`: whether a Spring Data repository or a fragment that one extends changed. The
  *   database tests then run on the pull request, as they do for a migration.
  *
@@ -34,7 +34,7 @@ const TEST = "server/application/src/test/java/";
 export const BUDGET_SECONDS = 15 * 60;
 /** A class that the durations file does not hold yet, such as a new one, with a boot of its own. */
 const UNRECORDED_SECONDS = 30;
-/** Calls each method of every repository, so it can fail for a repository of any package. */
+/** Calls each method that the repositories of the application declare, so it can fail for a repository of any package. */
 export const REPOSITORY_CHECK = `${TEST}de/tum/cit/aet/hephaestus/platform/tenancy/RepositoryMethodsTenancyIntegrationTest.java`;
 
 export interface Affected {
@@ -116,17 +116,15 @@ export function affected(
 		);
 		return [...repositorySources.values()].some((source) => extendsFragment.test(source));
 	});
-	const selected =
-		repository && testFiles.includes(REPOSITORY_CHECK)
-			? [...new Set([...beside, className(REPOSITORY_CHECK)])].toSorted()
-			: beside;
 	const own = new Set(changed.filter((file) => file.startsWith(TEST)).map(className));
-	const always = (name: string) => repository && name === className(REPOSITORY_CHECK);
 	const fits = (names: readonly string[]) => estimate(names, durations) <= BUDGET_SECONDS;
-	const classes =
-		[selected, selected.filter((name) => own.has(name) || always(name))].find((names) =>
-			fits(names),
-		) ?? selected.filter((name) => always(name));
+	const withinBudget =
+		[beside, beside.filter((name) => own.has(name))].find((names) => fits(names)) ?? [];
+	// Outside the budget, so that the check never pushes out a class beside the change.
+	const check =
+		repository && testFiles.includes(REPOSITORY_CHECK) ? [className(REPOSITORY_CHECK)] : [];
+	const classes = [...new Set([...withinBudget, ...check])].toSorted();
+	const selected = [...new Set([...beside, ...check])];
 	return {
 		classes,
 		leftOut: selected.filter((name) => !classes.includes(name)),

@@ -1337,8 +1337,8 @@ In both cases, a warning in the checks of the pull request says how many classes
 The log of the Changes job names them.
 The merge group runs every class.
 
-When the pull request changes a Spring Data repository, the job also runs `RepositoryMethodsTenancyIntegrationTest`, whatever the time.
-That class calls each method of every repository, so a change in another package can break it.
+When the pull request changes a Spring Data repository, the job also runs `RepositoryMethodsTenancyIntegrationTest`, outside this limit.
+That class calls each method that the repositories declare, so a change in another package can break it.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
 The Spring Data type in the source decides, not the file name.

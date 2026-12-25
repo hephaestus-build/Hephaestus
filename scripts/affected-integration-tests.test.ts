@@ -135,6 +135,10 @@ void test("a changed repository of any package selects the check of every reposi
 	assert.deepEqual(select([repository], []).classes, [check]);
 	assert.deepEqual(select([main("wide/Item.java")], []).classes, []);
 
+	const exact = select([repository], wide.slice(1));
+	assert.equal(exact.classes.length, wide.length, "the check pushes out no class");
+	assert.equal(annotation(exact), undefined);
+
 	const [first = ""] = wide;
 	const some = select([repository, first], wide);
 	assert.deepEqual(some.classes, [check, "de.tum.wide.Wide0IntegrationTest"]);
