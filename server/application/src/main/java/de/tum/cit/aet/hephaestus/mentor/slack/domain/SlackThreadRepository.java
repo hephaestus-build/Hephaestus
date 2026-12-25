@@ -82,6 +82,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
      */
     long deleteByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
 
+    boolean existsByWorkspaceIdAndLastTsLessThan(Long workspaceId, String cutoffTs);
+
     /**
      * Retention sweep: the ids of every thread aggregate for a workspace that has gone cold — its most recent
      * activity ({@code last_ts}, the newest message in the thread) is strictly older than {@code cutoffTs}.

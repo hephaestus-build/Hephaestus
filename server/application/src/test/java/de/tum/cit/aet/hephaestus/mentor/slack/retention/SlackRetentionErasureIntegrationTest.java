@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -23,6 +24,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -43,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
@@ -94,6 +98,18 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private SlackRetentionPurger purger;
+
+    @Autowired
+    private SlackMonitoredChannelRepository channels;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
     private Workspace workspace;
     private Practice practice;
     private long recipientAccountId;
@@ -111,6 +127,42 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 .save(TestUserFactory.createUser(100L, "retain-recipient", provider))
                 .getId());
         memberships.createMembership(workspace, recipientAccountId, Membership.WorkspaceRole.MEMBER);
+    }
+
+    @Test
+    void shouldKeepAThreadThatGetsAReplyBetweenTheTwoRetentionReads() {
+        long ws = workspace.getId();
+        new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "ACTIVE");
+        Instant cutoff = Instant.ofEpochSecond(1_700_000_001);
+        Instant before = cutoff.minusSeconds(1);
+        Instant reply = cutoff.plusSeconds(1);
+        String root = tsOf(before);
+        long thread = insertThread("C1", root, root);
+        insertMessage(root, root, before);
+        UUID result = seedBoundConversation(thread);
+        String other = tsOf(before.minusSeconds(1));
+        long inactive = insertThread("C1", other, other);
+        insertMessage(other, other, before);
+
+        var outcome = meetings.meet(
+                Tx.stopping(() -> purger.purgeWorkspaceBefore(ws, cutoff), "from slack_thread "), Tx.running(() -> {
+                    transactions.executeWithoutResult(status -> {
+                        assertThat(channels.holdForWrite(ws, "C1")).isPresent();
+                        insertMessage(tsOf(reply), root, reply);
+                        slackThreadRepository.upsertOnMessage(ws, "C1", root, tsOf(reply), null);
+                    });
+                    return true;
+                }));
+
+        assertThat(outcome.secondWaited()).isFalse();
+        assertThat(outcome.first()).isEqualTo(1L);
+        assertThat(slackThreadRepository.findById(inactive)).isEmpty();
+        assertThat(slackThreadRepository.findById(thread))
+                .get()
+                .extracting(SlackThread::getLastTs)
+                .isEqualTo(tsOf(reply));
+        assertThat(practiceResultRepository.findById(result)).isPresent();
+        assertThat(feedbackRepository.findById(lastFeedbackId)).isPresent();
     }
 
     @Test
