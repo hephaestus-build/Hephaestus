@@ -205,10 +205,16 @@ jobs:
     steps:
       # The steps below compare paths over the whole history and read few old files, which Git then fetches.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
 
       # GitHub sets a merge group's base_sha to its parent commit. Behind another group, that parent
       # is the group ahead, so its diff holds only its own pull request, and the queue merges every
