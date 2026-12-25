@@ -136,11 +136,14 @@ record FeedbackCardFacts(
 
     /**
      * Whether the person can answer this on-work feedback now: the person could read it on the work, nobody withdrew
-     * it, and its first post has ended, so that the card links to each comment that an answer is about.
+     * it, and its first post has ended, so that the card links to each comment that an answer is about. While a send can
+     * still make the removal that the person asked for, there is nothing to ask again.
      */
-    boolean answerable(Feedback row) {
+    boolean answerable(FeedbackCardCopyState state, Feedback row) {
         return row.getDeliveredAt() != null
                 && !withdrawn.contains(row.getId())
+                && !(state == FeedbackCardCopyState.REMOVAL_ASKED
+                        && openSend(row).isPresent())
                 && openSend(row)
                         .filter(send -> send.getAction() == FeedbackSendAction.POST)
                         .isEmpty();

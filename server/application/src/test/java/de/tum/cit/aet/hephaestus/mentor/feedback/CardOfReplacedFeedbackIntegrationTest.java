@@ -475,6 +475,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         replaceUnanswered(unread, otherWork());
         provider.deletion = CopyUpdateKind.TRANSIENT;
         disagree(disagreeWith(unread)).isOk();
+        assertThat(onThePage(unread).path("copy").path("state").asString()).isEqualTo("REMOVAL_ASKED");
+        assertThat(onThePage(unread).path("disagreeWith").isNull())
+                .as("the removal still runs")
+                .isTrue();
         jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
         run();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);

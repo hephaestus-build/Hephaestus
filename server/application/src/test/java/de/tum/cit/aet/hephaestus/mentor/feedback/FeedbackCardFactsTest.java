@@ -413,18 +413,24 @@ class FeedbackCardFactsTest {
     void shouldTakeAnAnswerToFeedbackOnTheWorkOnceItsFirstPostEndedAndNobodyWithdrewIt() {
         var delivered = rowOf(FeedbackState.DELIVERED, null).deliveredAt(AT).build();
         copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
-        assertThat(facts().answerable(delivered)).isTrue();
-        assertThat(facts().answerable(row(FeedbackState.UNCONFIRMED, null)))
+        assertThat(facts().answerable(FeedbackCardCopyState.POSTED, delivered)).isTrue();
+        assertThat(facts().answerable(FeedbackCardCopyState.POSTED, row(FeedbackState.UNCONFIRMED, null)))
                 .as("not delivered")
                 .isFalse();
 
         send = send(FeedbackSendAction.POST, FeedbackSendState.PENDING, null);
-        assertThat(facts().answerable(delivered)).as("still posting").isFalse();
+        assertThat(facts().answerable(FeedbackCardCopyState.POSTED, delivered))
+                .as("still posting")
+                .isFalse();
         send = send(FeedbackSendAction.POST, FeedbackSendState.DONE, null);
-        assertThat(facts().answerable(delivered)).as("posted").isTrue();
+        assertThat(facts().answerable(FeedbackCardCopyState.POSTED, delivered))
+                .as("posted")
+                .isTrue();
 
         withdraw(AT.plusSeconds(60), ADMIN);
-        assertThat(facts().answerable(delivered)).as("withdrawn").isFalse();
+        assertThat(facts().answerable(FeedbackCardCopyState.POSTED, delivered))
+                .as("withdrawn")
+                .isFalse();
     }
 
     private void assertHidden(Feedback row) {

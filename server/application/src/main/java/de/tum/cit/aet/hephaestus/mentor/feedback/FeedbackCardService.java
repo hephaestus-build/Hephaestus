@@ -148,8 +148,10 @@ public class FeedbackCardService {
         statuses.forEach((id, status) -> {
             var card = Objects.requireNonNull(carded.cards().get(id));
             var row = card.row();
-            if (candidates.containsKey(id) && row != null && facts.live(status.state(), row) && facts.answerable(row))
-                candidates.put(row.getId(), card.itemId());
+            if (candidates.containsKey(id)
+                    && row != null
+                    && facts.live(status.state(), row)
+                    && facts.answerable(status.state(), row)) candidates.put(row.getId(), card.itemId());
         });
         var removable = candidates.isEmpty()
                 ? Set.<UUID>of()
