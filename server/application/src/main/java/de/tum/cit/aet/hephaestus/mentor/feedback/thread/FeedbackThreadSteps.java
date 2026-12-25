@@ -213,12 +213,13 @@ class FeedbackThreadSteps {
         }
     }
 
-    /** Why the thread must not change now: a person took it over, or its feedback was withdrawn or marked incorrect. */
+    /** Why the thread must not change now: a person took it over, or its feedback was withdrawn, removed or marked incorrect. */
     private @Nullable FeedbackThreadStopReason refusal(FeedbackThreadResolution row, FeedbackCopy copy) {
         if (resolutions.humanControlled(row.getWorkspaceId(), row.getItemId(), row.getThreadRef()))
             return FeedbackThreadStopReason.HUMAN_CONTROLLED;
         // A note whose own evidence a person marked incorrect is being retracted: its thread is no longer the claim.
-        if (visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
+        if (copy.getRemovalAskedAt() != null
+                || visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
                 || basis.isIncorrect(row.getWorkspaceId(), copy.getFeedbackId()))
             return FeedbackThreadStopReason.WITHDRAWN;
         return null;

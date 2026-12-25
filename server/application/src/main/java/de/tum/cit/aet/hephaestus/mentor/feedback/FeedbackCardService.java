@@ -59,6 +59,7 @@ public class FeedbackCardService {
     private final FeedbackRepository feedback;
     private final FeedbackCopyWalk walk;
     private final FeedbackBasisRepository basis;
+    private final FeedbackCopyRepository copyRows;
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue sends;
     private final ProductReferenceQuery items;
@@ -71,6 +72,14 @@ public class FeedbackCardService {
     /** The states of a practice-page feedback that has a card: current, and replaced. */
     private static final Set<FeedbackState> CARDED =
             EnumSet.of(FeedbackState.READY, FeedbackState.DELIVERED, FeedbackState.REPLACED);
+
+    /** The states of a copy that is on the work or can still get there. A removal can end without success. */
+    private static final Set<FeedbackCardCopyState> REMOVABLE = Set.of(
+            FeedbackCardCopyState.STAGED,
+            FeedbackCardCopyState.POSTING,
+            FeedbackCardCopyState.POSTED,
+            FeedbackCardCopyState.READBACK_FAILED,
+            FeedbackCardCopyState.REMOVAL_ASKED);
 
     /** What the card read of a card that shows only its copy carries of the copy's words: none. */
     private static final CopyWordsDTO NO_WORDS = new CopyWordsDTO(null, List.of());
@@ -154,9 +163,26 @@ public class FeedbackCardService {
                         .filter(Objects::nonNull)
                         .toList());
         var cards = new HashMap<UUID, CardCopy>();
+        var statuses = new HashMap<UUID, FeedbackCardFacts.Status>();
+        carded.cards().forEach((id, card) -> statuses.put(id, status(card, developerId, facts)));
+        var candidates = statuses.entrySet().stream()
+                .filter(entry -> REMOVABLE.contains(entry.getValue().state()))
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> Objects.requireNonNull(carded.cards().get(entry.getKey()))
+                                .itemId()));
+        var removable = candidates.isEmpty()
+                ? Set.<UUID>of()
+                : copyRows
+                        .withRemovableCopy(
+                                workspaceId, developerId, candidates.keySet(), Set.copyOf(candidates.values()))
+                        .stream()
+                        .filter(copy -> Objects.equals(candidates.get(copy.getFeedbackId()), copy.getItemId()))
+                        .map(FeedbackCopyRepository.RemovableCopy::getFeedbackId)
+                        .collect(Collectors.toSet());
         carded.cards().forEach((id, card) -> {
             var row = card.row();
-            var status = status(card, developerId, facts);
+            var status = Objects.requireNonNull(statuses.get(id));
             if (held(card, status.state(), developerId, facts))
                 cards.put(
                         id,
@@ -164,7 +190,8 @@ public class FeedbackCardService {
                                 card.item(),
                                 new FeedbackCopySummaryDTO(
                                         status.state(),
-                                        status.state() == FeedbackCardCopyState.STAGED ? status.at() : null),
+                                        status.state() == FeedbackCardCopyState.STAGED ? status.at() : null,
+                                        removable.contains(id)),
                                 row != null && stays(status.state(), row, developerId, facts)));
         });
         var copyOnly = carded.discovered().stream()
@@ -181,6 +208,7 @@ public class FeedbackCardService {
      */
     private record Carded(
             Feedback page,
+            long itemId,
             ItemRefDTO item,
             @Nullable Feedback row,
             boolean replaced,
@@ -247,12 +275,14 @@ public class FeedbackCardService {
             if ((!readers.reading().contains(page.getId()) && !updatedLater)
                     || (!isReplaced && !asked.contains(page.getId()))) continue;
             Long itemId = itemIds.get(page.getReviewId());
-            var item = itemId == null ? null : references.get(itemId);
+            if (itemId == null) continue;
+            var item = references.get(itemId);
             if (item == null || !walk.takesCopy(item.ref().kind())) continue;
             carded.put(
                     page.getId(),
                     new Carded(
                             page,
+                            itemId,
                             item.reference(),
                             updatedLater ? null : rows.get(page.getId()),
                             isReplaced,
@@ -438,6 +468,8 @@ public class FeedbackCardService {
                 new FeedbackCardDTO.DeadlinePassed(item, copyOnly ? NO_WORDS : facts.missedWords(row));
             case WITHHELD -> new FeedbackCardDTO.Withheld(item, Objects.requireNonNull(status.reason()));
             case UPDATED_LATER -> new FeedbackCardDTO.UpdatedLater(item);
+            case REMOVAL_ASKED, REMOVED ->
+                new FeedbackCardDTO.Removal(status.state().name(), item);
         };
     }
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -123,6 +125,69 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 .createdAt(AT.plusSeconds(2))
                 .build());
         assertThat(answeredNow()).as("the developer took the answer back").isEmpty();
+    }
+
+    /** The review would post the removed comment again. A conversation follows the answer that the developer took back. */
+    @Test
+    void shouldStillCountATakenBackDisagreementForAReviewWhenItRemovedTheComment() {
+        UUID prior = answer(
+                FeedbackDestination.ON_WORK,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId(),
+                AT);
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(prior)
+                .createdAt(AT.plusSeconds(1))
+                .build());
+        var copy = summary(feedback.findById(prior).orElseThrow(), FeedbackCopyState.RETRACTED);
+        assertThat(answeredByAnotherReview()).isEmpty();
+
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=? WHERE id=?", Timestamp.from(AT), copy.getId());
+
+        assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
+        assertThat(answeredNow()).isEmpty();
+    }
+
+    /** The comment that went was about another problem of the same result, so nothing would post this one again. */
+    @Test
+    void shouldNotCountATakenBackDisagreementWhenAnotherProblemsCommentWasRemoved() {
+        UUID other = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'key', NULL))).*
+                FROM problem p WHERE p.id = ? RETURNING id
+                """, UUID.class, problem.getId()));
+        UUID prior = answer(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId(),
+                AT);
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(prior)
+                .createdAt(AT.plusSeconds(1))
+                .build());
+        var comment = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        bind(comment, supportingResult);
+        jdbc.update("UPDATE feedback_basis SET problem_id=? WHERE feedback_id=?", other, comment.getId());
+        var copy = summary(comment, FeedbackCopyState.RETRACTED);
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=? WHERE id=?", Timestamp.from(AT), copy.getId());
+
+        assertThat(answeredByAnotherReview()).isEmpty();
+
+        jdbc.update("UPDATE feedback_basis SET problem_id=? WHERE feedback_id=?", problem.getId(), comment.getId());
+        assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
+    }
+
+    private Set<UUID> answeredByAnotherReview() {
+        return answers.answered(
+                workspace.getId(), developerId, List.of(problem.getId()), AT.plusSeconds(5), UUID.randomUUID());
     }
 
     private Map<UUID, FeedbackResolution> answeredNow() {

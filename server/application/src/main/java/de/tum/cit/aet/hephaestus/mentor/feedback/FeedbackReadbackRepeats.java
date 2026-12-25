@@ -166,7 +166,7 @@ class FeedbackReadbackRepeats {
     /**
      * The other notes that count: for each provider comment, the copy of its newest piece, posted after {@code since}.
      * An edit keeps the comment, so its newer revision speaks for it, also when that revision retracted it. Then the
-     * copy must be posted, its piece not withdrawn or marked incorrect, and it may not rest on an incorrect result or be
+     * copy must be posted, its piece not withdrawn or marked incorrect, and it may not rest on an incorrect result, be removed, or be
      * closed as fixed.
      */
     private List<FeedbackCopy> standingNotes(
@@ -201,6 +201,7 @@ class FeedbackReadbackRepeats {
                             && copy.getState() == FeedbackCopyState.POSTED
                             && !excluded.contains(copy.getFeedbackId())
                             && !incorrectCopies.contains(copy.getId())
+                            && copy.getRemovalAskedAt() == null
                             && posted != null
                             && posted.isAfter(since);
                 })

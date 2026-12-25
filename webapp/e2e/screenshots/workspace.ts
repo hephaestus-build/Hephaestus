@@ -296,7 +296,7 @@ function feedback(
 		readAt: null,
 		response: null,
 		unverifiedHistory: false,
-		copy: { state: "POSTED", deadline: null },
+		copy: { state: "POSTED", deadline: null, removable: true },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
 		withdrawn: false,

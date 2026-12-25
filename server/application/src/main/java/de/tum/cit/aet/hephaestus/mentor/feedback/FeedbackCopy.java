@@ -137,6 +137,13 @@ public class FeedbackCopy {
     @Column(name = "edited_url", nullable = true, columnDefinition = "TEXT")
     private @Nullable String editedUrl;
 
+    /**
+     * When the developer asked to have this comment removed from the work. Nothing clears it, so no later write puts the
+     * comment back.
+     */
+    @Column(name = "removal_asked_at", nullable = true)
+    private @Nullable Instant removalAskedAt;
+
     /** The Hephaestus turn whose attempt claimed this conversation copy ({@code show_feedback}). */
     @Column(name = "conversation_turn_id", nullable = true, columnDefinition = "UUID")
     private @Nullable UUID conversationTurnId;
@@ -162,7 +169,10 @@ public class FeedbackCopy {
         return state == FeedbackCopyState.POSTED ? correctionRetryable() : restoreUnconfirmed();
     }
 
-    /** Whether the provider did not confirm a restore of this retracted copy, so its words can be back on the work. */
+    /**
+     * Whether the words of this retracted copy can still be on the work: the provider did not confirm a restore, or the
+     * developer asked to remove a comment that was only edited before.
+     */
     public boolean restoreUnconfirmed() {
         return state == FeedbackCopyState.RETRACTED && readback == FeedbackCopyReadback.TRANSIENT;
     }

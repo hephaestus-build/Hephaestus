@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.io.Serial;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -302,6 +303,10 @@ class ActionStore {
 
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
+    }
+
+    Optional<LaneAction> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before) {
+        return actions.newestWithKeyPrefixBefore(workspaceId, prefix, before).map(ActionStore::lane);
     }
 
     void absorbAccount(long claimedAccountId, long unclaimedAccountId) {

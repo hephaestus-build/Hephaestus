@@ -67,7 +67,15 @@ public class FeedbackSendQueue {
     /** The newest send of a feedback, if it has one. */
     @Transactional
     public Optional<FeedbackSend> current(long workspaceId, UUID feedbackId) {
-        return newest(workspaceId, feedbackId);
+        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
+    }
+
+    /** The newest send that was queued before this time of the database's clock. */
+    @Transactional
+    public Optional<FeedbackSend> currentBefore(long workspaceId, UUID feedbackId, Instant before) {
+        return actions.newestWithKeyPrefixBefore(workspaceId, ownerPrefix(feedbackId), before)
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
     /** {@link #current} of many pieces of feedback in one read; a piece without a send has no entry. */
@@ -78,11 +86,6 @@ public class FeedbackSendQueue {
         return actions.newestWithKeyPrefixes(workspaceId, prefixes).stream()
                 .map(action -> FeedbackSend.of(feedbackOf(action.idempotencyKey()), workspaceId, action))
                 .collect(Collectors.toMap(FeedbackSend::getFeedbackId, Function.identity()));
-    }
-
-    private Optional<FeedbackSend> newest(long workspaceId, UUID feedbackId) {
-        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
-                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
     /**
@@ -317,7 +320,8 @@ public class FeedbackSendQueue {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         // A send that ended long ago may be gone (the outbox keeps ended actions for 30 days): the copies decide.
-        var send = newest(workspaceId, feedbackId);
+        var send = actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
         int unknown = (int) copies.lockByFeedbackId(workspaceId, feedbackId).stream()
                 .filter(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         && c.getWriteStartedAt() != null

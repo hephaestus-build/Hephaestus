@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { LazyResponseChoice } from "./LazyResponseChoice";
+
 /** `FeedbackResponseRequestDTO.comment` caps the comment. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
@@ -18,7 +20,10 @@ export interface ResponseCommentBandProps {
 	pending?: boolean;
 	/** The write in flight is this band's, so Send says "Sending…". */
 	sending?: boolean;
-	onSend?: (comment: string) => void;
+	/** One more choice that Send carries, off at the start. */
+	choice?: { label: string; description: string };
+	/** `chosen` is whether the reader turned `choice` on. */
+	onSend?: (comment: string, chosen: boolean) => void;
 	onSkip?: () => void;
 	className?: string;
 }
@@ -29,18 +34,20 @@ export function ResponseCommentBand({
 	placeholder,
 	pending = false,
 	sending = false,
+	choice,
 	onSend,
 	onSkip,
 	className,
 }: ResponseCommentBandProps) {
 	const fieldId = useId();
 	const [comment, setComment] = useState("");
+	const [chosen, setChosen] = useState(false);
 
 	return (
 		<form
 			onSubmit={(event) => {
 				event.preventDefault();
-				onSend?.(comment);
+				onSend?.(comment, choice !== undefined && chosen);
 			}}
 			className={cn("flex flex-col gap-2.5 border-t bg-sidebar px-4 py-3", className)}
 			aria-label={name}
@@ -56,6 +63,15 @@ export function ResponseCommentBand({
 				placeholder={placeholder}
 				autoComplete="off"
 			/>
+			{choice !== undefined && (
+				<LazyResponseChoice
+					label={choice.label}
+					description={choice.description}
+					chosen={chosen}
+					onChosenChange={setChosen}
+					disabled={pending}
+				/>
+			)}
 			<div className="flex flex-wrap items-center justify-end gap-2">
 				<Button type="button" variant="outline" disabled={pending} onClick={onSkip}>
 					Skip

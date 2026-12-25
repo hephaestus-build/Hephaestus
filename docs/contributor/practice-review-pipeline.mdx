@@ -2425,6 +2425,8 @@ Each copy retains the results and problems it communicates.
 
 A developer's Disagree or Not applicable answer keeps the same problem key out of later composition for that person, practice, and work.
 Every destination uses this rule, including the copy on the work, the practice page, and conversation.
+A Disagree that removed the comment still counts for a review after the developer took it back.
+Otherwise the review would post the comment again.
 The seal keeps the original Results and Problems. Each destination receives only the eligible problems.
 
 When only part of a result remains, the composer receives the remaining problems and their evidence.
@@ -2839,6 +2841,18 @@ Neither mark ends the current result or restores older proof.
 Withdrawal changes a private card's visibility, not its results.
 Restore is the reverse action.
 A developer's disagreement does not mark a result automatically.
+
+With a disagreement, the developer can also ask to remove the comment (`feedback_copy.removal_asked_at`).
+The time is set in the transaction of the answer, and nothing clears it.
+It covers each copy on the reviewed work that rests on a problem of the card, and each other copy of the same comment.
+Copies on the earlier work that a practice page card also rests on stay.
+The send service deletes a posted comment at the provider.
+If the provider cannot delete it, as with the text of a submitted GitHub review, the service edits it as for a mark.
+
+A planned copy is withheld with `REACTED_DISAGREE`.
+A comment that arrives later is removed after its write is confirmed.
+No removed mark, retry or later edit puts the comment back.
+If the provider did not confirm the removal, the same request again queues it again.
 
 ## Trials
 

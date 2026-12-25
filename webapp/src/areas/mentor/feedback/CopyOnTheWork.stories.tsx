@@ -226,6 +226,35 @@ export const UnknownState = meta.story({
 	},
 });
 
+/** The reader disagreed and chose to remove the comment. Nothing is left to do, so there is no command. */
+export const RemovalAsked = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { revision: REVISION, allowedCommands: [], copyState: "REMOVAL_ASKED", item: ITEM },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^You asked Hephaestus to remove its comment\./u)).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+export const Removed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { revision: REVISION, allowedCommands: [], copyState: "REMOVED", item: ITEM },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Hephaestus removed its comment from your work, as you asked."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
 export const Posting = meta.story({
 	args: {
 		state: {

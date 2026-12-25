@@ -469,6 +469,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
+        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
             throw new UnsupportedOperationException();
         }

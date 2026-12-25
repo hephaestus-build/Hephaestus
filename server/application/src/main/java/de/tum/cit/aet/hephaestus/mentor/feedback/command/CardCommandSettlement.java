@@ -127,15 +127,15 @@ public class CardCommandSettlement {
 
     /**
      * {@code POST_EXACT} is done once each copy that it acts on is on the work (G26). A copy on a result marked
-     * incorrect stays off it, and a copy written with an unknown result is not on it (G3). A restore acts only on the
+     * incorrect, or that the person asked to remove, stays off it, and a copy written with an unknown result is not on it (G3). A restore acts only on the
      * retracted copies, so a copy that never reached the work does not count. A post acts on the planned copies.
      */
     private boolean posted(long workspaceId, UUID copyFeedbackId, List<FeedbackCopy> own, boolean restore) {
-        var incorrect = copies.incorrectCopyIds(workspaceId, copyFeedbackId);
+        var removed = copies.copyIdsToRemove(workspaceId, copyFeedbackId);
         return own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED)
                 && own.stream()
                         .noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED
-                                || (copy.getState() == FeedbackCopyState.RETRACTED && !incorrect.contains(copy.getId()))
+                                || (copy.getState() == FeedbackCopyState.RETRACTED && !removed.contains(copy.getId()))
                                 || (!restore
                                         && (copy.getState() == FeedbackCopyState.PLANNED
                                                 || copy.getState() == FeedbackCopyState.FAILED)));

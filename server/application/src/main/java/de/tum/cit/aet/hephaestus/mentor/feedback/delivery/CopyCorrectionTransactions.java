@@ -75,6 +75,13 @@ public class CopyCorrectionTransactions {
                 "Another account than the current one wrote the posted copy.");
     }
 
+    /** The developer can ask for the removal while the provider edits the comment. Then the comment is still there. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void oweRemovalAskedMeanwhile(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (owns(owner)) copies.oweRemoval(workspaceId, feedbackId, copyId);
+    }
+
     // Only a new request clears the policy refusal. The provider may still owe an earlier write its answer.
     static boolean restoreBlocked(FeedbackCopy copy) {
         return copy.getState() == FeedbackCopyState.RETRACTED
@@ -113,13 +120,26 @@ public class CopyCorrectionTransactions {
         if (!owns(owner)) return CorrectionAdmission.STOPPED;
         if (!admitted) {
             store.withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
+            // Without an error the copy still asks for its correction, and the end of this send queues the next one.
+            boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
+            var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
+            for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
+                if ((copy.getState() == FeedbackCopyState.POSTED && (withdrawn || removed.contains(copy.getId())))
+                        || copy.restoreUnconfirmed())
+                    copies.recordError(
+                            workspaceId,
+                            feedbackId,
+                            copy.getId(),
+                            null,
+                            FeedbackCopyReadback.TRANSIENT.name(),
+                            "The correction could not start.");
             return CorrectionAdmission.STOPPED;
         }
         if (!restore) return CorrectionAdmission.ADMITTED;
-        // A withdrawal or mark that committed during the waits means the copy no longer asks for a restore.
+        // A withdrawal, a mark or a removal that committed during the waits means the copy no longer asks for a
+        // restore.
         if (visibility.withdrawn(workspaceId, feedbackId)
-                || copies.incorrectCopyIds(workspaceId, feedbackId).contains(copyId))
-            return CorrectionAdmission.SKIPPED;
+                || copies.copyIdsToRemove(workspaceId, feedbackId).contains(copyId)) return CorrectionAdmission.SKIPPED;
         var check = store.check(row);
         if (check.allowed()) return CorrectionAdmission.ADMITTED;
         copies.refuseRestore(

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
@@ -15,10 +16,12 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,7 @@ public class FeedbackReadService {
     private final FeedbackBasisRead basisRead;
     private final FeedbackCopyRepository copies;
     private final FeedbackSendQueue sends;
+    private final FeedbackVisibilityService visibility;
     private final FeedbackDecisionRepository decisions;
     private final ProductReferenceQuery references;
     private final FeedbackReviews reviews;
@@ -93,17 +97,34 @@ public class FeedbackReadService {
         var selected = basisRead.read(workspaceId, id, content);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
-        var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
+        var stored = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id);
+        var actualCopies = stored.stream()
                 .filter(copy ->
                         !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
-                .map(copy -> staffCopy(copy, readable))
+                .map(copy -> staffCopy(copy, readable, summary.withdrawn()))
                 .toList();
+        // A send that a removal queued would say that the developer answered, and when. While a withdrawal stands,
+        // staff follow how it goes. The open send of a removal serves the withdrawal too, so staff read it from then
+        // on.
+        var removalAsked = stored.stream()
+                .map(FeedbackCopy::getRemovalAskedAt)
+                .filter(Objects::nonNull)
+                .min(Comparator.naturalOrder());
+        var withdrawnAt = Optional.ofNullable(
+                visibility.withdrawnAt(workspaceId, List.of(id)).get(id));
         // A send that ended for a reason that staff do not read would say so in its attempts and its error.
         var activeSend = StaffStopReasons.folded(row.getStopReason())
                 ? List.<FeedbackSendDTO>of()
-                : sends
-                        .current(workspaceId, id)
+                : removalAsked
+                        .filter(_ -> withdrawnAt.isEmpty())
+                        .map(asked -> sends.currentBefore(workspaceId, id, asked))
+                        .orElseGet(() -> sends.current(workspaceId, id))
                         .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                        .map(send -> removalAsked
+                                .filter(asked -> !send.createdAt().isBefore(asked))
+                                .flatMap(_ -> withdrawnAt)
+                                .map(send::notBefore)
+                                .orElse(send))
                         .stream()
                         .toList();
         return new ReviewFeedbackDetailDTO(
@@ -207,8 +228,12 @@ public class FeedbackReadService {
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
-    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable) {
-        boolean folded = StaffStopReasons.folded(copy.getStopReason());
+    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable, boolean withdrawn) {
+        // How the removal that a developer asked for went says that the developer asked.
+        boolean removing = !withdrawn
+                && copy.getRemovalAskedAt() != null
+                && (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
+        boolean hidden = removing || StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(
                 copy.getId(),
                 copy.getKind(),
@@ -223,8 +248,8 @@ public class FeedbackReadService {
                 copy.getExternalUrl(),
                 copy.getExternalRef(),
                 copy.getPostedAt(),
-                StaffStopReasons.shown(copy.getStopReason()),
-                folded ? null : copy.getLastError(),
-                folded ? null : copy.getReadback());
+                removing ? null : StaffStopReasons.shown(copy.getStopReason()),
+                hidden ? null : copy.getLastError(),
+                hidden ? null : copy.getReadback());
     }
 }

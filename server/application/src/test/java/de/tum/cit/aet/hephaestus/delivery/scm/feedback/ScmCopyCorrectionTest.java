@@ -21,7 +21,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -94,6 +96,61 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         assertThat(documents.getAllValues().get(1))
                 .contains(form == CopyForm.FILE_NOTE ? "updateIssueComment" : "updatePullRequestReviewComment")
                 .doesNotContain("create", "addComment", "addPullRequestReview");
+    }
+
+    /** GitHub cannot delete the text of a submitted review, and another person's comment is not ours to delete. */
+    @ParameterizedTest
+    @CsvSource({
+        "IssueComment,true,GONE,deleteIssueComment",
+        "PullRequestReviewComment,true,GONE,deletePullRequestReviewComment",
+        "PullRequestReview,true,UNSUPPORTED,",
+        "IssueComment,false,WRITTEN_BY_ANOTHER_ACCOUNT,"
+    })
+    void shouldDeleteOnlyAnOwnCommentThatGitHubCanDelete(
+            String type, boolean own, CopyUpdateKind expected, @Nullable String mutation) {
+        var client = mock(HttpGraphQlClient.class);
+        var read = mock(GraphQlClient.RequestSpec.class);
+        var write = mock(GraphQlClient.RequestSpec.class);
+        when(client.document(anyString()))
+                .thenAnswer(call -> ((String) call.getArgument(0)).startsWith("query") ? read : write);
+        when(read.variable(anyString(), any())).thenReturn(read);
+        var target = ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
+        var note = ScmFeedbackFixtures.workNote(
+                new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "removed-copy");
+        var lookedUp = mock(ClientGraphQlResponse.class);
+        when(lookedUp.getErrors()).thenReturn(List.of());
+        field(
+                lookedUp,
+                "node",
+                Map.of(
+                        "__typename",
+                        type,
+                        "id",
+                        "copy-1",
+                        "body",
+                        "Original words\n" + note.writeMarker(),
+                        "viewerDidAuthor",
+                        own));
+        when(read.execute()).thenReturn(Mono.just(lookedUp));
+        if (mutation != null) {
+            var deleted = mock(ClientGraphQlResponse.class);
+            when(deleted.getErrors()).thenReturn(List.of());
+            when(write.variable(anyString(), any())).thenReturn(write);
+            when(write.execute()).thenReturn(Mono.just(deleted));
+        }
+        var receipt = new CopyReceipt(note.copyId(), CopyDisposition.POSTED, "copy-1", null, true, null);
+
+        assertThat(writer(IntegrationKind.GITHUB, client).delete(target, List.of(receipt)))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
+
+        var documents = ArgumentCaptor.forClass(String.class);
+        verify(client, Mockito.atLeastOnce()).document(documents.capture());
+        assertThat(documents.getAllValues())
+                .filteredOn(document -> document.startsWith("mutation"))
+                .hasSize(mutation == null ? 0 : 1)
+                .allSatisfy(document -> assertThat(document).contains(Objects.requireNonNull(mutation)));
     }
 
     @Test
