@@ -39420,6 +39420,7 @@ components:
       examples:
       - ITEM
       - SCAN
+      - TRIAL
     ReviewLimit:
       type: object
       properties:
