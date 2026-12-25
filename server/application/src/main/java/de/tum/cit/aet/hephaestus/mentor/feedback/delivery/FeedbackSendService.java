@@ -195,7 +195,7 @@ public class FeedbackSendService {
                     "Feedback readback goes on without fresh sources: workspaceId={}, feedbackId={}, cause={}",
                     workspaceId,
                     feedbackId,
-                    unavailable.code());
+                    unavailable.code().shownToStaff());
         }
     }
 

@@ -33,6 +33,9 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
     private static final double STEP = 30.0;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorReviewIntakePass intake;
 
     @Autowired
@@ -109,6 +112,45 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(taken("recorded", "event_mismatch") - before).isEqualTo(1);
         assertThat(taken("opened", "none")).as("no request opened").isEqualTo(opened);
+    }
+
+    /** ADR 0125 decision 1: a record that names a review never tells the person's AI choice. The counters keep it. */
+    @Test
+    void shouldLogAnEventOfAPersonWhoRefusesAiWithoutTheirChoice() {
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        owner.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", account);
+        double before = taken("recorded", "author_not_consenting");
+
+        try (var logs = new LogCapture(MentorReviewSignals.class)) {
+            assertThat(intake.admit(account, LIMIT)).isOne();
+
+            assertThat(logs.events("mentoring.review.event.taken"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields).containsEntry("mentor.event.reason", "owner_refused"));
+        }
+
+        assertThat(taken("recorded", "author_not_consenting") - before).isEqualTo(1);
+    }
+
+    @Test
+    void shouldLogTheEndOfARequestOfAPersonWhoRefusesAiWithoutTheirChoice() {
+        double before = ended("failed", "consent_changed", "not_run");
+
+        try (var logs = new LogCapture(MentorReviewSignals.class)) {
+            signals.requestEnded(
+                    account,
+                    UUID.randomUUID(),
+                    MentorRequest.State.FAILED,
+                    MentorRequest.EndReason.CONSENT_CHANGED,
+                    null);
+
+            assertThat(logs.events("mentoring.review.request.ended"))
+                    .singleElement()
+                    .satisfies(fields ->
+                            assertThat(fields).containsEntry("mentor.request.end_reason", "authorization_changed"));
+        }
+
+        assertThat(ended("failed", "consent_changed", "not_run") - before).isEqualTo(1);
     }
 
     /** A request that no runner decided ends at its deadline with no outcome run. It is a failure, not silence. */

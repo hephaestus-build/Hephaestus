@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -14,4 +15,11 @@ public interface ItemWriterSource extends ItemSource {
      * for each choice.
      */
     boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers);
+
+    /**
+     * The state of the work as it is now, for a person who may read the work here. It does not ask anybody's AI choice:
+     * what a person set for themselves is private (ADR 0125 decision 1), and this answer must not change with it. Work
+     * that is gone, or that this server no longer reads, fails as {@link #pin} does.
+     */
+    Map<String, String> currentState(ItemRef item);
 }

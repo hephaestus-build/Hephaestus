@@ -35,6 +35,9 @@ public final class ReviewCallRefusals {
     /** Counted only, without a log line. */
     private static final String ONLY_COUNTED = "INPUTS_GONE";
 
+    /** Counted only for a person. For a work place or a team it says that the workspace no longer allows the model. */
+    private static final String ONLY_COUNTED_FOR_A_PERSON = "AI_CHOICE";
+
     /** Passing reasons of a call that the provider can bill. */
     private static final Set<String> PAID = Set.of("NO_ANSWER", "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE");
 
@@ -240,7 +243,8 @@ public final class ReviewCallRefusals {
             MentorAttempt.@Nullable EndReason end,
             boolean expected,
             String message) {
-        if (ONLY_COUNTED.equals(reason)) return;
+        if (ONLY_COUNTED.equals(reason)
+                || (ONLY_COUNTED_FOR_A_PERSON.equals(reason) && call.scope() instanceof ReviewScope.Personal)) return;
         log.atLevel(expected ? Level.INFO : Level.WARN)
                 .addKeyValue("event.name", "mentor.review.call_refused")
                 .addKeyValue("workspace.id", call.review().workspaceId())

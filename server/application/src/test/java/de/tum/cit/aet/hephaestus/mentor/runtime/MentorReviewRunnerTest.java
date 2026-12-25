@@ -1547,8 +1547,12 @@ class MentorReviewRunnerTest {
 
     /** A refusal that is private to the people of the review is counted, and no line names the review with it. */
     @ParameterizedTest
-    @CsvSource({"AUTHORITY_CHANGED, 1", "INPUTS_GONE, 0"})
-    void shouldOnlyCountARefusalForInputsThatCanNoLongerBeUsed(String reason, int lines) {
+    @CsvSource({
+        "AUTHORITY_CHANGED, authorization_changed, 1",
+        "INPUTS_GONE, authorization_changed, 0",
+        "AI_CHOICE, consent_changed, 0"
+    })
+    void shouldOnlyCountARefusalThatIsPrivateToAPerson(String reason, String tag, int lines) {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
         var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
         var appender = new ListAppender<ILoggingEvent>();
@@ -1559,7 +1563,7 @@ class MentorReviewRunnerTest {
 
             assertThat(logged(appender)).hasSize(lines);
             assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
-                            .tag("refusal", "authorization_changed")
+                            .tag("refusal", tag)
                             .counter()
                             .count())
                     .isOne();
