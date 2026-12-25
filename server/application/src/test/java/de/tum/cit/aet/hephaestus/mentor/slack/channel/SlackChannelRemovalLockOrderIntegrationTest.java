@@ -192,7 +192,9 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     /** A new workspace whose channel waits for its announcement, with the attempt that carries the announcement out. */
     private ActionAttempt announced() {
         setUp();
-        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T1", null, null));
+        // One Slack team has one active connection, and a test can announce in two workspaces.
+        var connection =
+                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T" + workspaceId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = activeChannel(CHANNEL);

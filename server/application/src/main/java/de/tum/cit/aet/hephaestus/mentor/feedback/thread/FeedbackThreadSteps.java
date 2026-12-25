@@ -212,6 +212,14 @@ class FeedbackThreadSteps {
         resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> stopped(row, ask, reason));
     }
 
+    /** Records the failure in the transaction that ended the action, which already holds the row. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void failed(long workspaceId, FeedbackThreadResolver.Payload ask) {
+        resolutions
+                .lockById(ask.resolutionId(), workspaceId)
+                .ifPresent(row -> stopped(row, ask, FeedbackThreadStopReason.FAILED));
+    }
+
     private void confirm(FeedbackThreadResolution row, FeedbackThreadResolver.Payload ask) {
         if (row.current(ask.generation())) {
             row.done(ask.generation(), clock.instant());

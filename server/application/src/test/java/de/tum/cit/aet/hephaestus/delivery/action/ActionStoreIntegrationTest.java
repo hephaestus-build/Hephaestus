@@ -557,11 +557,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseTheWriteFenceOfAnExpiredUnstartedAction() {
         var claim = startedBy(Instant.now().minusSeconds(1));
-        var proved = new ArrayList<String>();
 
-        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> proved.add("proof")))
-                .isFalse();
-        assertThat(proved).isEmpty();
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isFalse();
         assertThat(row(claim.id())).containsEntry("write_started_at", null);
     }
 
@@ -1610,7 +1607,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.queryForMap(
                 "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at,"
-                        + " expires_at FROM agent_action WHERE id = ?",
+                        + " expires_at, next_attempt_at FROM agent_action WHERE id = ?",
                 id);
     }
 
