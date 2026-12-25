@@ -31,7 +31,9 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
         assertThat(owners.stream()
                         .flatMap(type -> type.getConstructors().stream())
                         .flatMap(constructor -> constructor.getRawParameterTypes().stream())
-                        .filter(type -> type.isAssignableTo(PersonDataCatalog.class)))
+                        .map(type -> type.isArray() ? type.getComponentType() : type)
+                        .filter(type -> type.isAssignableTo(PersonDataCatalog.class))
+                        .flatMap(type -> catalogs.stream().filter(catalog -> catalog.isAssignableTo(type.getName()))))
                 .containsExactlyInAnyOrderElementsOf(catalogs);
     }
 

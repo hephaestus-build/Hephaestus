@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.connections.ConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.PersonInDelivery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({"provider_event", "provider_event_replay"})
 @ErasesColumns("provider_event.subject")
-public class ProviderEventPersonDataCatalog implements PersonDataCatalog {
+public class ProviderEventPersonDataCatalog implements ConnectionPersonDataCatalog {
     // Scan live inbox matches after source erasure, before the final conversation copy scrub records its receipt.
     private static final int INBOX_ERASURE_ORDER = Integer.MAX_VALUE - 1;
 
