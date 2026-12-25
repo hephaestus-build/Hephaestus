@@ -1667,6 +1667,23 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldEraseTheQuestionWhenTheDeveloperRemovesItsWordsAndKeepsTheFile() {
+        service.handleDm(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.DirectMessage("Is this salary fair?", "100.1", "100.1", true),
+                EventAttempt.none());
+
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "", EventAttempt.none());
+
+        ConversationEntry emptied = question("100.1");
+        assertThat(emptied.isRedacted()).isTrue();
+        assertThat(emptied.getText()).isEmpty();
+        assertThat(turnOf(emptied).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+    }
+
+    @Test
     void shouldStoreNothingWhenSlackIsDisconnectedWhileTheDmWaits() throws Exception {
         HeldTransaction disconnecting = HeldTransaction.holdIn(transactionTemplate, jdbc, this::disconnect);
         CompletableFuture<Void> dm = CompletableFuture.runAsync(() -> service.handleDm(

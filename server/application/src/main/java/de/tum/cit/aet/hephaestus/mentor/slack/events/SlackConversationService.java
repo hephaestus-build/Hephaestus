@@ -55,7 +55,7 @@ public class SlackConversationService {
     static final String NOT_LINKED =
             "Hephaestus cannot reply yet. Check that your Hephaestus account is active, linked to Slack, and a member of this workspace.";
     static final String FILE_ONLY =
-            "Hephaestus does not read files. Write your question as a message. It can answer questions about your workspace’s practices and help you think through your work.";
+            "Hephaestus does not read files. Write your question as a message. Hephaestus can answer questions about your workspace’s practices and help you think through your work.";
     static final String SLACK_MEMBERSHIP_REQUIRED =
             "Hephaestus can reply only if Slack confirms that you’re a full member of this Slack workspace.";
     static final String SLACK_MEMBERSHIP_UNAVAILABLE =
@@ -322,10 +322,13 @@ public class SlackConversationService {
         return true;
     }
 
-    /** The developer edited a DM: the ledger keeps the new text and marks it edited. */
+    /**
+     * The developer edited a DM: the ledger keeps the new text and marks it edited. A message with a file can lose all its
+     * words, and then nothing of it is left to keep, as after a deletion.
+     */
     public void handleEdit(
             String teamId, String channelId, String slackUserId, String messageTs, String text, EventAttempt attempt) {
-        if (slackUserId.isBlank() || text.isBlank()) return;
+        if (slackUserId.isBlank()) return;
         originalMessage(teamId, channelId, messageTs).ifPresent(found -> {
             ConversationEntry entry = found.entry();
             if (!entry.isRedacted()
@@ -337,9 +340,9 @@ public class SlackConversationService {
                             .findMainBySlack(found.workspaceId(), entry.getAccountId(), teamId, slackUserId, channelId)
                             .isPresent()) {
                 writes.changeStored(found.workspaceId(), teamId, () -> {
-                    if (attempt.claim("slack.conversation.edit")) {
-                        entries.editSlackMessage(found.workspaceId(), entry.getConversationId(), messageTs, text);
-                    }
+                    if (!attempt.claim("slack.conversation.edit")) return;
+                    if (text.isBlank()) entries.deleteMessage(found.workspaceId(), entry.getId());
+                    else entries.editSlackMessage(found.workspaceId(), entry.getConversationId(), messageTs, text);
                 });
             }
         });

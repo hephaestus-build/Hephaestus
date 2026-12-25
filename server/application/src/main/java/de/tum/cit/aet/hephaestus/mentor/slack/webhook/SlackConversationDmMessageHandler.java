@@ -74,7 +74,8 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
                                 latest.path("text").asString(""),
                                 messageTs,
                                 event.path("thread_ts").asString(messageTs),
-                                !event.path("files").isEmpty()),
+                                "file_share".equals(event.path("subtype").asString(""))
+                                        || !event.path("files").isEmpty()),
                         attempt);
             }
             case "message_changed" -> {

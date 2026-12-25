@@ -122,6 +122,20 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         any());
     }
 
+    /** Slack can leave the list of files out. The subtype still says that the message has one. */
+    @Test
+    void shouldRouteADmThatHasAFileWhenSlackDoesNotListIt() {
+        handle(dmHandler, inbox(dmWithFile("\"user\":\"U1\"", "").replace("\"files\":[{\"id\":\"F1\"}],", "")));
+
+        verify(conversationService)
+                .handleDm(
+                        eq("T1"),
+                        eq("D1"),
+                        eq("U1"),
+                        eq(new SlackConversationService.DirectMessage("", "100.2", "100.2", true)),
+                        any());
+    }
+
     @Test
     void shouldIgnoreADmThatHasAFileWhenABotSentIt() {
         handle(dmHandler, inbox(dmWithFile("\"user\":\"U1\",\"bot_id\":\"B1\"", "A report")));
