@@ -22754,8 +22754,7 @@ export const TrialSchema = {
 		},
 		currentVersion: {
 			type: "boolean",
-			description:
-				"whether the tried version is the practice's current one; a tried version beside it is not",
+			description: "whether the version is the practice's current one; a proposed version is not",
 		},
 		id: {
 			type: "string",

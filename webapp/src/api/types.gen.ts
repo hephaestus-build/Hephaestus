@@ -10537,7 +10537,7 @@ export type Trial = {
 	completedAt?: Date;
 	createdAt: Date;
 	/**
-	 * whether the tried version is the practice's current one; a tried version beside it is not
+	 * whether the version is the practice's current one; a proposed version is not
 	 */
 	currentVersion: boolean;
 	id: string;

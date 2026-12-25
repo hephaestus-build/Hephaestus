@@ -163,7 +163,7 @@ export function WorkspacePracticeProposals({
 							{proposal.slug} · {label}
 						</ItemDescription>
 					</ItemContent>
-					<ItemActions className="w-full justify-between sm:w-auto">
+					<ItemActions className="w-full flex-wrap justify-between sm:w-auto">
 						<StatusBadge def={trialState} />
 						<CollapsibleTrigger
 							render={
