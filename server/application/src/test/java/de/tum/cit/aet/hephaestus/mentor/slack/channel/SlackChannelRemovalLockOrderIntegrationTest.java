@@ -193,11 +193,12 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private ActionAttempt announced() {
         setUp();
         // One Slack team has one active connection, and a test can announce in two workspaces.
-        var connection =
-                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T" + workspaceId, null, null));
+        String team = "T" + workspaceId;
+        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = activeChannel(CHANNEL);
+        channel.setSlackTeamId(team);
         channel.setConsentState(ConsentState.FAILED);
         channels.saveAndFlush(channel);
         consent.transition(workspaceId, CHANNEL, ConsentState.ACTIVE, null);
