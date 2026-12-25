@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -112,6 +113,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IssueRepository issues;
+
+    @Autowired
+    private DeletedIssues deletedIssues;
 
     @Autowired
     private ApplicationEventPublisher publisher;
@@ -242,15 +246,20 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         var monitor = monitor(fixture.workspace(), fixture.repository());
         long pullId = mirroredPull(fixture.repository(), 1);
+        long deletedId = mirroredIssue(fixture.repository(), 3, false);
         reconcile(monitor, fixture.repository());
         long holder = repositoryItemId(fixture);
         long pullItem = memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
+        long deletedItem = memberId(fixture.workspace(), ScmItemEvents.ISSUE, deletedId, holder);
 
         syncTargets.removeSyncTarget(monitor.getId());
         assertActive(fixture.workspace(), holder, false);
         long issueId = mirroredIssue(fixture.repository(), 2, false);
         assertThat(items.findSource(fixture.workspace().getId(), ScmItemEvents.ISSUE.value(), issueId))
                 .isEmpty();
+        transactions.executeWithoutResult(status -> deletedIssues.erase(
+                issues.findById(deletedId).orElseThrow(),
+                EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now())));
         reconcile(monitor(fixture.workspace(), fixture.repository()), fixture.repository());
 
         assertThat(repositoryItemIds(fixture)).containsExactly(holder);
@@ -258,6 +267,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder))
                 .isEqualTo(pullItem);
         memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
+        assertActive(fixture.workspace(), deletedItem, false);
     }
 
     @ParameterizedTest
