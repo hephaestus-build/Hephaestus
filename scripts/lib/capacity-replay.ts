@@ -151,7 +151,10 @@ export const rollOutput = (ordinal: number) => `rolled-${ordinal}`;
 /** A released question that starts with this gets the rest of its text back as the answer. */
 export const ROLL_ECHO = "Echo: ";
 
-/** A question that starts with this gets the command also after the release, so its turn keeps running. */
+/**
+ * A question that starts with this gets the command also after the release, so its turn keeps running. The command first
+ * writes the rest of the question to a file, as a model can.
+ */
 export const ROLL_HOLD = "Hold: ";
 
 /** The completion bodies that roll mode keeps for `/seen`: enough for the drills' few turns. */
@@ -196,9 +199,12 @@ export function rollStep(
 	const question = rows.findLastIndex((row) => row.role === "user");
 	const results = rows.slice(question + 1).filter((row) => row.role === "tool");
 	const asked = question === -1 ? "" : messageText(rows[question]?.content);
-	if ((!released || asked.includes(ROLL_HOLD)) && results.length < ROLL_CALL_LIMIT) {
+	const hold = asked.indexOf(ROLL_HOLD);
+	if ((!released || hold !== -1) && results.length < ROLL_CALL_LIMIT) {
+		const note = asked.slice(hold + ROLL_HOLD.length).replaceAll("'", String.raw`'\''`);
+		const write = hold === -1 ? "" : `echo '${note}' > note.txt; `;
 		// Below the 60 s that one command may run (`MAX_COMMAND_MS` in `heph-tools.ts`).
-		return { command: `sleep 30; echo ${rollOutput(results.length + 1)}` };
+		return { command: `${write}sleep 30; echo ${rollOutput(results.length + 1)}` };
 	}
 	// The turn-removal drill needs an answer that quotes its question, as a model's answer can.
 	const echo = asked.indexOf(ROLL_ECHO);

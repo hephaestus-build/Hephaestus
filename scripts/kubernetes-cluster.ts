@@ -3693,7 +3693,7 @@ export function deletionChecks(before: Copies, later: Copies): RollCheck[] {
 				"no table holds what a person who deleted their account wrote, or the model's answer to it",
 			failure: tables,
 		},
-		{ claim: "the sandbox with the files of their conversation is gone", failure: sandbox },
+		{ claim: "the sandbox with a file that holds their text is gone", failure: sandbox },
 		{
 			claim: "no model request after the deletion holds their texts",
 			failure:
