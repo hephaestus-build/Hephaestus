@@ -11554,7 +11554,7 @@ export const PracticeDraftSchema = {
 		current: {
 			type: "boolean",
 			description:
-				"whether the version is the practice's current one. A version tried beside a practice in use is not",
+				"whether the version is the practice's current one. A version proposed for a practice in use is not",
 		},
 		groupSlug: {
 			type: "string",

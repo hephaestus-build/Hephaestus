@@ -6057,7 +6057,7 @@ export type PracticeDeliveryStatus = "ACTIVE" | "PAUSED";
  */
 export type PracticeDraft = {
 	/**
-	 * whether the version is the practice's current one. A version tried beside a practice in use is not
+	 * whether the version is the practice's current one. A version proposed for a practice in use is not
 	 */
 	current: boolean;
 	groupSlug?: string;

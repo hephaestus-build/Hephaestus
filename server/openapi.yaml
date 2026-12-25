@@ -33631,7 +33631,7 @@ components:
         current:
           type: boolean
           description: whether the version is the practice's current one. A version
-            tried beside a practice in use is not
+            proposed for a practice in use is not
         groupSlug:
           type: string
         kind:
