@@ -360,6 +360,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldGiveTheQuestionsOfAVersionByTheirKey() {
         var plain = create("questions");
+        long plainId = Objects.requireNonNull(plain.getCurrentVersion().getId());
         var asking = versions.append(
                 plain,
                 DefinitionTestFixtures.withQuestions(
@@ -368,7 +369,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 new PracticeQuestion("names-goal", "Does it name the goal?"),
                                 new PracticeQuestion("names-risk", "Does it name the risk?"))),
                 null);
-        long plainId = Objects.requireNonNull(plain.getCurrentVersion().getId());
         long askingId = Objects.requireNonNull(asking.getId());
 
         var answer = contract.versions(plain.getWorkspace().getId(), Set.of(plainId, askingId));
