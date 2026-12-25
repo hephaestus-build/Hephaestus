@@ -193,8 +193,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry",
             "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort",
             "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot",
-            "de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger",
-            "de.tum.cit.aet.hephaestus.accounts.audited.Audited",
             "de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin",
             "de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly",
             "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext",
