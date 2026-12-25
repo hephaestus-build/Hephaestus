@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798118100000-1" author="hephaestus">
+        <comment>The mentor now answers a comment that asked for a review, so an answer that waits goes to its class. All three events hold the same two fields.</comment>
+        <sql>UPDATE public.event_publication SET event_type = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided', listener_id = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers.on(de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded)' OR listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentedReviewWorkSettled)'</sql>
+        <rollback><sql>UPDATE public.event_publication SET event_type = 'de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded', listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers.on(de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided)'</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

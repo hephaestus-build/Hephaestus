@@ -1,0 +1,233 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews.CommentedReview;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews.CommentedReview.Did;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+
+/** The one public answer to a comment that asked for a review, when no feedback on the work answers it. */
+class CommandAnswersTest extends BaseUnitTest {
+    private static final String NOTHING_TO_POST =
+            "Hephaestus reviewed this merge request and has no comment to post here.";
+    private static final String NOT_WRITTEN = "Hephaestus reviewed this merge request but could not write its comment.";
+    private static final String ADDRESS = "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc";
+
+    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
+    private final ReviewFeedbackRepository records = mock(ReviewFeedbackRepository.class);
+    private final FeedbackRepository feedback = mock(FeedbackRepository.class);
+    private final ReviewCommandReplies replies = mock(ReviewCommandReplies.class);
+    private final CommandAnswers answers = new CommandAnswers(
+            reviews, records, feedback, replies, mock(OwnerScope.class), mock(ApplicationEventPublisher.class));
+    private final UUID review = UUID.randomUUID();
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = SilenceReason.class, mode = EnumSource.Mode.EXCLUDE, names = "NOT_WRITTEN")
+    void shouldSayThatThereIsNothingToPostWhateverTheReasonUnlessTheTextFailed(@Nullable SilenceReason reason) {
+        ended(Did.REVIEWED);
+        if (reason != null) record(ReviewFeedbackState.SILENT, reason);
+
+        assertThat(answer()).isEqualTo(NOTHING_TO_POST);
+    }
+
+    @Test
+    void shouldSayThatTheCommentCouldNotBeWritten() {
+        ended(Did.REVIEWED);
+        record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
+
+        assertThat(answer()).isEqualTo(NOT_WRITTEN);
+    }
+
+    /** The writer that writes while the review runs stores a failed text as withheld feedback. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackStopReason.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"RESULT_MARKED_INCORRECT", "ITEM_NOT_VISIBLE"})
+    void shouldUseTheDecisionOnTheWorkWhenFeedbackWasWithheld(FeedbackStopReason stopped) {
+        ended(Did.REVIEWED);
+        record(ReviewFeedbackState.SILENT, SilenceReason.NO_FEEDBACK);
+        stored(piece(FeedbackDestination.ON_WORK, FeedbackState.WITHHELD, stopped));
+
+        assertThat(answer()).isEqualTo(NOTHING_TO_POST);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Did.class)
+    void shouldWaitWhileTheRecordOfTheWorkIsOpen(Did did) {
+        ended(did);
+        record(ReviewFeedbackState.OPEN, null);
+
+        assertNoAnswer();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = FeedbackState.class, mode = EnumSource.Mode.EXCLUDE, names = "WITHHELD")
+    void shouldNotAnswerWhileOnePieceForTheWorkIsNotWithheld(FeedbackState state) {
+        ended(Did.REVIEWED);
+        stored(
+                piece(FeedbackDestination.ON_WORK, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF),
+                piece(FeedbackDestination.ON_WORK, state, null));
+
+        assertNoAnswer();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackStopReason.class,
+            names = {"RESULT_MARKED_INCORRECT", "ITEM_NOT_VISIBLE"})
+    void shouldNotAnswerWhileTheRemovalOfAMarkCanPostTheFeedback(FeedbackStopReason stopped) {
+        ended(Did.REVIEWED);
+        stored(piece(FeedbackDestination.ON_WORK, FeedbackState.WITHHELD, stopped));
+
+        assertNoAnswer();
+    }
+
+    @Test
+    void shouldNotShowThatAPersonGetsFeedback() {
+        ended(Did.REVIEWED);
+        stored(
+                piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null),
+                piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.WITHHELD, FeedbackStopReason.NOT_COMPOSED));
+
+        assertThat(answer()).isEqualTo(NOTHING_TO_POST);
+    }
+
+    @Test
+    void shouldNotAnswerBeforeTheReviewEnds() {
+        assertNoAnswer();
+    }
+
+    @Test
+    void shouldSayThatTheObservationsStandWhenNothingHadChanged() {
+        ended(Did.KEPT_EVERY_RESULT);
+
+        assertThat(answer())
+                .isEqualTo("Nothing that the practices read has changed since the last review, so Hephaestus did not"
+                        + " review this merge request again. Its observations still stand.");
+    }
+
+    @Test
+    void shouldSayThatTheWorkCouldNotBeReviewedAndNothingOfItsText() {
+        ended(Did.NOT_REVIEWED);
+        record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
+
+        assertThat(answer())
+                .isEqualTo("Hephaestus could not review this merge request this time, so it has no new feedback. The"
+                        + " review in Hephaestus says why.");
+    }
+
+    @ParameterizedTest
+    @EnumSource(NotStarted.class)
+    void shouldSayWhyNoReviewStarted(NotStarted reason) {
+        answers.notStarted(11L, 22L, command(IntegrationKind.GITLAB, ADDRESS), reason);
+
+        assertThat(sent(IntegrationKind.GITLAB))
+                .startsWith("Hephaestus did not start a review: ")
+                .endsWith(".")
+                .doesNotContain("pull request", "GitHub");
+    }
+
+    @Test
+    void shouldNameNobodysChoiceWhenAiIsNotAvailable() {
+        answers.notStarted(11L, 22L, command(IntegrationKind.GITLAB, ADDRESS), NotStarted.AI_UNAVAILABLE);
+
+        assertThat(sent(IntegrationKind.GITLAB))
+                .isEqualTo("Hephaestus did not start a review: an AI review is not available for this merge request"
+                        + " now.");
+    }
+
+    @Test
+    void shouldNameAPullRequestAndAGitHubAccountOnGitHub() {
+        answers.notStarted(11L, 22L, command(IntegrationKind.GITHUB, ADDRESS), NotStarted.NOT_ALLOWED);
+
+        assertThat(sent(IntegrationKind.GITHUB))
+                .isEqualTo("Hephaestus did not start a review: only the author or an assignee of this pull request, or"
+                        + " a workspace admin, can ask for a review, and only from a GitHub account that is linked to"
+                        + " their Hephaestus account.");
+    }
+
+    @Test
+    void shouldNotAnswerWithoutAnAddress() {
+        answers.notStarted(11L, 22L, command(IntegrationKind.GITLAB, null), NotStarted.OTHER);
+
+        verify(replies, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    private static ReviewRequest.CommentAnswer command(IntegrationKind kind, @Nullable String address) {
+        return new ReviewRequest.CommentAnswer(kind, 44L, address);
+    }
+
+    private void ended(Did did) {
+        when(reviews.endedForComment(11L, review))
+                .thenReturn(Optional.of(new CommentedReview(22L, command(IntegrationKind.GITLAB, ADDRESS), did)));
+    }
+
+    private void record(ReviewFeedbackState state, @Nullable SilenceReason reason) {
+        var record = mock(ReviewFeedback.class);
+        when(record.getState()).thenReturn(state);
+        if (reason != null) when(record.getReason()).thenReturn(reason.name());
+        when(records.findByWorkspaceIdAndReviewIdAndAudience(11L, review, ReviewFeedbackAudience.WORK))
+                .thenReturn(Optional.of(record));
+    }
+
+    private void stored(Feedback... pieces) {
+        when(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(11L, review))
+                .thenReturn(List.of(pieces));
+    }
+
+    private static Feedback piece(
+            FeedbackDestination destination, FeedbackState state, @Nullable FeedbackStopReason reason) {
+        return Feedback.builder()
+                .id(UUID.randomUUID())
+                .destination(destination)
+                .state(state)
+                .stopReason(reason)
+                .build();
+    }
+
+    private String answer() {
+        answers.on(new CommentedReviewDecided(review, 11L));
+        return sent(IntegrationKind.GITLAB);
+    }
+
+    private String sent(IntegrationKind kind) {
+        var text = ArgumentCaptor.forClass(String.class);
+        verify(replies).reply(eq(kind), eq("44"), eq(11L), eq(22L), eq(ADDRESS), text.capture());
+        return text.getValue();
+    }
+
+    private void assertNoAnswer() {
+        answers.on(new CommentedReviewDecided(review, 11L));
+        verify(replies, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+}

@@ -25,6 +25,8 @@ import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.support.AbstractApplicationContext;
 import org.springframework.core.io.ClassPathResource;
@@ -52,7 +54,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("
                     + "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFact)");
 
-    /** Listener methods that went to another class. No class moved, so they are in no fixture and have a test of their own. */
+    /** Listener methods that went to another class. They are in no fixture and have a test of their own. */
     private static final Change CREDENTIAL_LISTENER = new Change(
             Identity.of(
                     "connections.cleanup.ProviderResourceCleanupDispatcher.on",
@@ -68,6 +70,15 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             Identity.of(
                     "connections.connection.ActivationChecks.on",
                     "connections.connection.ConnectionLifecycleEvent$Activated"));
+
+    private static final Change COMMAND_ANSWER = new Change(
+            Identity.of("reviews.review.ReviewCommandListener.on", "reviews.review.CommentRequestedReviewEnded"),
+            Identity.of("mentor.feedback.CommandAnswers.on", "mentor.feedback.CommentedReviewDecided"));
+
+    /** The second event that asked for this answer. A rollback cannot tell it from the first, which asks for the same. */
+    private static final Change COMMAND_ANSWER_LATER = new Change(
+            Identity.of("reviews.review.ReviewCommandListener.on", "reviews.review.CommentedReviewWorkSettled"),
+            COMMAND_ANSWER.after());
 
     private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
@@ -97,7 +108,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeliverAWaitingCredentialEventToItsNewListener() throws Exception {
         verifyListener(
-                "20261222230000-refactor-removal-connection-id",
+                "refactor-removal-connection-id",
                 "1797980400000-2",
                 "publication_credential_listener",
                 CREDENTIAL_LISTENER,
@@ -109,16 +120,34 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeliverAWaitingActivationToItsNewListener() throws Exception {
         verifyListener(
-                "20261223020000-refactor-activation-listener",
+                "refactor-activation-listener",
                 "1797991200000-1",
                 "publication_activation_listener",
                 ACTIVATION_LISTENER,
                 CREDENTIAL_LISTENER.after());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeliverAWaitingAnswerToACommentToTheMentor(boolean later) throws Exception {
+        verifyListener(
+                "refactor-command-answer-listener",
+                "1798118100000-1",
+                later ? "publication_command_answer_later" : "publication_command_answer",
+                later ? COMMAND_ANSWER_LATER : COMMAND_ANSWER,
+                Identity.of("reviews.review.ReviewCommandListener.on", "reviews.events.BotCommandReceivedEvent"),
+                COMMAND_ANSWER.before());
+    }
+
     private void verifyListener(String file, String id, String databaseName, Change change, Identity other)
             throws Exception {
-        String path = "db/changelog/next/" + file + ".xml";
+        verifyListener(file, id, databaseName, change, other, change.before());
+    }
+
+    private void verifyListener(
+            String file, String id, String databaseName, Change change, Identity other, Identity rolledBack)
+            throws Exception {
+        String path = changelog(file);
         var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -142,7 +171,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
             migration.rollback(liquibase.getDatabase());
 
-            assertThat(waiting.read(jdbc)).isEqualTo(change.before());
+            assertThat(waiting.read(jdbc)).isEqualTo(rolledBack);
             assertThat(untouched.read(jdbc)).isEqualTo(other);
         }
     }
@@ -191,7 +220,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         assertThat(movedEvents).hasSize(events);
 
         var handlers = registeredHandlers();
-        String path = changelog(move);
+        String path = changelog("move-" + move);
         String databaseName = "publication_" + move.replace('-', '_') + "_" + variant;
         var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         try (var connection =
@@ -259,8 +288,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private static String changelog(String move) throws IOException {
-        String slug = "move-" + move;
+    private static String changelog(String slug) throws IOException {
         var files = new PathMatchingResourcePatternResolver()
                 .getResources("classpath*:db/changelog/next/*-" + slug + ".xml");
         assertThat(files).hasSize(1);
@@ -294,7 +322,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 }
             }
         }
-        for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER)) {
+        for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER, COMMAND_ANSWER)) {
             if (moved.before().equals(current)) return moved.after();
         }
         return current;

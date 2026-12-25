@@ -9,6 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewFixture.Sealed;
+import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -18,11 +21,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.function.IntSupplier;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +67,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorWorkPlaceAttempts placeAttempts;
+
+    @Autowired
+    private ReviewEnded reviewEnded;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -276,31 +283,34 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).isEmpty();
     }
 
-    /**
-     * A refused event waits while its review runs: the end of the review would find no decision and leave the comment
-     * that requested it without an answer. Once the review ended, the event is recorded and the comment is answered.
-     */
+    /** An event can be refused while its review runs. The comment that requested the review is answered at its end. */
     @ParameterizedTest
     @ValueSource(strings = {"MENTOR", "WORK_PLACE"})
-    void shouldRecordARefusedEventOnlyOnceItsReviewEndedAndThenAnswerTheRequestingComment(String producer) {
+    void shouldAnswerTheRequestingCommentAtTheEndOfTheReviewWhenItsEventWasRefusedBefore(String producer) {
         Sealed review = seeds.running(producer);
         seeds.requestedByComment(review.review());
         owner.update("UPDATE review_job SET admission_digest = ? WHERE id = ?", "b".repeat(64), review.job());
-        IntSupplier admit;
         if (producer.equals("MENTOR")) {
             var _ = seeds.event(review, "now()");
-            admit = () -> intake.admit(account, LIMIT);
+            assertThat(intake.admit(account, LIMIT)).isOne();
         } else {
-            var place = seeds.placeEvent(review);
-            admit = () -> placeAttempts.admit(place, LIMIT);
+            assertThat(placeAttempts.admit(seeds.placeEvent(review), LIMIT)).isOne();
         }
-
-        assertThat(admit.getAsInt()).isZero();
-        assertThat(disposition(review)).isEqualTo("PENDING");
+        assertThat(disposition(review)).isEqualTo("RECORDED");
+        assertThat(seeds.commentAnswers()).isZero();
 
         owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review.review());
-        assertThat(admit.getAsInt()).isOne();
-        assertThat(disposition(review)).isEqualTo("RECORDED");
+        var end = new ReviewEnded.End(
+                workspace,
+                review.review(),
+                false,
+                FeedbackProducerSelection.PULL_REQUEST,
+                ReviewStatus.COMPLETE,
+                null,
+                new TreeSet<>(Set.of(account)),
+                Set.of());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> reviewEnded.reviewEnded(end));
+
         Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> seeds.commentAnswers() == 1);
     }
 

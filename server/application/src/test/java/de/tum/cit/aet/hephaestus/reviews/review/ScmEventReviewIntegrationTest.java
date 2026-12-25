@@ -212,6 +212,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -5325,6 +5326,38 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
+    void shouldNotSayThatNoReviewStartedWhenTheSameCommandNoteArrivesTwiceAtOnce() throws Exception {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        var author = Objects.requireNonNull(transactions.execute(ignored -> users.findById(
+                        Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
+                                                prepared.item().sourceId()))
+                                        .orElseThrow()
+                                        .getAuthor())
+                                .getId())
+                .orElseThrow()));
+        long noteId = nativeId();
+        var together = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var deliveries = new ArrayList<Future<?>>();
+            for (int delivery = 0; delivery < 2; delivery++) {
+                deliveries.add(executor.submit(() -> {
+                    together.await(10, TimeUnit.SECONDS);
+                    command(prepared, author, noteId, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc");
+                    return null;
+                }));
+            }
+            for (var delivery : deliveries) delivery.get(60, TimeUnit.SECONDS);
+        }
+
+        assertThat(itemReviews(prepared)).hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                        Integer.class,
+                        prepared.item().workspaceId()))
+                .isZero();
+    }
+
+    @Test
     void shouldStartNoReviewWhenACommenterHasNoStandingOnTheWork() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var provider = providers
@@ -5398,6 +5431,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void command(Prepared prepared, User commenter, long noteId) {
+        command(prepared, commenter, noteId, null);
+    }
+
+    private void command(Prepared prepared, User commenter, long noteId, @Nullable String address) {
         transactions.executeWithoutResult(ignored -> publisher.publishEvent(new BotCommandReceivedEvent(
                 IntegrationKind.GITLAB,
                 prepared.item().workspaceId(),
@@ -5405,7 +5442,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 providerId(commenter),
                 commenter.getNativeId(),
                 noteId,
-                null)));
+                address)));
     }
 
     private long account(User user) {

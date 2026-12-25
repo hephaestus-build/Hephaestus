@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Instant;
 import java.util.Collection;
@@ -27,11 +28,11 @@ public interface FeedbackReviews {
     /** What a send of feedback of these reviews reads, in one query. A missing review has no entry. */
     List<SendFacts> sendFacts(long workspaceId, Collection<UUID> reviewIds);
 
-    /**
-     * Reports that feedback for the work was withheld, or that the mentor decided about the work, so that a comment that
-     * requested the review gets its answer. Call it in the transaction that writes this.
-     */
-    void settledOnWork(long workspaceId, UUID reviewId);
+    /** Whether a comment on the work requested the review. */
+    boolean commented(long workspaceId, UUID reviewId);
+
+    /** What a review that a comment requested did, once it ended. Empty before that, and for every other review. */
+    Optional<CommentedReview> endedForComment(long workspaceId, UUID reviewId);
 
     /**
      * The id of a review that the reader may read. A missing review, another person's trial and a review outside the
@@ -41,6 +42,20 @@ public interface FeedbackReviews {
 
     /** Whether the review scope covers the repository and the base branch of the review's work, as both are now. */
     boolean admitsWork(long workspaceId, UUID reviewId);
+
+    /** The comment that requested an ended review, and what the review did. */
+    @NamedInterface(name = "review", propagate = false)
+    record CommentedReview(long itemId, ReviewRequest.CommentAnswer command, Did did) {
+        @NamedInterface(name = "review", propagate = false)
+        public enum Did {
+            /** It measured at least one practice. */
+            REVIEWED,
+            /** Nothing that the practices read had changed, so every earlier result stands. */
+            KEPT_EVERY_RESULT,
+            /** It stopped, or no practice could be measured. */
+            NOT_REVIEWED
+        }
+    }
 
     /** What occasioned the review and when it was ordered. */
     @NamedInterface(name = "review", propagate = false)

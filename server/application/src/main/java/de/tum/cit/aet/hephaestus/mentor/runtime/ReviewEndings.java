@@ -68,6 +68,16 @@ public class ReviewEndings {
                                             ? ended
                                             : ofPage(workspace, review, decision, ended)));
         }
+        recordWork(workspace, review, decision, reviewed, ended);
+    }
+
+    /** The comment can be answered as soon as the decision for the work is stored. */
+    public void workKept(MentorRequest request, ReviewDecision decision) {
+        recordWork(workspace(request), review(request), decision, true, SilenceReason.NO_FEEDBACK);
+    }
+
+    private void recordWork(
+            long workspace, UUID review, @Nullable ReviewDecision decision, boolean reviewed, SilenceReason ended) {
         // A review that was decided without a work outcome is of an item that has no comment from the mentor.
         var onWork = decision == null
                 ? ended
