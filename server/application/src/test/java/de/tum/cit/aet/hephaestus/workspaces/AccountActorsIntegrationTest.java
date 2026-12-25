@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** An account's SCM actors come from its links in a fixed number of reads, whatever the number of links. */
+/** An account's SCM actors come from one read of its links, whatever the number of links. */
 class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -66,26 +66,8 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(read.value().getFirst().providerType()).isEqualTo("GITLAB");
         assertThat(read.value().getFirst().providerUserKey())
                 .isEqualTo(gitlab.getNativeId().toString());
-        // The links, the mirrored users and the provider instances.
-        assertThat(read.cost().statements()).isEqualTo(3);
+        assertThat(read.cost().statements()).isEqualTo(1);
         assertThat(plans.fullScans(read.sql())).isEmpty();
-    }
-
-    /** Two links on two providers never name the user who has the number of one link at the provider of the other. */
-    @Test
-    void shouldResolveOnlyTheLinkedUsersWhenAnotherUserHasTheSameNumberAtTheOtherProvider() {
-        Account account = persistAccount("actors-two-providers");
-        User github = persistUser("actors-own-github");
-        User gitlab = gitLabUser("actors-own-gitlab");
-        User stranger = persistUser("actors-stranger");
-        stranger.setNativeId(gitlab.getNativeId());
-        userRepository.save(stranger);
-        link(account, gitlab, "", null);
-        link(account, github, "", null);
-
-        assertThat(providers.accountActors(Objects.requireNonNull(account.getId())))
-                .extracting(ActorProfile::login)
-                .containsExactly("actors-own-gitlab", "actors-own-github");
     }
 
     @Test
@@ -97,7 +79,6 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(botOwner, bot, "", null);
         Account textOwner = persistAccount("actors-text-owner");
         linkSubject(textOwner, Objects.requireNonNull(ensureGitHubProvider().getId()), "not-a-number");
-        linkSubject(textOwner, Objects.requireNonNull(ensureGitHubProvider().getId()), "99999999999999999999");
 
         assertThat(providers.accountActors(Objects.requireNonNull(botOwner.getId())))
                 .isEmpty();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.user;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
 import java.time.Instant;
 import java.util.Collection;
@@ -9,6 +10,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,13 +103,25 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<Long> findHumanIdsByProviderIdAndNativeIds(
             @Param("providerId") long providerId, @Param("nativeIds") Collection<Long> nativeIds);
 
-    @Query("""
-        SELECT u FROM User u
-        WHERE u.providerId IN :providerIds AND u.nativeId IN :nativeIds
-            AND u.type = de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
+    /**
+     * The human actors behind an account's enabled links to a git provider, oldest link first. A link with a team key or
+     * a non-numeric subject, or one whose actor has not synced yet, has no row. The guarded cast keeps a non-numeric
+     * subject from failing the query, and {@code disabled_at IS NULL} lets the partial index on the account's links
+     * serve it.
+     */
+    @NativeQuery("""
+        SELECT u.id, p.id, p.type, p.server_url, CAST(u.native_id AS text), u.login, COALESCE(u.name, u.login), true
+        FROM identity i
+        JOIN identity_provider p ON p.id = i.provider_id
+        JOIN "user" u ON u.provider_id = i.provider_id
+            AND u.native_id = CASE
+                WHEN i.provider_user_key ~ '^[0-9]+$' AND length(i.provider_user_key) <= 18
+                    THEN CAST(i.provider_user_key AS bigint)
+                END
+        WHERE i.account_id = :accountId AND i.disabled_at IS NULL AND i.provider_team_id = '' AND u.type = 'USER'
+        ORDER BY i.id
         """)
-    List<User> findHumansByProviderIdsAndNativeIds(
-            @Param("providerIds") Collection<Long> providerIds, @Param("nativeIds") Collection<Long> nativeIds);
+    List<GitProviderRegistry.ActorProfile> findAccountActors(@Param("accountId") long accountId);
 
     /**
      * Try to acquire a transaction-scoped advisory lock on the given login.

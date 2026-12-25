@@ -11,11 +11,8 @@ public interface ScmIdentityLookup {
     /** Profiles keyed by mirror user ID. Missing users have no entry. */
     Map<Long, ActorProfile> actors(Collection<Long> actorIds);
 
-    /**
-     * The mirrored human users whose provider is one of {@code providerIds} and whose native id is one of {@code
-     * nativeIds}, in no order.
-     */
-    List<ActorProfile> humanActors(Collection<Long> providerIds, Collection<Long> nativeIds);
+    /** The human actors behind the account's enabled git provider links, oldest link first, in one read. */
+    List<ActorProfile> accountActors(long accountId);
 
     /** The mirrored users whose provider is one of {@code providerIds} and whose native id is one of {@code nativeIds}. */
     List<UserProfile> profiles(Collection<Long> providerIds, Collection<Long> nativeIds);

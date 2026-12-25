@@ -7,7 +7,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,33 +20,26 @@ class ScmIdentityLookupAdapter implements ScmIdentityLookup {
     @Override
     public Map<Long, ActorProfile> actors(Collection<Long> actorIds) {
         if (actorIds.isEmpty()) return Map.of();
-        return toActors(users.findAllById(actorIds)).stream()
-                .collect(Collectors.toUnmodifiableMap(ActorProfile::actorId, Function.identity()));
+        var rows = users.findAllById(actorIds);
+        var instances =
+                providers.requireByIds(rows.stream().map(User::getProviderId).collect(Collectors.toSet()));
+        return rows.stream().collect(Collectors.toUnmodifiableMap(User::getId, user -> {
+            var provider = Objects.requireNonNull(instances.get(user.getProviderId()));
+            return new ActorProfile(
+                    user.getId(),
+                    user.getProviderId(),
+                    provider.type().name(),
+                    provider.serverUrl(),
+                    Long.toString(user.getNativeId()),
+                    user.getLogin(),
+                    user.getName() == null ? user.getLogin() : user.getName(),
+                    user.getType() == User.Type.USER);
+        }));
     }
 
     @Override
-    public List<ActorProfile> humanActors(Collection<Long> providerIds, Collection<Long> nativeIds) {
-        if (providerIds.isEmpty() || nativeIds.isEmpty()) return List.of();
-        return toActors(users.findHumansByProviderIdsAndNativeIds(providerIds, nativeIds));
-    }
-
-    private List<ActorProfile> toActors(List<User> rows) {
-        var instances =
-                providers.requireByIds(rows.stream().map(User::getProviderId).collect(Collectors.toSet()));
-        return rows.stream()
-                .map(user -> {
-                    var provider = Objects.requireNonNull(instances.get(user.getProviderId()));
-                    return new ActorProfile(
-                            user.getId(),
-                            user.getProviderId(),
-                            provider.type().name(),
-                            provider.serverUrl(),
-                            Long.toString(user.getNativeId()),
-                            user.getLogin(),
-                            user.getName() == null ? user.getLogin() : user.getName(),
-                            user.getType() == User.Type.USER);
-                })
-                .toList();
+    public List<ActorProfile> accountActors(long accountId) {
+        return users.findAccountActors(accountId);
     }
 
     @Override
