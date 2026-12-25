@@ -530,6 +530,15 @@ public class PersonDataService implements AccountErasure {
                                 removals -> replies.recordRemovals(id, store.store(), removals));
                         activeStore.set(null);
                     }
+                    // Before the step, which holds the account and the request: an ask waits for an attempt that is
+                    // ending. The admission has committed, so no newer answer can follow. No outbox runs during a
+                    // recovery.
+                    if (recovery == null && store.store().equals(SlackReplyDeletion.STORE)) {
+                        activeStore.set(store.store());
+                        replies.record(id, Objects.requireNonNull(frozen.get(store.store())));
+                        replies.remove(id);
+                        activeStore.set(null);
+                    }
                     Boolean proceed = tx.execute(status -> {
                         if (store instanceof HoldsWorkspaceRows rows) {
                             // Workspace rows before the account rows, the order of every writer (#6803).

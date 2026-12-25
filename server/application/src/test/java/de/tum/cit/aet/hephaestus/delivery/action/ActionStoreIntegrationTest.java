@@ -663,15 +663,32 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         store.settle(claimed.getFirst(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
     }
 
+    /** Somebody waits for the end of a removal, so no delete starts after its last time, also not a second one. */
+    @Test
+    void shouldStartNoWriteOfARemovalAfterItsLastTime() {
+        UUID id = lostLease(ActionKind.CLEANUP_ISSUE, Instant.now().plusSeconds(3600), true, 3);
+        var again = claimOwn(List.of(id)).getFirst();
+        assertThat(store.beginWrite(again, MARGIN, () -> true, () -> true)).isTrue();
+        jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
+
+        assertThat(store.beginWrite(again, MARGIN, () -> true, () -> true)).isFalse();
+        expireLease(id);
+        assertThat(claimOwn(List.of(id))).isEmpty();
+        assertThat(endStale(ActionStoreIntegrationTest::ignore))
+                .filteredOn(settled -> settled.id().equals(id))
+                .extracting(ActionStore.Settled::reason)
+                .containsExactly(ActionStopReason.LEASE_LOST_AFTER_WRITE);
+    }
+
     /**
      * A lost lease whose write may have started reads back however late, since the first write cleared the expiry, or
-     * ends uncertain when it cannot.
+     * ends uncertain when it cannot. Only a removal keeps its expiry.
      */
     @ParameterizedTest
     @EnumSource(ActionKind.class)
     void shouldReadBackALostLeaseWhoseWriteMayHaveStarted(ActionKind kind) {
         UUID id = lostLease(kind, Instant.now().plusSeconds(3600), true, 3);
-        assertThat(row(id)).containsEntry("expires_at", null);
+        assertThat(row(id).get("expires_at") == null).isEqualTo(kind.wanted() == Wanted.PRESENT);
 
         if (kind.atMostOnce()) {
             assertThat(claimOwn(List.of(id))).isEmpty();

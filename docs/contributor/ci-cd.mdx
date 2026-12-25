@@ -1221,6 +1221,7 @@ Eviction fixtures use their own namespace and a tainted disposable node.
 
 The qualification cluster owns chart lint, upgrade checks, adapter probes and new-node image prepull checks.
 The drill cluster and the recovery cluster do not repeat them.
+The new-node check runs beside the upgrade, on a cordoned node. The job removes that node before it verifies the upgrade.
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.

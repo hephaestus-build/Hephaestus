@@ -57,6 +57,12 @@ erDiagram
         BOOLEAN work_copy_enabled "NOT NULL"
     }
 
+    PracticeSetting {
+        BIGINT workspace_id PK,FK
+        BIGINT version "NOT NULL"
+        TIMESTAMPTZ catalog_installed_at
+    }
+
     PracticeVersion {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -80,6 +86,7 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     PracticeVersion ||--|| Practice : references
+    Workspace ||--|| PracticeSetting : has
 
     %% One-to-Many relationships
     Workspace ||--o{ Practice : has

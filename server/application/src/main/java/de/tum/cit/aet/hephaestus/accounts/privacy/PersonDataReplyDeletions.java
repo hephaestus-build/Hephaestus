@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyQueue;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -26,8 +27,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -49,13 +50,13 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     /** How long a waiting request rests between two cheap checks of its deletes. */
     static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
     /**
-     * The erasure's cap on one Slack removal: a reply delete's bounded retry ends 24 hours after its first delete, and
-     * the wait for a mentor post's removal ends 24 hours after its enqueue ({@link PersonDataExternalRemovals}).
+     * The erasure's cap on one Slack removal, from the time when the erasure asks for it: no delete of a reply starts
+     * later, and the wait for a mentor post's removal ends then ({@link PersonDataExternalRemovals}).
      */
     static final Duration LIMIT = Duration.ofHours(24);
 
     private final JdbcTemplate jdbc;
-    private final ErasureReplyQueue deletes;
+    private final ErasureReplyRemovals slack;
     private final PrivacyJournal journal;
     private final PersonDataExternalRemovals removals;
 
@@ -92,7 +93,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     record Reply(
             long workspaceId,
             String locator,
-            @Nullable Outcome outcome,
+            @Nullable ErasureReplyOutcome outcome,
             @Nullable Instant resolvedAt) {
         boolean removed() {
             return outcome != null && outcome.removed();
@@ -104,14 +105,39 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         }
     }
 
+    /** Records the frozen replies before {@link #remove} asks for their removal. */
+    @Transactional
+    public void record(UUID request, PersonDataSelection frozen) {
+        recordFrozen(request, frozen);
+    }
+
     /**
-     * Records the frozen replies, enqueues one delete for each that has no outcome yet, and says what the erasure step
-     * does. Runs under the request lock in the step's transaction: the request row, then the outbox action, then the
-     * erasure's feedback (`transactions.mdx` § 6). A recovery run ({@code recovery} not null) enqueues nothing and never
-     * waits, because no outbox runs during it: a reply that is not gone needs the replayed facts' evidence.
+     * Asks for the removal of each recorded reply without an outcome, and records how the ended removals came out. It
+     * waits for an attempt that is ending, so it runs before the erasure step, without a lock on the account or the
+     * request. A pass that breaks off leaves the removals, and a later one finds them.
      */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
+    @Transactional
+    public void remove(UUID request) {
+        var open = new TreeMap<Long, List<ErasureReplyRemovals.Reply>>();
+        jdbc.query(
+                "SELECT workspace_id,id,locator,created_at FROM person_data_reply_deletion WHERE request_id=?"
+                        + " AND outcome IS NULL ORDER BY created_at,id",
+                rs -> {
+                    open.computeIfAbsent(rs.getLong(1), _ -> new ArrayList<>())
+                            .add(new ErasureReplyRemovals.Reply(
+                                    Objects.requireNonNull(rs.getObject(2, UUID.class)),
+                                    Objects.requireNonNull(rs.getString(3)),
+                                    rs.getTimestamp(4).toInstant()));
+                },
+                request);
+        open.forEach((workspace, replies) -> slack.remove(workspace, replies, LIMIT)
+                .forEach((reply, outcome) -> jdbc.update(
+                        "UPDATE person_data_reply_deletion SET outcome=? WHERE id=? AND outcome IS NULL",
+                        outcome.name(),
+                        reply)));
+    }
+
+    private void recordFrozen(UUID request, PersonDataSelection frozen) {
         for (var row : frozen.rows()) {
             long workspace = Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")));
             String locator = Objects.requireNonNull(row.columns().get("locator"));
@@ -124,14 +150,18 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                     workspace,
                     locator);
         }
-        if (recovery == null)
-            jdbc.query(
-                            "SELECT id,workspace_id FROM person_data_reply_deletion WHERE request_id=? AND outcome IS NULL"
-                                    + " ORDER BY created_at,id",
-                            (rs, n) -> new Object[] {rs.getObject(1, UUID.class), rs.getLong(2)},
-                            request)
-                    .forEach(open -> deletes.enqueue(request, (UUID) open[0], (Long) open[1]));
-        else {
+    }
+
+    /**
+     * Records the frozen replies and says what the erasure step does. Runs under the request lock in the step's
+     * transaction. A reply that the step found only now has no removal yet, so the next pass asks for it. A recovery run
+     * ({@code recovery} not null) never waits, because no outbox runs during it: a reply that is not gone needs the
+     * replayed facts' evidence.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
+        recordFrozen(request, frozen);
+        if (recovery != null) {
             if (recovery.resolution()) resolveFailedDeletes(request);
             // Only the replies that a settled fact names: the restore can hold a reply that the original erasure never
             // froze, for example one whose rows retention removed before it ran.
@@ -149,10 +179,11 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                         .forEach(open -> jdbc.update(
                                 "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE id=?",
                                 open[0]));
-            // The restored attempt time belongs to a run that never finished. Without this, the first "not now" after
-            // the administrator resumes would end the delete at once, because the 24 h cap counts from it.
+            // A restored removal belongs to a run that never finished, and its last time may have passed. Without this,
+            // its end would answer the pass that follows the administrator's Resume.
             jdbc.update(
-                    "UPDATE person_data_reply_deletion SET first_attempt_at=NULL WHERE request_id=? AND outcome IS NULL",
+                    "UPDATE person_data_reply_deletion SET created_at=clock_timestamp() WHERE request_id=?"
+                            + " AND outcome IS NULL",
                     request);
         }
         var replies = recorded(request).values();
@@ -197,7 +228,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                 request,
                 workspace,
                 locator,
-                Outcome.NOT_CONFIRMED_GONE.name());
+                ErasureReplyOutcome.NOT_CONFIRMED_GONE.name());
     }
 
     /**
@@ -312,7 +343,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                     var reply = new Reply(
                             rs.getLong(1),
                             Objects.requireNonNull(rs.getString(2)),
-                            outcome == null ? null : Outcome.valueOf(outcome),
+                            outcome == null ? null : ErasureReplyOutcome.valueOf(outcome),
                             resolved == null ? null : resolved.toInstant());
                     replies.put(reply.locator(), reply);
                     return reply;
@@ -330,7 +361,8 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         return removals.stillRemoving(request) || Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM person_data_request q
                   JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
-                  JOIN agent_action a ON a.idempotency_key='erasure-reply:'||r.id::text AND a.ended_at IS NULL
+                  JOIN agent_action a ON a.ended_at IS NULL
+                    AND a.idempotency_key='slack_reply:'||substring(r.locator from 'question=([0-9a-f-]{36})')
                   WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='SLACK_REPLY_DELETION')
                 """, Boolean.class, request));
     }
@@ -404,45 +436,12 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
 
     @Override
     @Transactional
-    public Optional<Attempt> begin(UUID reply) {
-        List<Attempt> started = jdbc.query(
-                """
-                UPDATE person_data_reply_deletion SET first_attempt_at=COALESCE(first_attempt_at,clock_timestamp())
-                WHERE id=? AND outcome IS NULL
-                RETURNING workspace_id,locator,first_attempt_at,clock_timestamp()
-                """,
-                (rs, n) -> new Attempt(
-                        rs.getLong(1),
-                        Objects.requireNonNull(rs.getString(2)),
-                        rs.getTimestamp(3).toInstant().plus(LIMIT),
-                        rs.getTimestamp(4).toInstant()),
-                reply);
-        return started.stream().findFirst();
-    }
-
-    @Override
-    @Transactional
-    public void note(UUID reply, String code) {
-        jdbc.update("UPDATE person_data_reply_deletion SET last_code=? WHERE id=? AND outcome IS NULL", code, reply);
-    }
-
-    @Override
-    @Transactional
-    public void settle(UUID reply, Outcome outcome, @Nullable String code) {
+    public void note(long workspaceId, UUID question, String code) {
         jdbc.update(
-                "UPDATE person_data_reply_deletion SET outcome=?,last_code=COALESCE(?,last_code) WHERE id=?"
-                        + " AND outcome IS NULL",
-                outcome.name(),
+                "UPDATE person_data_reply_deletion SET last_code=? WHERE workspace_id=? AND outcome IS NULL"
+                        + " AND strpos(locator,?)>0",
                 code,
-                reply);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(UUID reply, Outcome outcome) {
-        jdbc.update(
-                "UPDATE person_data_reply_deletion SET outcome=? WHERE id=? AND outcome IS NULL",
-                outcome.name(),
-                reply);
+                workspaceId,
+                "question=" + question);
     }
 }
