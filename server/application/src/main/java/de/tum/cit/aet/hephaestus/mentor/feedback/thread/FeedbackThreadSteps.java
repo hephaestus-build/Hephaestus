@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -49,7 +49,7 @@ class FeedbackThreadSteps {
     private final FeedbackBasisRepository basis;
     private final EvidenceAuthorization authorization;
     private final FeedbackThreadEvidence evidence;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackThreadStateRepository threadStates;
     private final FeedbackThreadMeters meters;
     private final Clock clock;
@@ -150,7 +150,7 @@ class FeedbackThreadSteps {
                 refusal = FeedbackThreadStopReason.WITHDRAWN;
             else if (!permitted(workspaceId, owner, standing)) refusal = FeedbackThreadStopReason.NOT_PERMITTED;
         }
-        if (refusal == null && !privacy.holdForAccountWrite(developer))
+        if (refusal == null && !removals.holdForAccountWrite(developer))
             refusal = FeedbackThreadStopReason.PERSON_SUPPRESSED;
         if (refusal != null) {
             stopped(row, ask, refusal);

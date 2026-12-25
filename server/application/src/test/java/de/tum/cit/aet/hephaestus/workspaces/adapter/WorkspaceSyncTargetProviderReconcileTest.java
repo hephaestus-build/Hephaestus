@@ -11,8 +11,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -81,7 +81,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceRepository,
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
-                mock(PersonDataWriteFence.class),
+                mock(Removals.class),
                 workspaceScopeFilter,
                 sourceConnection,
                 mock(ReviewScopeRepositoryRepository.class),

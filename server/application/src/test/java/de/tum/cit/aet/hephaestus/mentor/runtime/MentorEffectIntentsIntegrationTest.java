@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -124,7 +124,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -213,12 +213,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 mock(PersonalTurnCommitments.class),
                 effects);
         intake = new MentorIntake(
-                rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
+                rows, removals, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
         attempts = new MentorAttempts(
                 attemptRows,
                 copies,
                 workspaceLocks,
-                fence,
+                removals,
                 owners,
                 authorization,
                 sourceEvidence,
@@ -875,7 +875,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 occurrence,
                 Instant.now().plus(Duration.ofHours(1)));
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-            assertThat(fence.holdForAccountWrite(account)).isTrue();
+            assertThat(removals.holdForAccountWrite(account)).isTrue();
             owners.ofJob(account);
             var _ = rows.insertOwner(account);
             var _ = rows.lockOwner(account);

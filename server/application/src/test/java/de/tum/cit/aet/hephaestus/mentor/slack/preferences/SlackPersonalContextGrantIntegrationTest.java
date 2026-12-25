@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -154,7 +154,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     private OwnerScope owners;
 
     @Autowired
-    private PersonDataWriteFence writes;
+    private PersonRemovals removals;
 
     @Autowired
     private SlackParticipantConsentRepository consents;
@@ -226,7 +226,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         var subject = new PersonIdentity(Objects.requireNonNull(provider.getId()), "UOWNER", team);
 
         // Take the locks of an erasure without erasing any data. The opt-in must wait without holding the account.
-        var holder = HeldTransaction.holdIn(transactions, jdbc, () -> writes.holdForErasure(List.of(subject)), () -> {
+        var holder = HeldTransaction.holdIn(transactions, jdbc, () -> removals.holdForErasure(List.of(subject)), () -> {
             assertThat(jdbc.queryForObject(
                             "SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE NOWAIT", Long.class, account))
                     .isEqualTo(account);

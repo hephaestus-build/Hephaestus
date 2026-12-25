@@ -9,7 +9,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
@@ -72,7 +72,7 @@ class TeamSubmissionService implements TeamSubmissions {
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final PersonDataCopyFence copies;
-    private final PersonDataWriteFence writes;
+    private final Removals removals;
     private final ProjectTeams teams;
     private final AccountDirectory accounts;
     private final ItemIndexService itemIndex;
@@ -277,7 +277,7 @@ class TeamSubmissionService implements TeamSubmissions {
         copies.holdForCapture();
         if (!workspaceLocks.holdActive(sender.workspaceId())
                 || !teamMentorOn(sender.workspaceId())
-                || !writes.holdForAccountRecordWrite(sender.accountId())
+                || !removals.holdForAccountRecordWrite(sender.accountId())
                 || !teams.lockCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId()))
             throw new TeamSubmissionRefusedException(UNAVAILABLE);
     }

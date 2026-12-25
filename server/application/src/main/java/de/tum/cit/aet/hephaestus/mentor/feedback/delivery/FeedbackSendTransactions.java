@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -74,7 +74,7 @@ public class FeedbackSendTransactions {
     private final AgentActions actions;
     private final FeedbackVisibilityService visibility;
     private final Clock clock;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackSendQueue sendQueue;
     private final ItemIndexService itemLocks;
     private final FeedbackPublicationContext publication;
@@ -170,7 +170,7 @@ public class FeedbackSendTransactions {
             publication.itemOf(workspaceId, feedbackId).ifPresent(itemId -> itemLocks.lock(workspaceId, itemId));
         var recipient = feedback.developerOf(feedbackId, workspaceId);
         if (recipient.isEmpty()) return false;
-        boolean admitted = privacy.holdForAccountWrite(recipient.get());
+        boolean admitted = removals.holdForAccountWrite(recipient.get());
         feedback.lockCorrectionFamily(workspaceId, feedbackId);
         var row = store.lock(workspaceId, feedbackId);
         if (row.getDeveloperId() != recipient.get())

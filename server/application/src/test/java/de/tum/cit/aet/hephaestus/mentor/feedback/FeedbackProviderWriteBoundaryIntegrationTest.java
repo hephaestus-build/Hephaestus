@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -29,7 +29,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     PersonDataService personData;
 
     @Autowired
-    PersonDataWriteFence writeFence;
+    Removals removals;
 
     private void assertUnlocked(WriteObservation observation) {
         assertThat(observation.calls).isEqualTo(1);
@@ -42,7 +42,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     void shouldSeeTheRecipientLockedWhileAFenceHoldsIt() {
         var observation = new WriteObservation();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(writeFence.holdForAccountWrite(developerId)).isTrue();
+            assertThat(removals.holdForAccountWrite(developerId)).isTrue();
             observation.observe();
         });
         assertThat(observation.problems)

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Disposition;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest.DeliveryFence;
@@ -68,7 +68,7 @@ public class MentorIntake implements MentorIngress {
     public static final int TEAM_QUESTIONS_WAITING = 3;
 
     private final MentorSourceRepository rows;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
     private final MentorEffects effects;
@@ -127,7 +127,7 @@ public class MentorIntake implements MentorIngress {
         boolean starts = producer == Producer.MENTOR && (envelope.kind() == IngressKind.MESSAGE || deleted);
         if (stored == null && !starts) return new Admission.Admitted(eventId, null);
         long owner = stored == null ? author : stored;
-        if (!fence.holdForAccountWrite(owner)) return new Admission.Admitted(eventId, null);
+        if (!removals.holdForAccountWrite(owner)) return new Admission.Admitted(eventId, null);
         owners.ofJob(owner);
         var _ = rows.insertOwner(owner);
         var _ = rows.lockOwner(owner);

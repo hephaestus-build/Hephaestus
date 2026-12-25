@@ -23,9 +23,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -94,7 +94,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private static final String OPTING_OUT_SLACK_USER = "UME";
 
     @Autowired
-    private PersonDataWriteFence personWriteFence;
+    private Removals removals;
 
     @Autowired
     private ReviewPracticeRepository assignments;
@@ -261,7 +261,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 events,
                                 resolver),
-                        personWriteFence,
+                        removals,
                         resolver),
                 journal,
                 mock(PersonDataCopyFence.class),

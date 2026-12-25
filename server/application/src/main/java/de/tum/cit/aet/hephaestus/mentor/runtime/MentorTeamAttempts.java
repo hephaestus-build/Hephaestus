@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -63,7 +63,7 @@ public class MentorTeamAttempts {
     private final ReviewKeyLock reviews;
     private final TeamAiReviewCheck teamAi;
     private final ProjectTeams teams;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final List<MentorRequestKindRules> kinds;
     private final MentorAttemptBasisRecorder basis;
 
@@ -547,7 +547,7 @@ public class MentorTeamAttempts {
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         var members = teams.currentMemberAccounts(team.workspaceId(), team.teamId());
         for (long account : members) {
-            if (!fence.holdForAccountWrite(account)) return null;
+            if (!removals.holdForAccountWrite(account)) return null;
         }
         return members;
     }

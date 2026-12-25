@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCardService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -69,7 +69,7 @@ public class PracticePageFeedbackService {
     private final ProductReferenceQuery items;
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final Clock clock;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final PracticePageWords words;
 
     @PersistenceContext
@@ -92,7 +92,7 @@ public class PracticePageFeedbackService {
             return List.of();
         }
         long developerId = current.orElseThrow();
-        if (!privacy.holdForAccountWrite(developerId)) {
+        if (!removals.holdForAccountWrite(developerId)) {
             return List.of();
         }
         var locked = lockedAsTheyStand(

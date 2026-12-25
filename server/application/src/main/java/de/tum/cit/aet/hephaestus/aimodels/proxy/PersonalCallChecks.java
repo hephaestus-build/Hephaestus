@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalGrant;
@@ -26,19 +26,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnAgentRuntime
 class PersonalCallChecks {
     private final ObjectProvider<PersonalAttemptLeases> leases;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final PersonalModelAdmission admission;
     private final LlmModelPriceRepository prices;
     private final TransactionTemplate ownTransaction;
 
     PersonalCallChecks(
             ObjectProvider<PersonalAttemptLeases> leases,
-            PersonDataWriteFence fence,
+            Removals removals,
             PersonalModelAdmission admission,
             LlmModelPriceRepository prices,
             PlatformTransactionManager transactions) {
         this.leases = leases;
-        this.fence = fence;
+        this.removals = removals;
         this.admission = admission;
         this.prices = prices;
         this.ownTransaction = new TransactionTemplate(transactions);
@@ -53,7 +53,7 @@ class PersonalCallChecks {
         PersonalAttemptLeases bean = leases.getIfAvailable();
         if (bean == null || credential.route().accountId() != credential.accountId()) return false;
         return Boolean.TRUE.equals(ownTransaction.execute(
-                status -> fence.holdForAccountRecordWrite(credential.accountId()) && bean.isCurrent(credential)));
+                status -> removals.holdForAccountRecordWrite(credential.accountId()) && bean.isCurrent(credential)));
     }
 
     /**

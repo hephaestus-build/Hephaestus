@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -123,7 +122,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService suppression;
 
     @Autowired
-    private PersonDataWriteFence writeFence;
+    private PersonRemovals removals;
 
     @Autowired
     private PersonDataCopyFence copyFence;
@@ -849,7 +848,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
                 new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),
                 requests,
-                new PersonDataErasureHold(suppression, writeFence, copyFence, mock(AdministratorWorkspaceHold.class)),
+                new PersonDataErasureHold(suppression, removals, copyFence, mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,

@@ -4,7 +4,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
@@ -35,7 +35,7 @@ public final class ConversationTurnStarts {
                 beans.getBean(ConversationTurnService.class),
                 admission,
                 beans.getBean(ConversationTurnAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(Removals.class),
                 metrics,
                 mock(RunModelStarts.class));
     }
@@ -46,7 +46,7 @@ public final class ConversationTurnStarts {
                 beans.getBean(ConversationTurnService.class),
                 beans.getBean(ConversationAdmission.class),
                 beans.getBean(ConversationTurnAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(Removals.class),
                 metrics,
                 mock(RunModelStarts.class));
     }
@@ -57,7 +57,7 @@ public final class ConversationTurnStarts {
         return Objects.requireNonNull(beans.getBean(TransactionTemplate.class).execute(status -> {
             var account = beans.getBean(ConversationRepository.class)
                     .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId);
-            if (account.isEmpty() || !beans.getBean(PersonDataWriteFence.class).holdForAccountWrite(account.get()))
+            if (account.isEmpty() || !beans.getBean(Removals.class).holdForAccountWrite(account.get()))
                 return Optional.empty();
             return beans.getBean(AgentRuns.class)
                     .claimSubject(workspaceId, TurnRunsAdapter.subject(conversationId), Set.of(AgentRunKind.TURN))

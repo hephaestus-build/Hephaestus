@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
@@ -72,7 +72,7 @@ public class TeamProjectService {
     private final TeamProjectRoster roster;
     private final ConfigAuditPort audit;
     private final PrivacyJournal journal;
-    private final PersonDataWriteFence personData;
+    private final Removals removals;
 
     /** The teams, also while team mentoring is off: an admin can then still remove a team, a member or a join link. */
     @Transactional(readOnly = true)
@@ -130,7 +130,7 @@ public class TeamProjectService {
      */
     public void addMember(long workspaceId, UUID teamId, long accountId) {
         holdForChange(workspaceId);
-        if (!personData.holdForAccountRecordWrite(accountId) || !workspaceLocks.holdMember(workspaceId, accountId)) {
+        if (!removals.holdForAccountRecordWrite(accountId) || !workspaceLocks.holdMember(workspaceId, accountId)) {
             throw new EntityNotFoundException("member", Long.toString(accountId));
         }
         var team = standingTeam(workspaceId, teamId);
@@ -271,7 +271,7 @@ public class TeamProjectService {
                 .filter(found -> found.features().teamMentorEnabled())
                 .orElseThrow(TeamProjectService::joinRefused);
         UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(TeamProjectService::joinRefused);
-        if (!personData.holdForAccountRecordWrite(accountId)) throw joinRefused();
+        if (!removals.holdForAccountRecordWrite(accountId)) throw joinRefused();
         boolean joinedWorkspace = false;
         if (!workspaceLocks.holdMember(workspaceId, accountId)) {
             if (workspaceMemberships.membersFollowProviderRoster(workspaceId)) throw joinRefused();

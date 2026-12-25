@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportWriter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
@@ -155,7 +155,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     .as(admission)
                     .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
                             && call.getName().equals("fromPrincipal"))
-                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Removals.class)
                             && call.getName().equals("holdForAccountRecordUpdate"));
         assertThat(captures.getMethods().stream()
                         .filter(method -> method.getName().equals("submit"))
@@ -180,7 +180,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
                         && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Removals.class)
                         && call.getName().equals("holdForAccountRecordWrite"));
         assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class)
                         .getMethodCallsFromSelf())
@@ -212,7 +212,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
                         && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Removals.class)
                         && call.getName().equals("holdForAccountRecordWrite"));
         assertThat(checkIns.getMethods().stream()
                         .filter(method -> method.getName().equals("create")
@@ -375,7 +375,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         var enter = teamAttempts.getMethod("enter", ReviewScope.Team.class);
         teamBound(enter);
         assertThat(enter.getMethodCallsFromSelf())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(PersonDataWriteFence.class)
+                .anyMatch(call -> call.getTargetOwner().isAssignableTo(Removals.class)
                         && call.getName().equals("holdForAccountWrite"));
         for (var method : List.of(
                 teamAttempts.getMethod("prepare", TeamAttemptLease.class),
@@ -434,7 +434,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static void fenced(JavaMethod admit) {
         assertThat(admit.getMethodCallsFromSelf())
                 .as(admit.getFullName())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(PersonDataWriteFence.class)
+                .anyMatch(call -> call.getTargetOwner().isAssignableTo(Removals.class)
                         && call.getName().equals("holdForAccountWrite"))
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
                         && call.getName().equals("ofJob"));

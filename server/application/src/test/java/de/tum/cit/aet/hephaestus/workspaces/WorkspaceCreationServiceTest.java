@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -77,7 +77,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     private PersonDataCopyFence copies;
 
     @Mock
-    private PersonDataWriteFence people;
+    private Removals removals;
 
     @Mock
     private AccountRoleHold roles;
@@ -92,7 +92,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         reset(CONNECTION);
         lenient().when(source.canStartWorkspace(IntegrationKind.GITLAB)).thenReturn(true);
         lenient().when(source.choosesRepositories(IntegrationKind.GITLAB)).thenReturn(true);
-        service = new WorkspaceCreationService(workspaces, source, copies, people, roles, transactionManager);
+        service = new WorkspaceCreationService(workspaces, source, copies, removals, roles, transactionManager);
         AccountPrincipal principal = () -> 3L;
         SecurityContextHolder.getContext().setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
     }
@@ -108,7 +108,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
                         IntegrationKind.GITLAB, "my-group", null, GITLAB, TOKEN, Set.of(5L, 6L))))
                 .thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(people.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccountWrite(3L)).thenReturn(true);
         Workspace workspace = TestEntities.workspace(11L, "first-source");
         when(workspaces.createWithSource("first-source", "First source", CONFIRMED, 3L))
                 .thenReturn(workspace);
@@ -116,13 +116,13 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         assertThat(service.create(request(RepositorySelection.SELECTED, List.of(5L, 6L)), false))
                 .isSameAs(workspace);
 
-        InOrder order = inOrder(source, transactionManager, copies, people, workspaces, CONNECTION);
+        InOrder order = inOrder(source, transactionManager, copies, removals, workspaces, CONNECTION);
         order.verify(source).requireLinkedPerson(IntegrationKind.GITLAB, GITLAB);
         order.verify(source).confirm(any());
         order.verify(transactionManager).getTransaction(any());
         // The copy fence comes before every row, as an erasure takes it.
         order.verify(copies).holdForCapture();
-        order.verify(people).holdForAccountWrite(3L);
+        order.verify(removals).holdForAccountWrite(3L);
         order.verify(workspaces).createWithSource("first-source", "First source", CONFIRMED, 3L);
         order.verify(CONNECTION).attach(11L);
         order.verify(transactionManager).commit(any());
@@ -148,7 +148,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.create(request(null, null), false))
                 .isInstanceOf(ResponseStatusException.class);
 
-        verifyNoInteractions(transactionManager, copies, people, workspaces);
+        verifyNoInteractions(transactionManager, copies, removals, workspaces);
         verifyNoInteractions(CONNECTION);
     }
 
@@ -156,7 +156,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldRollBackTheWorkspaceWhenTheSourceCannotConnect() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(people.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccountWrite(3L)).thenReturn(true);
         when(workspaces.createWithSource(anyString(), anyString(), any(), anyLong()))
                 .thenReturn(TestEntities.workspace(13L, "first-source"));
         doThrow(new IllegalStateException("not connected")).when(CONNECTION).attach(anyLong());
@@ -173,7 +173,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateNothingWhenTheAccountEndsWhileTheToolAnswers() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(people.holdForAccountWrite(3L)).thenReturn(false);
+        when(removals.holdForAccountWrite(3L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.create(request(null, null), false))
                 .isInstanceOf(AccessForbiddenException.class);
@@ -186,7 +186,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateNothingWhenTheInstanceAdminLosesTheRoleWhileTheToolAnswers() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(people.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccountWrite(3L)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.USER);
 
         assertThatThrownBy(() -> service.create(request(null, null), true))
@@ -201,7 +201,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateForTheInstanceAdminWhoKeepsTheRole() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(people.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccountWrite(3L)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.INSTANCE_ADMIN);
         Workspace workspace = TestEntities.workspace(11L, "first-source");
         when(workspaces.createWithSource("first-source", "First source", CONFIRMED, 3L))

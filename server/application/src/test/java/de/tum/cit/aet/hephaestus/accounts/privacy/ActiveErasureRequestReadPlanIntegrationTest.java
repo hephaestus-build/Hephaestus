@@ -40,7 +40,7 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
     private PersonDataRequestRepository requests;
 
     @Autowired
-    private IdentityRestrictionService restrictions;
+    private Removals removals;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -69,10 +69,9 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         UUID job = UUID.randomUUID();
         request(state, job);
 
-        assertThat(restrictions.isHeld(Removals.Held.REVIEW_JOB, job))
+        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, job))
                 .isEqualTo(state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED);
-        assertThat(restrictions.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID()))
-                .isFalse();
+        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID())).isFalse();
     }
 
     /** #5621: a job that only its evidence copy names is stopped, through the selection that the store freezes. */
@@ -83,9 +82,8 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         request(state, mapper.writeValueAsString(Map.of("person_evidence_copy", copySelection(copied))));
         boolean active = state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED;
 
-        assertThat(restrictions.isHeld(Removals.Held.REVIEW_JOB, copied)).isEqualTo(active);
-        assertThat(restrictions.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID()))
-                .isFalse();
+        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, copied)).isEqualTo(active);
+        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID())).isFalse();
     }
 
     /** A read of many jobs answers for each job what its single check answers, through either kind of selection. */
@@ -104,12 +102,12 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         var jobs = List.of(job, copied, UUID.randomUUID());
         boolean active = state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED;
 
-        assertThat(restrictions.held(Removals.Held.REVIEW_JOB, jobs))
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, jobs))
                 .isEqualTo(jobs.stream()
-                        .filter(id -> restrictions.isHeld(Removals.Held.REVIEW_JOB, id))
+                        .filter(id -> removals.isHeld(Removals.Held.REVIEW_JOB, id))
                         .collect(Collectors.toSet()))
                 .isEqualTo(active ? Set.of(job, copied) : Set.of());
-        assertThat(restrictions.held(Removals.Held.REVIEW_JOB, List.of())).isEmpty();
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, List.of())).isEmpty();
     }
 
     /**
@@ -139,19 +137,19 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
 
             for (var other : Removals.Held.values()) {
                 Set<UUID> held = active && other == kind ? Set.of(row) : Set.of();
-                assertThat(restrictions.held(other, asked))
+                assertThat(removals.held(other, asked))
                         .as("%s of %s", other, state)
                         .isEqualTo(held);
-                assertThat(restrictions.isHeld(other, row))
+                assertThat(removals.isHeld(other, row))
                         .as("%s of %s", other, state)
                         .isEqualTo(!held.isEmpty());
                 assertThat(new TransactionTemplate(transactionManager)
-                                .<Set<UUID>>execute(status -> restrictions.heldInSnapshot(other, asked)))
+                                .<Set<UUID>>execute(status -> removals.heldInSnapshot(other, asked)))
                         .as("%s of %s in the caller's transaction", other, state)
                         .isEqualTo(held);
             }
         }
-        assertThat(restrictions.held(kind, List.of())).isEmpty();
+        assertThat(removals.held(kind, List.of())).isEmpty();
     }
 
     /** A removal that completes after the caller's snapshot: the snapshot still has what the removal deleted. */
@@ -170,15 +168,15 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
             meanwhile.executeWithoutResult(
                     ignored -> requests.findById(removal).orElseThrow().complete(Instant.now()));
 
-            assertThat(restrictions.heldInSnapshot(Removals.Held.RESULT, List.of(result)))
+            assertThat(removals.heldInSnapshot(Removals.Held.RESULT, List.of(result)))
                     .containsExactly(result);
-            assertThat(restrictions.held(Removals.Held.RESULT, List.of(result))).isEmpty();
+            assertThat(removals.held(Removals.Held.RESULT, List.of(result))).isEmpty();
         });
     }
 
     @Test
     void shouldAnswerFromTheCallersSnapshotOnlyInATransaction() {
-        assertThatThrownBy(() -> restrictions.heldInSnapshot(Removals.Held.RESULT, List.of(UUID.randomUUID())))
+        assertThatThrownBy(() -> removals.heldInSnapshot(Removals.Held.RESULT, List.of(UUID.randomUUID())))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -186,12 +184,12 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
     void shouldReadActiveErasuresThroughAnIndexWhenTheTableHoldsReceipts() {
         request(PersonDataRequest.State.COMPLETE, UUID.randomUUID());
 
-        var suppressed = reads.measure(() -> restrictions.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID()));
+        var suppressed = reads.measure(() -> removals.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID()));
         var suppressedJobs = reads.measure(
-                () -> restrictions.held(Removals.Held.REVIEW_JOB, List.of(UUID.randomUUID(), UUID.randomUUID())));
+                () -> removals.held(Removals.Held.REVIEW_JOB, List.of(UUID.randomUUID(), UUID.randomUUID())));
         var interrupted = reads.measure(() -> requests.findInterruptedForPerson(1L, "[]"));
-        var suppressedResults = reads.measure(
-                () -> restrictions.held(Removals.Held.RESULT, List.of(UUID.randomUUID(), UUID.randomUUID())));
+        var suppressedResults =
+                reads.measure(() -> removals.held(Removals.Held.RESULT, List.of(UUID.randomUUID(), UUID.randomUUID())));
 
         assertThat(plans.fullScans(suppressed.sql())).isEmpty();
         assertThat(plans.fullScans(suppressedJobs.sql())).isEmpty();

@@ -14,10 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -71,10 +69,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private PersonIdentityResolver resolver;
 
     @Autowired
-    private Removals removals;
-
-    @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private AccountHardDeleteSweeper sweeper;
@@ -344,7 +339,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         var erasure = List.of(new PersonIdentity(former, subject, TEAM));
 
         transactions.executeWithoutResult(status -> {
-            assertThat(fence.holdForWrite(writer)).isTrue();
+            assertThat(removals.holdForWrite(writer)).isTrue();
             assertThatThrownBy(() -> eraserIn(erasure))
                     .rootCause()
                     .isInstanceOfSatisfying(
@@ -380,7 +375,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         own.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
         own.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL lock_timeout = '200ms'");
-            fence.holdForErasure(people);
+            removals.holdForErasure(people);
         });
     }
 
@@ -442,7 +437,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean admits(PersonIdentity identity) {
-        return Boolean.TRUE.equals(transactions.execute(status -> fence.holdForWrite(List.of(identity))));
+        return Boolean.TRUE.equals(transactions.execute(status -> removals.holdForWrite(List.of(identity))));
     }
 
     /** Lists the person as a member, as a sync does for the author of a document. */

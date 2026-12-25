@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
@@ -16,7 +16,7 @@ class PublicActivityObjectionService {
     private final WorkspaceMemberships memberships;
     private final ActivityPeopleQueryRepository people;
     private final PersonDataCopyFence copyFence;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
 
     /** The people an admin hid who have no membership: the only ones no other screen can show again. */
     @Transactional(readOnly = true)
@@ -31,7 +31,7 @@ class PublicActivityObjectionService {
         copyFence.holdForCapture();
         if (!people.canClassify(workspaceId, userId)) throw new EntityNotFoundException("Contributor", userId);
         long accountId = memberships.accountIdForUser(userId);
-        if (!writeFence.holdForAccountWrite(accountId)) throw new EntityNotFoundException("Contributor", userId);
+        if (!removals.holdForAccountWrite(accountId)) throw new EntityNotFoundException("Contributor", userId);
         memberships.setContributorHidden(workspaceId, accountId, hide);
     }
 }

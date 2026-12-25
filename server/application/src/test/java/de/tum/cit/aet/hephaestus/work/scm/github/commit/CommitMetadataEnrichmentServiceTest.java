@@ -13,8 +13,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
@@ -65,7 +65,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Mock
     private CommitErasure erasure;
@@ -81,7 +81,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                new ErasedCommitActors(commitRepository, fence, erasure));
+                new ErasedCommitActors(commitRepository, removals, erasure));
     }
 
     @Nested
@@ -368,7 +368,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 49L;
             commitNeedingEnrichment(sha, commitId);
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(held);
+            when(removals.holdForWrite(any())).thenReturn(held);
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -392,7 +392,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             int enriched = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verify(fence)
+            verify(removals)
                     .holdForWrite(List.of(new PersonIdentity(1L, "2201", null), new PersonIdentity(1L, "2202", null)));
             // A refused hold means that an erasure restricted one of them after the check. The failure takes back the
             // contributor rows too, and the next run enriches the commit again.
@@ -405,7 +405,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldWriteTheWithheldTextOnceTheLastAuthorPageNamesNoErasedPerson() {
             Long commitId = 48L;
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(true);
+            when(removals.holdForWrite(any())).thenReturn(true);
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
                     List.of(actor("Co-author", "co-author@example.com", 3003L)),
@@ -430,7 +430,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verifyTextWrites(commitId, 1, null, null);
             verifyTextWrites(commitId, 1, HEADLINE, BODY);
             // The hold covers the first-page author, the committer and the later co-author.
-            verify(fence)
+            verify(removals)
                     .holdForWrite(List.of(
                             new PersonIdentity(1L, "3002", null),
                             new PersonIdentity(1L, "3003", null),
@@ -458,7 +458,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldKeepTheStoredTextWhenAnActorIsErasedWhileTheRemainingPagesAreFetched() {
             Long commitId = 50L;
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(false);
+            when(removals.holdForWrite(any())).thenReturn(false);
             respond(Map.of(
                     "repository.commit0",
                     overflowingCommit("c".repeat(40), commitId),
@@ -542,7 +542,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 53L;
             commitNeedingEnrichment(sha, commitId);
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
+            when(removals.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,

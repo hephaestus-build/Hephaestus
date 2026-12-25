@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -33,7 +33,7 @@ class TeamMemberAuthorityIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private PersonDataWriteFence writes;
+    private Removals removals;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -72,7 +72,7 @@ class TeamMemberAuthorityIntegrationTest extends AbstractWorkspaceIntegrationTes
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         transactions.executeWithoutResult(status -> {
-            assertThat(writes.holdForAccountRecordWrite(student)).isTrue();
+            assertThat(removals.holdForAccountRecordWrite(student)).isTrue();
             assertThat(teams.lockCurrentMember(workspace, otherTeam, student)).isFalse();
             assertThat(teams.lockCurrentMember(workspace, team, student)).isTrue();
 
@@ -142,7 +142,7 @@ class TeamMemberAuthorityIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private boolean admitted(long workspaceId, UUID teamId) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            assertThat(writes.holdForAccountRecordWrite(student)).isTrue();
+            assertThat(removals.holdForAccountRecordWrite(student)).isTrue();
             return teams.lockCurrentMember(workspaceId, teamId, student);
         }));
     }

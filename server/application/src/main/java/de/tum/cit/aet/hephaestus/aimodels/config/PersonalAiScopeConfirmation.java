@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,7 +22,7 @@ import org.springframework.web.ErrorResponseException;
 @RequiredArgsConstructor
 class PersonalAiScopeConfirmation {
 
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final PersonalAiScope scope;
     private final PersonalModelAdmissionAdapter admission;
 
@@ -32,7 +32,7 @@ class PersonalAiScopeConfirmation {
     }
 
     private PersonalReadiness confirmReadiness(long accountId, AiChoice shown) {
-        if (!fence.holdForAccountRecordUpdate(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
+        if (!removals.holdForAccountRecordUpdate(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
         if (!scope.confirmAiPersonalScope(accountId, shown)) {
             throw new ErrorResponseException(
                     HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("ai-choice"), null);

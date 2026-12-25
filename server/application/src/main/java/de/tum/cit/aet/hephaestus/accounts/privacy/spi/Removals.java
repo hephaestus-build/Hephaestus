@@ -1,14 +1,21 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
+import com.google.errorprone.annotations.CheckReturnValue;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the removal of people allows to read: whether a person is being removed or was removed, and what a removal that
- * still runs holds.
- * An answer takes no lock. A write about a person asks {@link PersonDataWriteFence}.
+ * What the removal of people allows: whether a person is being removed or was removed, what a removal that still runs
+ * holds, and the holds that keep a removal out while something is written about a person.
+ *
+ * <p>An answer ({@code is…}, {@code removedAccounts}, {@code held…}) takes no lock, so a removal can start right after
+ * it. A write about a person asks a {@code hold…} instead: the write fence of the person. It takes a shared lock for
+ * each identity of the person, and a removal that starts waits until the writer's transaction ends. Each hold requires
+ * a transaction in READ COMMITTED, because an older snapshot can miss a removal that committed during the wait. A lock
+ * is not an identity match.
  */
 public interface Removals {
     /**
@@ -39,6 +46,39 @@ public interface Removals {
      * no removal go on in between.
      */
     Set<UUID> heldInSnapshot(Held kind, Collection<UUID> ids);
+
+    /** Holds until the content write commits. False, also with the locks held, when one of the people is removed. */
+    @CheckReturnValue
+    boolean holdForWrite(List<PersonIdentity> identities);
+
+    /**
+     * Admits a content write about the person of an active or unclaimed account that has a linked identity, and shares
+     * the account row. The row lock comes after the identity locks, in the order that a removal takes them.
+     */
+    @CheckReturnValue
+    boolean holdForAccountWrite(long accountId);
+
+    /** Admits an active account's own record, including when it has no linked provider, and shares the account row. */
+    @CheckReturnValue
+    boolean holdForAccountRecordWrite(long accountId);
+
+    /**
+     * Admits as {@link #holdForAccountRecordWrite} does, and locks the account row for an update of the row itself. The
+     * row lock comes after the identity locks, in the order that a removal takes them, so the writer never holds the
+     * row while it waits for an identity.
+     */
+    @CheckReturnValue
+    boolean holdForAccountRecordUpdate(long accountId);
+
+    /**
+     * Takes the locks of {@link #holdForWrite} and decides nothing: each write that follows admits its own person
+     * again, and does not wait. A removal holds a person's lock and then locks account rows. A writer that admits
+     * several people, and locks a row with each, takes all their locks first.
+     */
+    void holdBeforeAdmission(List<PersonIdentity> identities);
+
+    /** Does the same for the linked identities of the accounts. */
+    void holdAccountsBeforeAdmission(Collection<Long> accountIds);
 
     /** What a removal can hold. */
     enum Held {

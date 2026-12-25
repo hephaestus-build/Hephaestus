@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -75,7 +74,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService suppression;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private AccountDeletion accountDeletion;
@@ -240,16 +239,16 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         link.setProviderId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
-        Boolean heldBefore = tx.execute(status -> fence.holdForAccountWrite(accountId));
+        Boolean heldBefore = tx.execute(status -> removals.holdForAccountWrite(accountId));
         assertThat(heldBefore).isTrue();
         UUID id = Objects.requireNonNull(tx.execute(status -> older.preview(adminId, accountId, List.of())))
                 .request()
                 .getId();
         tx.executeWithoutResult(status -> older.requestErasure(id, adminId, true, false));
 
-        Boolean accountHeld = tx.execute(status -> fence.holdForAccountWrite(accountId));
-        Boolean identityHeld = tx.execute(status ->
-                fence.holdForWrite(List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null))));
+        Boolean accountHeld = tx.execute(status -> removals.holdForAccountWrite(accountId));
+        Boolean identityHeld = tx.execute(status -> removals.holdForWrite(
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null))));
         assertThat(accountHeld).isFalse();
         assertThat(identityHeld).isFalse();
         newer.run(id);
@@ -323,7 +322,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 requests,
                 new PersonDataErasureHold(
                         suppression,
-                        fence,
+                        removals,
                         new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
                         mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,

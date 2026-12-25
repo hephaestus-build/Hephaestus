@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
@@ -33,7 +33,7 @@ public class FeedbackResponseService {
     private final FeedbackRepository feedbackRepository;
     private final FeedbackVisibilityService visibility;
     private final CurrentDeveloperLookup currentDeveloperLookup;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final PracticeTrustMeters trust;
     private final CommentRemoval removal;
 
@@ -140,7 +140,7 @@ public class FeedbackResponseService {
     }
 
     private void requireWritable(long developerId) {
-        if (!privacy.holdForAccountWrite(developerId)) {
+        if (!removals.holdForAccountWrite(developerId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account cannot change feedback responses.");
         }
     }

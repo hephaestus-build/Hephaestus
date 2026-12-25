@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,7 +26,7 @@ public class ConversationService {
 
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -39,7 +39,7 @@ public class ConversationService {
     /** The account's main conversation in the workspace, created on its first write. */
     @Transactional
     public Conversation findOrCreateMain(long workspaceId, long accountId) {
-        holdWrite(writeFence, accountId);
+        holdWrite(removals, accountId);
         // Serializes the first write of an account: two first writes would both find no main.
         conversations.lockScope("conversation-main:" + workspaceId + ":" + accountId);
         return conversations
@@ -62,7 +62,7 @@ public class ConversationService {
         UUID mainId = entries.findConversationIdByIdAndWorkspaceId(parentEntryId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", parentEntryId.toString()));
         holdWrite(
-                writeFence,
+                removals,
                 conversations
                         .findAccountIdByIdAndWorkspaceId(mainId, workspaceId)
                         .orElseThrow(() -> new EntityNotFoundException("Conversation", mainId.toString())));
@@ -87,8 +87,8 @@ public class ConversationService {
      *
      * @throws ConversationRejectedException when the account's data was erased or its erasure was requested
      */
-    static void holdWrite(PersonDataWriteFence writeFence, long accountId) {
-        if (!writeFence.holdForAccountWrite(accountId)) {
+    static void holdWrite(Removals removals, long accountId) {
+        if (!removals.holdForAccountWrite(accountId)) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.PERSON_ERASED);
         }
     }
@@ -104,7 +104,7 @@ public class ConversationService {
     @Transactional
     public @Nullable Instant markRead(long workspaceId, long accountId, Instant at) {
         Instant read = at.isAfter(clock.instant()) ? clock.instant() : at;
-        holdWrite(writeFence, accountId);
+        holdWrite(removals, accountId);
         Optional<Conversation> found = conversations.findMain(workspaceId, accountId);
         if (found.isEmpty()) {
             return null;
