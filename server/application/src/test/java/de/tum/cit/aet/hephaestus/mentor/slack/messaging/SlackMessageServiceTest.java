@@ -580,7 +580,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
             tokenIs(token);
             restoreFindsTheBot();
             try (var local = localMessages(localConfig(api))) {
-                assertThatThrownBy(() -> local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> true))
+                assertThatThrownBy(() ->
+                                local.readOwnMessages(historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> true))
                         .isInstanceOf(SlackSendException.class);
                 assertThat(api.getRequestCount()).isPositive();
                 verifyNoInteractions(tokenAnswers);
@@ -845,10 +846,15 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var config = localConfig(api);
 
             try (var local = localMessages(config)) {
-                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                assertThat(local.readOwnMessages(
+                                historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> "marker".equals(m.getText())))
                         .isEqualTo(new SlackMessageService.Matches(List.of("111.000002"), false));
             }
         }
+    }
+
+    private static SlackMessageService.History historyOf(String team) {
+        return new SlackMessageService.History(7L, team, "C1", null, "100.0");
     }
 
     @Test
@@ -862,7 +868,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var config = localConfig(api);
 
             try (var local = localMessages(config)) {
-                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                assertThat(local.readOwnMessages(
+                                historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> "marker".equals(m.getText())))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
         }
@@ -872,7 +879,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void shouldRefuseRestoreHistoryWhenTheRecordedTeamHasNoCredential() {
         when(grants.findBot(7L, "TOLD", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.readRestoreMessages(7L, "TOLD", "C1", null, "100.0", m -> true))
+        assertThatThrownBy(
+                        () -> service.readOwnMessages(historyOf("TOLD"), ConnectionPurpose.RESTORE_READBACK, m -> true))
                 .isInstanceOfSatisfying(
                         SlackSendException.class,
                         error -> assertThat(error.slackError()).isEqualTo("no_active_slack_connection"));

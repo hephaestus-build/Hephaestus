@@ -114,7 +114,6 @@ export const ActionKindSchema = {
 		"CLEANUP_ISSUE",
 		"TRANSFER_ISSUE",
 		"SLACK_REPLY_DELETE",
-		"SLACK_ANSWER_DELETE",
 	],
 } as const;
 

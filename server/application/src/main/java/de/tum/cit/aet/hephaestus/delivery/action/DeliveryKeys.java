@@ -61,6 +61,11 @@ public final class DeliveryKeys {
         return kind + ":v1:" + scopedDigest(workspaceId == null ? 0 : workspaceId, idempotencyKey);
     }
 
+    /** Whether the message carries this key. An action from before the delivery keys has one that only its row knows. */
+    public static boolean isSentWithMessage(String deliveryKey) {
+        return !deliveryKey.startsWith("v0:");
+    }
+
     public static String problemSetDigest(Iterable<String> sortedProblemIds) {
         return HexFormat.of().formatHex(sha256(String.join(String.valueOf(SEPARATOR), sortedProblemIds)));
     }

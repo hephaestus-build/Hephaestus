@@ -85,12 +85,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               attempts AS "attempts",
               state = 'EXECUTING' AND next_attempt_at > updated_at AS "rereading", next_attempt_at AS "nextAttemptAt",
               stop_reason AS "stopReason", expires_at AS "expiresAt", created_at AS "createdAt",
-              updated_at AS "updatedAt"
+              updated_at AS "updatedAt", wanted AS "wanted", seen = 'UNKNOWN' AS "unproven",
+              CASE WHEN state = 'DONE' THEN readback_ref END AS "receipt"
             """;
 
     String ENDED = """
             SELECT id AS "id", workspace_id AS "workspaceId", kind AS "kind", idempotency_key AS "idempotencyKey",
-              state AS "state", stop_reason AS "stopReason", readback_ref AS "readbackRef" FROM ended
+              wanted AS "wanted", state AS "state", stop_reason AS "stopReason", readback_ref AS "readbackRef" FROM ended
             """;
 
     interface ClaimRow {
@@ -135,6 +136,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
         String getKind();
 
+        String getWanted();
+
         String getState();
 
         @Nullable
@@ -153,6 +156,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
              ELSE false END)
             """;
 
+    /** A first removal is asked for something that may be there; a first write finds nothing of its own. */
+    String SEEN_AT_FIRST = " CASE WHEN :wanted = 'GONE' THEN 'UNKNOWN' ELSE 'NOTHING' END ";
+
     String START_HELD = """
             EXISTS (SELECT 1 FROM restore_barrier b WHERE b.held_since IS NOT NULL AND (b.lifted_at IS NULL OR\s""" + SCOPE_REQUIRES_CHECK + "))";
 
@@ -164,8 +170,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                 wanted, seen, restore_barrier_at, restore_outcome, check_after)
               SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, :deliveryKey, 'ADMITTED', CAST(:payload AS jsonb),
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), :maxAttempts, clock_timestamp() + make_interval(secs => :delay),
-                CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(), :wanted, 'NOTHING',
-                b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,
+                CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(), :wanted,""" + SEEN_AT_FIRST + """
+                , b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,
                 CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END
                 FROM (SELECT 1) one
                 LEFT JOIN restore_barrier b ON b.held_since IS NOT NULL AND\s""" + SCOPE_REQUIRES_CHECK + """
@@ -311,6 +317,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         Instant getCreatedAt();
 
         Instant getUpdatedAt();
+
+        String getWanted();
+
+        boolean getUnproven();
+
+        @Nullable
+        String getReceipt();
     }
 
     /**
@@ -523,11 +536,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                 created_at, updated_at, wanted, seen)
               SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, :deliveryKey, 'EXECUTING', CAST(:payload AS jsonb),
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), 1, :maxAttempts, clock_timestamp(), CAST(:expiresAt AS timestamptz), 1,
-                clock_timestamp() + make_interval(secs => :lease), clock_timestamp(), clock_timestamp(), :wanted, 'NOTHING'
+                clock_timestamp() + make_interval(secs => :lease), clock_timestamp(), clock_timestamp(), :wanted,""" + SEEN_AT_FIRST + """
                WHERE\s""" + MaintenanceBarrier.LIFTED + " AND NOT " + START_HELD + """
               ON CONFLICT (idempotency_key) DO NOTHING
               RETURNING *)
-            """ + CLAIMED + " FROM a",
+            """ + CLAIMED
+                    + " FROM a",
             nativeQuery = true)
     Optional<ClaimRow> insertExecuting(
             @Param("id") UUID id,
@@ -738,7 +752,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      check_after = NULL, check_leased_until = NULL, check_token = NULL,
                      ended_at = clock_timestamp(), updated_at = clock_timestamp()
                WHERE id = :id AND lease_epoch = :epoch
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> end(
             @Param("id") UUID id,
@@ -767,7 +781,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      updated_at = clock.now
                 FROM (SELECT clock_timestamp() AS now) clock
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> pause(@Param("id") UUID id, @Param("epoch") long epoch, @Param("p") Pause pause);
 
@@ -809,36 +823,25 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             nativeQuery = true)
     List<UUID> lockByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
-    interface ForgottenRow {
-        String getIdempotencyKey();
-
-        @Nullable
-        String getReadbackRef();
-    }
-
-    /**
-     * Drops only terminal outcomes of the scoped source keys; live actions still settle their receipts. Each dropped
-     * row comes back, with its receipt when the provider confirmed the effect.
-     */
+    /** Drops only terminal outcomes of the scoped source keys; live actions still settle, and a removal stays known. */
+    @Modifying
     @Query(value = """
             DELETE FROM agent_action
              WHERE workspace_id = :workspaceId AND idempotency_key IN (:keys) AND ended_at IS NOT NULL
-            RETURNING idempotency_key AS "idempotencyKey",
-                      CASE WHEN state = 'DONE' THEN readback_ref END AS "readbackRef"
+               AND wanted = 'PRESENT'
             """, nativeQuery = true)
-    List<ForgottenRow> deleteEndedByKeys(
-            @Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
+    void deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
-     * replay key. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
+     * replay key. A reply that was taken back has no such conversation. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
     @Query(value = """
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
-               AND kind IN (:kinds) AND kind <> 'SLACK_POST'
+               AND kind IN (:kinds) AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
             """, nativeQuery = true)

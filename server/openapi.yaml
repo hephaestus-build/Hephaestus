@@ -24395,7 +24395,6 @@ components:
       - CLEANUP_ISSUE
       - TRANSFER_ISSUE
       - SLACK_REPLY_DELETE
-      - SLACK_ANSWER_DELETE
     ActivityAction:
       type: object
       description: How often one kind of activity happened on a piece of work

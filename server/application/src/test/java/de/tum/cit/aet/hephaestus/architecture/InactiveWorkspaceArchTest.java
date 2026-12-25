@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -36,15 +35,11 @@ class InactiveWorkspaceArchTest extends HephaestusArchitectureTest {
                         "PERSON_ERASURE: SlackReplyDeletionAdapter.delete",
                         "PERSON_ERASURE: MentorSlackRetraction.retract",
                         "CONSENT_WITHDRAWAL: SlackInteractivityHandler.confirmSlackOptOut",
-                        "RESTORE_READBACK: SlackMessageService.readRestoreMessages",
+                        "PERSON_ERASURE: SlackReplyRemoval.findAndDelete",
+                        "RESTORE_READBACK: SlackPostAdapter.checkHistory",
                         "RESTORE_READBACK: SlackDeliveryMarkers.scan",
                         "RESTORE_READBACK: MentorSlackEffectAdapter.check",
                         "RESTORE_READBACK: SlackJoinAdapter.check");
-        assertThat(classes.get(SlackMessageService.class).getAccessesToSelf().stream()
-                        .filter(access -> access.getTarget().getName().equals("readRestoreMessages"))
-                        .filter(access -> inProduction(access.getOriginOwner()))
-                        .map(InactiveWorkspaceArchTest::caller))
-                .containsOnly("SlackPostAdapter.checkHistory");
     }
 
     private static Stream<String> purposes(JavaClass type) {

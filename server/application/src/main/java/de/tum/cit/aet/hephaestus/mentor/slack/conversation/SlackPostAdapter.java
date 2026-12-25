@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -13,10 +14,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.SlackTurn;
@@ -60,6 +63,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     private final ObjectMapper mapper;
     private final WorkspaceSummaryQuery workspaces;
     private final OutboundEgressGuard egressGuard;
+    private final SlackReplyRemoval removals;
 
     record Recipient(String teamId, String userId) {}
 
@@ -88,9 +92,11 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
 
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
+        var payload = replies.payload(body);
+        if (payload.removal() != null)
+            return removals.isCurrent(Objects.requireNonNull(workspaceId), payload.removal());
         // A started reply only reads back behind the fence.
         if (writeStarted) return true;
-        var payload = replies.payload(body);
         var turnId = payload.turnId();
         if (turnId != null) {
             var route = payload.reply();
@@ -111,15 +117,19 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         egressGuard.requireDeliveryAllowed("slack.write");
     }
 
+    /** A person's delete reaches Slack also while the workspace is not active, as their erasure does. */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
-        return InactiveWorkspace.WITHHELD;
+        return replies.payload(payload).removal() != null
+                ? InactiveWorkspace.ADAPTER_DECIDES
+                : InactiveWorkspace.WITHHELD;
     }
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
-        if (slack.getIfAvailable() == null) return unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         var payload = replies.payload(attempt.payload());
+        if (payload.removal() != null) return removals.execute(attempt, payload.removal());
+        if (slack.getIfAvailable() == null) return unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         // A post without a turn is a retired weekly digest note: it is never sent. A write that already started may
         // have reached Slack, so it ends as uncertain.
         if (payload.turnId() == null)
@@ -219,12 +229,14 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     CheckResult checkHistory(ActionCheck check, String team, Destination destination, Predicate<Message> matches) {
         Long workspace = check.workspaceId();
         var client = slack.getIfAvailable();
-        // Pre-delivery-key actions have no marker that this build can match.
-        if (workspace == null || client == null || check.deliveryKey().startsWith("v0:"))
+        if (workspace == null || client == null || !DeliveryKeys.isSentWithMessage(check.deliveryKey()))
             return new CheckResult.Unknown();
         try {
-            var found = client.readRestoreMessages(
-                    workspace, team, destination.channelId(), destination.threadTs(), destination.oldestTs(), matches);
+            var found = client.readOwnMessages(
+                    new SlackMessageService.History(
+                            workspace, team, destination.channelId(), destination.threadTs(), destination.oldestTs()),
+                    ConnectionPurpose.RESTORE_READBACK,
+                    matches);
             if (!found.ts().isEmpty())
                 return new CheckResult.Found(mapper.writeValueAsString(
                         new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient())));
@@ -407,9 +419,13 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                 turn.messages(), linkHosts.forWorkspace(turn.turn().getWorkspaceId()));
     }
 
-    /** Provider references and feedback receipts commit only when the action's fenced end commits. */
+    /**
+     * Provider references and feedback receipts commit only when the action's fenced end commits. A removal says nothing
+     * about them.
+     */
     @Override
     public void ended(ActionEnded ended) {
+        if (ended.wanted() == Wanted.GONE) return;
         settle(ended);
         replies.forgetRedacted(
                 Objects.requireNonNull(ended.workspaceId()),

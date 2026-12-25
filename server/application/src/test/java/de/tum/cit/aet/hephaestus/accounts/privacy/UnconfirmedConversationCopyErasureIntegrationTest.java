@@ -1507,6 +1507,28 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(deleted).isEmpty();
     }
 
+    /**
+     * The author deleted two questions whose answers Slack never confirmed. One removal still runs, so the answer may be
+     * in Slack. It is no send, so the erasure does not wait for it. Slack confirmed the other removal.
+     */
+    @Test
+    void shouldListAnUnconfirmedAnswerThatIsTakenBackUntilSlackConfirmsThatItIsGone() {
+        Asked removing = ended(main, CHANNEL);
+        action(removing, developer, Duration.ZERO, "GONE");
+        Asked gone = ended(main, CHANNEL);
+        action(gone, developer, Duration.ZERO, "GONE");
+        endPost(gone, "DONE", "COMPLETED");
+        UUID request = previewId();
+        assertThat(personData.get(request).copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(removing, 1), CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+    }
+
     /** #5842: the wait for a send has an end. A day after it was enqueued, the answer is listed as unconfirmed. */
     @Test
     void shouldListAnAnswerThatHasBeenOnItsWayForADayInsteadOfWaiting() {
@@ -1731,6 +1753,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     private void post(Asked asked, long account, Duration age) {
+        action(asked, account, age, "PRESENT");
+    }
+
+    private void action(Asked asked, long account, Duration age, String wanted) {
         jdbc.update(
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
@@ -1738,14 +1764,15 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                     created_at,updated_at, wanted, seen)
                 VALUES (uuidv7(),?,'SLACK_POST',?,?,'v0:'||gen_random_uuid(),'EXECUTING',
                     jsonb_build_object('entryId',?::text),?,1,8,1,now()+interval '1 hour',now(),now(),
-                    now()-make_interval(secs=>?),now(), 'PRESENT', 'UNKNOWN')
+                    now()-make_interval(secs=>?),now(), ?, 'UNKNOWN')
                 """,
                 workspace.getId(),
                 postKey(asked),
                 postKey(asked),
                 asked.question().toString(),
                 account,
-                age.toSeconds());
+                age.toSeconds(),
+                wanted);
     }
 
     /** Ends the send of {@link #post} with Slack's answer. */

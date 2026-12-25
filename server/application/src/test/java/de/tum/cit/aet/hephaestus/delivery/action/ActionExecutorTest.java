@@ -147,6 +147,7 @@ class ActionExecutorTest extends BaseUnitTest {
                         42L,
                         ActionKind.EMAIL,
                         "key",
+                        Wanted.PRESENT,
                         ActionState.UNCERTAIN,
                         ActionStopReason.WRITE_UNCONFIRMED,
                         null)));
