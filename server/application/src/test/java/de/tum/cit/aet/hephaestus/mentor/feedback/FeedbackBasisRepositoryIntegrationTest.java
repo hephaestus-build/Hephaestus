@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -74,13 +75,13 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var expected = negativeResult();
         var otherPractice = result();
         for (int position = 1; position <= 100; position++) {
-            currentResultOnNewWork(otherPractice, AT.plusSeconds(position), position);
+            currentResultOnNewWork(otherPractice, AT.plusSeconds(position));
         }
         var samePracticeMet = resultBuilder(otherPractice)
                 .practiceId(expected.getPracticeId())
                 .practiceVersionId(expected.getPracticeVersionId())
                 .build();
-        currentResultOnNewWork(samePracticeMet, AT.plusSeconds(101), 101);
+        currentResultOnNewWork(samePracticeMet, AT.plusSeconds(101));
         assertThat(support.select(
                                 workspace.getId(),
                                 developerId,
@@ -107,14 +108,17 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var earlier = negativeResult();
         long practice = earlier.getPracticeId();
         var later = AT.plusSeconds(1);
-        ReviewHistoryStartRows.set(jdbc, AT);
+        // The whole instance has one start, before every review of the other tests; this review moves around it.
+        var start = Instant.EPOCH.plusSeconds(1);
+        ReviewHistoryStartRows.set(jdbc, start);
+        reviewCreatedAt(start);
         assertThat(support.select(workspace.getId(), developerId, practice, UUID.randomUUID(), later, null)
                         .evidence())
                 .as("a review created at the start")
                 .extracting(Result::getId)
                 .containsExactly(earlier.getId());
 
-        ReviewHistoryStartRows.set(jdbc, later);
+        reviewCreatedAt(start.minusSeconds(1));
 
         assertThat(support.select(workspace.getId(), developerId, practice, UUID.randomUUID(), later, null)
                         .evidence())
@@ -125,6 +129,11 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .as("for the review itself")
                 .extracting(Result::getId)
                 .containsExactly(earlier.getId());
+    }
+
+    private void reviewCreatedAt(Instant at) {
+        assertThat(jdbc.update("UPDATE review SET created_at = ? WHERE id = ?", Timestamp.from(at), reviewId))
+                .isOne();
     }
 
     @Test
@@ -151,13 +160,13 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .containsExactly(expected.getId());
     }
 
-    private void currentResultOnNewWork(Result template, Instant recordedAt, int sourceOffset) {
+    private void currentResultOnNewWork(Result template, Instant recordedAt) {
         long nextItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
                         + " (?,'scm.pull_request',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
-                1000L + sourceOffset,
+                Unique.id(),
                 Timestamp.from(AT)));
         var nextReview = UUID.randomUUID();
         jdbc.update(

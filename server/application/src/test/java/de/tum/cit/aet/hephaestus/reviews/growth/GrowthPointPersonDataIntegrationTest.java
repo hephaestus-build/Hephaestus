@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.GrowthPointPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -24,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -39,6 +42,9 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -65,7 +71,6 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         student = account();
         classmate = account();
         course = workspace();
@@ -147,22 +152,16 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseTheSameThroughAnAccountErasure() {
+    void shouldEraseEveryPointThroughAnAccountErasureAndOneThatIsInsertedMeanwhile() throws Exception {
         point(course, student, "a");
         point(other, student, "b");
+        var writing = HeldTransaction.holdIn(transactions, jdbc, () -> point(course, student, "c"));
+        var points = TestErasure.of(beans).only("growth_point", "account").build();
 
-        personData.eraseForAccount(student);
-
-        assertThat(points(student)).isZero();
-    }
-
-    @Test
-    void shouldEraseAPointThatIsInsertedWhileTheAccountIsErased() throws Exception {
-        var writing = HeldTransaction.holdIn(transactions, jdbc, () -> point(course, student, "a"));
-
-        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
+        var erasure = CompletableFuture.runAsync(() -> points.eraseForAccount(student), Thread::startVirtualThread);
         writing.commitAfter(erasure);
         erasure.join();
+        ErasureFixtures.goOnPastOpenWrites(points, student);
 
         assertThat(points(student)).isZero();
     }
@@ -225,7 +224,7 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
         personData.requestErasure(id, administratorId, true, false);
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         return id;
     }
 

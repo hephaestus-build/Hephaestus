@@ -114,7 +114,8 @@ class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageInte
         var erasing = HeldTransaction.holdIn(
                 transactions, jdbc, () -> set(mine, "author_account_id = NULL, body = NULL, redacted_at = now()"));
 
-        var publishing = CompletableFuture.runAsync(() -> worker.generate(exportId, author));
+        var publishing =
+                CompletableFuture.runAsync(() -> worker.generate(exportId, author), Thread::startVirtualThread);
         erasing.commitAfter(publishing, () -> assertThat(publishing).isNotDone());
         publishing.join();
 

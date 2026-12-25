@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
@@ -32,7 +33,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -83,8 +83,6 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private SqlRequestTrace requests;
-
-    private final AtomicLong nativeIds = new AtomicLong(200_000);
 
     private Workspace workspace;
     private Team team;
@@ -505,7 +503,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private Organization storeOrganization(String login, long providerId) {
         Organization organization = new Organization();
-        organization.setNativeId(nativeIds.incrementAndGet());
+        organization.setNativeId(Unique.id());
         organization.setLogin(login);
         organization.setHtmlUrl("https://github.com/" + login);
         organization.setProviderId(providerId);
@@ -514,7 +512,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private Team createTeam(String name, String organization) {
         Team created = new Team();
-        created.setNativeId(nativeIds.incrementAndGet());
+        created.setNativeId(Unique.id());
         created.setName(name);
         created.setSlug(name);
         created.setOrganization(organization(organization));
@@ -527,7 +525,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private Repository createRepository(String nameWithOwner) {
         Repository created = new Repository();
-        created.setNativeId(nativeIds.incrementAndGet());
+        created.setNativeId(Unique.id());
         created.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         created.setNameWithOwner(nameWithOwner);
         created.setHtmlUrl("https://github.com/" + nameWithOwner);
@@ -549,7 +547,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private Label createLabel(String name, Repository owner) {
         Label created = new Label();
-        created.setNativeId(nativeIds.incrementAndGet());
+        created.setNativeId(Unique.id());
         created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         created.setName(name);
         created.setColor("0366d6");

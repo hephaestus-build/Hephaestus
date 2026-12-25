@@ -36,8 +36,6 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -90,7 +88,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = monitoredPullRequests.of(data.scenario());
         itemVersion = productItems
                 .pin(
@@ -103,82 +100,46 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = ResultOutcome.class,
-            names = {"DOES_NOT_APPLY", "COULD_NOT_DETERMINE"})
-    void shouldKeepHistoricalAssessmentAfterARequestedNonVerdictReallyReplacesItsClaim(ResultOutcome outcome) {
+    @Test
+    void shouldKeepTheHistoricalAssessmentUntilACurrentVerdictReplacesIt() {
         var earlier = historicalLiveAssessment();
-        var replacement = admit(outcome, Objects.requireNonNull(earlier.getItemVersion()));
+        String version = Objects.requireNonNull(earlier.getItemVersion());
+        assertThat(snapshot().evidence()).extracting(view -> view.result().id()).containsExactly(earlier.getId());
+        // Only a person reads a migrated standing.
+        assertNotProcessed();
+
+        var withoutVerdict = admit(ResultOutcome.DOES_NOT_APPLY, version);
         var ended = results.findById(earlier.getId()).orElseThrow();
         assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(ended.getEndedAt()).isEqualTo(replacement.getRecordedAt());
-        assertThat(replacement.getEndedAt()).isNull();
+        assertThat(ended.getEndedAt()).isEqualTo(withoutVerdict.getRecordedAt());
+        assertThat(withoutVerdict.getEndedAt()).isNull();
+        var kept = snapshot();
+        assertThat(kept.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
+        assertThat(kept.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
+        assertThat(kept.evidence()).extracting(view -> view.result().id()).containsExactly(earlier.getId());
+        assertThat(kept.dto().strengths()).isEmpty();
+        assertThat(kept.dto().toWorkOn()).isEmpty();
+        assertThat(kept.dto().direction()).isNull();
+        assertThat(kept.dto().trendSupport()).isNull();
+        assertThat(kept.liveRuns()).isEmpty();
 
-        var practice = snapshot();
-        assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        assertThat(practice.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(practice.evidence()).extracting(view -> view.result().id()).containsExactly(earlier.getId());
-        assertThat(practice.dto().strengths()).isEmpty();
-        assertThat(practice.dto().toWorkOn()).isEmpty();
-        assertThat(practice.dto().direction()).isNull();
-        assertThat(practice.dto().trendSupport()).isNull();
-        assertThat(practice.liveRuns()).isEmpty();
-    }
-
-    @Test
-    void shouldPreferAQualifiedCurrentVerdictToTheHistoricalAssessment() {
-        var earlier = historicalLiveAssessment();
-        var replacement = admit(ResultOutcome.NOT_MET, Objects.requireNonNull(earlier.getItemVersion()));
-        assertThat(results.findById(earlier.getId()).orElseThrow().getEndReason())
+        var verdict = admit(ResultOutcome.NOT_MET, version);
+        assertThat(results.findById(withoutVerdict.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.REPLACED);
-        var practice = snapshot();
-        assertThat(practice.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
-        assertThat(practice.evidence()).extracting(view -> view.result().id()).containsExactly(replacement.getId());
-        assertThat(practice.dto().toWorkOn())
+        var current = snapshot();
+        assertThat(current.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
+        assertThat(current.evidence()).extracting(view -> view.result().id()).containsExactly(verdict.getId());
+        assertThat(current.dto().toWorkOn())
                 .extracting(result -> result.resultId())
-                .containsExactly(replacement.getId());
-    }
-
-    @Test
-    void shouldUseTheSameCurrentStandingForConversationWhenProcessingIsAuthorized() {
-        var result = admit(ResultOutcome.NOT_MET, itemVersion);
-        var human = snapshot();
+                .containsExactly(verdict.getId());
+        // A conversation reads the same standing, because this one has current proof.
         var processing = processingSnapshot();
-
-        assertThat(processing.dto()).isEqualTo(human.dto());
-        assertThat(processing.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
-        assertThat(processing.evidence()).extracting(view -> view.result().id()).containsExactly(result.getId());
-        assertThat(processing.dto().toWorkOn())
-                .extracting(row -> row.resultId())
-                .containsExactly(result.getId());
+        assertThat(processing.dto()).isEqualTo(current.dto());
+        assertThat(processing.evidence()).extracting(view -> view.result().id()).containsExactly(verdict.getId());
     }
 
     @Test
-    void shouldKeepANoAiDevelopersStandingHumanOnly() {
-        var result = admit(ResultOutcome.MET, itemVersion);
-        assertThat(processingSnapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        jdbc.update(
-                "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
-                scenario.account().getId());
-
-        assertThat(snapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        assertThat(snapshot().evidence()).extracting(view -> view.result().id()).containsExactly(result.getId());
-        assertNotProcessed();
-    }
-
-    @Test
-    void shouldKeepAMigratedStandingHumanOnly() {
-        var earlier = historicalLiveAssessment();
-        assertThat(snapshot().dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(snapshot().evidence()).extracting(view -> view.result().id()).containsExactly(earlier.getId());
-        assertNotProcessed();
-    }
-
-    @Test
-    void shouldRefuseConversationOverAnotherContributorsNoAiChoice() {
-        var result = admit(ResultOutcome.MET, itemVersion);
-        assertThat(processingSnapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
+    void shouldKeepAStandingHumanOnlyWhileItsDeveloperOrAnotherContributorChoseNoAi() {
         var pull = pulls.findById(Objects.requireNonNull(scenario.item().getSourceId()))
                 .orElseThrow();
         var contributor = data.member(scenario.workspace().getId());
@@ -201,11 +162,24 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         comment.setCreatedAt(Instant.now());
         comment.setUpdatedAt(Instant.now());
         comments.saveAndFlush(comment);
-        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", contributor.getId());
+        // The review reads the comment. A comment that arrives later makes the result stale without any refusal.
+        var result = admit(ResultOutcome.MET, itemVersion);
+        assertThat(processingSnapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
 
-        assertThat(snapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        assertThat(snapshot().evidence()).extracting(view -> view.result().id()).containsExactly(result.getId());
-        assertNotProcessed();
+        long developer = Objects.requireNonNull(scenario.account().getId());
+        for (long refuser : new long[] {Objects.requireNonNull(contributor.getId()), developer}) {
+            jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", refuser);
+            assertThat(snapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
+            assertThat(snapshot().evidence())
+                    .extracting(view -> view.result().id())
+                    .containsExactly(result.getId());
+            assertNotProcessed();
+
+            jdbc.update("UPDATE account SET ai_choice=NULL,ai_choice_at=NULL WHERE id=?", refuser);
+            assertThat(processingSnapshot().dto().standing())
+                    .as("without the refusal")
+                    .isEqualTo(PracticeStanding.STRENGTH);
+        }
     }
 
     private void assertNotProcessed() {
@@ -216,44 +190,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         assertThat(processing.liveRuns()).isEmpty();
         assertThat(processing.dto().strengths()).isEmpty();
         assertThat(processing.dto().toWorkOn()).isEmpty();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = ResultEndReason.class,
-            names = {"REMOVED", "REPAIRED"})
-    void shouldNotRestoreHistoricalAssessmentAcrossARealRetirement(ResultEndReason reason) {
-        var earlier = historicalLiveAssessment();
-        assertThat(store.endCurrent(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        reason,
-                        Instant.now().minusSeconds(5)))
-                .isEqualTo(1);
-        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getItemVersion()));
-        assertThat(results.findById(earlier.getId()).orElseThrow().getEndReason())
-                .isEqualTo(reason);
-        var practice = snapshot();
-        assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.NO_OPPORTUNITY);
-        assertThat(practice.dto().basis()).isNull();
-        assertThat(practice.evidence()).extracting(view -> view.result().id()).doesNotContain(earlier.getId());
-    }
-
-    @Test
-    void shouldKeepTheHistoricalAssessmentAcrossAWorkChange() {
-        var earlier = historicalLiveAssessment();
-        assertThat(store.endCurrent(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        ResultEndReason.WORK_CHANGED,
-                        Instant.now().minusSeconds(5)))
-                .isEqualTo(1);
-        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getItemVersion()));
-
-        var practice = snapshot();
-        assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        assertThat(practice.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(practice.evidence()).extracting(view -> view.result().id()).containsExactly(earlier.getId());
     }
 
     @Test

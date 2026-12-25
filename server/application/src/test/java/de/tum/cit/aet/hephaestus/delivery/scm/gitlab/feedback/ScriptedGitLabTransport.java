@@ -36,13 +36,9 @@ public class ScriptedGitLabTransport {
     @Bean
     static BeanPostProcessor scriptedGitLabExchange(ObjectProvider<ScriptedGitLabNotes> gitlab) {
         return new BeanPostProcessor() {
+            // Before Spring puts a proxy around the client, because a double copies the client itself.
             @Override
-            public Object postProcessAfterInitialization(Object bean, String name) {
-                if (bean instanceof GitLabWebClients clients)
-                    return (GitLabWebClients) () -> clients.builder()
-                            .filter((request, next) -> HOST.equals(request.url().getHost())
-                                    ? gitlab.getObject().exchange(request)
-                                    : next.exchange(request));
+            public Object postProcessBeforeInitialization(Object bean, String name) {
                 if (bean instanceof GitLabClient client
                         && !Mockito.mockingDetails(client).isMock())
                     return mock(
@@ -55,6 +51,16 @@ public class ScriptedGitLabTransport {
                                                 gitlab.getObject().graphQl(), access)
                                         : given;
                             }));
+                return bean;
+            }
+
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String name) {
+                if (bean instanceof GitLabWebClients clients)
+                    return (GitLabWebClients) () -> clients.builder()
+                            .filter((request, next) -> HOST.equals(request.url().getHost())
+                                    ? gitlab.getObject().exchange(request)
+                                    : next.exchange(request));
                 return bean;
             }
         };

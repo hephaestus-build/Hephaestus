@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -23,8 +23,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -45,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -75,7 +78,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private PersonIdentityResolver resolver;
 
     @Autowired
-    private PersonDataService persons;
+    private ApplicationContext beans;
 
     @Autowired
     private AccountRepository accounts;
@@ -105,7 +108,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String host = UUID.randomUUID() + ".example.test";
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://" + host));
         String aliasUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("namespace-fence"));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("namespace-fence")));
         var source = connections.saveAndFlush(
                 new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(aliasUrl, "bound")));
 
@@ -161,7 +164,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNoConnectionRowWhileAnActivationWaitsForTheCopyFence() throws Exception {
         databaseTestUtils.cleanDatabase();
         String host = UUID.randomUUID() + ".example.test";
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("activation-fence"));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("activation-fence")));
         var source = connections.saveAndFlush(new Connection(
                 workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://" + host, "outline-team")));
         long connectionId = Objects.requireNonNull(source.getId());
@@ -302,6 +305,13 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var admin = new Account("Administrator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        var persons = TestErasure.of(beans)
+                .only(
+                        "outline_document",
+                        "outline_collection",
+                        "outline_document_editor",
+                        "outline_document_collaborator")
+                .build();
         var preview = persons.preview(adminId, null, List.of(exact));
         // A document that the person created is their own work: the export carries its title and body.
         assertThat(PersonDataBundles.of(persons, transactions, preview.request().getId())
@@ -313,7 +323,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.path("body_markdown").asString()).isEqualTo("Source-private-canary");
                 });
         persons.requestErasure(preview.request().getId(), adminId, true, false);
-        persons.run(preview.request().getId());
+        ErasureFixtures.run(persons, preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         // The document is the team's: the erasure takes the person off it and keeps its words.
@@ -341,25 +351,30 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterSlackWithoutAnyFederatedAccountAndKeepAnotherTeamSeparate() {
         databaseTestUtils.cleanDatabase();
-        var first = activate(IntegrationKind.SLACK, new SlackConfig("T1", "not-an-identity", null));
+        String team = "T" + Unique.id();
+        String anotherTeam = "T" + Unique.id();
+        String person = "U" + Unique.id();
+        var first = activate(IntegrationKind.SLACK, new SlackConfig(team, "not-an-identity", null));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
         var scope = resolver.resolve(
-                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")));
+                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), person, team)));
         assertThat(scope.accountId()).isNull();
-        assertThat(scope.identities()).containsExactly(new PersonIdentity(provider.getId(), "U42", "T1"));
+        assertThat(scope.identities()).containsExactly(new PersonIdentity(provider.getId(), person, team));
         assertThat(first.getState()).isEqualTo(ConnectionState.ACTIVE);
         var admin = new Account("Administrator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        var persons =
+                TestErasure.of(beans).only("slack_thread", "slack_message").build();
         var preview = persons.preview(adminId, null, scope.identities());
         persons.requestErasure(preview.request().getId(), adminId, true, false);
-        persons.run(preview.request().getId());
+        ErasureFixtures.run(persons, preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(removals.isRemoved(provider.getId(), "U42", "T1")).isTrue();
-        assertThat(removals.isRemoved(provider.getId(), "U42", "T2")).isFalse();
+        assertThat(removals.isRemoved(provider.getId(), person, team)).isTrue();
+        assertThat(removals.isRemoved(provider.getId(), person, anotherTeam)).isFalse();
     }
 
     @Test

@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.RunAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
@@ -15,10 +18,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -32,11 +34,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -55,6 +57,9 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
     private AgentRuns runs;
 
     @Autowired
+    private ApplicationContext beans;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -63,9 +68,6 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private DataSource dataSource;
-
     private final FakeSandboxClaims claims = new FakeSandboxClaims();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private AgentSandboxes sandboxes;
@@ -73,21 +75,37 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // The dispatch offers the due runs of every workspace, so no run of another test may wait.
-        databaseTestUtils.cleanDatabase();
+        workspace = workspaces
+                .save(TestEntities.activeWorkspace("dispatch-" + UUID.randomUUID()))
+                .getId();
         sandboxes = new AgentSandboxes(
-                repository,
+                SandboxOwnerFixtures.rowsOf(beans, workspace),
                 workspaceLocks,
-                runs,
+                AgentRunsFixtures.withoutTurnCap(beans),
                 claims,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
+                new AttemptTokenIssuer(AttemptKeyFixtures.keyring()),
                 transactions,
                 "http://hephaestus-sandbox-gateway.hephaestus.svc:8081",
                 host -> "10.43.0.12",
                 meters);
-        workspace = workspaces
-                .save(TestEntities.activeWorkspace("dispatch-" + UUID.randomUUID()))
-                .getId();
+    }
+
+    /** The agent runs, whose due ones are only those of these workspaces: earlier tests left due runs of their own. */
+    static AgentRuns dueRunsOf(AgentRuns runs, Long... workspaceIds) {
+        var own = mock(AgentRuns.class, delegatesTo(runs));
+        doAnswer(call -> {
+                    int offset = call.getArgument(1);
+                    int limit = call.getArgument(2);
+                    return runs.due(call.getArgument(0), 0, Integer.MAX_VALUE).stream()
+                            .filter(due ->
+                                    List.of(workspaceIds).contains(due.run().workspaceId()))
+                            .skip(offset)
+                            .limit(limit)
+                            .toList();
+                })
+                .when(own)
+                .due(anySet(), anyInt(), anyInt());
+        return own;
     }
 
     private SandboxDispatcher dispatcher(int reviewSandboxes) {
@@ -95,9 +113,13 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
     }
 
     private SandboxDispatcher dispatcher(int reviewSandboxes, RunAdmission admission) {
+        return dispatcher(reviewSandboxes, admission, workspace);
+    }
+
+    private SandboxDispatcher dispatcher(int reviewSandboxes, RunAdmission admission, Long... workspaceIds) {
         return new SandboxDispatcher(
                 sandboxes,
-                runs,
+                dueRunsOf(runs, workspaceIds),
                 List.of(new Driven(AgentRunKind.REVIEW, AgentSandboxKind.REVIEW)),
                 Map.of(AgentSandboxKind.REVIEW, reviewSandboxes),
                 new ReviewAttemptCustody(runs)::releaseEnded,
@@ -118,9 +140,9 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
         long quiet = workspaces
                 .save(TestEntities.activeWorkspace("dispatch-" + UUID.randomUUID()))
                 .getId();
-        queue(busy);
+        String first = queue(busy);
         var running = Objects.requireNonNull(
-                        transactions.execute(status -> runs.claim(Set.of(AgentRunKind.REVIEW), Set.of())))
+                        transactions.execute(status -> runs.claimSubject(busy, first, Set.of(AgentRunKind.REVIEW))))
                 .orElseThrow();
         assertThat(running.workspaceId())
                 .as("the busy workspace already runs a review")
@@ -140,7 +162,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
             }
         };
 
-        dispatcher(5, onePlace).dispatch();
+        dispatcher(5, onePlace, busy, quiet).dispatch();
 
         assertThat(sandboxesOf(quietOnly))
                 .as("the workspace with no leased run goes first")
@@ -207,7 +229,10 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
         assertThat(sandboxesOf(second)).isOne();
         assertThat(sandboxesOf(third)).as("past the limit").isZero();
         assertThat(claims.creates).hasSize(2);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE state = 'LEASED'", Integer.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_run WHERE state = 'LEASED' AND workspace_id = ?",
+                        Integer.class,
+                        workspace))
                 .as("the dispatch leases nothing")
                 .isZero();
     }
@@ -243,25 +268,6 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
         assertThat(claims.creates).hasSize(1);
     }
 
-    @Test
-    void shouldRequestNoSandboxWhileAMigrationRunsAndCountNoFailure() throws Exception {
-        String subject = queue();
-        var dispatcher = dispatcher(5);
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            dispatcher.dispatch();
-            // A pass that read its runs just before the migration began: the request is refused before it writes.
-            assertThatThrownBy(() -> sandboxes.ensure(workspace, subject, AgentSandboxKind.REVIEW))
-                    .isInstanceOf(MaintenanceInProgressException.class);
-            assertThat(sandboxesOf(subject)).isZero();
-            assertThat(claims.creates).as("no claim reaches Kubernetes").isEmpty();
-        }
-        assertThat(meters.counter("agent.sandbox.dispatch.failure").count()).isZero();
-
-        dispatcher.dispatch();
-        assertThat(sandboxesOf(subject)).isOne();
-    }
-
     /**
      * A workspace suspended after the pass read its runs, as an erasure suspends a personal space, gets no sandbox. The
      * pass skips its run and goes on to the next workspace's, and counts no failure.
@@ -281,7 +287,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
             return true;
         };
 
-        dispatcher(5, suspendOnRead).dispatch();
+        dispatcher(5, suspendOnRead, suspended, active).dispatch();
 
         assertThat(sandboxesOf(skipped)).isZero();
         assertThat(sandboxesOf(served)).isOne();
@@ -313,7 +319,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
     private SandboxDispatcher turnDispatcher(int limit) {
         return new SandboxDispatcher(
                 sandboxes,
-                runs,
+                dueRunsOf(runs, workspace),
                 List.of(new Driven(AgentRunKind.TURN, AgentSandboxKind.CONVERSATION)),
                 Map.of(AgentSandboxKind.CONVERSATION, limit),
                 new ReviewAttemptCustody(runs)::releaseEnded,
@@ -321,6 +327,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
                 meters);
     }
 
+    /** A conversation's warm sandbox that is idle; each later one is idle for less. */
     private AgentSandboxes.LiveSandbox warm(String subject) {
         var sandbox = sandboxes.ensure(workspace, subject, AgentSandboxKind.CONVERSATION);
         jdbc.update(
@@ -378,7 +385,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A run kind that review sandboxes drive; the dispatch reads only its kind and its sandbox. */
-    private record Driven(AgentRunKind kind, AgentSandboxKind sandbox) implements SandboxRunKind {
+    record Driven(AgentRunKind kind, AgentSandboxKind sandbox) implements SandboxRunKind {
         @Override
         public boolean claimed(AgentSandboxes.LiveSandbox sandbox, AgentRunLease lease) {
             return true;

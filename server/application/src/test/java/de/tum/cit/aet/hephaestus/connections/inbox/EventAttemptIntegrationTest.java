@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -115,7 +116,9 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    @ResourceLock(OwnInbox.INSTALLATION_EVENTS)
     void shouldEraseOnlyThePurgedWorkspacesEventsAndKeepInstallationEvents() {
+        OwnInbox.forgetInstallationEvents(jdbc);
         long purged = event(workspace.getId());
         long kept = event(other.getId());
         long installation = event(null);
@@ -182,6 +185,8 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldHoldATransactionOnlyWhileTheHandlerWrites() {
         var active = new ArrayList<Boolean>();
         handle(event(workspace.getId()), attempt -> {
+            // The event starts again when an erasure of another test holds the copies.
+            active.clear();
             active.add(TransactionSynchronizationManager.isActualTransactionActive());
             attempt.once(() -> active.add(TransactionSynchronizationManager.isActualTransactionActive()));
             active.add(TransactionSynchronizationManager.isActualTransactionActive());

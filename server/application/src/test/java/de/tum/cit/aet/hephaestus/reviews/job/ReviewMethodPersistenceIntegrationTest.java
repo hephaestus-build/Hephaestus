@@ -34,17 +34,23 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -52,6 +58,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
+    private final long workspaceOfReview = Unique.id();
+    private final long developer = Unique.id();
+    private final long practice = Unique.id();
+    private final long item = Unique.id();
+    private final UUID review = UUID.randomUUID();
+
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -117,11 +129,14 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         try (var logs = new LogCapture(ReviewJobService.class)) {
             var job = prepareReview().job();
 
-            assertThat(logs.events("agent.job.queued")).singleElement().satisfies(fields -> {
-                assertThat(fields).containsEntry("job.id", job.getId().toString());
-                assertThat(fields).containsEntry("review.id", job.getReviewId().toString());
-                assertThat(fields).containsEntry("job.outcome", "queued");
-            });
+            // Other tests log here too.
+            assertThat(logs.events("agent.job.queued"))
+                    .filteredOn(fields -> job.getReviewId().toString().equals(fields.get("review.id")))
+                    .singleElement()
+                    .satisfies(fields -> {
+                        assertThat(fields).containsEntry("job.id", job.getId().toString());
+                        assertThat(fields).containsEntry("job.outcome", "queued");
+                    });
         }
     }
 
@@ -142,8 +157,8 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                         UUID.class,
                         workspaceId,
                         reviewId,
-                        978004L,
-                        978006L))
+                        practice,
+                        item))
                 .isEqualTo(jobId);
         RuntimeJobTestData.updateJobs(
                 jdbc,
@@ -162,10 +177,10 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
             SET method=jsonb_set(changed.method,'{modelDigest}',to_jsonb(review_model_digest(changed.method->'models')))
             FROM changed WHERE rp.workspace_id=changed.workspace_id AND rp.review_id=changed.review_id
                          AND rp.practice_id=changed.practice_id
-            """, workspaceId, reviewId, 978004L);
+            """, workspaceId, reviewId, practice);
         assertThatThrownBy(() -> transactions.execute(status -> {
-                    var review = snapshots.find(workspaceId, reviewId).orElseThrow();
-                    return queue.enqueue(review, 978006L, List.of(new ReviewAssignmentId(reviewId, 978004L, 978006L)));
+                    var snapshot = snapshots.find(workspaceId, reviewId).orElseThrow();
+                    return queue.enqueue(snapshot, item, List.of(new ReviewAssignmentId(reviewId, practice, item)));
                 }))
                 .isInstanceOf(ReviewJobStateConflictException.class);
         assertThat(jobs.findByIdAndWorkspaceId(jobId, workspaceId))
@@ -242,16 +257,37 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /** The rows of the shared script, with ids and addresses of this test alone in place of the fixed ones. */
+    private String reviewOfThisTest() {
+        Map<String, String> own = Map.of(
+                "00000000-0000-0000-0000-000000978011", review.toString(),
+                "native-results", Unique.slug("native-results"),
+                "foreign-results", Unique.slug("foreign-results"),
+                "978001", Long.toString(workspaceOfReview),
+                "978002", Long.toString(Unique.id()),
+                "978003", Long.toString(developer),
+                "978004", Long.toString(practice),
+                "978005", Long.toString(Unique.id()),
+                "978006", Long.toString(item));
+        try {
+            String script = new ClassPathResource("db/practice-native/result-parent.sql")
+                    .getContentAsString(StandardCharsets.UTF_8);
+            return Pattern.compile(String.join("|", own.keySet()))
+                    .matcher(script)
+                    .replaceAll(fixed -> Objects.requireNonNull(own.get(fixed.group())));
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException(unreadable);
+        }
+    }
+
     private PreparedReview prepareReview() {
-        databaseTestUtils.cleanDatabase();
-        new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/result-parent.sql"))
+        new ResourceDatabasePopulator(new ByteArrayResource(reviewOfThisTest().getBytes(StandardCharsets.UTF_8)))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
         jdbc.update("""
-            UPDATE review_item SET detail=jsonb_build_object('developerId',978003)
-            WHERE workspace_id=978001 AND review_id='00000000-0000-0000-0000-000000978011'
-              AND practice_id=978004 AND item_id=978006
-            """);
-        var workspace = workspaces.findById(978001L).orElseThrow();
+            UPDATE review_item SET detail=jsonb_build_object('developerId',CAST(? AS bigint))
+            WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?
+            """, developer, workspaceOfReview, review, practice, item);
+        var workspace = workspaces.findById(workspaceOfReview).orElseThrow();
         var slug = "method-" + UUID.randomUUID();
         var connection = connections.saveAndFlush(LlmCatalogTestFixtures.connection(slug));
         var model = models.saveAndFlush(LlmCatalogTestFixtures.model(connection, slug, slug));
@@ -279,22 +315,21 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         String digest = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
         var method = new ReviewMethod(1, digest, slots);
-        var reviewId = UUID.fromString("00000000-0000-0000-0000-000000978011");
         jdbc.update(
                 "UPDATE review_practice SET method=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=? AND"
                         + " practice_id=?",
                 mapper.writeValueAsString(method),
                 workspace.getId(),
-                reviewId,
-                978004L);
+                review,
+                practice);
         var stored = mapper.readValue(
                 Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT method::text FROM review_practice WHERE workspace_id=? AND review_id=? AND"
                                 + " practice_id=?",
                         String.class,
                         workspace.getId(),
-                        reviewId,
-                        978004L)),
+                        review,
+                        practice)),
                 ReviewMethod.class);
         assertThat(stored).isEqualTo(method);
         var policy = mock(ReviewMemberAiPolicy.class);
@@ -304,8 +339,8 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         var queue =
                 new ReviewJobService(jobs, guard, assignments, assignmentStore, policy, runModels, methods, agentRuns);
         UUID jobId = Objects.requireNonNull(transactions.execute(status -> {
-            var review = snapshots.find(workspace.getId(), reviewId).orElseThrow();
-            return queue.enqueue(review, 978006L, List.of(new ReviewAssignmentId(reviewId, 978004L, 978006L)));
+            var snapshot = snapshots.find(workspace.getId(), review).orElseThrow();
+            return queue.enqueue(snapshot, item, List.of(new ReviewAssignmentId(review, practice, item)));
         }));
         return new PreparedReview(
                 jobs.findByIdAndWorkspaceId(jobId, workspace.getId()).orElseThrow(), queue);

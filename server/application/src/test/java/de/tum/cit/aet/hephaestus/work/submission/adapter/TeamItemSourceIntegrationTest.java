@@ -385,7 +385,8 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String table) {
-        return Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, course.getId()));
     }
 
     private static void assertRemoved(Runnable call) {

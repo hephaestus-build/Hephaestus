@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.WORDS;
 import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.insert;
+import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.words;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -57,7 +58,8 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsSlack() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("slack-effects"));
+        long before = DisconnectErasureCheck.oldestOpenTransaction();
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-effects")));
         long workspaceId = workspace.getId();
         long person = Objects.requireNonNull(persistAccount("Slack admin").getId());
         var slack = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(TEAM, null, null));
@@ -68,7 +70,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
 
         seedChannel(workspaceId);
         UUID conversation = check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId));
-        check.seedQuestion(conversation, "1700000000.000200", WORDS);
+        check.seedQuestion(conversation, "1700000000.000200", words(workspaceId));
         seedDirectMessages(workspaceId, person);
         insert(
                 "slack_personal_context_grant",
@@ -110,19 +112,23 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                         "mentor_place",
                         "mentor_message",
                         "reply_coverage"));
-        var kept = DisconnectErasureCheck.keptEverywhere();
-        kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack_participant_consent");
+        var kept = DisconnectErasureCheck.keptEverywhere(workspaceId);
+        kept.put(
+                Kept.MESSAGE_CHOICES,
+                "SELECT count(*) FROM slack_participant_consent WHERE workspace_id = " + workspaceId);
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));
-        kept.put(Kept.CHANNEL_HISTORY, "SELECT count(*) FROM slack_channel_consent_event");
+        kept.put(
+                Kept.CHANNEL_HISTORY,
+                "SELECT count(*) FROM slack_channel_consent_event WHERE workspace_id = " + workspaceId);
 
-        check.verify(connection, strategy, false, person, tables, kept);
+        check.verify(connection, strategy, false, person, tables, kept, before);
     }
 
     private void seedChannel(long workspaceId) {
         var slack = new SlackThreadTestSupport(jdbc);
         slack.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         slack.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{}");
-        slack.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, WORDS);
+        slack.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, words(workspaceId));
         insert(
                 "slack_participant_consent",
                 Map.of("workspace_id", workspaceId, "slack_user_id", "UEFFECTS", "ingestion_opted_out", true));
@@ -130,7 +136,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                 "slack_channel_consent_event",
                 Map.of(
                         "id",
-                        880_101L,
+                        Unique.id(),
                         "workspace_id",
                         workspaceId,
                         "slack_channel_id",
@@ -168,7 +174,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                     seen, max_attempts, payload, created_at, updated_at, next_attempt_at)
                 VALUES (?, ?, 'SLACK_NOTICE', ?, ?, ?, 'ADMITTED', 'PRESENT', 'NOTHING', 3,
                     jsonb_build_object('text', CAST(? AS text)), now(), now(), now())
-                """, action, workspaceId, key, key, key, WORDS);
+                """, action, workspaceId, key, key, key, words(workspaceId));
         JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
         UUID source = UUID.randomUUID();
         owner.update("""
@@ -193,6 +199,6 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         owner.update("""
                 INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
                 VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
-                """, UUID.randomUUID(), person, place, "event-" + request, request, WORDS);
+                """, UUID.randomUUID(), person, place, "event-" + request, request, words(workspaceId));
     }
 }

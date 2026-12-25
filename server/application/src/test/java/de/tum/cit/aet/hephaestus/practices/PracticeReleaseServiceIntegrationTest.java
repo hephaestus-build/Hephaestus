@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogCustomizationService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.catalog.InstanceCatalog;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
@@ -24,12 +25,19 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.json.JsonMapper;
 
+@ResourceLock(InstanceCatalog.LOCK)
 class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Autowired
     CatalogService catalog;
 
@@ -62,6 +70,11 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     JsonMapper mapper;
+
+    @AfterEach
+    void resetTheCatalog() {
+        InstanceCatalog.reset(jdbc);
+    }
 
     @Test
     @WithAdminUser

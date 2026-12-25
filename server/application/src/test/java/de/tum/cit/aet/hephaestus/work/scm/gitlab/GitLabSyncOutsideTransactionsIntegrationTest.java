@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -94,9 +94,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void groupAndGitLab() {
         String unique = UUID.randomUUID().toString();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, SERVER);
         var organization = new Organization();
         organization.setNativeId(6_000_000L + (unique.hashCode() & 0xfffffL));
         organization.setLogin("outside-group-" + unique);
@@ -153,10 +151,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepEachInstancesOwnIssueTypeWhenBothHaveTheSameTypeId() {
-        var otherInstance = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, OTHER_SERVER)
-                .orElseGet(
-                        () -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, OTHER_SERVER)));
+        var otherInstance = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, OTHER_SERVER);
         var twin = new Organization();
         twin.setNativeId(group.getNativeId());
         twin.setLogin(group.getLogin());

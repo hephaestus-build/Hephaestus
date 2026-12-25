@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -27,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -54,8 +54,6 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    private final AtomicLong nativeIds = new AtomicLong(310_000);
 
     private IdentityProvider provider = new IdentityProvider();
     private Workspace workspace = new Workspace();
@@ -221,7 +219,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private User user(String login) {
-        return userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
+        return userRepository.save(TestUserFactory.createUser(Unique.id(), Unique.name(login), provider));
     }
 
     private Set<Long> confirmed() {
@@ -229,7 +227,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Repository repository(Repository.Visibility visibility) {
-        long nativeId = nativeIds.incrementAndGet();
+        long nativeId = Unique.id();
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

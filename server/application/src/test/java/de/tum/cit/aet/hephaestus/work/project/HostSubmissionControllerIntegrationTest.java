@@ -37,7 +37,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -45,7 +44,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * (ADR 0175): the host chain's rules hold on both routes, the project is named by its team project id only, and a
  * request key stores one version.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String DOCS = "https://docs.hephaestus.build/contributor/api-error-handling#";

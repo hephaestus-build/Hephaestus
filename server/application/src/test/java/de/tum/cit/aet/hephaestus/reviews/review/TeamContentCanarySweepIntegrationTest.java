@@ -45,6 +45,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -61,6 +63,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,7 +74,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -81,6 +87,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.aop.support.AopUtils;
@@ -91,8 +99,6 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -444,6 +450,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** The two teams that the tests which only read share: without and with guidance that rests on a version. */
+    private static final Map<Boolean, Seeded> SHARED = new HashMap<>();
+
+    /** Each reader's answer on each probed route of the shared team without such guidance, with team mentoring on. */
+    private static @Nullable Map<Reader, Map<String, Response>> readsWhileOn;
+
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping mappings;
@@ -497,7 +509,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private HostSessions hostSessions;
 
     /** Each reader's editor-host session, by account, opened at the first read of a host route. */
-    private final Map<Long, String> hostTokens = new HashMap<>();
+    private final Map<Long, String> hostTokens = new ConcurrentHashMap<>();
 
     @Autowired
     private ConversationService conversations;
@@ -510,11 +522,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      * permits every result of the reader's workspace here, which leaves the content audience guard as the only filter
      * between a reader and the markers. That makes the leak check stricter, not looser.
      */
-    @MockitoBean
+    @OwnMock
     private EvidenceAuthorization evidence;
 
     /** A standing checks the custody of the jobs behind a result: complete here, as for a review that kept its record. */
-    @MockitoBean
+    @OwnMock
     private HistoryCustodyQuery custody;
 
     @Autowired
@@ -533,12 +545,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private ItemRepository items;
 
     /** Real for every review but the standing's, whose one running job the seed admits a result from. */
-    @MockitoSpyBean
+    @OwnSpy
     private ReviewRuntimeQuery runtime;
 
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
-    @MockitoBean
-    private ReviewAttemptGuard attempts;
+    @OwnMock
+    ReviewAttemptGuard attempts;
 
     @BeforeEach
     void permitEveryResultOfTheWorkspace() {
@@ -619,7 +631,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldServeATeamReviewsContentOnlyToTheReadersThatTheGuardAdmits() {
-        var seeded = seed();
+        var seeded = shared(false);
+        var on = readsWhileOn(seeded);
         Map<Reader, Set<String>> teamSeen = new EnumMap<>(Reader.class);
         Set<String> twinSeen = new TreeSet<>();
         // Where the twin's person reads its observations, and where an administrator reads its feedback: the controls.
@@ -667,7 +680,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             for (Probe probe : probes) {
                 if (!resolvable(route, probe.values())) continue;
                 String filled = fill(route, probe.values());
-                var response = get(filled, seeded.account(probe.reader()));
+                // The probe with the reader's own ids is the one that the sweep of all readers made.
+                var response = probe.label().equals(probe.reader().name())
+                        ? Objects.requireNonNull(of(on, probe.reader()).get(route.path()), filled)
+                        : get(filled, seeded.account(probe.reader()));
                 if (route.path().equals("/user/work")) assertOwnWorkTrace(probe.reader(), response);
                 if (HOST_PATH.matcher(filled).matches()) {
                     hostProbes++;
@@ -785,7 +801,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldServeAPrivateReviewsContentOnlyToTheMemberWhoAskedForIt() {
-        var seeded = seed();
+        var seeded = seed(false);
         var scenario = data.onOtherWork(seeded.scenario());
         long asker = account(scenario.workspace());
         var review = new PrivateReviewRows(jdbc, transactions, teams)
@@ -854,22 +870,26 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      * Team mentoring off: no probed route serves the team's content to any reader, the readers that the guard admits
      * included. Only a member's own data keeps it (OWN_WHILE_OFF). Each route answers a team member with the status it
      * answers a reader of the same role outside the team while on, except a read that is gone for everyone while off
-     * (GONE_WHILE_OFF). Nothing is gone: turned on again, every route answers every reader as before, and each SHOWN
-     * route with the same body.
+     * (GONE_WHILE_OFF). Nothing is gone: turned on again, each route that answered otherwise while off answers its
+     * reader as before, and each SHOWN route with the same body.
+     *
+     * <p>The refused readers ask too, because a route can open to them only while team mentoring is off. The removed
+     * member stands for the plain one: both are members of the workspace alone.
      */
     @Test
+    @ResourceLock(value = "the public activity switch of the instance", mode = ResourceAccessMode.READ)
     void shouldServeTheTeamsContentOnNoRouteWhileTeamMentoringIsOffAndOnTheSameRoutesOnceItIsBackOn() {
-        var seeded = seed();
-        var on = reads(seeded);
+        var seeded = shared(false);
+        var on = readsWhileOn(seeded);
         SHOWN.forEach(
                 (reader, routes) -> assertThat(teamContent(seeded, on, reader).keySet())
                         .as("the control for %s", reader)
                         .containsAll(routes));
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", seeded.workspaceId());
-        var off = reads(seeded);
+        var off = reads(seeded, EnumSet.complementOf(EnumSet.of(Reader.PLAIN)), (reader, route) -> true);
         SoftAssertions.assertSoftly(softly -> {
-            for (Reader reader : Reader.values()) {
+            for (Reader reader : off.keySet()) {
                 softly.assertThat(teamContent(seeded, off, reader).keySet())
                         .as("routes that serve the team's content to %s while team mentoring is off", reader)
                         .isSubsetOf(OWN_WHILE_OFF.getOrDefault(reader, Set.of()));
@@ -889,17 +909,37 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         });
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeded.workspaceId());
-        var again = reads(seeded);
+        Map<Reader, Set<String>> changed = new EnumMap<>(Reader.class);
+        for (Reader reader : off.keySet()) {
+            var shownOn = teamContent(seeded, on, reader).keySet();
+            var shownOff = teamContent(seeded, off, reader).keySet();
+            changed.put(
+                    reader,
+                    of(off, reader).entrySet().stream()
+                            .filter(answer -> answer.getValue().status() != status(of(on, reader), answer.getKey())
+                                    || shownOn.contains(answer.getKey()) != shownOff.contains(answer.getKey()))
+                            .map(Map.Entry::getKey)
+                            .collect(Collectors.toSet()));
+        }
+        SHOWN.forEach((reader, routes) -> assertThat(changed.get(reader))
+                .as("the routes that turning team mentoring off closed to %s", reader)
+                .containsAll(routes));
+        var again = reads(
+                seeded,
+                off.keySet(),
+                (reader, route) -> Objects.requireNonNull(changed.get(reader)).contains(route));
         SoftAssertions.assertSoftly(softly -> {
-            for (Reader reader : Reader.values()) {
+            for (Reader reader : again.keySet()) {
                 var before = of(on, reader);
+                var shownBefore = new TreeSet<>(teamContent(seeded, on, reader).keySet());
+                shownBefore.retainAll(of(again, reader).keySet());
                 of(again, reader)
                         .forEach((route, response) -> softly.assertThat(response.status())
                                 .as("%s on %s once team mentoring is back on", reader, route)
                                 .isEqualTo(status(before, route)));
                 softly.assertThat(teamContent(seeded, again, reader).keySet())
                         .as(reader.name())
-                        .isEqualTo(teamContent(seeded, on, reader).keySet());
+                        .isEqualTo(shownBefore);
                 for (String route : SHOWN.getOrDefault(reader, Set.of()))
                     softly.assertThat(teamContent(seeded, again, reader).get(route))
                             .as("%s for %s", route, reader)
@@ -918,7 +958,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             value = Reader.class,
             names = {"MEMBER", "ADMIN_MEMBER"})
     void shouldHideATeamReviewOnEveryListWhileTeamMentoringIsOffAndShowItAgainOnceItIsBackOn(Reader reader) {
-        var seeded = seed();
+        var seeded = shared(false);
         for (boolean teamMentoring : List.of(true, false, true)) {
             jdbc.update(
                     "UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", teamMentoring, seeded.workspaceId());
@@ -985,18 +1025,44 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         return response.body().replaceAll("\"(instance|requestId)\":\"[^\"]*\"", "");
     }
 
-    /** Each reader's answer on each probed route that the reader's ids fill. */
-    private Map<Reader, Map<String, Response>> reads(Seeded seeded) {
-        Map<Reader, Map<String, Response>> reads = new EnumMap<>(Reader.class);
-        for (Reader reader : Reader.values()) reads.put(reader, new TreeMap<>());
-        for (Route route : routes()) {
-            if (NOT_PROBED.containsKey(route.path())) continue;
-            for (Reader reader : Reader.values()) {
-                var values = seeded.values(reader);
-                if (!resolvable(route, values)) continue;
-                of(reads, reader).put(route.path(), get(fill(route, values), seeded.account(reader)));
-            }
+    private Map<Reader, Map<String, Response>> readsWhileOn(Seeded seeded) {
+        var made = readsWhileOn;
+        if (made == null) readsWhileOn = made = reads(seeded, EnumSet.allOf(Reader.class), (reader, route) -> true);
+        return made;
+    }
+
+    private List<Route> probed() {
+        return routes().stream()
+                .filter(route -> !NOT_PROBED.containsKey(route.path()))
+                .toList();
+    }
+
+    /**
+     * Each reader's answer on each probed route that {@code asks} accepts for the reader and the reader's ids fill. The
+     * readers read beside each other.
+     */
+    private Map<Reader, Map<String, Response>> reads(
+            Seeded seeded, Set<Reader> readers, BiPredicate<Reader, String> asks) {
+        var probed = probed();
+        Map<Reader, CompletableFuture<Map<String, Response>>> reading = new EnumMap<>(Reader.class);
+        for (Reader reader : readers) {
+            var asked = probed.stream()
+                    .filter(route -> asks.test(reader, route.path()))
+                    .toList();
+            reading.put(
+                    reader,
+                    CompletableFuture.supplyAsync(() -> reads(seeded, reader, asked), Thread::startVirtualThread));
         }
+        Map<Reader, Map<String, Response>> reads = new EnumMap<>(Reader.class);
+        reading.forEach((reader, answers) -> reads.put(reader, answers.join()));
+        return reads;
+    }
+
+    private Map<String, Response> reads(Seeded seeded, Reader reader, List<Route> probed) {
+        var values = seeded.values(reader);
+        Map<String, Response> reads = new TreeMap<>();
+        for (Route route : probed)
+            if (resolvable(route, values)) reads.put(route.path(), get(fill(route, values), seeded.account(reader)));
         return reads;
     }
 
@@ -1013,11 +1079,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Seeded seeded, Map<Reader, Map<String, Response>> reads, Reader reader) {
         Map<String, String> served = new TreeMap<>();
         of(reads, reader).forEach((route, response) -> {
-            String content = INSTANCE.matcher(response.body()).replaceAll("");
-            if (content.contains(TEAM) || seeded.teamIds().stream().anyMatch(content::contains))
-                served.put(route, content);
+            if (showsTeam(seeded, response))
+                served.put(route, INSTANCE.matcher(response.body()).replaceAll(""));
         });
         return served;
+    }
+
+    private static boolean showsTeam(Seeded seeded, Response response) {
+        String content = INSTANCE.matcher(response.body()).replaceAll("");
+        return content.contains(TEAM) || seeded.teamIds().stream().anyMatch(content::contains);
     }
 
     @ParameterizedTest
@@ -1025,7 +1095,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             value = Reader.class,
             names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
     void shouldApplyTeamMembershipToEachReadersApiCalls(Reader reader) {
-        var seed = seed(true);
+        var seed = shared(true);
         var values = seed.shared();
         long account = seed.account(reader);
         String root = "/workspaces/" + values.get("workspaceSlug");
@@ -1076,7 +1146,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             value = Reader.class,
             names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
     void shouldBindOnlyCurrentTeamMembershipsToTheResultQuery(Reader reader) {
-        var seed = seed();
+        var seed = shared(false);
         long workspaceId = seed.workspaceId();
         long account = seed.account(reader);
         var team = UUID.fromString(seed.shared().get("teamProjectId"));
@@ -1119,33 +1189,50 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         throw new AssertionError("Review missing from its workspace list: " + review);
     }
 
+    /**
+     * The team's versions end: no route serves an administrator in the team their content, and each route that shows the
+     * plain member's review keeps it. What a route shows without an ended version comes from the shared team, except on
+     * the ids of the plain member's review, which an administrator reads only here.
+     * The routes of {@code NO_REVIEW_CONTENT} are not read: the sweep of all readers finds one that returns a marker.
+     */
     @Test
     void shouldWithholdEndedSubmittedVersionContentOnEveryAdministratorRead() {
+        var whileStanding = of(readsWhileOn(shared(false)), Reader.ADMIN_MEMBER);
         var seeded = seed(true);
         var account = seeded.account(Reader.ADMIN_MEMBER);
         var staff = seeded.values(Reader.ADMIN_MEMBER);
         var twin = new LinkedHashMap<>(staff);
         twin.putAll(seeded.twin());
-        Map<String, String> before = new LinkedHashMap<>();
-        for (var route : routes()) {
-            if (NOT_PROBED.containsKey(route.path())) continue;
-            for (var values : List.of(staff, twin)) {
-                if (!resolvable(route, values)) continue;
-                var path = fill(route, values);
-                before.computeIfAbsent(path, key -> get(key, account).body());
-            }
+        var shown = Objects.requireNonNull(SHOWN.get(Reader.ADMIN_MEMBER));
+        // Each path of the sweep, and whether it shows the plain member's review.
+        Map<String, Boolean> paths = new LinkedHashMap<>();
+        for (var route : probed()) {
+            if (NO_REVIEW_CONTENT.containsKey(route.path()) || !resolvable(route, staff)) continue;
+            var path = fill(route, staff);
+            paths.put(
+                    path,
+                    Objects.requireNonNull(whileStanding.get(route.path()), route.path())
+                            .body()
+                            .contains(TWIN));
+            if (shown.contains(route.path()))
+                assertThat(showsTeam(seeded, get(path, account)))
+                        .as("the control %s", path)
+                        .isTrue();
+            var other = fill(route, twin);
+            if (!paths.containsKey(other))
+                paths.put(other, get(other, account).body().contains(TWIN));
         }
-        assertThat(before.values()).anyMatch(body -> body.contains(TEAM)).anyMatch(body -> body.contains(TWIN));
+        assertThat(paths).containsValue(true);
 
         for (var version : seeded.versions())
             jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", version);
 
-        SoftAssertions.assertSoftly(softly -> before.forEach((path, available) -> {
+        SoftAssertions.assertSoftly(softly -> paths.forEach((path, showsTwin) -> {
             String content = INSTANCE.matcher(get(path, account).body()).replaceAll("");
             softly.assertThat(content).as(path).doesNotContain(TEAM);
             for (String id : seeded.teamIds())
                 softly.assertThat(content).as(path).doesNotContain(id);
-            if (available.contains(TWIN)) softly.assertThat(content).as(path).contains(TWIN);
+            if (showsTwin) softly.assertThat(content).as(path).contains(TWIN);
         }));
     }
 
@@ -1292,7 +1379,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             List<UUID> versions,
             ReviewIntegrationData.Scenario scenario,
             long workspaceId,
-            UUID guidanceRevision) {
+            UUID guidanceRevision,
+            Standing standing) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
 
@@ -1373,8 +1461,36 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private Seeded seed() {
-        return seed(false);
+    /** A seeded team that no test changes for good: team mentoring is on again for each test. */
+    private Seeded shared(boolean guidanceRestsOnVersion) {
+        var seeded = SHARED.get(guidanceRestsOnVersion);
+        if (seeded == null) {
+            seeded = seed(guidanceRestsOnVersion);
+            SHARED.put(guidanceRestsOnVersion, seeded);
+        }
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeded.workspaceId());
+        running(seeded.workspaceId(), seeded.standing());
+        return seeded;
+    }
+
+    /** The plain member's standing: its work's address, its review, and the one running job that wrote its result. */
+    private record Standing(String workUrl, UUID review, UUID job) {}
+
+    /** The runtime of the standing's review, whose job runs as a sandbox's would. */
+    private void running(long workspace, Standing standing) {
+        doReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
+                        standing.job(),
+                        ReviewJobStatus.RUNNING,
+                        0,
+                        ProcessingStatus.PENDING,
+                        Instant.now(),
+                        Instant.now(),
+                        null,
+                        null,
+                        null,
+                        "canary-standing")))))
+                .when(runtime)
+                .runtime(workspace, standing.review());
     }
 
     private Seeded seed(boolean guidanceRestsOnVersion) {
@@ -1458,7 +1574,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
-        String workUrl = standing(course, plain, scenario);
+        var standing = standing(course, plain, scenario);
         // The asker's own conversation: the plain member's answer is their control, the member's must stay theirs.
         answer(ws, plain, TWIN);
         answer(ws, member, TEAM);
@@ -1556,7 +1672,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("problemId", teams.problemOf(teamResult).toString());
         shared.put("feedbackId", teamFeedback.toString());
         shared.put("itemId", Long.toString(item));
-        shared.put("url", workUrl);
+        shared.put("url", standing.workUrl());
         shared.put("teamProjectId", team.toString());
         shared.put("teamId", team.toString());
         shared.put("versionId", version.toString());
@@ -1584,7 +1700,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 List.of(version, baseVersion),
                 scenario,
                 ws,
-                revision);
+                revision,
+                standing);
     }
 
     /** A finished trial of the team's {@code version} that {@code requester} started, its report marked for the team. */
@@ -1752,7 +1869,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      * quotes a result. It also links their identity, which the practice page needs. The work lookup uses the
      * same pull request's provider URL.
      */
-    private String standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
+    private Standing standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
         long ws = Objects.requireNonNull(course.getId());
         var work = monitoredPullRequests.of(new ReviewIntegrationData.Scenario(
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
@@ -1763,25 +1880,14 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 work, Instant.now(), plain, snapshot.version().value());
         admissions.running(pending, 0);
         UUID review = pending.review().getId();
-        doReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        0,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        null,
-                        "canary-standing")))))
-                .when(runtime)
-                .runtime(ws, review);
+        var standing = new Standing(Objects.requireNonNull(snapshot.label().url()), review, pending.jobId());
+        running(ws, standing);
         var receipt = store.admit(
                 ws, review, pending.jobId(), 0, List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
         UUID id = receipt.resultIds().getFirst();
         mark(id, PERSONAL);
         feedback(review, id, plain, TWIN, "ON_WORK");
-        return Objects.requireNonNull(snapshot.label().url());
+        return standing;
     }
 
     private void identity(long account) {

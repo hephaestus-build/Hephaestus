@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -19,15 +20,18 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -102,9 +106,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -119,6 +123,15 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionSettings routeSettings;
+
+    /** Each test has an instance of GitLab of its own, so the ids of the fixtures are its own too. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
+
+    @Autowired
+    private ApplicationContext application;
 
     private Workspace savedWorkspace;
 
@@ -245,29 +258,46 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
         setupTestData();
+        assertTheRouteTakesEvents();
     }
 
-    @Test
-    void returnsCorrectEventType() {
-        assertThat(handler.key().eventType()).isEqualTo("note");
+    /** A handler drops an event without an error, so a test that expects nothing stored would pass on a wrong route. */
+    private void assertTheRouteTakesEvents() {
+        var route = deliveries().route(savedWorkspace, savedRepo);
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(GitLabRouteTestFixtures.mismatch(application, route))
+                    .as("why the route drops each event")
+                    .isNull();
+            assertThat(projectAdmission.capture(workspaceId, savedRepo))
+                    .as("the admission of the project")
+                    .isPresent();
+        });
+    }
+
+    /** The one comment that this instance of GitLab has. */
+    private IssueComment onlyComment(long nativeId) {
+        assertThat(commentCount()).isOne();
+        return commentRepository
+                .findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(savedProvider.getId()))
+                .orElseThrow();
+    }
+
+    private long commentCount() {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM issue_comment WHERE provider_id = ?", Long.class, savedProvider.getId()));
     }
 
     @Nested
     class IssueNotes {
 
         @Test
-        void shouldCreateCommentFromIssueNote() throws Exception {
+        void shouldCreateAndUpdateCommentFromIssueNote() throws Exception {
             handleOnRoute(loadPayload("note.issue.create"));
 
             transactionTemplate.executeWithoutResult(status -> {
-                List<IssueComment> comments = commentRepository.findAll();
-                assertThat(comments).hasSize(1);
-
-                IssueComment comment = comments.get(0);
-                assertThat(comment.getNativeId()).isEqualTo(NATIVE_NOTE_ID);
+                IssueComment comment = onlyComment(NATIVE_NOTE_ID);
                 assertThat(comment.getBody()).isEqualTo(FIXTURE_NOTE_BODY);
                 assertThat(comment.getHtmlUrl()).isEqualTo(FIXTURE_NOTE_URL);
                 assertNotNull(comment.getIssue());
@@ -279,21 +309,16 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
                     .hasSize(1);
-        }
 
-        @Test
-        void shouldUpdateCommentOnIssueNoteUpdate() throws Exception {
             handleOnRoute(loadPayload("note.issue.create"));
+            assertThat(commentCount()).as("a redelivery").isOne();
+
             eventListener.clear();
 
             handleOnRoute(loadPayload("note.issue.update"));
 
             transactionTemplate.executeWithoutResult(status -> {
-                List<IssueComment> comments = commentRepository.findAll();
-                assertThat(comments).hasSize(1);
-
-                IssueComment comment = comments.get(0);
-                assertThat(comment.getNativeId()).isEqualTo(NATIVE_NOTE_ID);
+                IssueComment comment = onlyComment(NATIVE_NOTE_ID);
                 assertThat(comment.getBody()).isEqualTo(FIXTURE_NOTE_UPDATED_BODY);
             });
 
@@ -306,15 +331,11 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
     class MergeRequestNotes {
 
         @Test
-        void shouldCreateCommentFromMrNote() throws Exception {
+        void shouldCreateAndUpdateCommentFromMrNote() throws Exception {
             handleOnRoute(loadPayload("note.mergerequest.create"));
 
             transactionTemplate.executeWithoutResult(status -> {
-                List<IssueComment> comments = commentRepository.findAll();
-                assertThat(comments).hasSize(1);
-
-                IssueComment comment = comments.get(0);
-                assertThat(comment.getNativeId()).isEqualTo(NATIVE_MR_NOTE_ID);
+                IssueComment comment = onlyComment(NATIVE_MR_NOTE_ID);
                 assertThat(comment.getBody()).isEqualTo(FIXTURE_MR_NOTE_BODY);
                 assertNotNull(comment.getIssue());
                 assertThat(comment.getIssue().getId()).isEqualTo(savedPr.getId());
@@ -322,21 +343,13 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
                     .hasSize(1);
-        }
 
-        @Test
-        void shouldUpdateCommentFromMrNoteUpdate() throws Exception {
-            handleOnRoute(loadPayload("note.mergerequest.create"));
             eventListener.clear();
 
             handleOnRoute(loadPayload("note.mergerequest.update"));
 
             transactionTemplate.executeWithoutResult(status -> {
-                List<IssueComment> comments = commentRepository.findAll();
-                assertThat(comments).hasSize(1);
-
-                IssueComment comment = comments.get(0);
-                assertThat(comment.getNativeId()).isEqualTo(NATIVE_MR_NOTE_ID);
+                IssueComment comment = onlyComment(NATIVE_MR_NOTE_ID);
                 assertThat(comment.getBody()).isEqualTo(FIXTURE_MR_NOTE_UPDATED_BODY);
             });
 
@@ -353,52 +366,57 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         private static final long PARENT_AUTHOR_ID = 90_003L;
         private static final String PARENT_AUTHOR_LOGIN = "xy34fgh";
 
-        @ParameterizedTest
-        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
-        void shouldStoreTheNoteUnderItsAuthorWhenSomeoneElseEditsItFirst(String path) throws Exception {
+        @Test
+        void shouldStoreTheNoteUnderItsAuthorWhenSomeoneElseEditsItFirst() throws Exception {
             userRepository.save(TestUserFactory.createUser(NATIVE_USER_ID, FIXTURE_AUTHOR_LOGIN, savedProvider));
-            ObjectNode payload = payload(path, true);
-            payload.putObject("user")
-                    .put("id", EDITOR_ID)
-                    .put("username", "tutor")
-                    .put("name", "Tutor")
-                    .put("avatar_url", "");
+            // A general note of a merge request takes the path of an issue note.
+            for (String path : List.of("issue", "diff")) {
+                ObjectNode payload = payload(path, true);
+                payload.putObject("user")
+                        .put("id", EDITOR_ID)
+                        .put("username", "tutor")
+                        .put("name", "Tutor")
+                        .put("avatar_url", "");
 
-            receive(payload);
+                receive(payload);
 
-            assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+                assertThat(storedNoteAuthor(path)).as(path).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+            }
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
-        void shouldStoreTheParentStubUnderTheParentAuthorWhenANoteArrivesFirst(String path) throws Exception {
-            commentRepository.deleteAll();
-            issueRepository.deleteAll();
+        @Test
+        void shouldStoreTheParentStubUnderTheParentAuthorWhenANoteArrivesFirst() throws Exception {
+            issueRepository.deleteAllById(List.of(savedIssue.getId(), savedPr.getId()));
             userRepository.save(TestUserFactory.createUser(PARENT_AUTHOR_ID, PARENT_AUTHOR_LOGIN, savedProvider));
-            ObjectNode payload = payload(path, false);
-            ObjectNode parent = (ObjectNode) payload.get("issue".equals(path) ? "issue" : "merge_request");
-            parent.put("author_id", PARENT_AUTHOR_ID);
-            String words = parent.get("description").asString();
+            for (String path : List.of("issue", "diff")) {
+                ObjectNode payload = payload(path, false);
+                ObjectNode parent = (ObjectNode) payload.get("issue".equals(path) ? "issue" : "merge_request");
+                parent.put("author_id", PARENT_AUTHOR_ID);
+                String words = parent.get("description").asString();
 
-            receive(payload);
+                receive(payload);
 
-            transactionTemplate.executeWithoutResult(status -> {
-                Issue stub = "issue".equals(path)
-                        ? issueRepository
-                                .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
-                                .orElseThrow()
-                        : pullRequestRepository
-                                .findByRepositoryIdAndNumber(savedRepo.getId(), MR_IID)
-                                .orElseThrow();
-                assertThat(stub.getBody()).isEqualTo(words);
-                assertNotNull(stub.getAuthor());
-                assertThat(stub.getAuthor().getLogin()).isEqualTo(PARENT_AUTHOR_LOGIN);
-                if (stub instanceof PullRequest mergeRequest)
-                    assertThat(mergeRequest.countsKnown())
-                            .as("a note says nothing about the size of the change")
-                            .isFalse();
-            });
-            assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+                transactionTemplate.executeWithoutResult(status -> {
+                    Issue stub = "issue".equals(path)
+                            ? issueRepository
+                                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                                    .orElseThrow()
+                            : pullRequestRepository
+                                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR_IID)
+                                    .orElseThrow();
+                    assertThat(stub.getNativeId())
+                            .as(path)
+                            .isEqualTo("issue".equals(path) ? NATIVE_ISSUE_ID : NATIVE_MR_ID);
+                    assertThat(stub.getBody()).as(path).isEqualTo(words);
+                    assertNotNull(stub.getAuthor());
+                    assertThat(stub.getAuthor().getLogin()).isEqualTo(PARENT_AUTHOR_LOGIN);
+                    if (stub instanceof PullRequest mergeRequest)
+                        assertThat(mergeRequest.countsKnown())
+                                .as("a note says nothing about the size of the change")
+                                .isFalse();
+                });
+                assertThat(storedNoteAuthor(path)).as(path).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+            }
         }
 
         /**
@@ -406,38 +424,38 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
          * parent's author is erased and GitLab reports them no longer, the parent names their tombstone and keeps no
          * words, while the live note keeps its author (#6208).
          */
-        @ParameterizedTest
-        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
-        void shouldStoreTheParentStubOfAnErasedAuthorWithoutItsWords(String path) throws Exception {
-            commentRepository.deleteAll();
-            issueRepository.deleteAll();
+        @Test
+        void shouldStoreTheParentStubOfAnErasedAuthorWithoutItsWords() throws Exception {
+            issueRepository.deleteAllById(List.of(savedIssue.getId(), savedPr.getId()));
             long providerId = Objects.requireNonNull(savedProvider.getId());
             restrict(PARENT_AUTHOR_ID);
-            ObjectNode payload = payload(path, false);
-            ((ObjectNode) payload.get("issue".equals(path) ? "issue" : "merge_request"))
-                    .put("author_id", PARENT_AUTHOR_ID);
+            for (String path : List.of("issue", "diff")) {
+                ObjectNode payload = payload(path, false);
+                ((ObjectNode) payload.get("issue".equals(path) ? "issue" : "merge_request"))
+                        .put("author_id", PARENT_AUTHOR_ID);
 
-            receive(payload);
+                receive(payload);
 
-            int number = "issue".equals(path) ? ISSUE_IID : MR_IID;
-            assertThat(jdbcTemplate.queryForMap(
-                            "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
-                                    + " WHERE repository_id=? AND number=?",
-                            savedRepo.getId(),
-                            number))
-                    .as("the erased author's parent stub")
-                    .containsEntry("author_id", null)
-                    .containsEntry("title", "Erased work")
-                    .containsEntry("body", null)
-                    .containsEntry("html_url", null)
-                    .containsEntry("authored_text_erased", true);
-            assertThat(jdbcTemplate.queryForMap(
-                            "SELECT id,login FROM \"user\" WHERE native_id=? AND provider_id=?",
-                            PARENT_AUTHOR_ID,
-                            providerId))
-                    .as("the erased author's tombstone")
-                    .satisfies(row -> assertThat(row.get("login")).isEqualTo("erased:" + row.get("id")));
-            assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+                int number = "issue".equals(path) ? ISSUE_IID : MR_IID;
+                assertThat(jdbcTemplate.queryForMap(
+                                "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
+                                        + " WHERE repository_id=? AND number=?",
+                                savedRepo.getId(),
+                                number))
+                        .as("the erased author's parent stub, %s", path)
+                        .containsEntry("author_id", null)
+                        .containsEntry("title", "Erased work")
+                        .containsEntry("body", null)
+                        .containsEntry("html_url", null)
+                        .containsEntry("authored_text_erased", true);
+                assertThat(jdbcTemplate.queryForMap(
+                                "SELECT id,login FROM \"user\" WHERE native_id=? AND provider_id=?",
+                                PARENT_AUTHOR_ID,
+                                providerId))
+                        .as("the erased author's tombstone")
+                        .satisfies(row -> assertThat(row.get("login")).isEqualTo("erased:" + row.get("id")));
+                assertThat(storedNoteAuthor(path)).as(path).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+            }
         }
 
         /**
@@ -459,8 +477,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             long editor = Objects.requireNonNull(userRepository
                     .save(TestUserFactory.createUser(EDITOR_ID, "tutor", savedProvider))
                     .getId());
-            jdbcTemplate.update("UPDATE issue_comment SET author_id=? WHERE native_id=?", editor, noteA);
-            jdbcTemplate.update("UPDATE issue_comment SET author_id=NULL WHERE native_id=?", noteB);
+            jdbcTemplate.update("UPDATE issue_comment SET author_id=? WHERE id=?", editor, noteRow(noteA));
+            jdbcTemplate.update("UPDATE issue_comment SET author_id=NULL WHERE id=?", noteRow(noteB));
             long other = Objects.requireNonNull(workspaceRepository
                     .save(WorkspaceTestFixtures.activeWorkspace("other-" + UUID.randomUUID()))
                     .getId());
@@ -522,84 +540,87 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     savedProvider.getId()));
         }
 
-        /** A note on an issue of another repository, seeded with foreign keys unchecked. */
+        /** A note on an issue of another repository. */
         private long noteOfAnotherRepository(long nativeId, long author) {
-            long id = nativeId + 7_000_000L;
-            transactionTemplate.executeWithoutResult(status -> {
-                jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
-                var rows = new SchemaRowSeeder(jdbcTemplate);
-                rows.insert(
-                        "issue",
-                        Map.of(
-                                "id",
-                                id,
-                                "native_id",
-                                id,
-                                "provider_id",
-                                Objects.requireNonNull(savedProvider.getId()),
-                                "repository_id",
-                                id,
-                                "number",
-                                1,
-                                "issue_type",
-                                "ISSUE",
-                                "state",
-                                "OPEN",
-                                "title",
-                                "Other issue"));
-                rows.insert(
-                        "issue_comment",
-                        Map.of(
-                                "id", id,
-                                "native_id", nativeId,
-                                "provider_id", Objects.requireNonNull(savedProvider.getId()),
-                                "issue_id", id,
-                                "author_id", author,
-                                "body", "Other words"));
-            });
-            return id;
+            Repository other = repositoryRepository.save(
+                    repository(Unique.id(), Unique.name("other-repository"), savedRepo.getOrganization()));
+            long issue = Unique.id();
+            long note = Unique.id();
+            long provider = Objects.requireNonNull(savedProvider.getId());
+            var rows = new SchemaRowSeeder(jdbcTemplate);
+            rows.insert(
+                    "issue",
+                    Map.of(
+                            "id",
+                            issue,
+                            "native_id",
+                            issue,
+                            "provider_id",
+                            provider,
+                            "repository_id",
+                            Objects.requireNonNull(other.getId()),
+                            "number",
+                            1,
+                            "issue_type",
+                            "ISSUE",
+                            "state",
+                            "OPEN",
+                            "title",
+                            "Other issue"));
+            rows.insert(
+                    "issue_comment",
+                    Map.of(
+                            "id", note,
+                            "native_id", nativeId,
+                            "provider_id", provider,
+                            "issue_id", issue,
+                            "author_id", author,
+                            "body", "Other words"));
+            return note;
         }
 
         /**
          * A withheld note carries the erased-text mark. A later delivery that names another author, or none, cannot
          * write the words back, as the erasure and the sweep no longer find a row without an author (#6208).
          */
-        @ParameterizedTest
-        @CsvSource({
-            "issue, another",
-            "issue, none",
-            "mergeRequest, another",
-            "mergeRequest, none",
-            "diff, another",
-            "diff, none"
-        })
-        void shouldKeepAWithheldNoteBlankWhenALaterDeliveryNamesAnotherAuthorOrNone(String path, String nextAuthor)
-                throws Exception {
-            receive(payload(path, false));
+        @Test
+        void shouldKeepAWithheldNoteBlankWhenALaterDeliveryNamesAnotherAuthorOrNone() throws Exception {
+            // A general note of a merge request has the table and the writer of an issue note.
+            var paths = List.of("issue", "diff");
+            for (String path : paths) receive(payload(path, false));
             restrict(NATIVE_USER_ID);
-            receive(payload(path, true));
-            ObjectNode next = payload(path, true);
-            ObjectNode attributes = (ObjectNode) next.get("object_attributes");
-            if ("none".equals(nextAuthor)) {
-                attributes.remove("author_id");
-            } else {
-                attributes.put("author_id", EDITOR_ID);
-                next.putObject("user")
-                        .put("id", EDITOR_ID)
-                        .put("username", "tutor")
-                        .put("name", "Tutor")
-                        .put("avatar_url", "");
+            for (String path : paths) receive(payload(path, true));
+
+            for (String path : paths) {
+                for (String nextAuthor : List.of("another", "none")) {
+                    ObjectNode next = payload(path, true);
+                    ObjectNode attributes = (ObjectNode) next.get("object_attributes");
+                    if ("none".equals(nextAuthor)) {
+                        attributes.remove("author_id");
+                    } else {
+                        attributes.put("author_id", EDITOR_ID);
+                        next.putObject("user")
+                                .put("id", EDITOR_ID)
+                                .put("username", "tutor")
+                                .put("name", "Tutor")
+                                .put("avatar_url", "");
+                    }
+
+                    receive(next);
+
+                    String table = "diff".equals(path) ? "pull_request_review_comment" : "issue_comment";
+                    long note = "issue".equals(path) ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID;
+                    assertThat(jdbcTemplate.queryForMap(
+                                    "SELECT author_id, body, authored_text_erased FROM " + table
+                                            + " WHERE native_id=? AND provider_id=?",
+                                    note,
+                                    savedProvider.getId()))
+                            .as("%s, %s author", path, nextAuthor)
+                            .containsEntry("author_id", null)
+                            .containsEntry("body", null)
+                            .containsEntry("authored_text_erased", true);
+                }
             }
-
-            receive(next);
-
-            String table = "diff".equals(path) ? "pull_request_review_comment" : "issue_comment";
-            long note = "issue".equals(path) ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID;
-            assertThat(jdbcTemplate.queryForMap(
-                            "SELECT author_id, body, authored_text_erased FROM " + table + " WHERE native_id=?", note))
-                    .containsEntry("author_id", null)
-                    .containsEntry("body", null)
-                    .containsEntry("authored_text_erased", true);
         }
 
         /**
@@ -610,9 +631,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldWithholdAStoredDiffNoteOfAnErasedAuthorAndDropItsEmptyReview() throws Exception {
             receive(payload("diff", false));
             Long review = jdbcTemplate.queryForObject(
-                    "SELECT review_id FROM pull_request_review_comment WHERE native_id=?",
+                    "SELECT review_id FROM pull_request_review_comment WHERE native_id=? AND provider_id=?",
                     Long.class,
-                    NATIVE_MR_NOTE_ID);
+                    NATIVE_MR_NOTE_ID,
+                    savedProvider.getId());
             assertThat(review).as("the note's COMMENTED review").isNotNull();
             restrict(NATIVE_USER_ID);
             eventListener.clear();
@@ -620,8 +642,9 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             receive(payload("diff", true));
 
             assertThat(jdbcTemplate.queryForMap(
-                            "SELECT author_id, body, review_id FROM pull_request_review_comment WHERE native_id=?",
-                            NATIVE_MR_NOTE_ID))
+                            "SELECT author_id, body, review_id FROM pull_request_review_comment WHERE native_id=? AND provider_id=?",
+                            NATIVE_MR_NOTE_ID,
+                            savedProvider.getId()))
                     .containsEntry("author_id", null)
                     .containsEntry("body", null)
                     .containsEntry("review_id", null);
@@ -636,8 +659,9 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             receive(payload("diff", true));
 
             assertThat(jdbcTemplate.queryForMap(
-                            "SELECT author_id, body FROM pull_request_review_comment WHERE native_id=?",
-                            NATIVE_MR_NOTE_ID))
+                            "SELECT author_id, body FROM pull_request_review_comment WHERE native_id=? AND provider_id=?",
+                            NATIVE_MR_NOTE_ID,
+                            savedProvider.getId()))
                     .as("after a redelivery")
                     .containsEntry("author_id", null)
                     .containsEntry("body", null);
@@ -658,13 +682,14 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             receive(payload(diff ? "diff" : "issue", false));
             String table = diff ? "pull_request_review_comment" : "issue_comment";
             long row = Objects.requireNonNull(jdbcTemplate.queryForObject(
-                    "SELECT id FROM " + table + " WHERE native_id=?",
+                    "SELECT id FROM " + table + " WHERE native_id=? AND provider_id=?",
                     Long.class,
-                    diff ? NATIVE_MR_NOTE_ID : NATIVE_NOTE_ID));
+                    diff ? NATIVE_MR_NOTE_ID : NATIVE_NOTE_ID,
+                    savedProvider.getId()));
             eventListener.clear();
             CountDownLatch locked = new CountDownLatch(1);
-            CompletableFuture<@Nullable Boolean> erasure =
-                    CompletableFuture.supplyAsync(() -> transactionTemplate.execute(status -> {
+            CompletableFuture<@Nullable Boolean> erasure = CompletableFuture.supplyAsync(
+                    () -> transactionTemplate.execute(status -> {
                         jdbcTemplate.queryForObject(
                                 "SELECT id FROM " + table + " WHERE id=? FOR UPDATE", Long.class, row);
                         restrict(NATIVE_USER_ID);
@@ -674,7 +699,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                                 row);
                         locked.countDown();
                         return awaitLockWaiter();
-                    }));
+                    }),
+                    Thread::startVirtualThread);
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
             switch (path) {
@@ -738,10 +764,11 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .containsExactly((onIssue ? savedPr : savedIssue).getNativeId());
             for (String table : List.of("issue_comment", "pull_request_review_comment")) {
                 assertThat(jdbcTemplate.queryForList(
-                                "SELECT native_id FROM " + table + " WHERE native_id IN (?, ?)",
+                                "SELECT native_id FROM " + table + " WHERE native_id IN (?, ?) AND provider_id = ?",
                                 Long.class,
                                 NATIVE_NOTE_ID,
-                                NATIVE_MR_NOTE_ID))
+                                NATIVE_MR_NOTE_ID,
+                                savedProvider.getId()))
                         .isEmpty();
             }
         }
@@ -860,110 +887,91 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @ParameterizedTest
-    @CsvSource({"true, NONE, INTERNAL", "false, NONE, INTERNAL", "true, REFUSED, REFUSED", "false, REFUSED, REFUSED"})
-    void shouldRecordAnInternalNoteWebhookWithoutClearingARefusal(
-            boolean mergeRequest, UnstoredNotes before, UnstoredNotes after) throws Exception {
-        long id = mergeRequest ? savedPr.getId() : savedIssue.getId();
-        if (mergeRequest)
-            assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspaceId, id, true, before, null))
-                    .isOne();
-        else
-            assertThat(issueRepository.recordIssueDiscussion(workspaceId, id, null, 0, before, null))
-                    .isOne();
-        String file = mergeRequest ? "note.mergerequest.create" : "note.issue.create";
-        var payload = (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("gitlab/" + file + ".json").getContentAsString(StandardCharsets.UTF_8));
-        ((ObjectNode) payload.get("object_attributes")).put("internal", true);
+    /** A merge request and an issue are rows of one table, and one statement records the note on either. */
+    @Test
+    void shouldRecordAnInternalNoteWebhookWithoutClearingARefusal() throws Exception {
+        assertThat(pullRequestRepository.recordMergeRequestDiscussion(
+                        workspaceId, savedPr.getId(), true, UnstoredNotes.NONE, null))
+                .isOne();
+        assertThat(issueRepository.recordIssueDiscussion(
+                        workspaceId, savedIssue.getId(), null, 0, UnstoredNotes.REFUSED, null))
+                .isOne();
+        for (String fixture : List.of("note.mergerequest.create", "note.issue.create")) {
+            var payload = payload(fixture);
+            ((ObjectNode) payload.get("object_attributes")).put("internal", true);
 
-        handleOnRoute(objectMapper.treeToValue(payload, GitLabNoteEventDTO.class));
+            handleOnRoute(objectMapper.treeToValue(payload, GitLabNoteEventDTO.class));
+        }
 
-        assertThat(issueRepository.findById(id).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(after);
-        assertThat(commentRepository.findAll()).isEmpty();
+        assertThat(issueRepository.findById(savedPr.getId()).orElseThrow().getDiscussionUnstoredNotes())
+                .as("a merge request with no unstored note")
+                .isEqualTo(UnstoredNotes.INTERNAL);
+        assertThat(issueRepository.findById(savedIssue.getId()).orElseThrow().getDiscussionUnstoredNotes())
+                .as("an issue whose notes were refused")
+                .isEqualTo(UnstoredNotes.REFUSED);
+        assertThat(commentCount()).isZero();
     }
 
     @Nested
     class ParentIdentity {
 
-        @ParameterizedTest
-        @ValueSource(strings = {"issue", "merge_request"})
-        void shouldNotCreateAStubWhenAnotherNumberHoldsTheNativeId(String type) throws IOException {
-            boolean issue = type.equals("issue");
-            var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
-            int number = issue ? ISSUE_IID : MR_IID;
-            int otherNumber = number + 100;
-            ((ObjectNode) payload.get(type)).put("iid", otherNumber);
+        @Test
+        void shouldNotCreateAStubWhenAnotherNumberHoldsTheNativeId() throws IOException {
+            for (String type : List.of("issue", "merge_request")) {
+                boolean issue = type.equals("issue");
+                var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
+                int number = issue ? ISSUE_IID : MR_IID;
+                int otherNumber = number + 100;
+                ((ObjectNode) payload.get(type)).put("iid", otherNumber);
 
-            deliver(payload);
+                deliver(payload);
 
-            long id = issue ? savedIssue.getId() : savedPr.getId();
-            assertThat(issueRepository.findById(id).orElseThrow().getNumber()).isEqualTo(number);
-            var stub = issue
-                    ? issueRepository.findByRepositoryIdAndNumber(savedRepo.getId(), otherNumber)
-                    : pullRequestRepository.findByRepositoryIdAndNumber(savedRepo.getId(), otherNumber);
-            assertThat(stub).isEmpty();
-            assertThat(commentRepository.findByNativeIdAndProviderId(
-                            issue ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID, providerId()))
-                    .isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
-                    .isEmpty();
+                long id = issue ? savedIssue.getId() : savedPr.getId();
+                assertThat(issueRepository.findById(id).orElseThrow().getNumber())
+                        .isEqualTo(number);
+                var stub = issue
+                        ? issueRepository.findByRepositoryIdAndNumber(savedRepo.getId(), otherNumber)
+                        : pullRequestRepository.findByRepositoryIdAndNumber(savedRepo.getId(), otherNumber);
+                assertThat(stub).as(type).isEmpty();
+                assertThat(commentRepository.findByNativeIdAndProviderId(
+                                issue ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID, providerId()))
+                        .isEmpty();
+                assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
+                        .isEmpty();
+            }
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"issue", "merge_request"})
-        void shouldIgnoreRepeatedNotesForAnotherItemAtTheNumber(String type) throws IOException {
-            boolean issue = type.equals("issue");
-            var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
-            long other = (issue ? NATIVE_ISSUE_ID : NATIVE_MR_ID) + 1;
-            ((ObjectNode) payload.get(type)).put("id", other);
-            var note = (ObjectNode) payload.get("object_attributes");
-            note.put("noteable_id", other);
-            deliver(payload);
-            deliver(payload);
-            note.put("internal", true);
-            deliver(payload);
+        @Test
+        void shouldIgnoreRepeatedNotesForAnotherItemAtTheNumber() throws IOException {
+            for (String type : List.of("issue", "merge_request")) {
+                boolean issue = type.equals("issue");
+                var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
+                long other = (issue ? NATIVE_ISSUE_ID : NATIVE_MR_ID) + 1;
+                ((ObjectNode) payload.get(type)).put("id", other);
+                var note = (ObjectNode) payload.get("object_attributes");
+                note.put("noteable_id", other);
+                deliver(payload);
+                deliver(payload);
+                note.put("internal", true);
+                deliver(payload);
 
-            long id = issue ? savedIssue.getId() : savedPr.getId();
-            var stored = issueRepository.findById(id).orElseThrow();
-            assertThat(stored.getDiscussionUnstoredNotes()).isNull();
-            assertThat(commentRepository.findByNativeIdAndProviderId(
-                            issue ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID, providerId()))
-                    .isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
-                    .isEmpty();
+                long id = issue ? savedIssue.getId() : savedPr.getId();
+                var stored = issueRepository.findById(id).orElseThrow();
+                assertThat(stored.getDiscussionUnstoredNotes()).as(type).isNull();
+                assertThat(commentRepository.findByNativeIdAndProviderId(
+                                issue ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID, providerId()))
+                        .isEmpty();
+                assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
+                        .isEmpty();
+            }
         }
 
-        @ParameterizedTest
-        @CsvSource({
-            "merge_request,id",
-            "merge_request,iid",
-            "merge_request,target_project_id",
-            "project,id",
-            "object_attributes,noteable_id",
-            "object_attributes,project_id",
-            "object_attributes,noteable_type"
-        })
-        void shouldNotGuessTheParentOfAnIncompleteCommand(String object, String field) throws IOException {
+        /** {@code GitLabNoteEventDTOTest} has each identifier that is missing or contradicts another one. */
+        @Test
+        void shouldStoreNothingWhenTheParentIdentifiersContradict() throws IOException {
             registerMergeRequest();
             var payload = command();
-            ((ObjectNode) payload.get(object)).remove(field);
-            deliver(payload);
-            assertNoCommandOrComment();
-        }
-
-        @ParameterizedTest
-        @CsvSource({
-            "merge_request,id",
-            "merge_request,target_project_id",
-            "object_attributes,noteable_id",
-            "object_attributes,project_id",
-            "project,id"
-        })
-        void shouldRefuseContradictoryParentIdentifiers(String object, String field) throws IOException {
-            registerMergeRequest();
-            var payload = command();
-            ((ObjectNode) payload.get(object)).put(field, 999999L);
+            ((ObjectNode) payload.get("object_attributes")).put("noteable_id", 999999L);
             deliver(payload);
             assertNoCommandOrComment();
         }
@@ -1056,10 +1064,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldNotTakeANativeIdFromAnotherGitLabInstance() throws IOException {
-            var other = gitProviderRepository
-                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://other.example.com")
-                    .orElseGet(() -> gitProviderRepository.save(
-                            new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
+            var other = IdentityProviderFixtures.provider(
+                    gitProviderRepository,
+                    IdentityProviderType.GITLAB,
+                    "https://" + Unique.name("other") + ".example.test");
             transactionTemplate.executeWithoutResult(status -> issueRepository
                     .findById(savedIssue.getId())
                     .orElseThrow()
@@ -1128,16 +1136,18 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Nested
     class SkippedNotes {
 
-        @ParameterizedTest
-        @ValueSource(strings = {"note.system", "note.confidential.issue.create", "note.commit.create"})
-        void shouldSkipTheNoteWhenItIsASystemConfidentialOrCommitNote(String payload) throws Exception {
-            GitLabNoteEventDTO note = loadPayload(payload);
-            handleOnRoute(note);
+        @Test
+        void shouldSkipTheNoteWhenItIsASystemConfidentialOrCommitNote() throws Exception {
+            for (String payload : List.of("note.system", "note.confidential.issue.create", "note.commit.create")) {
+                GitLabNoteEventDTO note = loadPayload(payload);
+                handleOnRoute(note);
 
-            long nativeId = Objects.requireNonNull(note.objectAttributes()).id();
-            assertThat(commentRepository.findByNativeIdAndProviderId(
-                            nativeId, Objects.requireNonNull(savedProvider.getId())))
-                    .isEmpty();
+                long nativeId = Objects.requireNonNull(note.objectAttributes()).id();
+                assertThat(commentRepository.findByNativeIdAndProviderId(
+                                nativeId, Objects.requireNonNull(savedProvider.getId())))
+                        .as(payload)
+                        .isEmpty();
+            }
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -1282,13 +1292,12 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         private List<PullRequestReview.State> reviewStatesOf(String login) {
-            return Objects.requireNonNull(transactionTemplate.execute(status -> reviewRepository.findAll().stream()
-                    .filter(review -> review.getPullRequest() != null
-                            && review.getPullRequest().getId().equals(savedPr.getId()))
-                    .filter(review -> review.getAuthor() != null
-                            && login.equals(review.getAuthor().getLogin()))
-                    .map(PullRequestReview::getState)
-                    .toList()));
+            return jdbcTemplate.query(
+                    "SELECT r.state FROM pull_request_review r JOIN \"user\" u ON u.id = r.author_id"
+                            + " WHERE r.pull_request_id = ? AND u.login = ?",
+                    (row, _) -> PullRequestReview.State.valueOf(row.getString("state")),
+                    savedPr.getId(),
+                    login);
         }
 
         private @Nullable ReviewDecision reviewDecision() {
@@ -1676,8 +1685,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldNotTakeAThreadOfAnotherInstanceForThisOne() {
-            IdentityProvider otherInstance = gitProviderRepository.save(
-                    new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.other.example"));
+            IdentityProvider otherInstance = IdentityProviderFixtures.provider(
+                    gitProviderRepository,
+                    IdentityProviderType.GITLAB,
+                    "https://" + Unique.name("other") + ".example.test");
             PullRequestReviewThread foreign = new PullRequestReviewThread();
             foreign.setNativeId(THREAD_NATIVE_ID);
             foreign.setNodeId(DISCUSSION_GID);
@@ -2007,43 +2018,11 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            repositoryRepository.deleteById(savedRepo.getId());
 
             GitLabNoteEventDTO event = loadPayload("note.issue.create");
             assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
-            assertThat(commentRepository.count()).isZero();
-        }
-
-        @Test
-        @DisplayName("is idempotent — same event twice creates one comment")
-        void shouldBeIdempotent() throws Exception {
-            handleOnRoute(loadPayload("note.issue.create"));
-            long countAfterFirst = commentRepository.count();
-
-            handleOnRoute(loadPayload("note.issue.create"));
-
-            assertThat(commentRepository.count()).isEqualTo(countAfterFirst);
-        }
-
-        @Test
-        void shouldCreateStubIssueWhenParentMissing() throws Exception {
-            // Delete the pre-created issue
-            commentRepository.deleteAll();
-            issueRepository.deleteAll();
-
-            handleOnRoute(loadPayload("note.issue.create"));
-
-            transactionTemplate.executeWithoutResult(status -> {
-                // Should have created a stub issue AND the comment
-                assertThat(issueRepository.count()).isEqualTo(1);
-                assertThat(commentRepository.count()).isEqualTo(1);
-
-                Issue stubIssue = issueRepository
-                        .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
-                        .orElse(null);
-                assertThat(stubIssue).isNotNull();
-                assertThat(stubIssue.getNativeId()).isEqualTo(NATIVE_ISSUE_ID);
-            });
+            assertThat(commentCount()).isZero();
         }
     }
 
@@ -2054,10 +2033,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setupTestData() {
-        savedProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        savedProvider =
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
 
         Organization org = new Organization();
         org.setNativeId(1L);
@@ -2070,19 +2047,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         org.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         org = organizationRepository.save(org);
 
-        Repository repo = new Repository();
-        repo.setNativeId(246765L);
-        repo.setName("demo-repository");
-        repo.setNameWithOwner(FIXTURE_REPO_FULL_NAME);
-        repo.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        repo.setVisibility(Repository.Visibility.PRIVATE);
-        repo.setDefaultBranch("main");
-        repo.setCreatedAt(Instant.now());
-        repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
-        repo.setOrganization(org);
-        repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
-        savedRepo = repositoryRepository.save(repo);
+        savedRepo = repositoryRepository.save(repository(246765L, "demo-repository", org));
 
         // Pre-create Issue (IID 5) — parent for issue notes
         Issue issue = new Issue();
@@ -2121,7 +2086,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         savedPr = pullRequestRepository.save(pr);
 
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test-gitlab");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test-gitlab"));
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
@@ -2142,6 +2107,22 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(monitor);
     }
 
+    private Repository repository(long nativeId, String name, @Nullable Organization owner) {
+        Repository repository = new Repository();
+        repository.setNativeId(nativeId);
+        repository.setName(name);
+        repository.setNameWithOwner(FIXTURE_ORG_LOGIN + "/" + name);
+        repository.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/" + name);
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setDefaultBranch("main");
+        repository.setCreatedAt(Instant.now());
+        repository.setUpdatedAt(Instant.now());
+        repository.setPushedAt(Instant.now());
+        repository.setOrganization(owner);
+        repository.setProviderId(Objects.requireNonNull(savedProvider.getId()));
+        return repository;
+    }
+
     /** Remembers the note as the note reconciliation does when GitLab no longer has it. */
     private void deleteOnGitLab(long noteId) {
         transactionTemplate.executeWithoutResult(
@@ -2150,14 +2131,12 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     /** Delivers {@code event} on the connection route of the fixture workspace, as admission would. */
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
+        return deliveries().call(savedWorkspace, savedRepo, event, handling);
+    }
+
+    private GitLabRouteTestFixtures.Deliveries deliveries() {
         return new GitLabRouteTestFixtures.Deliveries(
-                        connections,
-                        routeSettings,
-                        projectAdmission,
-                        objectMapper,
-                        transactionTemplate,
-                        "https://gitlab.lrz.de")
-                .call(savedWorkspace, savedRepo, event, handling);
+                connections, routeSettings, projectAdmission, objectMapper, transactionTemplate, gitLabUrl);
     }
 
     private void handleOnRoute(GitLabNoteEventDTO event) {

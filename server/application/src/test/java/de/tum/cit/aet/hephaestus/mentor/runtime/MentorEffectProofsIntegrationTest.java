@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -218,23 +219,23 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 endings);
     }
 
+    /**
+     * One notice through its life: the proof renders it, the transport reads where it goes, and its first outcome stays.
+     * A restore then reads back an effect's own post, and for its retract the post that the retract removes.
+     */
     @Test
-    void shouldRenderTheRetentionNoticeAsItsFixedText() {
-        ask(message());
+    void shouldRenderANoticeKeepItsFirstOutcomeAndNameThePostThatARestoreReadsBack() {
+        String message = message();
+        ask(message);
+        UUID notice = notice();
 
-        var proof = check(proofs(Duration.ZERO), notice());
+        var proof = check(proofs(Duration.ZERO), notice);
 
         assertThat(proof).isInstanceOfSatisfying(Proof.Allowed.class, allowed -> {
             assertThat(allowed.render()).isEqualTo(new RenderProjection.FixedText(EffectKind.RETENTION_NOTICE));
             assertThat(allowed.intent().key()).isEqualTo(noticeKey());
             assertThat(allowed.intent().request()).isNull();
         });
-    }
-
-    @Test
-    void shouldNameTheEffectsRouteAndItsActionsLeaseForTheTransportsRead() {
-        ask(message());
-        UUID notice = notice();
 
         var target = new TransactionTemplate(transactions)
                 .execute(status -> proofs(Duration.ZERO).observationTarget(new EffectRef(notice)));
@@ -252,14 +253,22 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                             noticeKey()));
             assertThat(found.readerEpoch()).isEqualTo(5);
         });
-    }
 
-    /** A restore reads back an effect's own post, and for its retract the post that the retract removes. */
-    @Test
-    void shouldNameThePostThatARestoreReadsBackForAnEffectAndForItsRetract() {
-        ask(message());
-        UUID notice = notice();
         settle(notice, new EffectOutcome.Delivered("1700000001.000100"));
+        settle(notice, new EffectOutcome.Refused("rate_limited"));
+
+        assertThat(effect(noticeKey()))
+                .as("the first outcome stays")
+                .containsEntry("outcome", "DELIVERED")
+                .containsEntry("outcome_provider_ref", "1700000001.000100")
+                .containsEntry("outcome_reason", null);
+        assertThat(check(proofs(Duration.ZERO), notice))
+                .as("a notice that already has an outcome")
+                .isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
+                .as("the first question's receipt is written suppressed")
+                .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
+
         UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                     owners.ofJob(account);
                     return effects.retractPersonal(account);
@@ -285,60 +294,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(proofs.restoreReadback(new EffectRef(UUID.randomUUID()))).isEmpty();
     }
 
-    /**
-     * A restore reads Slack by the key that the send wrote into the post: the answer's own key, and the same key for
-     * the retract that removes the answer's post (ADR 0151).
-     */
     @Test
-    void shouldReadBackAnAnswerAndItsRetractByTheKeyThatTheSendWrote() {
-        String message = message();
-        answered(ask(message));
-        UUID answer = id(answerKey(message));
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
-        String written = switch (check(proofs(Duration.ZERO), answer)) {
-            case Proof.Allowed allowed -> allowed.intent().key();
-            case Proof.Refused refused -> throw new AssertionError("The answer was refused: " + refused.reason());
-        };
-        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
-        UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-                    owners.ofJob(account);
-                    return effects.retractPersonal(account);
-                }))
-                .stream()
-                .filter(pair -> pair.original().effectId().equals(answer))
-                .findFirst()
-                .orElseThrow()
-                .retract()
-                .effectId();
-        var proofs = proofs(Duration.ZERO);
-
-        assertThat(written).isEqualTo(answerKey(message));
-        assertThat(proofs.restoreReadback(new EffectRef(answer))).hasValueSatisfying(read -> {
-            assertThat(read.kind()).isEqualTo(EffectKind.ANSWER);
-            assertThat(read.key()).isEqualTo(written);
-            assertThat(read.providerRef()).isNull();
-        });
-        assertThat(proofs.restoreReadback(new EffectRef(retract))).hasValueSatisfying(read -> {
-            assertThat(read.kind()).isEqualTo(EffectKind.RETRACT);
-            assertThat(read.key()).isEqualTo(written);
-            assertThat(read.providerRef()).isEqualTo("1700000002.000100");
-        });
-    }
-
-    @Test
-    void shouldRefuseAnEffectThatAlreadyHasAnOutcome() {
-        String message = message();
-        ask(message);
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
-
-        assertThat(check(proofs(Duration.ZERO), notice())).isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
-        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
-                .as("the first question's receipt is written suppressed")
-                .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
-    }
-
-    @Test
-    void shouldMakeAnAnswerWaitForTheDeliveredNoticeAndThenRenderItsCommittedText() {
+    void shouldPostACommittedAnswerOnlyAfterTheNoticeAndWhileItsQuestionTextAndAuthorityStand() {
         String message = message();
         UUID request = ask(message);
         String text = "Keep the guard clause.\nThen return `result`.";
@@ -379,55 +336,76 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
             assertThat(allowed.intent().basis()).isNotNull();
         });
         assertThat(missing.count()).isEqualTo(before);
-    }
 
-    /**
-     * The window between commit and post: the answer is committed and could go out, then the person edits the question
-     * into text that the transport's guard diverts. The answer to the earlier text is no longer posted.
-     */
-    @Test
-    void shouldNotPostACommittedAnswerOnceItsQuestionIsEditedIntoDivertedText() {
-        String message = message();
-        answered(ask(message));
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
-        UUID answer = id(answerKey(message));
-        assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOf(Proof.Allowed.class);
-
-        assertThat(admitDiverted(IngressKind.MESSAGE_EDITED, "d" + message, message, "1700000002.000100"))
+        // The window between commit and post: the answer is committed and could go out, then the person edits the
+        // question into text that the transport's guard diverts. The answer to the earlier text is no longer posted.
+        String diverted = message();
+        answered(ask(diverted));
+        UUID outdated = id(answerKey(diverted));
+        assertThat(check(proofs(Duration.ZERO), outdated)).isInstanceOf(Proof.Allowed.class);
+        assertThat(admitDiverted(IngressKind.MESSAGE_EDITED, "d" + diverted, diverted, "1700000002.000100"))
                 .isInstanceOf(Admission.Admitted.class);
+        assertThat(check(proofs(Duration.ZERO), outdated))
+                .as("an answer whose question was edited into diverted text")
+                .isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
 
-        assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
-    }
-
-    @Test
-    void shouldRefuseAndCountAnAnswerWithoutItsCommittedTextAndNeverRenderIt() {
-        String message = message();
-        UUID request = ask(message);
-        answered(request);
-        assertThat(owner.update("DELETE FROM mentor_message WHERE account_id = ? AND request_id = ?", account, request))
+        String emptied = message();
+        UUID textless = ask(emptied);
+        answered(textless);
+        assertThat(owner.update(
+                        "DELETE FROM mentor_message WHERE account_id = ? AND request_id = ?", account, textless))
                 .isOne();
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        assertThat(check(proofs(Duration.ZERO), id(answerKey(emptied))))
+                .as("an answer without its committed text")
+                .isEqualTo(new Proof.Refused(ProofRefusal.BASIS_INVALID));
+        assertThat(missing.count()).as("an answer without its committed text").isEqualTo(before + 1);
 
-        var proof = check(proofs(Duration.ZERO), id(answerKey(message)));
-
-        assertThat(proof).isEqualTo(new Proof.Refused(ProofRefusal.BASIS_INVALID));
-        assertThat(meters.counter(MentorMetrics.ANSWER_TEXT_MISSING).count()).isEqualTo(1);
-    }
-
-    @Test
-    void shouldRefuseAnAnswerWhoseAskerLostTheirAuthority() {
-        String message = message();
-        answered(ask(message));
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        String revoked = message();
+        answered(ask(revoked));
         authorized = false;
-
-        assertThat(check(proofs(Duration.ZERO), id(answerKey(message))))
+        assertThat(check(proofs(Duration.ZERO), id(answerKey(revoked))))
+                .as("an answer whose asker lost their authority")
                 .isEqualTo(new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
+        authorized = true;
+
+        // A restore reads Slack by the key that the send wrote into the post: the answer's own key, and the same key
+        // for the retract that removes the answer's post (ADR 0151).
+        String restored = message();
+        answered(ask(restored));
+        UUID posted = id(answerKey(restored));
+        String written = switch (check(proofs(Duration.ZERO), posted)) {
+            case Proof.Allowed allowed -> allowed.intent().key();
+            case Proof.Refused refused -> throw new AssertionError("The answer was refused: " + refused.reason());
+        };
+        settle(posted, new EffectOutcome.Delivered("1700000002.000100"));
+        UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                    owners.ofJob(account);
+                    return effects.retractPersonal(account);
+                }))
+                .stream()
+                .filter(pair -> pair.original().effectId().equals(posted))
+                .findFirst()
+                .orElseThrow()
+                .retract()
+                .effectId();
+
+        assertThat(written).isEqualTo(answerKey(restored));
+        assertThat(proofs(Duration.ZERO).restoreReadback(new EffectRef(posted))).hasValueSatisfying(read -> {
+            assertThat(read.kind()).isEqualTo(EffectKind.ANSWER);
+            assertThat(read.key()).isEqualTo(written);
+            assertThat(read.providerRef()).isNull();
+        });
+        assertThat(proofs(Duration.ZERO).restoreReadback(new EffectRef(retract)))
+                .hasValueSatisfying(read -> {
+                    assertThat(read.kind()).isEqualTo(EffectKind.RETRACT);
+                    assertThat(read.key()).isEqualTo(written);
+                    assertThat(read.providerRef()).isEqualTo("1700000002.000100");
+                });
     }
 
     /** Each refusal that waits gives way to the deadline: only this answer ends a waiting effect in time. */
     @Test
-    void shouldAnswerDeadlinePassedBeforeAnAnswerThatWaitsForItsNotice() {
+    void shouldAnswerDeadlinePassedBeforeEachRefusalThatWaits() {
         String message = message();
         answered(ask(message));
         UUID answer = id(answerKey(message));
@@ -435,38 +413,34 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
         assertThat(check(proofs(Duration.ofDays(2)), answer))
                 .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
-    }
 
-    @Test
-    void shouldAnswerDeadlinePassedBeforeAStaleObservation() {
-        ask(message());
         Instant aged = Instant.now().minus(ProviderObservation.FRESH_FOR).minusSeconds(30);
-
         assertThat(check(proofs(Duration.ZERO), notice(), aged))
                 .isEqualTo(new Proof.Refused(ProofRefusal.OBSERVATION_STALE));
         assertThat(check(proofs(Duration.ofDays(2)), notice(), aged))
+                .as("before a stale observation")
                 .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
-    }
 
-    @Test
-    void shouldAnswerDeadlinePassedBeforeAHeldRetract() {
-        ask(message());
+        UUID notice = notice();
         UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                     owners.ofJob(account);
                     return effects.retractPersonal(account);
                 }))
-                .getFirst()
+                .stream()
+                .filter(pair -> pair.original().effectId().equals(notice))
+                .findFirst()
+                .orElseThrow()
                 .retract()
                 .effectId();
-
         assertThat(check(proofs(Duration.ZERO), retract)).isEqualTo(new Proof.Refused(ProofRefusal.HELD));
         assertThat(check(proofs(Duration.ofDays(8)), retract))
+                .as("before a held retract")
                 .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
     }
 
     /** Slack can report the delete while the answer is being posted: the removal waits, then names that post. */
     @Test
-    void shouldHoldTheRetractOfADeletedQuestionUntilItsAnswerSettlesAndThenNameThePost() {
+    void shouldRetractOnlyThePostedAnswerOfADeletedQuestionOnceItSettled() {
         String message = message();
         UUID request = ask(message);
         answered(request);
@@ -490,71 +464,55 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
             assertThat(allowed.intent().kind()).isEqualTo(EffectKind.RETRACT);
             assertThat(allowed.intent().request()).isEqualTo(new RequestRef(request, 1));
         });
-    }
 
-    @Test
-    void shouldRetractThePostedAnswerOfADeletedQuestionOnceAndLeaveThePersonsNotice() {
-        String message = message();
-        answered(ask(message));
-        UUID answer = id(answerKey(message));
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
-        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
+        String repeated = message();
+        answered(ask(repeated));
+        UUID posted = id(answerKey(repeated));
+        settle(posted, new EffectOutcome.Delivered("1700000002.000200"));
+        delete(repeated);
+        admit(IngressKind.MESSAGE_DELETED, "again" + repeated, repeated, "1700000000.000100");
+        assertThat(retractsOf(posted)).as("the question was deleted twice").isOne();
+        assertThat(effect(questionRetractKey(posted)))
+                .containsEntry("retract_reason", "QUESTION_DELETED")
+                .containsEntry("outcome", null);
 
-        delete(message);
-        admit(IngressKind.MESSAGE_DELETED, "again" + message, message, "1700000000.000100");
+        // The person may be gone when their posts are removed, so the proof needs neither their authority nor readers.
+        authorized = false;
+        assertThat(check(proofs(Duration.ZERO), id(questionRetractKey(posted)), Instant.now(), Set.of()))
+                .as("a retract after the asker's authority ended")
+                .isInstanceOf(Proof.Allowed.class);
+        authorized = true;
+
+        String early = message();
+        answered(ask(early));
+        UUID unsent = id(answerKey(early));
+        delete(early);
+        assertThat(effect(answerKey(early)))
+                .as("the unsent answer of a deleted question")
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("outcome_reason", "WITHDRAWN");
+        assertThat(retractsOf(unsent)).isZero();
+
+        String halted = message();
+        answered(ask(halted));
+        UUID kept = id(answerKey(halted));
+        settle(kept, new EffectOutcome.Delivered("1700000002.000300"));
+        admit(IngressKind.CONTROL_STOP, "s" + halted, halted, "1700000000.000100");
+        assertThat(retractsOf(kept))
+                .as("the posted answer of a stopped question")
+                .isZero();
 
         assertThat(owner.queryForList(
                         "SELECT retracts_effect_id FROM mentor_effect WHERE account_id = ? AND kind = 'RETRACT'",
                         UUID.class,
                         account))
-                .containsExactly(answer);
-        assertThat(effect(questionRetractKey(answer)))
-                .containsEntry("retract_reason", "QUESTION_DELETED")
-                .containsEntry("outcome", null);
+                .as("the posted answers of deleted questions, and never the person's notice")
+                .containsExactlyInAnyOrder(answer, posted);
     }
 
     @Test
-    void shouldWithdrawTheUnsentAnswerOfADeletedQuestionInsteadOfRetractingIt() {
-        String message = message();
-        answered(ask(message));
-        UUID answer = id(answerKey(message));
-
-        delete(message);
-
-        assertThat(effect(answerKey(message)))
-                .containsEntry("outcome", "REFUSED")
-                .containsEntry("outcome_reason", "WITHDRAWN");
-        assertThat(retractsOf(answer)).isZero();
-    }
-
-    @Test
-    void shouldKeepThePostedAnswerOfAStoppedQuestion() {
-        String message = message();
-        answered(ask(message));
-        UUID answer = id(answerKey(message));
-        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
-
-        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
-
-        assertThat(retractsOf(answer)).isZero();
-    }
-
-    /** The person may be gone when their posts are removed, so the proof needs neither their authority nor readers. */
-    @Test
-    void shouldAllowARetractWithoutReadersAfterTheAskersAuthorityEnded() {
-        String message = message();
-        answered(ask(message));
-        UUID answer = id(answerKey(message));
-        settle(answer, new EffectOutcome.Delivered("1700000002.000100"));
-        delete(message);
-        authorized = false;
-
-        assertThat(check(proofs(Duration.ZERO), id(questionRetractKey(answer)), Instant.now(), Set.of()))
-                .isInstanceOf(Proof.Allowed.class);
-    }
-
-    @Test
-    void shouldSuppressAReceiptWhoseRequestSettledAfterItsActionRan() {
+    void shouldRefuseAReceiptAfterItsRequestSettledOrStoppedAndKeepItDueAfterAnEdit() {
         answered(ask(message()));
         String message = message();
         UUID request = ask(message);
@@ -562,46 +520,27 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         answered(request);
 
         assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
+                .as("its request settled after its action ran")
                 .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
-    }
 
-    @Test
-    void shouldKeepAReceiptDueAfterAnAuthorizedEdit() {
-        answered(ask(message()));
-        String message = message();
-        UUID request = ask(message);
-        admit(IngressKind.MESSAGE_EDITED, "x" + message, message, "1700000000.000200");
-        assertThat(owner.queryForObject("SELECT version FROM mentor_request WHERE id = ?", Integer.class, request))
+        String halted = message();
+        ask(halted);
+        admit(IngressKind.CONTROL_STOP, "s" + halted, halted, "1700000000.000100");
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(halted))))
+                .as("a Stop")
+                .isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
+
+        String edited = message();
+        UUID open = ask(edited);
+        admit(IngressKind.MESSAGE_EDITED, "x" + edited, edited, "1700000000.000200");
+        assertThat(owner.queryForObject("SELECT version FROM mentor_request WHERE id = ?", Integer.class, open))
                 .isEqualTo(2);
-
-        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(edited))))
+                .as("an authorized edit")
                 .isInstanceOfSatisfying(
                         Proof.Allowed.class,
                         allowed -> assertThat(allowed.render())
                                 .isEqualTo(new RenderProjection.FixedText(EffectKind.RECEIPT)));
-    }
-
-    @Test
-    void shouldFenceAReceiptAfterAStop() {
-        answered(ask(message()));
-        String message = message();
-        ask(message);
-        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
-
-        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
-                .isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
-    }
-
-    @Test
-    void shouldKeepTheFirstOutcomeOfAnAction() {
-        ask(message());
-        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
-        settle(notice(), new EffectOutcome.Refused("rate_limited"));
-
-        assertThat(effect(noticeKey()))
-                .containsEntry("outcome", "DELIVERED")
-                .containsEntry("outcome_provider_ref", "1700000001.000100")
-                .containsEntry("outcome_reason", null);
     }
 
     /**
@@ -665,21 +604,25 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A passing transport error used up the notice's retries while its question was still being answered. The notice is
-     * re-armed, and the question's answer, committed later, posts once the new notice is delivered: no second question
-     * is needed.
+     * The notice fails while its question is still being answered: once unconfirmed, and once because a passing
+     * transport error used up its retries. Each time it is re-armed, and the question's answer, committed later, posts
+     * once the new notice is delivered: no second question is needed.
      */
     @Test
-    void shouldReArmANoticeWhoseRetriesRanOutAndPostTheAnswerThatCommitsLater() {
+    void shouldReArmANoticeThatFailsWhileItsQuestionIsBeingAnsweredAndPostTheAnswerThatCommitsLater() {
         String message = message();
         UUID request = ask(message);
-        UUID failed = notice();
-        endAction(noticeKey());
+        for (EffectOutcome end :
+                List.of(new EffectOutcome.Unconfirmed(), new EffectOutcome.Refused("ATTEMPTS_EXHAUSTED"))) {
+            UUID failed = notice();
+            endAction(noticeKey());
 
-        settle(failed, new EffectOutcome.Refused("ATTEMPTS_EXHAUSTED"));
+            settle(failed, end);
 
+            assertThat(notice()).as("the notice after %s", end).isNotEqualTo(failed);
+            assertThat(effect(noticeKey())).as("the notice after %s", end).containsEntry("outcome", null);
+        }
         UUID rearmed = notice();
-        assertThat(rearmed).isNotEqualTo(failed);
         answered(request, "Split the method at the loop.");
         UUID answer = id(answerKey(message));
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
@@ -821,10 +764,23 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         answered(request, "Use a guard clause.");
     }
 
+    /**
+     * One claim. A claim passes over an owner row that another writer holds, as a sweep over all people does, so this one
+     * first waits for the row: what it then leases or refuses is the rule's answer.
+     */
+    private List<AttemptLease> claim() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            assertThat(removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+                    .isTrue();
+            owners.ofJob(account);
+            assertThat(attemptRows.lockOwner(account)).isPresent();
+            return attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE);
+        }));
+    }
+
     /** Claims the question's attempt, freezes its route and binds an observation, then commits an answer. */
     private void answered(UUID request, String text) {
-        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+        var leases = claim();
         assertThat(leases).hasSize(1);
         AttemptLease lease = leases.getFirst();
         assertThat(lease.requestId()).isEqualTo(request);
@@ -947,9 +903,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     /** The write fence admits an account with a linked identity only. */
     private long linkedAccount() {
         Account saved = accounts.saveAndFlush(new Account("Mentor asker"));
-        IdentityProvider slack = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        IdentityProvider slack =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         Identity identity = new Identity();
         identity.setAccount(saved);
         identity.setProviderId(Objects.requireNonNull(slack.getId()));

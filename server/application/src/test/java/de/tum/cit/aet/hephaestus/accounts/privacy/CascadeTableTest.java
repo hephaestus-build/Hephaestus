@@ -119,7 +119,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String OWN_ERASURE_PROOF =
             PERSON_ERASURE + "shouldDiscardTheRunningTurnOfADeveloperWhoseErasureRuns";
     private static final String WITHDRAW_PROOF =
-            SLACK + "shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionIsRemoved";
+            SLACK + "shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionOrAnswerIsRemoved";
     private static final String REVOCATION_PROOF =
             SANDBOX_RUNS + "shouldRevokeTheWorkspacesConversationSandboxInTheAccessChangeTransaction";
     private static final String NARROWING_PROOF =
@@ -241,8 +241,7 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.STOP,
                     List.of(
                             CONTROLLER + "shouldEraseTheMessageAndStopItsTurnWhenTheDeveloperDeletesTheirQuestion",
-                            TURNS
-                                    + "shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered"),
+                            TURNS + "shouldStoreNothingOfATurnWhoseQuestionWasErasedWhileHephaestusAnswered"),
                     "A running reply that could read the removed message stops even when its own question is recent."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
@@ -348,8 +347,8 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE + "shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased",
                             PERSON_ERASURE + "shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
-                            CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
-                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
+                            CLAIMED + "shouldRedactEveryAnswerOfTheTurnsThatClaimedTheFeedbackAndEachThatReadOne",
+                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnAlreadyErasedEntryOfAReadingAttempt"),
                     "The answers of turns that read the person's data are erased, with every answer whose basis read"
                             + " one of them or a feedback copy about the person. An"
                             + " answer written before attempts recorded their basis has unknown sources: it stays app"
@@ -381,9 +380,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SLACK_POST,
                     Action.KEEP,
                     List.of(
-                            SLACK + "shouldEraseThePendingPayloadAndSendNothingAfterErasure",
-                            SLACK + "shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted",
-                            SLACK + "shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted"),
+                            SLACK + "shouldEraseThePendingPayloadAndTheRetainedOutcomeWithTheAccount",
+                            WITHDRAW_PROOF,
+                            SLACK + "shouldForgetTheDeliveredReplyOnlyWhenItsLastAnswerIsRedacted"),
                     "The erased person's own pending posts are deleted. A pending reply in another person's Slack"
                             + " conversation whose answer the erasure redacts is withdrawn, not posted as a failure. Its"
                             + " ended reply is forgotten with the answer."),
@@ -451,9 +450,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.BACKUP,
                     Action.KEEP,
-                    List.of(
-                            RESTORE + "shouldTakeAMonitoredRepositoryOffTheListAgain",
-                            RESTORE + "shouldRemoveAgainTheKeptWorkOfAnExcludedRepository"),
+                    List.of(RESTORE + "shouldRemoveAgainAMonitoredRepositoryAndTheKeptWorkOfAnExcludedOne"),
                     "A backup keeps its copy until the backup expires. A restore reapplies the disconnects, collection"
                             + " removals, Slack channel erasures and repository removals that its recovery manifest"
                             + " names before it serves data. A disconnect erases the SCM mirror again."),
@@ -550,8 +547,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.TEAM_MENTOR_MESSAGE,
                     Action.ERASE,
                     List.of(
-                            TEAM + "shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased",
-                            TEAM + "shouldKeepResultAndReviewCitersWhenTheSubmitterIsErased"),
+                            TEAM
+                                    + "shouldEmptyWhatRestsOnAnErasedMembersMessageAndKeepWhatRestsOnAnErasedSubmittersVersion"),
                     "The erased member's messages redact every mentor message that rests on them. The member's"
                             + " submitted versions stay with the team, so what rests on them and their results stays."
                             + " Another member's own message stays, as does a message that rests only on a decision"
@@ -581,9 +578,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.TEAM_GUIDANCE,
                     Action.ERASE,
-                    List.of(
-                            GUIDANCE + "shouldListAndRedactTheGuidanceThatRestsOnThePersonsVersion",
-                            GUIDANCE + "shouldRedactGuidanceThatRestsOnThePersonsVersionAndAnotherMembers"),
+                    List.of(GUIDANCE + "shouldListAndRedactOnlyTheGuidanceThatRestsOnAVersionOfThePerson"),
                     "Each revision with text that rests on a version that the person submitted loses its text and"
                             + " keeps its row. Another member's guidance stays, as does guidance that rests only on team"
                             + " decisions."),

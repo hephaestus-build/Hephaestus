@@ -145,8 +145,8 @@ The same test refuses a floor under one second and a floor that is not below its
 It also refuses a duration from a property and a method that Spring cannot proxy.
 
 `ScheduledLockCallArchTest` refuses a test that calls a locked job on a bean before `ScheduledLocks.free` frees that job's lock, because ShedLock can skip such a call.
-`ScheduledWorkAcrossReplicasIntegrationTest` checks every lock between two application contexts on one database.
-Then it runs one real job while the other context holds its lock.
+`ScheduledWorkAcrossReplicasIntegrationTest` checks every lock between two lock providers on one database.
+Then it runs two real jobs while the other provider holds their locks.
 
 The scheduler is a pool of `spring.task.scheduling.pool.size` threads.
 A long job holds one thread.

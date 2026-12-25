@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,8 +37,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * a copy of it may be outside.
  */
 class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
-    private static final String BODY = "late-feedback-canary";
-
     @Autowired
     private ReviewIntegrationData data;
 
@@ -50,12 +49,12 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticesPersonDataCatalog practices;
 
+    private final String body = Unique.name("late-feedback-canary");
     private Scenario scenario;
     private PersonScope person;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario(DefinitionTestFixtures.definition());
         person = new PersonScope(scenario.account().getId(), List.of(), List.of());
     }
@@ -76,7 +75,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", late))
                 .isZero();
-        assertThat(count("SELECT count(*) FROM feedback WHERE body=?", BODY))
+        assertThat(count("SELECT count(*) FROM feedback WHERE body=?", body))
                 .as("no body of the late feedback remains")
                 .isZero();
     }
@@ -144,7 +143,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 result.get("review_id"),
                 result.get("item_id"),
                 result.get("person_account_id"),
-                BODY,
+                body,
                 Timestamp.from(Instant.now()));
         jdbc.update(
                 "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"

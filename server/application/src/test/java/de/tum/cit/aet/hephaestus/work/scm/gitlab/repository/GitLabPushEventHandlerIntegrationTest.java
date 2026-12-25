@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -18,9 +19,12 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -37,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,6 +56,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private GitLabPushEventHandler handler;
@@ -108,11 +119,8 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUpPush() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() ->
-                        providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, gitLabUrl);
         var organization = new Organization();
         organization.setNativeId(1L);
         organization.setLogin("hephaestustest");
@@ -138,7 +146,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         Repository saved = repositories.save(repository);
         var workspace = new Workspace();
-        workspace.setWorkspaceSlug("push-fixture");
+        workspace.setWorkspaceSlug(Unique.name("push-fixture"));
         workspace.setDisplayName("Push fixture");
         workspace.resume();
         workspace.setAccountLogin("hephaestustest");
@@ -167,7 +175,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
         GitLabPushEventDTO push = event;
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections, connectionSettings, admission, objectMapper, transactions, gitLabUrl)
                 .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
@@ -206,7 +214,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections, connectionSettings, admission, objectMapper, transactions, gitLabUrl)
                 .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
@@ -237,7 +245,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections, connectionSettings, admission, objectMapper, transactions, gitLabUrl)
                 .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
@@ -260,18 +268,20 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         var first = commitsInPush.getFirst();
         String thirdSha = commitsInPush.get(2).id();
         String failedSha = commitsInPush.get(1).id();
-        var failOnce = new AtomicBoolean(true);
+        long repositoryId = Objects.requireNonNull(repository.getId());
+        var refused = new AtomicBoolean(true);
         var delegate = delegatesTo(commits);
         var interrupted = mock(CommitRepository.class, call -> {
             if (call.getMethod().getName().equals("upsertPushedCommit")
+                    && call.<CommitObservation>getArgument(0).repositoryId() == repositoryId
                     && failedSha.equals(call.<CommitObservation>getArgument(0).sha())
-                    && failOnce.getAndSet(false)) {
+                    && refused.get()) {
                 throw new IllegalStateException("The second commit transaction failed");
             }
             return delegate.answer(call);
         });
         var deliveries = new GitLabRouteTestFixtures.Deliveries(
-                connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de");
+                connections, connectionSettings, admission, objectMapper, transactions, gitLabUrl);
         long delivery =
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;
@@ -280,14 +290,17 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 attempt -> deliveries.handle(target, project, push, () -> handler.handle(push, attempt));
         ReflectionTestUtils.setField(pushCommits, "commitRepository", interrupted);
         try {
-            assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThat(commits.findByShaAndRepositoryId(first.id(), repository.getId()))
+            // An erasure of another test can hold back any commit of an attempt, and the next attempt then stores it.
+            await().pollInSameThread().atMost(Duration.ofSeconds(30)).until(() -> {
+                assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling))
+                        .isInstanceOf(IllegalStateException.class);
+                return commits.findByShaAndRepositoryId(thirdSha, repositoryId).isPresent();
+            });
+            assertThat(commits.findByShaAndRepositoryId(first.id(), repositoryId))
                     .isPresent();
-            assertThat(commits.findByShaAndRepositoryId(failedSha, repository.getId()))
+            assertThat(commits.findByShaAndRepositoryId(failedSha, repositoryId))
                     .isEmpty();
-            assertThat(commits.findByShaAndRepositoryId(thirdSha, repository.getId()))
-                    .isPresent();
+            refused.set(false);
             StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling);
             for (var commit : commitsInPush) {
                 assertThat(commits.findByShaAndRepositoryId(commit.id(), repository.getId()))

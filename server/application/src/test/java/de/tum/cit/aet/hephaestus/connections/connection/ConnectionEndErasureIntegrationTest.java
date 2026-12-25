@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -109,14 +110,14 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long monitoredRepository() {
-        var provider = identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB)
-                .orElseGet(() -> identityProviders.save(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
+        var provider = IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.GITLAB, GITLAB);
+        long nativeId = Unique.id();
+        String path = Unique.name("group") + "/project";
         var project = new Repository();
-        project.setNativeId(9001L);
+        project.setNativeId(nativeId);
         project.setName("project");
-        project.setNameWithOwner("group/project");
-        project.setHtmlUrl(GITLAB + "/group/project");
+        project.setNameWithOwner(path);
+        project.setHtmlUrl(GITLAB + "/" + path);
         project.setVisibility(Repository.Visibility.PRIVATE);
         project.setDefaultBranch("main");
         project.setPushedAt(Instant.now());
@@ -124,7 +125,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         project.setUpdatedAt(Instant.now());
         project.setProviderId(Objects.requireNonNull(provider.getId()));
         var saved = repositories.save(project);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, "group/project", 9001L));
+        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId));
         return Objects.requireNonNull(saved.getId());
     }
 

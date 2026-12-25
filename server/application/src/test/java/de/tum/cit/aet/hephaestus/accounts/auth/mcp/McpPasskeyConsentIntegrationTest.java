@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.OwnAdminAssurance;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -26,11 +27,12 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -42,9 +44,6 @@ import tools.jackson.databind.json.JsonMapper;
  * within the grant's bound. The instance requires a passkey of its instance admins, as production does, so an instance
  * admin's consent follows the same rule (update of 2026-11-25).
  */
-@TestPropertySource(
-        properties = {"hephaestus.auth.dev-login-enabled=true", "hephaestus.auth.passkeys.instance-admin-required=true"
-        })
 class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -82,6 +81,9 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private ClientSessionPruner sessionPruner;
 
+    @Autowired
+    private ApplicationContext beans;
+
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
@@ -92,6 +94,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
 
     @BeforeEach
     void signInAsAnAdminOfAPasskeyWorkspace() {
+        OwnAdminAssurance.requirePasskeyOfInstanceAdmins(beans);
         flow = new McpAuthorizationFlow(webTestClient, cookieName);
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         cookie = flow.signIn("mcp-passkey-" + suffix);
@@ -208,6 +211,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
 
     /** A grant unused for 90 days lapses: the hourly cleanup ends it, the console drops it, and its tokens stop. */
     @Test
+    @ResourceLock("the cleanup of client sessions")
     void shouldLapseAGrantThatWentUnusedForNinetyDays() {
         McpAuthorizationFlow.Tokens tokens = connect(passkeyCookie(Instant.now()));
         UUID grant = grantOf(tokens);
@@ -232,6 +236,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
 
     /** One lifetime rule for every grant: one approved without a passkey also outlives its web session and lapses. */
     @Test
+    @ResourceLock("the cleanup of client sessions")
     void shouldGiveAGrantWithoutPasskeyTheSameLifetime() {
         workspace.setAdminPasskeyRequired(false);
         workspaceRepository.save(workspace);
@@ -270,6 +275,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
 
     /** A refresh that arrives after the idle deadline, before any cleanup ran, is refused and ends the grant as lapsed. */
     @Test
+    @ResourceLock("the cleanup of client sessions")
     void shouldRefuseARefreshAfterTheIdleDeadlineAndExpireTheGrant() {
         McpAuthorizationFlow.Tokens tokens = connect(passkeyCookie(Instant.now()));
         UUID grant = grantOf(tokens);

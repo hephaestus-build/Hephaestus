@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -49,6 +51,9 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     private ConversationEntryRepository entryRepository;
 
     @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
     private ConversationRedaction redaction;
 
     @Autowired
@@ -63,6 +68,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Autowired
     private ConnectionRepository connections;
 
+    private final String slackTeam = "T" + Unique.id();
     private Workspace workspace;
     private Conversation main;
 
@@ -80,9 +86,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     }
 
     private ConversationTurn claim(ConversationTurnService.Submission submission) {
-        ConversationTurn turn = claims.claimNext().orElseThrow();
-        assertThat(turn.getId()).isEqualTo(submission.turn().getId());
-        return turn;
+        return claims.claim(submission.turn());
     }
 
     private ConversationTurn end(ConversationTurn turn, ConversationTurn.Status outcome, String... answers) {
@@ -118,7 +122,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 workspace.getId(),
                 main.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, text, "slack:T:D:" + ts, ts, null));
+                        ConversationTurn.Surface.SLACK, text, "slack:" + slackTeam + ":D:" + ts, ts, null));
     }
 
     /** The path a host is seeded with for the next question of the main conversation. */
@@ -190,8 +194,8 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 workspace.getId(),
                 main.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, "From Slack", "slack:T:D:9.0", "9.0", null));
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+                        ConversationTurn.Surface.SLACK, "From Slack", "slack:" + slackTeam + ":D:9.0", "9.0", null));
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
 
         ConversationContextPathBuilder.TurnContext context = paths.forTurn(workspace.getId(), turn.getId(), BERLIN);
 
@@ -346,7 +350,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                         appTurn.getId(),
                         ConversationEntry.Surface.APP));
         askInSlack("Next Slack question");
-        ConversationTurn next = claims.claimNext().orElseThrow();
+        ConversationTurn next = claims.claimNextOf(main).orElseThrow();
 
         ConversationContextPathBuilder.TurnContext context = paths.forTurn(workspace.getId(), next.getId(), BERLIN);
 
@@ -392,7 +396,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 main.getId(),
                 summary("Main so far", ConversationLedgerFixtures.piIdOf(laterQuestion), laterTurn.getId()));
         ConversationTurnService.Submission inThread = ask(thread, "Thread question");
-        ConversationTurn threadTurn = claims.claimNext().orElseThrow();
+        ConversationTurn threadTurn = claims.claimNextOf(thread).orElseThrow();
 
         ConversationContextPathBuilder.TurnContext context =
                 paths.forTurn(workspace.getId(), threadTurn.getId(), BERLIN);
@@ -423,7 +427,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldKeepEveryToolCallWithItsResultWhenAStopSkippedCallsThatPiRecordedAsAborted() {
         ask(main, "Look it up");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         ObjectNode calls = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Let me look.");
         ArrayNode content = (ArrayNode) calls.path("message").path("content");
         for (String callId : List.of("call-1", "call-2")) {
@@ -479,7 +483,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldLeaveTheModelsReasoningOutOfEveryEarlierTurnWhenTheNextTurnIsSeeded() {
         ask(main, "Look it up");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         ObjectNode step = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Let me look.");
         ArrayNode stepContent = (ArrayNode) step.path("message").path("content");
         stepContent.insert(0, reasoning("The step's reasoning."));
@@ -540,7 +544,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @ValueSource(strings = {"redact", "redactWithReaders", "eraseCopiesOf"})
     void shouldEraseTheStoredReasoningOfTheConversationWhenARedactionOrAnEditErasesWords(String erasure) {
         ask(main, "Look it up");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         ObjectNode step = ConversationLedgerFixtures.toolCall(
                 ConversationLedgerFixtures.piId(),
                 "call-1",
@@ -581,9 +585,14 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
             default -> redaction.eraseCopiesOf(List.of(toolResult));
         }
 
-        List<ConversationEntry> stored = entryRepository.findAll().stream()
-                .filter(entry -> entry.getConversationId().equals(main.getId()))
-                .toList();
+        List<ConversationEntry> stored = entityManager
+                .createQuery(
+                        "SELECT e FROM ConversationEntry e WHERE e.workspaceId = :workspaceId"
+                                + " AND e.conversationId = :conversationId",
+                        ConversationEntry.class)
+                .setParameter("workspaceId", workspace.getId())
+                .setParameter("conversationId", main.getId())
+                .getResultList();
         assertThat(stored)
                 .extracting(entry -> String.valueOf(entry.getPayload()))
                 .noneMatch(payload -> payload.contains("The result says")
@@ -601,7 +610,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldLeaveTheProviderItemIdsOfTheRemovedReasoningOutOfThePath() {
         ask(main, "Look it up");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         ObjectNode step = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Let me look.");
         ArrayNode stepContent = (ArrayNode) step.path("message").path("content");
         stepContent.insert(0, reasoning("The step's reasoning.").put("thinkingSignature", "{\"id\":\"rs_step\"}"));
@@ -675,7 +684,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldOmitADeletedQuestionButKeepAnErasedToolResultAsASkeletonWhenEntriesAreRedacted() {
         ConversationTurnService.Submission submission = ask(main, "Secret question");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         turns.end(
                 turn.getWorkspaceId(),
                 turn.getId(),
@@ -715,7 +724,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldStoreAndReplayTheNoteOfAContextToolResultWhenTheAgentSentItsOutput() {
         ask(main, "Who reviews this?");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         ObjectNode result = ConversationLedgerFixtures.toolResult(
                 ConversationLedgerFixtures.piId(), "read-1", "read", "Alex is on leave until May.", false);
         ((ObjectNode) result.path("message"))
@@ -756,7 +765,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     @Test
     void shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead() {
         ask(main, "Who reviews this?");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ConversationTurn turn = claims.claimNextOf(main).orElseThrow();
         String question = ConversationLedgerFixtures.piId();
         String call = ConversationLedgerFixtures.piId();
         turns.end(

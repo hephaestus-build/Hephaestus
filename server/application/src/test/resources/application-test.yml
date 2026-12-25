@@ -23,8 +23,8 @@ spring:
             connection-test-query: SELECT 1
             data-source-properties:
                 # The shipped bound is 10 s (DatabasePoolTest). Some tests hold a lock until the bound ends, so the
-                # bound is shorter here.
-                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s"
+                # bound is shorter here. The holder in a race test must still finish within it on a busy machine.
+                "[options]": "-c lock_timeout=2s -c idle_in_transaction_session_timeout=60s"
 
     # Liquibase owns the same native constraints and functions in tests and production.
     jpa:
@@ -76,6 +76,11 @@ hephaestus:
     # Tests run background work by calling it, so no scheduler or claimer races them (ConditionalOnBackgroundWork).
     background-work:
         enabled: false
+    # The evaluation is off. Its collector is named, so EvaluationDisabledIntegrationTest shows that a collector alone
+    # does not switch the evaluation on. Nothing listens at this address.
+    evaluation:
+        controlled-clock:
+            collector-url: http://127.0.0.1:1/events
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     auth:
@@ -128,8 +133,12 @@ hephaestus:
             # A bound installation names its App. Without a signing key, the App stays unconfigured and calls nothing.
             app:
                 id: 1
+            # No provider limits the calls of a test, so a sync does not pause between two pages.
+            sync:
+                pagination-throttle: 0ms
         slack:
             enabled: true
+            client-id: test-slack-client-id-not-real
             signing-secret: test-slack-signing-secret-not-real
             # A finished rotation: a server that starts after the end time accepts only the present secret.
             signing-secret-previous: test-retired-slack-signing-secret-not-real
@@ -139,6 +148,15 @@ hephaestus:
         gitlab:
             enabled: true
             default-server-url: https://gitlab.lrz.de
+            pagination-throttle: 0ms
+        outline:
+            enabled: true
+            allowed-origins: https://wiki.example.com,https://docs.example.com
+    # The tests of the whole suite share one instance, and it sends their emails on one day.
+    email:
+        rate-limit:
+            daily-capacity: 1000000
+            optional-daily-capacity: 999999
     cors:
         allowed-origins:
             - http://localhost:4200
@@ -148,7 +166,8 @@ hephaestus:
     sync:
         run-on-startup: false
     fabric:
-        root: /tmp/hephaestus-test-git-repos
+        # Of this checkout alone. The cleanup of a run removes each folder whose job its own database does not have.
+        root: ${java.io.tmpdir}/hephaestus-test-git-repos
     git:
         enabled: false
     practice-review:

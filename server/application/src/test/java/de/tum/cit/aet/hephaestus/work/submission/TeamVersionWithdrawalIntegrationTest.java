@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.CaptureRoute;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
@@ -25,6 +27,11 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -193,57 +200,38 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Each of these reads the same, so a guessed id tells nothing. */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "member outside the team",
-                "workspace admin outside the team",
-                "member of another team",
-                "blocked account",
-                "removed team",
-                "unknown version",
-                "version of another team",
-                "team of another workspace",
-                "another workspace",
-            })
-    void shouldAnswerAsForAnUnknownVersionAndChangeNothingWhenTheCallerMayNotWithdrawIt(String refusal) {
+    @Test
+    void shouldAnswerAsForAnUnknownVersionAndChangeNothingWhenTheCallerMayNotWithdrawIt() {
         var unknown = notFound(withdraw(student, team, UUID.randomUUID()));
-        long caller = student;
-        UUID path = team;
         UUID target = version.versionId();
-        Workspace workspace = course;
-        switch (refusal) {
-            case "member outside the team" -> caller = member(course, WorkspaceRole.MEMBER);
-            case "workspace admin outside the team" -> caller = member(course, WorkspaceRole.ADMIN);
-            case "member of another team" -> {
-                caller = member(course, WorkspaceRole.MEMBER);
-                path = team(course, caller);
-            }
-            case "blocked account" -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
-            case "removed team" ->
-                jdbc.update(
-                        "UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?",
-                        id(course),
-                        team);
-            case "unknown version" -> target = UUID.randomUUID();
-            case "version of another team" -> path = team(course, student);
-            case "team of another workspace" -> {
-                memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
-                path = team(otherCourse, student);
-            }
-            case "another workspace" -> {
-                memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
-                workspace = otherCourse;
-            }
-            default -> throw new IllegalArgumentException(refusal);
+        long otherMember = member(course, WorkspaceRole.MEMBER);
+        long blocked = classmate;
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", blocked);
+        memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
+
+        for (var refused : List.of(
+                new Refused("member outside the team", course, member(course, WorkspaceRole.MEMBER), team, target),
+                new Refused(
+                        "workspace admin outside the team", course, member(course, WorkspaceRole.ADMIN), team, target),
+                new Refused("member of another team", course, otherMember, team(course, otherMember), target),
+                new Refused("blocked account", course, blocked, team, target),
+                new Refused("version of another team", course, student, team(course, student), target),
+                new Refused("team of another workspace", course, student, team(otherCourse, student), target),
+                new Refused("another workspace", otherCourse, student, team, target))) {
+            assertThat(notFound(withdraw(refused.workspace(), refused.caller(), refused.team(), refused.version())))
+                    .as(refused.by())
+                    .isEqualTo(unknown);
+            assertThat(state(target)).as(refused.by()).isEqualTo("AVAILABLE");
         }
+        assertUnchanged();
 
-        assertThat(notFound(withdraw(workspace, caller, path, target))).isEqualTo(unknown);
-
-        // A removed team withdraws its versions itself; every other refusal leaves the version as it was.
-        if (!refusal.equals("removed team")) assertUnchanged();
-        assertThat(recorded(version.versionId())).isZero();
+        // A removed team withdraws its versions itself.
+        jdbc.update("UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), team);
+        assertThat(notFound(withdraw(student, team, target))).as("removed team").isEqualTo(unknown);
+        assertThat(recorded(target)).isZero();
     }
+
+    private record Refused(String by, Workspace workspace, long caller, UUID team, UUID version) {}
 
     /** A former member reads as a member outside the team. The leaver did not submit, so the leave ends nothing. */
     @Test
@@ -331,10 +319,12 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
         var holding = HeldTransaction.holdIn(
                 transactions, jdbc, () -> withdrawals.withdraw(id(course), team, version.versionId(), student));
 
-        var second = CompletableFuture.runAsync(() -> withdraw(classmate, team, version.versionId())
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class));
+        var second = CompletableFuture.runAsync(
+                () -> withdraw(classmate, team, version.versionId())
+                        .expectStatus()
+                        .isNoContent()
+                        .expectBody(Void.class),
+                Thread::startVirtualThread);
         holding.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
@@ -367,28 +357,69 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * The item and its version are held past the pool's lock bound, as by a change that does not finish. The three
+     * writers ask at once, so the test waits for the bound once.
+     */
     @Test
     void shouldAnswerBusyAndChangeNothingWhenAnotherWriterHoldsTheVersionTooLong() throws Exception {
-        var holding = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.query(
-                        "SELECT id FROM team_item_version WHERE workspace_id = ? AND id = ? FOR UPDATE",
-                        rs -> {},
-                        id(course),
-                        version.versionId()));
+        long admin = member(course, WorkspaceRole.ADMIN);
+        Timestamp end = expiresAt(version.versionId());
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList(
+                    "SELECT id FROM team_item WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                    id(course),
+                    version.itemId());
+            jdbc.queryForList(
+                    "SELECT id FROM team_item_version WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                    id(course),
+                    version.versionId());
+        });
 
-        var withdrawing = CompletableFuture.runAsync(() -> withdraw(student, team, version.versionId())
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody(Void.class));
+        var withdrawing = CompletableFuture.runAsync(
+                () -> withdraw(student, team, version.versionId())
+                        .expectStatus()
+                        .isEqualTo(HttpStatus.CONFLICT)
+                        .expectBody(Void.class),
+                Thread::startVirtualThread);
+        var submitting = CompletableFuture.runAsync(
+                () -> assertThatThrownBy(() -> submit(version.itemId(), "figma-v1.json"))
+                        .isInstanceOfSatisfying(
+                                TeamSubmissionRefusedException.class,
+                                refused -> assertThat(refused.reason()).isEqualTo(Reason.BUSY)),
+                Thread::startVirtualThread);
+        var shortening = CompletableFuture.runAsync(
+                () -> client.put()
+                        .uri("/workspaces/{slug}/admin/team-work/retention", course.getWorkspaceSlug())
+                        .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
+                        .bodyValue(Map.of(
+                                "defaultProjectEndsOn",
+                                LocalDate.now(ZoneOffset.UTC).plusDays(5).toString(),
+                                "confirm",
+                                true))
+                        .exchange()
+                        .expectStatus()
+                        .isEqualTo(HttpStatus.CONFLICT)
+                        .expectBody()
+                        .jsonPath("$.type")
+                        .value((String type) -> assertThat(type).endsWith("#concurrent-modification")),
+                Thread::startVirtualThread);
 
+        var refused = CompletableFuture.allOf(withdrawing, submitting, shortening);
         try {
-            withdrawing.get(18, TimeUnit.SECONDS);
+            refused.get(18, TimeUnit.SECONDS);
         } finally {
-            holding.commitAfter(withdrawing);
+            holding.commitAfter(refused);
         }
         assertUnchanged();
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE workspace_id = ?", id(course)))
+                .as("the submission stored nothing")
+                .isEqualTo(2);
+        assertThat(expiresAt(version.versionId()))
+                .as("the change of the project end shortened nothing")
+                .isEqualTo(end);
+        assertThat(count("SELECT count(*) FROM team_work_retention WHERE workspace_id = ?", id(course)))
+                .isZero();
     }
 
     /** A submission of the same document as a version that is being withdrawn must not return that version. */
@@ -397,7 +428,8 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
         var holding = HeldTransaction.holdIn(
                 transactions, jdbc, () -> withdrawals.withdraw(id(course), team, kept.versionId(), student));
 
-        var submitting = CompletableFuture.supplyAsync(() -> submit(version.itemId(), "figma-v2.json"));
+        var submitting = CompletableFuture.supplyAsync(
+                () -> submit(version.itemId(), "figma-v2.json"), Thread::startVirtualThread);
         holding.commitAfter(submitting);
 
         var submitted = submitting.get(20, TimeUnit.SECONDS);
@@ -500,6 +532,11 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     private String state(UUID versionId) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT state FROM team_item_version WHERE id = ?", String.class, versionId));
+    }
+
+    private Timestamp expiresAt(UUID versionId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT expires_at FROM team_item_version WHERE id = ?", Timestamp.class, versionId));
     }
 
     private long recorded(UUID versionId) {

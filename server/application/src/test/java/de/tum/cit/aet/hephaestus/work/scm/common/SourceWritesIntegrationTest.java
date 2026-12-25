@@ -72,9 +72,10 @@ class SourceWritesIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> assertThat(sourceWrites.write(grant, () -> "stored")).isEqualTo("stored"));
-        var other = CompletableFuture.supplyAsync(() -> sourceWrites.write(grant, () -> "stored"));
+        var other = CompletableFuture.supplyAsync(
+                () -> sourceWrites.write(grant, () -> "stored"), Thread::startVirtualThread);
         assertThat(other.get(20, TimeUnit.SECONDS)).isEqualTo("stored");
-        var disconnect = CompletableFuture.runAsync(this::disconnect);
+        var disconnect = CompletableFuture.runAsync(this::disconnect, Thread::startVirtualThread);
         running.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
         disconnect.get(20, TimeUnit.SECONDS);

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -25,9 +26,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
 class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    PersonDataService personData;
-
     @Autowired
     Removals removals;
 
@@ -101,9 +99,10 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     void shouldAdmitAnErasureDuringTheProviderCallAndRecordTheReceiptAfter() {
         prepare(false);
         var outcomes = new ArrayList<String>();
+        var erasures = TestErasure.of(context).only(TestErasure.reviewsAnd()).build();
         provider.duringWrite = () -> {
             try {
-                personData.eraseForAccount(developerId);
+                ErasureFixtures.eraseAccount(erasures, developerId);
                 outcomes.add("completed");
             } catch (RuntimeException stopped) {
                 outcomes.add(stopped.getClass().getSimpleName() + " " + stopped.getMessage());

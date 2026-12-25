@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -20,21 +19,23 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -64,13 +66,10 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     private ResultRepository results;
 
     @Autowired
-    private EndedVersionResultSweeper sweeper;
+    private ApplicationContext beans;
 
     @Autowired
     private ReviewSummaryQueryService summaries;
-
-    @Autowired
-    private MeterRegistry registry;
 
     @Autowired
     private JdbcClient jdbc;
@@ -84,12 +83,15 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    private final MeterRegistry registry = new SimpleMeterRegistry();
+    private final Set<Long> workspaces = new HashSet<>();
+    private EndedVersionResultSweeper sweeper;
     private Scenario scm;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scm = data.scenario(DefinitionTestFixtures.definition());
+        sweeper = OwnEndedVersionSweeper.of(workspaces, registry, beans);
     }
 
     @AfterEach
@@ -145,6 +147,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteTheResultsOfACapturedVersionOnceItsTimeHasEnded() {
         var rows = new PrivateReviewRows(jdbcTemplate, transactions, submitted);
         long developer = developer(scm);
+        workspaces.add(scm.workspace().getId());
         var ended = rows.review(scm, developer, "An ended board", hourAgo());
         var kept = rows.review(data.onOtherWork(scm), developer, "A board that stays", hourAgo());
         rows.expire(ended.versionId());
@@ -194,9 +197,10 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         TeamWork badId = teamWork(scm);
         Result namesNoId = teamResult(badId, "version-1");
         TeamWork shortened = teamWork(scm);
-        UUID ended = version(shortened, 1, UUID.fromString("01234567-89ab-4cde-8f01-234567890abc"));
+        String startsWithZero = "0" + UUID.randomUUID().toString().substring(1);
+        UUID ended = version(shortened, 1, UUID.fromString(startsWithZero));
         // Java reads this shortened text as that ID. It names no version.
-        Result namesPartOfAnId = teamResult(shortened, "1234567-89ab-4cde-8f01-234567890abc");
+        Result namesPartOfAnId = teamResult(shortened, startsWithZero.substring(1));
         end(ended);
         double incomplete = runs("incomplete");
 
@@ -358,30 +362,18 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         submitted(reuser.getId(), board.team());
         end(version);
         double incomplete = runs("incomplete");
-        var reused = new CountDownLatch(1);
-        var commit = new CountDownLatch(1);
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var capture = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                jdbc.sql("UPDATE review_item SET state = 'REUSED', result_id = :result WHERE review_id = :review")
+        var capture = HeldTransaction.holdIn(
+                transactions,
+                jdbcTemplate,
+                () -> jdbc.sql("UPDATE review_item SET state = 'REUSED', result_id = :result WHERE review_id = :review")
                         .param("result", result.getId())
                         .param("review", reuser.getId())
-                        .update();
-                reused.countDown();
-                await(commit);
-            }));
-            try {
-                assertThat(reused.await(10, TimeUnit.SECONDS)).isTrue();
-                var sweep = executor.submit(sweeper::sweepNow);
-                // The run cannot see the reuse yet, and its result lock waits for it.
-                assertThatThrownBy(() -> sweep.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-                commit.countDown();
-                capture.get(10, TimeUnit.SECONDS);
-                sweep.get(30, TimeUnit.SECONDS);
-            } finally {
-                commit.countDown();
-            }
-        }
+                        .update());
+        var sweep = CompletableFuture.runAsync(sweeper::sweepNow, Thread::startVirtualThread);
+        // The run cannot see the reuse yet, and its result lock waits for it.
+        capture.commitAfter(sweep, () -> assertThat(sweep).isNotDone());
+        sweep.get(30, TimeUnit.SECONDS);
 
         assertThat(rows("result", "id", result.getId())).isOne();
         assertThat(rows("review_item", "review_id", reuser.getId())).isOne();
@@ -415,6 +407,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     /** A team project with one item, and the item row that its reviews key on. */
     private TeamWork teamWork(Scenario s) {
         long ws = s.workspace().getId();
+        workspaces.add(ws);
         UUID team = UUID.randomUUID();
         jdbc.sql("INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (:id, :ws, :name, now())")
                 .param("id", team)
@@ -586,15 +579,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                         version,
                         candidate.getDeveloperId())
                 .isPresent();
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("The latch stayed closed");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 
     private static void asAccount(long account) {

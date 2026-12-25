@@ -8,14 +8,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -35,6 +39,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -58,6 +63,9 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private EntityManager entities;
@@ -310,7 +318,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         UUID second = turn(conversation, teammate, workspace);
         message(conversation, second, "USER", "And for the test images?");
         readBy(message(conversation, second, "ANSWER", "Do the same."), bound);
-        UUID request = admit(erased);
+        UUID request = admit(personData, erased);
         failed(request);
         var messages = jdbc.query("""
                 SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id
@@ -322,7 +330,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         }));
 
         personData.requestErasure(request, administrator, true, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         var redacted = jdbc.queryForList("""
@@ -352,8 +360,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
 
     /** The erased developer; {@link #copyingWork} records a review whose evidence copied their data. */
     private PersonIdentity erasedDeveloper(long subject, long itemSource) {
-        var provider = gitProviderRepository.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://pending-answer-" + subject + ".example"));
+        var provider = gitProviderRepository.saveAndFlush(new IdentityProvider(
+                IdentityProviderType.GITLAB, "https://" + Unique.name("pending-answer") + ".example"));
         userRepository.saveAndFlush(TestUserFactory.createUser(subject, "erased-" + subject, provider));
         evidenceCopies.put(itemSource, new Copied(provider, Long.toString(subject)));
         return new PersonIdentity(Objects.requireNonNull(provider.getId()), Long.toString(subject), null);
@@ -379,13 +387,25 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         return work;
     }
 
+    /** Admits the erasure of the stores that say what they will redact among the exported answers. */
     private UUID admit(PersonIdentity identity) {
-        UUID request = personData
-                .preview(administrator, null, List.of(identity))
+        return admit(
+                TestErasure.of(beans)
+                        .only(
+                                "feedback_copy",
+                                "feedback",
+                                "conversation_entry_feedback_copy",
+                                ConversationEntryRepository.COPIES_PERSON_DATA_STORE)
+                        .build(),
+                identity);
+    }
+
+    private UUID admit(PersonDataService erasure, PersonIdentity identity) {
+        UUID request = erasure.preview(administrator, null, List.of(identity))
                 .request()
                 .getId();
-        personData.requestErasure(request, administrator, true, false);
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        erasure.requestErasure(request, administrator, true, false);
+        assertThat(erasure.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         return request;
     }
 

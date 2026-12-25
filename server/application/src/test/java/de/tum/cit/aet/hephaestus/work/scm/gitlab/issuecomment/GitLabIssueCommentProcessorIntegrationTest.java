@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -39,6 +41,9 @@ import tools.jackson.databind.node.ObjectNode;
 // Preserve updated_at independently of created_at so edits remain detectable after sync.
 @DisplayName("GitLab Issue Comment Processor — sync path")
 class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
 
     private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
     private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
@@ -87,8 +92,6 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
@@ -231,10 +234,8 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setupTestData() {
-        gitlabProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        gitlabProvider =
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
         Long savedProviderId = gitlabProvider.getId();
         assertNotNull(savedProviderId);
         providerId = savedProviderId;
@@ -278,7 +279,7 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         testIssue = issueRepository.save(issue);
 
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test-gitlab");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test-gitlab"));
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);

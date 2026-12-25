@@ -3,17 +3,19 @@ package de.tum.cit.aet.hephaestus.mentor.contact;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,7 +39,7 @@ class MentorContactSettingsStoreIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
-    private AccountPurger purger;
+    private ApplicationContext beans;
 
     @Test
     void shouldRefuseASecondRowForOneAccount() {
@@ -94,7 +96,8 @@ class MentorContactSettingsStoreIntegrationTest extends BaseIntegrationTest {
         save(owner, owner, "OFTEN");
         save(other, other, "ONLY_WHEN_AGREED");
 
-        purger.purge(owner);
+        ErasureFixtures.eraseAccount(
+                TestErasure.of(beans).only("mentor_contact_settings").build(), owner);
 
         assertThat(as(owner, () -> initiative(owner))).isEmpty();
         assertThat(as(other, () -> initiative(other))).containsExactly("ONLY_WHEN_AGREED");

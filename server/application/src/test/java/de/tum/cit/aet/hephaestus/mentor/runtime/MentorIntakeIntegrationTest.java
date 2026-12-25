@@ -2,7 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -31,7 +36,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +63,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -99,6 +102,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
     private final long workspace = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+    private MentorAuthorization authorization;
     private MentorIntake intake;
     private long account;
     /** When set, the authorization port captures no stamp, as for a revoked binding or grant. */
@@ -109,7 +113,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         account = linkedAccount();
-        MentorAuthorization authorization = mock(MentorAuthorization.class);
+        authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
             if (busy) return new MentorAuthorization.Capture.Busy();
             if (deny) return new MentorAuthorization.Capture.Refused();
@@ -125,8 +129,12 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                                     where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
                     .orElse(new MentorAuthorization.Capture.Refused());
         });
-        intake = new MentorIntake(
-                rows,
+        intake = intakeOver(rows);
+    }
+
+    private MentorIntake intakeOver(MentorSourceRepository sources) {
+        return new MentorIntake(
+                sources,
                 removals,
                 owners,
                 authorization,
@@ -189,10 +197,12 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         String message = message();
         var barrier = new CyclicBarrier(2);
         List<CompletableFuture<Admission>> racers = List.of(1, 2).stream()
-                .map(racer -> CompletableFuture.supplyAsync(() -> {
-                    await(barrier);
-                    return admit(IngressKind.MESSAGE, "e1", message, FIRST);
-                }))
+                .map(racer -> CompletableFuture.supplyAsync(
+                        () -> {
+                            await(barrier);
+                            return admit(IngressKind.MESSAGE, "e1", message, FIRST);
+                        },
+                        Thread::startVirtualThread))
                 .toList();
         List<Admission> results = racers.stream().map(CompletableFuture::join).toList();
 
@@ -317,8 +327,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         UUID request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST)).requestId();
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var replica =
-                CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var replica = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                     owners.ofJob(account);
                     jdbcClient
                             .sql("SELECT 1 FROM " + held + " WHERE account_id = ? FOR UPDATE")
@@ -327,7 +337,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                             .list();
                     locked.countDown();
                     await(release);
-                }));
+                }),
+                Thread::startVirtualThread);
         locked.await();
 
         var stop = envelope(IngressKind.CONTROL_STOP, "e2", message, FIRST, actor());
@@ -534,18 +545,21 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         var admitted = new CountDownLatch(1);
         var commit = new CountDownLatch(1);
         var holder = new AtomicInteger();
-        var winner = CompletableFuture.supplyAsync(() -> inTransaction(() -> {
-            holder.set(Objects.requireNonNull(jdbcClient
-                    .sql("SELECT pg_backend_pid()")
-                    .query(Integer.class)
-                    .single()));
-            Admission result = intake.admit(envelope(first, "e1", message, FIRST, actor()), Producer.MENTOR);
-            admitted.countDown();
-            await(commit);
-            return result;
-        }));
+        var winner = CompletableFuture.supplyAsync(
+                () -> inTransaction(() -> {
+                    holder.set(Objects.requireNonNull(jdbcClient
+                            .sql("SELECT pg_backend_pid()")
+                            .query(Integer.class)
+                            .single()));
+                    Admission result = intake.admit(envelope(first, "e1", message, FIRST, actor()), Producer.MENTOR);
+                    admitted.countDown();
+                    await(commit);
+                    return result;
+                }),
+                Thread::startVirtualThread);
         assertThat(admitted.await(30, TimeUnit.SECONDS)).isTrue();
-        var loser = CompletableFuture.supplyAsync(() -> admit(second, "e2", message, FIRST));
+        var loser =
+                CompletableFuture.supplyAsync(() -> admit(second, "e2", message, FIRST), Thread::startVirtualThread);
         try {
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))
@@ -591,16 +605,23 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         IngressKind second = deleteFirst ? IngressKind.MESSAGE : IngressKind.MESSAGE_DELETED;
         var admitted = new CountDownLatch(1);
         var commit = new CountDownLatch(1);
-        var winner = CompletableFuture.supplyAsync(() -> inTransaction(() -> {
-            Admission result = intake.admit(envelope(first, "e2", message, FIRST, actor()), Producer.MENTOR);
-            admitted.countDown();
-            await(commit);
-            return result;
-        }));
+        var winner = CompletableFuture.supplyAsync(
+                () -> inTransaction(() -> {
+                    Admission result = intake.admit(envelope(first, "e2", message, FIRST, actor()), Producer.MENTOR);
+                    admitted.countDown();
+                    await(commit);
+                    return result;
+                }),
+                Thread::startVirtualThread);
         assertThat(admitted.await(30, TimeUnit.SECONDS)).isTrue();
 
         try {
-            assertThatThrownBy(() -> admit(second, "e3", message, FIRST))
+            var other = envelope(second, "e3", message, FIRST, actor());
+            assertThatThrownBy(() -> inTransaction(() -> {
+                        // The winner holds the owner row until this one failed, so the limit only ends the wait sooner.
+                        jdbcClient.sql("SET LOCAL lock_timeout = '200ms'").update();
+                        return intake.admit(other, Producer.MENTOR);
+                    }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
         } finally {
             commit.countDown();
@@ -621,10 +642,9 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * SONNET-V5433-delta2's race: a delete takes its source snapshot, and a second create tries to commit before the
-     * delete locks the source row. A test-only restrictive policy holds the delete inside that one statement. The owner
-     * row rules the race out: the delete holds it already, so the create waits behind the delete, then finds the
-     * tombstone, and no request is left open.
+     * A second create tries to commit before a delete locks the source row. The owner row rules the race out: the delete
+     * holds it when it comes to the source, so the create waits behind the delete, then finds the tombstone, and no
+     * request is left open.
      */
     @Test
     void shouldHoldASecondCreateBehindADeleteThatHoldsTheOwnerRow() throws Exception {
@@ -632,63 +652,42 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         var refused = envelope(IngressKind.MESSAGE, "e1", message, FIRST, actor());
         assertThat(inTransaction(() -> unauthorized.admit(refused, Producer.MENTOR)))
                 .isEqualTo(admitted("e1", null));
-        var root = PostgreSQLTestContainer.administrator();
-        var admin = new JdbcTemplate(new DriverManagerDataSource(root.jdbcUrl(), root.username(), root.password()));
-        admin.execute("CREATE FUNCTION public.mentor_probe_gate() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$"
-                + " BEGIN IF current_setting('mentor.probe', true) = 'on' THEN"
-                + " PERFORM pg_advisory_xact_lock_shared(54330001); END IF; RETURN true; END $$");
-        admin.execute("CREATE POLICY mentor_probe ON public.mentor_source AS RESTRICTIVE FOR SELECT"
-                + " TO hephaestus_app USING (public.mentor_probe_gate())");
-        try (var gate = DriverManager.getConnection(root.jdbcUrl(), root.username(), root.password());
-                var statement = gate.createStatement()) {
-            statement.execute("SELECT pg_advisory_lock(54330001)");
-            var holder = new AtomicInteger();
-            var delete = CompletableFuture.supplyAsync(() -> inTransaction(() -> {
-                holder.set(Objects.requireNonNull(jdbcClient
-                        .sql("SELECT pg_backend_pid()")
-                        .query(Integer.class)
-                        .single()));
-                jdbcClient
-                        .sql("SELECT set_config('mentor.probe', 'on', true)")
-                        .query(String.class)
-                        .single();
-                return intake.admit(
-                        envelope(IngressKind.MESSAGE_DELETED, "e3", message, FIRST, actor()), Producer.MENTOR);
-            }));
-            String waiting = "SELECT a.query FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
-                    + " WHERE NOT l.granted AND l.locktype = 'advisory' AND l.objid = 54330001";
-            try {
-                Awaitility.await()
-                        .atMost(Duration.ofSeconds(20))
-                        .until(() -> delete.isDone()
-                                || !admin.queryForList(waiting, String.class).isEmpty());
-                assertThat(delete.isDone()).isFalse();
-                assertThat(admin.queryForList(waiting, String.class))
-                        .singleElement()
-                        .asString()
-                        .contains("FOR UPDATE OF s NOWAIT");
+        var atTheSource = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        var stopping = mock(MentorSourceRepository.class, delegatesTo(rows));
+        doAnswer(call -> {
+                    atTheSource.complete(jdbcClient
+                            .sql("SELECT pg_backend_pid()")
+                            .query(Integer.class)
+                            .single());
+                    await(release);
+                    return rows.lockSource(account, binding, "D" + binding, message);
+                })
+                .when(stopping)
+                .lockSource(anyLong(), anyLong(), anyString(), anyString());
+        var deleting = intakeOver(stopping);
 
-                var create = CompletableFuture.supplyAsync(() -> admit(IngressKind.MESSAGE, "e2", message, FIRST));
-                Awaitility.await()
-                        .atMost(Duration.ofSeconds(20))
-                        .until(() -> create.isDone() || waitingOn(holder.get()) > 0);
-                assertThat(create.isDone())
-                        .as("the create waits behind the delete")
-                        .isFalse();
-                statement.execute("SELECT pg_advisory_unlock(54330001)");
-
-                assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo(admitted("e3", null));
-                assertThat(create.get(30, TimeUnit.SECONDS)).isEqualTo(admitted("e2", null));
-                assertThat(event("e2")).containsEntry("reason", "SOURCE_DELETED");
-                assertThat(source(message)).containsEntry("state", "DELETED");
-                assertThat(requests(message)).isEmpty();
-            } finally {
-                statement.execute("SELECT pg_advisory_unlock_all()");
-            }
+        var delete = CompletableFuture.supplyAsync(
+                () -> inTransaction(() -> deleting.admit(
+                        envelope(IngressKind.MESSAGE_DELETED, "e3", message, FIRST, actor()), Producer.MENTOR)),
+                Thread::startVirtualThread);
+        CompletableFuture<Admission> create;
+        try {
+            int holder = atTheSource.get(20, TimeUnit.SECONDS);
+            create = CompletableFuture.supplyAsync(
+                    () -> admit(IngressKind.MESSAGE, "e2", message, FIRST), Thread::startVirtualThread);
+            var waiting = create;
+            Awaitility.await().atMost(Duration.ofSeconds(20)).until(() -> waiting.isDone() || waitingOn(holder) > 0);
+            assertThat(create.isDone()).as("the create waits behind the delete").isFalse();
         } finally {
-            admin.execute("DROP POLICY mentor_probe ON public.mentor_source");
-            admin.execute("DROP FUNCTION public.mentor_probe_gate()");
+            release.countDown();
         }
+
+        assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo(admitted("e3", null));
+        assertThat(create.get(30, TimeUnit.SECONDS)).isEqualTo(admitted("e2", null));
+        assertThat(event("e2")).containsEntry("reason", "SOURCE_DELETED");
+        assertThat(source(message)).containsEntry("state", "DELETED");
+        assertThat(requests(message)).isEmpty();
     }
 
     /**
@@ -812,8 +811,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         UUID request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST)).requestId();
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var replica =
-                CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var replica = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                     if (purge) {
                         jdbcClient
                                 .sql("SELECT public.mentor_erase_workspace(?)")
@@ -830,7 +829,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                     }
                     held.countDown();
                     await(release);
-                }));
+                }),
+                Thread::startVirtualThread);
         held.await();
 
         assertThatThrownBy(() -> admit(IngressKind.MESSAGE_EDITED, "e2", message, EDITED))
@@ -889,8 +889,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         RequestRef request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST));
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var replica =
-                CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var replica = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                     owners.ofJob(account);
                     jdbcClient
                             .sql("SELECT id FROM mentor_source WHERE native_message_id = ? FOR UPDATE")
@@ -899,7 +899,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                             .single();
                     held.countDown();
                     await(release);
-                }));
+                }),
+                Thread::startVirtualThread);
         held.await();
 
         assertThatThrownBy(() -> admit(IngressKind.MESSAGE, "e2", message, FIRST))
@@ -1077,9 +1078,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     /** The write fence admits an account with a linked identity only. */
     private long linkedAccount() {
         Account saved = accounts.saveAndFlush(new Account("Mentor asker"));
-        IdentityProvider slack = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        IdentityProvider slack =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         Identity identity = new Identity();
         identity.setAccount(saved);
         identity.setProviderId(Objects.requireNonNull(slack.getId()));

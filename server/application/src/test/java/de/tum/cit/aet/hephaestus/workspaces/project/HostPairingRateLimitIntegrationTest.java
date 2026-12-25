@@ -7,34 +7,30 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * The pairing rate limits over real HTTP (ADR 0175 rule 8): B3, a pairing request by address on the host chain, and
- * P5, the request page of a member by account on the app chain. The test profile turns the limits off; this context
- * turns them on with a budget of two.
+ * P5, the request page of a member by account on the app chain. The test profile turns the limits off; these tests
+ * turn them on for themselves, with a budget of two.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.auth.rate-limit.enabled=true",
-            "hephaestus.auth.rate-limit.host-pairing.capacity=2",
-            "hephaestus.auth.rate-limit.host-code-entry.capacity=2",
-            "hephaestus.auth.rate-limit.client-session.capacity=2",
-            "hephaestus.auth.rate-limit.host-session.capacity=2"
-        })
 class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private ApplicationContext application;
 
     @Autowired
     private WebTestClient http;
@@ -50,17 +46,24 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
+        HostSessionClient.limitRequests(
+                application, "host-pairing", "host-code-entry", "client-session", "host-session");
     }
 
     // B3
     @Test
     void shouldLimitPairingRequestsFromOneAddress() {
-        for (int i = 0; i < 2; i++) create().expectStatus().isCreated().expectBody(Void.class);
+        String device = Unique.name("Ada");
+        for (int i = 0; i < 2; i++)
+            post("/host/pairings", pairingRequest(device))
+                    .expectStatus()
+                    .isCreated()
+                    .expectBody(Void.class);
 
-        assertReadableByAPlugin(fromAPlugin("/host/pairings", pairingRequest()));
+        assertReadableByAPlugin(fromAPlugin("/host/pairings", pairingRequest(device)));
 
-        assertThat(count("SELECT count(*) FROM host_pairing")).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM host_pairing WHERE device_label = ?", Long.class, device))
+                .isEqualTo(2);
     }
 
     // D13: a host's redemption, refresh and logout share one budget of the address, which the other clients do not
@@ -166,16 +169,12 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private WebTestClient.ResponseSpec create() {
-        return http.post().uri("/host/pairings").bodyValue(pairingRequest()).exchange();
-    }
-
-    private static Map<String, Object> pairingRequest() {
+    private static Map<String, Object> pairingRequest(String device) {
         return Map.of(
                 "clientKind",
                 "FIGMA_PLUGIN",
                 "deviceLabel",
-                "Ada",
+                device,
                 "codeChallenge",
                 "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "codeChallengeMethod",
@@ -199,9 +198,5 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
                 .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
                 .bodyValue(Map.of("expectedAccountId", account))
                 .exchange();
-    }
-
-    private long count(String sql) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class));
     }
 }

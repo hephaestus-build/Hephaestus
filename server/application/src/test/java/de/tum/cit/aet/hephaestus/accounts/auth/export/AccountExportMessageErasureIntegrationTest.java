@@ -201,11 +201,12 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
             return messages;
         };
 
-        var generation = CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, owner));
+        var generation =
+                CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, owner), Thread::startVirtualThread);
         CompletableFuture<Void> erasure;
         try {
             int workerPid = read.get(30, TimeUnit.SECONDS);
-            erasure = CompletableFuture.runAsync(() -> redaction.redact(List.of(answer)));
+            erasure = CompletableFuture.runAsync(() -> redaction.redact(List.of(answer)), Thread::startVirtualThread);
             awaitBlockedBy(workerPid, erasure);
             assertThat(erasure).isNotDone();
         } finally {
@@ -231,7 +232,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var erasure = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager), jdbc, () -> redaction.redact(List.of(answer)));
         long exportId = seedExport(owner);
-        var generation = CompletableFuture.runAsync(() -> worker(conversations).generate(exportId, owner));
+        var generation = CompletableFuture.runAsync(
+                () -> worker(conversations).generate(exportId, owner), Thread::startVirtualThread);
         erasure.commitAfter(generation, () -> assertThat(generation).isNotDone());
         generation.get(30, TimeUnit.SECONDS);
 
@@ -278,21 +280,27 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var transactions = new TransactionTemplate(transactionManager);
         var feedbackDeleted = new CompletableFuture<Void>();
         var finishPurge = new CompletableFuture<Void>();
-        var purge = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM feedback WHERE id = ? AND workspace_id = ?", delivered, workspace);
-            feedbackDeleted.complete(null);
-            finishPurge.orTimeout(20, TimeUnit.SECONDS).join();
-            admission.admitWorkspacePurge(workspace);
-            jdbc.queryForObject(
-                    "SELECT public.person_row_sweep('WORKSPACE_PURGE', ?, NULL, NULL)", Integer.class, workspace);
-        }));
+        var purge = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    jdbc.update("DELETE FROM feedback WHERE id = ? AND workspace_id = ?", delivered, workspace);
+                    feedbackDeleted.complete(null);
+                    finishPurge.orTimeout(20, TimeUnit.SECONDS).join();
+                    admission.admitWorkspacePurge(workspace);
+                    jdbc.queryForObject(
+                            "SELECT public.person_row_sweep('WORKSPACE_PURGE', ?, NULL, NULL)",
+                            Integer.class,
+                            workspace);
+                }),
+                Thread::startVirtualThread);
 
         feedbackDeleted.get(20, TimeUnit.SECONDS);
         var redactionPid = new CompletableFuture<Integer>();
-        var redact = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            redactionPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            redaction.redact(List.of(answer));
-        }));
+        var redact = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    redactionPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    redaction.redact(List.of(answer));
+                }),
+                Thread::startVirtualThread);
         try {
             var pid = redactionPid.get(20, TimeUnit.SECONDS);
             Awaitility.await()
@@ -347,12 +355,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
             // Pause at the deferred sweep's first lock, before it can ask for the higher ID.
             jdbc.queryForObject("SELECT id FROM account_export WHERE id = ? FOR UPDATE", Long.class, first);
         });
-        var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(ignored -> {
-            ownerScope.ofJob(owner);
-            jdbc.execute("SET LOCAL enable_indexscan = off");
-            jdbc.execute("SET LOCAL enable_bitmapscan = off");
-            assertThat(store.erase(selection, scope)).isEqualTo(2);
-        }));
+        var erasure = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(ignored -> {
+                    ownerScope.ofJob(owner);
+                    jdbc.execute("SET LOCAL enable_indexscan = off");
+                    jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                    assertThat(store.erase(selection, scope)).isEqualTo(2);
+                }),
+                Thread::startVirtualThread);
         expiry.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
         transactions.executeWithoutResult(ignored -> {

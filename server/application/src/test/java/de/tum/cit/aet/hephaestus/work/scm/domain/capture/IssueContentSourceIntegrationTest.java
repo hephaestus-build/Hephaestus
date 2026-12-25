@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
@@ -101,7 +102,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
-        repository.setNameWithOwner("example/repo");
+        repository.setNameWithOwner(Unique.name("example/repo"));
         repository.setHtmlUrl("https://example.com/repo");
         repository.setPushedAt(Instant.now());
         repositories.saveAndFlush(repository);

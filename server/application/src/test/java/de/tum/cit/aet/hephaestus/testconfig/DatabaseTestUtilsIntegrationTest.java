@@ -148,7 +148,8 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
             other.setAutoCommit(false);
             statement.execute(firstStatement);
 
-            CompletableFuture<Void> cleanup = CompletableFuture.runAsync(databaseTestUtils::cleanDatabase);
+            CompletableFuture<Void> cleanup =
+                    CompletableFuture.runAsync(databaseTestUtils::cleanDatabase, Thread::startVirtualThread);
             // PostgreSQL logs this refusal only for a lock request that does not queue. The line thus proves, on a
             // runner of any speed, that the cleanup reached the held table and did not wait for it.
             await().atMost(Duration.ofSeconds(20)).until(() -> cleanup.isDone() || refusals(heldTable) > refusedBefore);

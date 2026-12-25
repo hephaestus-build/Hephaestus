@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -118,9 +119,14 @@ class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrat
         var act = PersonActFixture.self(developerId);
         long id = Objects.requireNonNull(exports.requestExport(act).getId());
         await().atMost(Duration.ofSeconds(30))
-                .until(() -> exports.downloadPayload(id, act).isPresent());
+                .until(() -> !List.of("PENDING", "PROCESSING").contains(status(id, act)));
+        assertThat(status(id, act)).isEqualTo("READY");
         byte[] payload = exports.downloadPayload(id, act).orElseThrow();
         return new Download(id, mapper.readTree(new String(payload, StandardCharsets.UTF_8)));
+    }
+
+    private String status(long export, PersonAct act) {
+        return exports.status(export, act).orElseThrow().status();
     }
 
     private static List<JsonNode> piecesOf(JsonNode export, Feedback row) {

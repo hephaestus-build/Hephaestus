@@ -7,16 +7,19 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.project.adapter.ProjectTeamPersonDataCatalog;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -42,6 +46,9 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
     private ProjectTeamPersonDataCatalog catalog;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The stores of a team, and the account. */
     private PersonDataService personData;
 
     @Autowired
@@ -72,6 +79,10 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        personData = TestErasure.of(beans)
+                .only("project_team_member", "team_decision", "account")
+                .firstLook(Duration.ZERO)
+                .build();
         databaseTestUtils.cleanDatabase();
         student = account();
         classmate = account();
@@ -174,7 +185,7 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
     void shouldEraseTheSameThroughAnAccountErasure() {
         UUID mine = decide(course, student);
 
-        personData.eraseForAccount(student);
+        ErasureFixtures.eraseAccount(personData, student);
 
         assertThat(members(student)).isZero();
         assertThat(decision(mine)).containsEntry("decided_by", null).containsEntry("note", "We keep it");
@@ -275,7 +286,7 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
             stores().keySet().forEach(selections::remove);
             jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", selections.toString(), id);
         }
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         return id;
     }
 

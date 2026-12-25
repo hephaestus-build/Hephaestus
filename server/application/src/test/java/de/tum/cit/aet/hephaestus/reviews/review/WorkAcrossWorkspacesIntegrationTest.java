@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -32,13 +34,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,6 +52,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     private static final String UNKNOWN_WORK = "https://github.com/unknown/project/pull/1";
+
+    /** The seed of the tests that change neither workspace nor who is in it. */
+    static @Nullable TwoWorkspaces shared;
 
     @Autowired
     ReviewIntegrationData data;
@@ -86,7 +91,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
 
     // ReviewIntegrationData records no source custody, so no row is permitted unless a test says so; permit
     // same-workspace rows of the listed workspaces, as the other review-evidence tests do.
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization evidence;
 
     final Set<Long> permitted = ConcurrentHashMap.newKeySet();
@@ -124,10 +129,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
-    TwoWorkspaces twoWorkspaces(Membership.WorkspaceRole secondRole) {
+    /** The caller owns the first workspace and is a member of the second. */
+    TwoWorkspaces twoWorkspaces() {
         var first = data.scenario();
         var other = data.inAnotherWorkspace(first);
-        join(first.account(), other.workspace(), secondRole);
+        join(first.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
         Mirrored mirrored = lookup.mirror(first.workspace(), IdentityProviderType.GITHUB, true);
         ItemRef firstItem = lookup.register(first.workspace(), mirrored, true);
         ItemRef secondItem = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored, true);
@@ -138,8 +144,10 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         return new TwoWorkspaces(onFirst, onSecond, mirrored);
     }
 
-    TwoWorkspaces twoWorkspaces() {
-        return twoWorkspaces(Membership.WorkspaceRole.MEMBER);
+    TwoWorkspaces shared() {
+        TwoWorkspaces made = shared;
+        if (made == null) shared = made = twoWorkspaces();
+        return made;
     }
 
     Scenario onWork(Workspace workspace, Account account, Practice practice, ItemRef ref) {
@@ -263,10 +271,10 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    // Case: a member of two workspaces that both match.
+    // Case: a member of two workspaces that both match, one of them as its owner.
     @Test
-    void shouldListBothWorkspacesWhenTheCallerIsAMemberOfTwoThatBothMatch() {
-        var two = twoWorkspaces();
+    void shouldAnswerAsTheRoutesOfBothWorkspacesDoWhenBothMatch() {
+        var two = shared();
         permitted.add(two.first().workspace().getId());
         permitted.add(two.second().workspace().getId());
 
@@ -283,51 +291,47 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
             assertThat(entry.get("workspace").get("displayName").asString()).isNotBlank();
             assertEqualToTheWorkspaceRoutes(entry, two.token(), two.url());
         });
-    }
-
-    @Test
-    void shouldAnswerAsTheWorkspaceRoutesDoWhenTheCallerIsAnAdmin() {
-        var two = twoWorkspaces(Membership.WorkspaceRole.ADMIN);
-        permitted.add(two.first().workspace().getId());
-        permitted.add(two.second().workspace().getId());
-
-        var admin = entry(resolve(two.token(), two.url()), two.second().workspace());
-
-        assertThat(admin.get("context").get("canInspectReviewDetails").asBoolean())
+        assertThat(entry(answer, two.first().workspace())
+                        .get("context")
+                        .get("canInspectReviewDetails")
+                        .asBoolean())
+                .as("the caller is the owner there")
                 .isTrue();
-        assertEqualToTheWorkspaceRoutes(admin, two.token(), two.url());
+        assertThat(entry(answer, two.second().workspace())
+                        .get("context")
+                        .get("canInspectReviewDetails")
+                        .asBoolean())
+                .as("the caller is a member there")
+                .isFalse();
     }
 
-    // Case: one workspace suspended.
+    // Cases: one workspace suspended, and membership removed.
     @Test
-    void shouldLeaveOutASuspendedWorkspaceWhenTheCallerIsAMemberOfTwoThatBothMatch() {
+    void shouldLeaveOutAWorkspaceThatIsSuspendedOrThatTheCallerLeft() {
         var two = twoWorkspaces();
+        String first = two.first().workspace().getWorkspaceSlug();
+        String second = two.second().workspace().getWorkspaceSlug();
         var suspended = workspaces.findById(two.second().workspace().getId()).orElseThrow();
         suspended.suspend();
+        suspended = workspaces.saveAndFlush(suspended);
+        assertThat(slugs(resolve(two.token(), two.url()))).as("suspended").containsExactly(first);
+
+        suspended.resume();
         workspaces.saveAndFlush(suspended);
+        assertThat(slugs(resolve(two.token(), two.url()))).containsExactlyInAnyOrder(first, second);
 
-        assertThat(slugs(resolve(two.token(), two.url())))
-                .containsExactly(two.first().workspace().getWorkspaceSlug());
-    }
-
-    // Case: membership removed.
-    @Test
-    void shouldLeaveOutAWorkspaceWhenTheCallerLeftIt() {
-        var two = twoWorkspaces();
         var membership = memberships
                 .findByWorkspace_IdAndId_AccountId(two.second().workspace().getId(), two.accountId())
                 .orElseThrow();
         membership.departByProvider(Instant.now());
         memberships.saveAndFlush(membership);
-
-        assertThat(slugs(resolve(two.token(), two.url())))
-                .containsExactly(two.first().workspace().getWorkspaceSlug());
+        assertThat(slugs(resolve(two.token(), two.url()))).as("left").containsExactly(first);
     }
 
     // Case: another account's workspace, which knows the same work.
     @Test
     void shouldNeverListAWorkspaceOfAnotherAccount() {
-        var two = twoWorkspaces();
+        var two = shared();
         var third = data.scenario();
         lookup.monitorToo(third.workspace(), IdentityProviderType.GITHUB, two.mirrored(), true);
 
@@ -345,9 +349,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     // Case: the caller's own personal space, which knows the work too.
     @Test
     void shouldNeverListAPersonalSpace() {
-        var two = twoWorkspaces();
-        // A personal slug is 16 characters of lowercase base32.
-        String slug = "me--aaaaaaaaaaaaaaaa";
+        var two = shared();
+        String slug = Unique.personalSlug();
         long space = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO workspace (slug, display_name, account_login, account_type, status, kind,"
                         + " personal_account_id) VALUES (?, 'Personal space', ?, 'USER', 'ACTIVE', 'PERSONAL', ?)"
@@ -373,7 +376,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     // Case: no match.
     @Test
     void shouldAnswerAnEmptyListWhenNoWorkspaceKnowsTheWork() {
-        var two = twoWorkspaces();
+        var two = shared();
 
         var answer = resolve(two.token(), UNKNOWN_WORK);
 
@@ -385,7 +388,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     // Case: a provider type that is not GitHub or GitLab.
     @Test
     void shouldLeaveOutAWorkspaceWhoseOnlyConnectionIsNotGitHubOrGitLab() {
-        var two = twoWorkspaces();
+        var two = shared();
         var docs = data.inAnotherWorkspace(two.first());
         join(two.first().account(), docs.workspace(), Membership.WorkspaceRole.MEMBER);
         lookup.connectOutline(docs.workspace());
@@ -400,7 +403,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     // Case: withheld feedback. The caller asked for both reviews, so both traces exist; only one may carry words.
     @Test
     void shouldKeepWithheldWordsOutOfTheTrace() {
-        var two = twoWorkspaces();
+        var two = shared();
         permitted.add(two.first().workspace().getId());
 
         var answer = resolve(two.token(), two.url());
@@ -417,7 +420,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     // Case: the review status of one workspace cannot be read.
     @Test
     void shouldKeepTheWorkAndSayThatTheReviewStatusIsUnavailableWhenTheTraceFails() {
-        var two = twoWorkspaces();
+        var two = shared();
         Mockito.doThrow(new IllegalStateException("The evidence store is unavailable"))
                 .when(evidence)
                 .permitsAll(
@@ -454,7 +457,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnAddressThatIsNotHttps() {
-        var two = twoWorkspaces();
+        var two = shared();
         for (String url : List.of("/relative", "http://github.com/o/p/pull/1", "https://user@github.com/o/p/pull/1"))
             http.get()
                     .uri(b -> b.path("/user/work").queryParam("url", url).build())
@@ -465,31 +468,12 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                     .expectBody(Void.class);
     }
 
-    // Query count: a workspace that does not know the work costs only its own lookup.
-    @Test
-    void shouldCostASmallConstantForEachWorkspaceThatDoesNotKnowTheWork() {
-        var one = data.scenario();
-        lookup.mirror(one.workspace(), IdentityProviderType.GITHUB, true);
-        String token = ReviewIntegrationData.memberToken(one);
-        int withOne = cost(token, "/user/work", "url", UNKNOWN_WORK);
-        for (int i = 0; i < 2; i++) {
-            var other = data.scenario();
-            lookup.mirror(other.workspace(), IdentityProviderType.GITHUB, true);
-            join(one.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
-        }
-
-        int withThree = cost(token, "/user/work", "url", UNKNOWN_WORK);
-
-        // Two more workspaces, at one to six statements each.
-        assertThat(withThree - withOne).isBetween(2, 12);
-    }
-
     /**
      * Each workspace that knows the work costs about what its review context and the own trace cost on its own routes,
-     * which is what the answer carries for it.
+     * which is what the answer carries for it. A workspace that does not know the work costs only its own lookup.
      */
     @Test
-    void shouldCostOneContextAndOneTraceForEachWorkspaceThatKnowsTheWork() {
+    void shouldCostEachWorkspaceItsLookupAndOneContextAndOneTraceWhereItKnowsTheWork() {
         var one = data.scenario();
         var mirrored = lookup.mirror(one.workspace(), IdentityProviderType.GITHUB, true);
         var onWork = onWork(
@@ -510,10 +494,15 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 .get("review")
                 .get("id")
                 .asString();
+        // Each cost that a bound below rests on is of a route's second request: a first one may read more.
+        route(token, slug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
+        resolve(token, url);
         int reviewContext = cost(token, base + "/practices/review-context", "url", url);
         int ownTrace = cost(token, base + "/practices/items/" + itemId + "/reviews", "size", "1")
                 + cost(token, base + "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
         int withOne = cost(token, "/user/work", "url", url);
+
+        int unknownWithOne = cost(token, "/user/work", "url", UNKNOWN_WORK);
 
         // The account's memberships and their connections are read once, whatever the number of workspaces.
         assertThat(withOne).isLessThanOrEqualTo(reviewContext + ownTrace + 5);
@@ -528,33 +517,33 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                     Instant.now().minusSeconds(60));
             permitted.add(other.workspace().getId());
         }
+        assertThat(slugs(resolve(token, url))).hasSize(3);
         int withThree = cost(token, "/user/work", "url", url);
 
-        assertThat(slugs(resolve(token, url))).hasSize(3);
         assertThat(withThree - withOne).isLessThanOrEqualTo(2 * (reviewContext + ownTrace));
+        // Two more workspaces that do not know the work, at one to six statements each.
+        assertThat(cost(token, "/user/work", "url", UNKNOWN_WORK) - unknownWithOne)
+                .as("the lookups of the two other workspaces")
+                .isBetween(2, 12);
     }
 
-    /** The statements of one request, after a first one has loaded what later requests reuse. */
+    /** The statements of one request. */
     int cost(String token, String path, String... query) {
-        int statements = 0;
-        for (int attempt = 0; attempt < 2; attempt++) {
-            statements = trace.measure(
-                            http,
-                            client -> client.get()
-                                    .uri(b -> {
-                                        b.path(path);
-                                        for (int i = 0; i < query.length; i += 2) b.queryParam(query[i], query[i + 1]);
-                                        return b.build();
-                                    })
-                                    .headers(h -> h.setBearerAuth(token))
-                                    .exchange()
-                                    .expectStatus()
-                                    .isOk()
-                                    .expectBody(Void.class)
-                                    .returnResult())
-                    .sql()
-                    .size();
-        }
-        return statements;
+        return trace.measure(
+                        http,
+                        client -> client.get()
+                                .uri(b -> {
+                                    b.path(path);
+                                    for (int i = 0; i < query.length; i += 2) b.queryParam(query[i], query[i + 1]);
+                                    return b.build();
+                                })
+                                .headers(h -> h.setBearerAuth(token))
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody(Void.class)
+                                .returnResult())
+                .sql()
+                .size();
     }
 }

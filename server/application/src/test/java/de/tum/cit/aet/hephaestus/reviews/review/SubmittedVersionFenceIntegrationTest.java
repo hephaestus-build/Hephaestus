@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -22,13 +22,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -63,6 +62,9 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     private JdbcClient jdbc;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     private Scenario course;
@@ -74,7 +76,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         course = data.scenario();
         workspace = Objects.requireNonNull(course.workspace().getId());
         developer = Objects.requireNonNull(course.account().getId());
@@ -137,26 +138,14 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     void shouldMakeAWithdrawalWaitForAWriteThatHoldsTheVersion() throws Exception {
         UUID version = version(1);
         UUID review = submitted(version).review().getId();
-        var held = new CountDownLatch(1);
-        var commit = new CountDownLatch(1);
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var write = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                assertThat(guard.holdsEndedVersion(workspace, review)).isFalse();
-                held.countDown();
-                await(commit);
-            }));
-            try {
-                assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-                var withdrawal = executor.submit(() -> end(version));
-                assertThatThrownBy(() -> withdrawal.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-                commit.countDown();
-                write.get(10, TimeUnit.SECONDS);
-                withdrawal.get(10, TimeUnit.SECONDS);
-            } finally {
-                commit.countDown();
-            }
-        }
+        var write = HeldTransaction.holdIn(
+                transactions,
+                jdbcTemplate,
+                () -> assertThat(guard.holdsEndedVersion(workspace, review)).isFalse());
+        var withdrawal = CompletableFuture.runAsync(() -> end(version), Thread::startVirtualThread);
+        write.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
+        withdrawal.get(10, TimeUnit.SECONDS);
 
         assertThat(ended(review)).isTrue();
     }
@@ -165,26 +154,12 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     void shouldMakeAWriteWaitForAnUncommittedWithdrawalAndSeeIt() throws Exception {
         UUID version = version(1);
         UUID review = submitted(version).review().getId();
-        var withdrawn = new CountDownLatch(1);
-        var commit = new CountDownLatch(1);
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var withdrawal = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                end(version);
-                withdrawn.countDown();
-                await(commit);
-            }));
-            try {
-                assertThat(withdrawn.await(10, TimeUnit.SECONDS)).isTrue();
-                var write = executor.submit(() -> ended(review));
-                assertThatThrownBy(() -> write.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-                commit.countDown();
-                withdrawal.get(10, TimeUnit.SECONDS);
-                assertThat(write.get(10, TimeUnit.SECONDS)).isTrue();
-            } finally {
-                commit.countDown();
-            }
-        }
+        var withdrawal = HeldTransaction.holdIn(transactions, jdbcTemplate, () -> end(version));
+        var write = CompletableFuture.supplyAsync(() -> ended(review), Thread::startVirtualThread);
+        withdrawal.commitAfter(write, () -> assertThat(write).isNotDone());
+
+        assertThat(write.get(10, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
@@ -384,14 +359,5 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                 .param("review", review)
                 .query(Long.class)
                 .single();
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("The latch stayed closed");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -5,10 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -23,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepository
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -66,6 +71,9 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
@@ -83,19 +91,25 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private Repository testRepository;
     private IdentityProvider gitProvider;
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
     }
 
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
+    }
+
     private void setupTestData() {
-        // Create GitHub provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization matching fixture data
         Organization org = new Organization();
@@ -126,19 +140,14 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
-    }
-
-    @Test
-    void shouldReturnCorrectEventType() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.label");
+        workspaceId = Objects.requireNonNull(workspaceRepository.save(workspace).getId());
     }
 
     @Test
@@ -251,7 +260,8 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // No labels should be created
-            assertThat(labelRepository.count()).isZero();
+            assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
+                    .isEmpty();
         }
 
         @Test
@@ -326,7 +336,8 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
                     .isPresent();
-            assertThat(labelRepository.count()).isEqualTo(1);
+            assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
+                    .hasSize(1);
         }
 
         @Test

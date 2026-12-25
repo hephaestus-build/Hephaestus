@@ -23,19 +23,17 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,7 +70,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     private JdbcClient jdbc;
 
     @Autowired
-    private EntityManagerFactory entityManagerFactory;
+    private SqlRequestTrace requests;
 
     @Autowired
     private WebTestClient http;
@@ -98,7 +96,6 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scm = data.scenario();
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
@@ -338,7 +335,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAndCountATeamReviewsResultsAndProblemsOnlyForTeamMembers() {
+    void shouldListAndCountATeamReviewsResultsAndProblemsOnlyForMembersOfAStandingTeam() {
         assertThat(body("/practices/reviews/results?size=100"))
                 .contains(shown.getId().toString())
                 .doesNotContain(ofTeam.getId().toString());
@@ -354,36 +351,8 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 .contains(teamProblem.getId().toString());
         for (var list : List.of("/practices/reviews/results?", "/practices/reviews/problems?openOnly=false&"))
             total(list + "reviewId=" + ofTeam.getReviewId(), 1);
-    }
 
-    /**
-     * The guard answers once per read with every team the reader may read, so a read costs as many statements in a
-     * workspace with one team as in one with many: no question per team or per row.
-     */
-    @Test
-    void shouldReadTheReadableTeamsOncePerRequestWhateverTheNumberOfTeams() {
-        rows.join(ws, team, developer);
-        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean enabled = statistics.isStatisticsEnabled();
-        statistics.setStatisticsEnabled(true);
-        try {
-            var counts = new ArrayList<Long>();
-            for (int more : List.of(0, 5)) {
-                for (int i = 0; i < more; i++)
-                    rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
-                long before = statistics.getPrepareStatementCount();
-                total("/practices/reviews/results?reviewId=" + ofTeam.getReviewId() + "&", 1);
-                counts.add(statistics.getPrepareStatementCount() - before);
-            }
-            assertThat(counts.getFirst()).as("statements of one read").isPositive();
-            assertThat(counts.getLast()).isEqualTo(counts.getFirst());
-        } finally {
-            statistics.setStatisticsEnabled(enabled);
-        }
-    }
-
-    @Test
-    void shouldListAndCountNoResultOrProblemOfARemovedTeamsReview() {
+        // The reader still belongs to the team when it is removed.
         removeTeam();
         assertThat(body("/practices/reviews/results?size=100"))
                 .contains(shown.getId().toString())
@@ -397,8 +366,37 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * The guard answers once per read with every team the reader may read, so a read costs as many statements in a
+     * workspace with one team as in one with many: no question per team or per row.
+     */
     @Test
-    void shouldShowATeamReviewsResultProblemAndMarksByIdOnlyToTeamMembers() {
+    void shouldReadTheReadableTeamsOncePerRequestWhateverTheNumberOfTeams() {
+        rows.join(ws, team, developer);
+        long withOneTeam = statementsOfOneRead();
+        for (int i = 0; i < 5; i++)
+            rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
+        assertThat(withOneTeam).as("statements of one read").isPositive();
+        assertThat(statementsOfOneRead()).isEqualTo(withOneTeam);
+    }
+
+    private long statementsOfOneRead() {
+        return requests.measure(
+                        http,
+                        client -> client.get()
+                                .uri(root() + "/practices/reviews/results?reviewId=" + ofTeam.getReviewId())
+                                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody()
+                                .jsonPath("$.totalElements")
+                                .isEqualTo(1))
+                .statements();
+    }
+
+    @Test
+    void shouldShowATeamReviewsResultProblemAndMarksByIdOnlyToMembersOfAStandingTeam() {
         var mark = data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
         readsAsUnknown("/practices/reviews/results/%s", ofTeam.getId());
         readsAsUnknown("/practices/reviews/results/%s/marks", ofTeam.getId());
@@ -426,10 +424,9 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         readsAsUnknown("/practices/reviews/results/%s/marks", ofTeam.getId());
         readsAsUnknown("/practices/reviews/problems/%s", teamProblem.getId());
         total("/practices/reviews/results?reviewId=" + ofTeam.getReviewId(), 0);
-    }
 
-    @Test
-    void shouldAnswerAResultOrProblemOfARemovedTeamsReviewByIdAsUnknown() {
+        // The reader still belongs to the team when it is removed.
+        rows.join(ws, team, developer);
         removeTeam();
         readsAsUnknown("/practices/reviews/results/%s", ofTeam.getId());
         readsAsUnknown("/practices/reviews/results/%s/marks", ofTeam.getId());
@@ -465,7 +462,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowATeamReviewInALineageOnlyToTeamMembers() {
+    void shouldShowATeamReviewInALineageOnlyToMembersOfAStandingTeam() {
         var lineage = "/practices/reviews/lineage?kind=";
         for (var root : List.of(
                 "REVIEW&reviewId=" + ofTeam.getReviewId(),
@@ -483,12 +480,9 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
             assertThat(body(lineage + root)).contains(ofTeam.getReviewId().toString());
         assertThat(body(lineage + "ITEM&itemId=" + teamWork.item().getId()))
                 .contains(ofTeam.getReviewId().toString());
-    }
 
-    @Test
-    void shouldShowNoReviewOfARemovedTeamInALineage() {
+        // The reader still belongs to the team when it is removed.
         removeTeam();
-        var lineage = "/practices/reviews/lineage?kind=";
         get(lineage + "REVIEW&reviewId=" + ofTeam.getReviewId())
                 .expectStatus()
                 .isNotFound()

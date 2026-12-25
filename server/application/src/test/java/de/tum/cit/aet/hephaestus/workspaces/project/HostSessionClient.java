@@ -1,20 +1,34 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSessionDTO;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * What an editor host and the member who pairs it do over real HTTP: the pairing request, the member's session cookie
@@ -34,6 +48,30 @@ public final class HostSessionClient {
     public HostSessionClient(WebTestClient http, String cookieName) {
         this.http = http;
         this.cookieName = cookieName;
+    }
+
+    /**
+     * Turns the rate limits on for the running test, with a budget of two for each of {@code limits}, such as {@code
+     * host-pairing}. Every test calls from this machine, so its address has a budget for each test.
+     */
+    public static void limitRequests(ApplicationContext application, String... limits) {
+        var set = new HashMap<String, Object>(Map.of("hephaestus.auth.rate-limit.enabled", true));
+        for (String limit : limits) set.put("hephaestus.auth.rate-limit." + limit + ".capacity", 2);
+        var sources = new ArrayList<ConfigurationPropertySource>(List.of(new MapConfigurationPropertySource(set)));
+        ConfigurationPropertySources.get(application.getEnvironment()).forEach(sources::add);
+        var properties = new Binder(sources, new PropertySourcesPlaceholdersResolver(application.getEnvironment()))
+                .bind("hephaestus.auth.rate-limit", AuthRateLimitProperties.class)
+                .get();
+        var buckets = application.getBean(BucketResolver.class);
+        String test = "#" + UUID.randomUUID();
+        OwnDoubles.use(
+                application.getBean(AuthRateLimitFilter.class),
+                new AuthRateLimitFilter(
+                        properties,
+                        (key, budget) -> buckets.resolve(key.contains(":ip:") ? key + test : key, budget),
+                        application.getBean(RequestRoutes.class),
+                        application.getBean(ObjectMapper.class),
+                        application.getBean(AuthMetrics.class)));
     }
 
     /** A member's session cookie value, through the dev sign-in. */

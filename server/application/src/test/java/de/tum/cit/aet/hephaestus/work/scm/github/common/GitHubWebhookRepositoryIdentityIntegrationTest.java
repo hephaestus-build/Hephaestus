@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -56,10 +57,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         nativeId = 100_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) % 900_000_000L;
         owner = "s-" + UUID.randomUUID();
         // The migration's seed row does not survive a class that cleans the database before this one.
-        github = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        github = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         gitlab = providers.save(new IdentityProvider(
                 IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".gitlab.example.test"));
         var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(

@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -45,7 +46,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -64,12 +64,6 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     /** Every surface, as the app reads the thread list. */
     private static final List<String> EVERY_SURFACE =
             Stream.of(ConversationEntry.Surface.values()).map(Enum::name).toList();
-
-    @BeforeEach
-    void clearOtherTestsRuns() {
-        // Turn capacity is global, including committed runs from other test classes.
-        databaseTestUtils.cleanDatabase();
-    }
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -108,6 +102,9 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     private ConversationTurnRepository turnRepository;
 
     @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -130,9 +127,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     private long account(String name, Account.Status status, IdentityProviderType type, String serverUrl, String team) {
         var account = AccountFixtures.withStatus(name, status);
         account = accounts.save(account);
-        var provider = providers
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> providers.save(new IdentityProvider(type, serverUrl)));
+        var provider = IdentityProviderFixtures.provider(providers, type, serverUrl);
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -393,9 +388,9 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 ask(shared, kept, ConversationTurn.Surface.APP, "Asked in the app", null);
         ConversationTurnService.Submission inSlack =
                 ask(shared, absorbed, ConversationTurn.Surface.SLACK, "Asked in a Slack DM", "17.01");
-        ConversationTurn appAttempt = start(inApp.turn().getId());
+        ConversationTurn appAttempt = claims.claim(inApp.turn());
         UUID slackTurn = inSlack.turn().getId();
-        ConversationTurn slackClaim = start(slackTurn);
+        ConversationTurn slackClaim = claims.claim(inSlack.turn());
         int slackAttempt = slackClaim.getAttempt();
         UUID slackLease = Objects.requireNonNull(slackClaim.getRunId());
         turnRepository.flush();
@@ -418,12 +413,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .as("the question stays")
                 .containsEntry("conversation_id", kept.getId())
                 .containsEntry("kept", true);
-        assertThatThrownBy(() -> turns.updatePartial(
-                        shared.getId(),
-                        slackTurn,
-                        slackAttempt,
-                        slackLease,
-                        ConversationPartialUpdates.whole(JsonNodeFactory.instance.objectNode())))
+        assertThatThrownBy(() -> updatePartial(shared, slackTurn, slackAttempt, slackLease))
                 .as("the host of the absorbed attempt lost its lease")
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThatThrownBy(() -> turns.end(
@@ -471,7 +461,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 next.getAttempt(),
                 next.getRunId(),
                 new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
-        assertThat(claims.claim(keptQuestion.turn()).getId())
+        assertThat(claims.claimNextOf(kept).orElseThrow().getId())
                 .isEqualTo(firstSubmitted.turn().getId());
     }
 
@@ -494,12 +484,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(claims.claim(keptQuestion.turn()).getId())
                 .isEqualTo(keptQuestion.turn().getId());
-        assertThatThrownBy(() -> turns.updatePartial(
-                        shared.getId(),
-                        holder.getId(),
-                        epoch,
-                        run,
-                        ConversationPartialUpdates.whole(JsonNodeFactory.instance.objectNode())))
+        assertThatThrownBy(() -> updatePartial(shared, holder.getId(), epoch, run))
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM conversation_turn WHERE id = ?", String.class, holder.getId()))
@@ -555,13 +540,15 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 accountId);
     }
 
-    /** Claims turns until this one starts. A turn of another test that starts first rolls back with this test. */
-    private ConversationTurn start(UUID turnId) {
-        while (true) {
-            ConversationTurn claimed = claims.claimNext().orElseThrow();
-            if (claimed.getId().equals(turnId)) {
-                return claimed;
-            }
+    /** Sends a partial answer. It waits for an erasure of another test, which drops the frame unread. */
+    private void updatePartial(Workspace workspace, UUID turn, int attempt, UUID lease) {
+        try (var _ = copies.capture()) {
+            turns.updatePartial(
+                    workspace.getId(),
+                    turn,
+                    attempt,
+                    lease,
+                    ConversationPartialUpdates.whole(JsonNodeFactory.instance.objectNode()));
         }
     }
 }

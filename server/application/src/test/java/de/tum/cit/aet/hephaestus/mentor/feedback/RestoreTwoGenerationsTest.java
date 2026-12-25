@@ -134,10 +134,10 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
             await(lockedFeedback);
         });
 
-        var check = CompletableFuture.runAsync(settle);
+        var check = CompletableFuture.runAsync(settle, Thread::startVirtualThread);
         await(lockedAction);
-        var request = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
+        var request = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     var feedbackRow = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
                             .orElseThrow();
                     lockedFeedback.countDown();
@@ -146,7 +146,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
                             .isInstanceOf(ResponseStatusException.class)
                             .hasMessageContaining("must settle first");
                     status.setRollbackOnly();
-                }));
+                }),
+                Thread::startVirtualThread);
 
         CompletableFuture.allOf(check, request).get(10, TimeUnit.SECONDS);
         assertThat(action(id)).containsEntry("state", "DONE");

@@ -15,32 +15,28 @@ import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSessionDTO;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * The host routes of a team project spend a budget of the session's account (ADR 0175): previews and submissions their
  * own, review requests the one that the account's review requests from the app spend too, and the reads of a review
- * their own. The test profile turns the limits off; this context turns them on with a budget of two.
+ * their own. The test profile turns the limits off; these tests turn them on for themselves, with a budget of two.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.auth.dev-login-enabled=true",
-            "hephaestus.auth.rate-limit.enabled=true",
-            "hephaestus.auth.rate-limit.host-submission.capacity=2",
-            "hephaestus.auth.rate-limit.review-request.capacity=2",
-            "hephaestus.auth.rate-limit.host-review-read.capacity=2"
-        })
 class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
+
+    @Autowired
+    private ApplicationContext application;
 
     @Autowired
     private WebTestClient http;
@@ -56,6 +52,11 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
+
+    @BeforeEach
+    void limitRequests() {
+        HostSessionClient.limitRequests(application, "host-submission", "review-request", "host-review-read");
+    }
 
     @Test
     void shouldLimitPreviewsAndSubmissionsOfOneAccountAndLetThePluginReadWhenToRetry() {

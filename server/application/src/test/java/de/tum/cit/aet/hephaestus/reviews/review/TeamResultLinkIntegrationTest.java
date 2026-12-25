@@ -57,7 +57,6 @@ class TeamResultLinkIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
         student = account();
@@ -122,6 +121,7 @@ class TeamResultLinkIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> teamResults.link(elsewhere, team, List.of(result)));
 
         assertThat(count()).isZero();
+        assertThat(links(result)).isNull();
     }
 
     private UUID teamResult(UUID audienceTeam, long itemId, UUID itemVersion, @Nullable Long person) {
@@ -140,8 +140,13 @@ class TeamResultLinkIntegrationTest extends BaseIntegrationTest {
                 .orElse(null);
     }
 
+    /** The links in the course, and the links of its team that name another workspace. */
     private long count() {
-        return Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM team_result", Long.class));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM team_result WHERE workspace_id = ? OR team_id = ?",
+                Long.class,
+                course.getId(),
+                team));
     }
 
     private long account() {

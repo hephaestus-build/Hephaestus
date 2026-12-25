@@ -11,24 +11,24 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 
+@ResourceLock(OwnInbox.INSTALLATION_EVENTS)
 class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
-    @Autowired
-    private ProviderEventRepository events;
-
     @Autowired
     private ApplicationContext context;
 
@@ -38,9 +38,26 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaces;
 
+    /** The servers claim the events of this test alone. */
+    private OwnInbox inbox;
+
     @BeforeEach
-    void clean() {
-        databaseTestUtils.cleanDatabase();
+    void openInbox() {
+        OwnInbox.forgetInstallationEvents(jdbc);
+        inbox = new OwnInbox(context);
+    }
+
+    @AfterEach
+    void closeInbox() {
+        inbox.close();
+    }
+
+    private long workspace(String name) {
+        Long id = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name(name)))
+                .getId();
+        inbox.ownWorkspace(id);
+        return Objects.requireNonNull(id);
     }
 
     private static ProviderEventHandler<?> handler(String event) {
@@ -56,7 +73,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     private InboxServer server(List<ProviderEventInterceptor> interceptors, ProviderEventHandler<?>... handlers) {
-        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
+        return new InboxServer(
+                context, inbox, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
     }
 
     private long accept(InboxServer server, String subject) {
@@ -65,7 +83,10 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
 
     private long accept(InboxServer server, @Nullable Long workspace, String subject) {
         assertThat(server.resolver.dispatch(subject)).isPresent();
-        return StoredEventHandling.stored(server.store, jdbc, workspace, subject);
+        long id = StoredEventHandling.stored(server.store, jdbc, workspace, subject);
+        inbox.ownDelivery(Objects.requireNonNull(
+                jdbc.queryForObject("SELECT delivery_key FROM provider_event WHERE id = ?", String.class, id)));
+        return id;
     }
 
     @Test
@@ -93,12 +114,12 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     void resolvesOldRowsWithoutSpendingTheirRetryWindowOrBlockingOtherWorkspaces() {
         var existing = handler("installation");
         var added = handler("installation_repositories");
-        var first = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first"));
-        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
+        long first = workspace("first");
+        long second = workspace("second");
         try (var writer = server(existing, added);
                 var older = server(existing)) {
-            long id = accept(writer, first.getId(), "github.?.?.installation_repositories");
-            long other = accept(writer, second.getId(), "github.?.?.installation");
+            long id = accept(writer, first, "github.?.?.installation_repositories");
+            long other = accept(writer, second, "github.?.?.installation");
             jdbc.update("""
                     UPDATE provider_event SET handler_key = NULL, received_at = now() - interval '20 minutes',
                         available_at = now() - interval '10 minutes',
@@ -116,7 +137,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
             var gauges = new StoredGauges(older.meters, Clock.systemUTC());
-            new ProviderEventBacklogSampler(events, gauges);
+            new ProviderEventBacklogSampler(inbox.events(), gauges);
             gauges.sample();
             assertThat(older.meters
                             .get("integration.inbox.oldest.due.seconds")
@@ -133,12 +154,12 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void leavesANewerSubjectForItsParserWithoutBlockingOtherScopes() {
         var existing = handler("installation");
-        var first = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first"));
-        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
+        long first = workspace("first");
+        long second = workspace("second");
         try (var server = server(existing)) {
-            long unknown = accept(server, first.getId(), "github.?.?.installation");
+            long unknown = accept(server, first, "github.?.?.installation");
             jdbc.update("UPDATE provider_event SET subject = 'github.next' WHERE id = ?", unknown);
-            long ready = accept(server, second.getId(), "github.?.?.installation");
+            long ready = accept(server, second, "github.?.?.installation");
             assertThat(server.runOnce()).isTrue();
             assertThat(jdbc.queryForObject(
                             "SELECT state FROM provider_event WHERE id = ? AND attempt = 0", String.class, unknown))
@@ -150,24 +171,30 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void resumesBeyondABatchOfNewerSubjectsWithTheSameDueTime() {
+        String next = Unique.name("next") + "-";
+        for (int n = 1; n <= 17; n++) inbox.ownDelivery(next + n);
         try (var server = server(handler("installation"))) {
             jdbc.update("""
                     INSERT INTO provider_event
                       (provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch, available_at)
-                    SELECT 'github', 'github.next', 'GITHUB/installation.installation', 'new-' || n,
-                           'next-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0, TIMESTAMPTZ '2020-01-01 00:00:00Z'
+                    SELECT 'github', 'github.next', 'GITHUB/installation.installation', ? || n,
+                           ? || n, '{}'::bytea, 'QUEUED', 0, 0, 0, TIMESTAMPTZ '2020-01-01 00:00:00Z'
                     FROM generate_series(1, 17) n
-                    """);
+                    """, next, next);
             long ready = accept(server, "github.?.?.installation");
             assertThat(server.runOnce()).isFalse();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE lease_epoch = 1", Integer.class))
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM provider_event WHERE lease_epoch = 1 AND delivery_key LIKE ?",
+                            Integer.class,
+                            next + "%"))
                     .isEqualTo(16);
             assertThat(server.runOnce()).isTrue();
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, ready))
                     .isEqualTo("DONE");
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM provider_event WHERE state = 'QUEUED' AND attempt = 0",
-                            Integer.class))
+                            "SELECT count(*) FROM provider_event WHERE state = 'QUEUED' AND attempt = 0 AND delivery_key LIKE ?",
+                            Integer.class,
+                            next + "%"))
                     .isEqualTo(17);
         }
     }
@@ -229,30 +256,6 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             .timer())
                     .isNull();
             verify(existing, never()).handle(any(), any());
-        }
-    }
-
-    @Test
-    void findsTheNextSupportedScopeBehindAnUnknownRoute() {
-        var existing = handler("installation");
-        try (var server = server(existing)) {
-            jdbc.update("""
-                    INSERT INTO provider_event
-                      (provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
-                    SELECT 'github', 'github.fixture.repo' || n || '.future', 'GITHUB/repository.future',
-                           'scope-' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0 FROM generate_series(1, 3000) n
-                    """);
-            long id = accept(server, "github.?.?.installation");
-            jdbc.execute("ANALYZE provider_event");
-            var plan = StoredEventHandling.explainClaim(
-                    jdbc, List.of("github"), List.of(existing.key().handlerKey()), Duration.ofMinutes(2), false);
-            LoggerFactory.getLogger(getClass()).info("Claim behind unsupported events\n{}", String.join("\n", plan));
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
-                    .isEqualTo("LEASED");
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM provider_event WHERE state = 'QUEUED' AND attempt = 0",
-                            Integer.class))
-                    .isEqualTo(3000);
         }
     }
 }

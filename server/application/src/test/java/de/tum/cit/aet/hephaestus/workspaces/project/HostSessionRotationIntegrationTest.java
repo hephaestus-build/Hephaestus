@@ -33,7 +33,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -41,7 +40,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * secret answers an access token only, a 30 day idle and a 90 day absolute lifetime, and the doors that refuse another kind's secret. Case table
  * section C. The two other kinds keep their behavior ({@code ClientSessionIntegrationTest}).
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class HostSessionRotationIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
@@ -294,7 +292,8 @@ class HostSessionRotationIntegrationTest extends RealAuthIntegrationTest {
     // C9: a blocked account ends the session, so it cannot refresh; a member of no team still can
     @Test
     void shouldRefuseTheRefreshOfABlockedAccountAndAllowOneWithoutAnyTeam() {
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_team_member", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, member))
                 .isZero();
         HostSessionRefreshDTO moved = refreshed(first.refreshToken());
         long admin = McpAuthorizationFlow.accountId(host.signIn("host-admin"));
@@ -376,6 +375,7 @@ class HostSessionRotationIntegrationTest extends RealAuthIntegrationTest {
         return Objects.requireNonNull(tokens.refreshToken(), "a rotation answers a new secret");
     }
 
+    /** Of the whole server: no other class sends the previous secret of an editor host. */
     private double graceHits() {
         var counter = meters.find("auth.client_session.rotation_grace")
                 .tag("client_kind", "FIGMA_PLUGIN")

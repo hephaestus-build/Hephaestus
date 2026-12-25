@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.project.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -35,7 +36,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -46,7 +46,6 @@ import tools.jackson.databind.JsonNode;
  * with its review setup and its open items, and nothing about the team's people or work. {@code set_team_review_setup}
  * and {@code remove_team_review_setup} change the setup as the web route does, with the same audit row.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String TOOL = "list_team_projects";
@@ -88,11 +87,10 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     private Scenario course;
     private long accountId;
     private String cookie;
-    private String accessToken;
     private String writeToken;
 
     @BeforeEach
-    void connectAnAdminClient() {
+    void connectAnAdminsClientThatMayWrite() {
         course = data.scenario();
         teamMentor(course, true);
         flow = new McpAuthorizationFlow(webTestClient, cookieName);
@@ -103,8 +101,6 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         membership.setId(new Membership.Id(workspace(course), accountId));
         membership.setRole(Membership.WorkspaceRole.ADMIN);
         memberships.save(membership);
-        accessToken =
-                flow.connect(cookie, course.workspace().getWorkspaceSlug()).accessToken();
         writeToken = flow.connect(cookie, course.workspace().getWorkspaceSlug(), "practices:read practices:write")
                 .accessToken();
     }
@@ -164,7 +160,10 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(webSetup(web, offered).propertyNames()).containsExactlyInAnyOrder("setupId", "practiceSlugs");
         assertThat(webSetup(web, offered).path("practiceSlugs").size()).isEqualTo(2);
         assertThat(webSetup(web, bare).isMissingNode()).isTrue();
-        assertThat(row(bare).path("reviewSetup").isNull()).isTrue();
+        JsonNode bareRow = row(bare);
+        assertThat(bareRow.path("reviewSetup").isNull()).isTrue();
+        assertThat(bareRow.path("items").isEmpty()).isTrue();
+        assertThat(bareRow.path("moreItems").asBoolean(true)).isFalse();
     }
 
     private static JsonNode webSetup(JsonNode web, UUID team) {
@@ -193,18 +192,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldGiveNoReviewSetupToATeamThatIsOfferedNone() {
-        UUID team = team(course, "Saucers");
-
-        JsonNode row = row(team);
-
-        assertThat(row.path("reviewSetup").isNull()).isTrue();
-        assertThat(row.path("items").isEmpty()).isTrue();
-        assertThat(row.path("moreItems").asBoolean(true)).isFalse();
-    }
-
-    @Test
-    void shouldGiveEachTeamTheTimeOfItsNewestSubmissionOfAnOpenItem() {
+    void shouldGiveEachTeamTheTimeOfItsNewestSubmissionOfAnOpenItemAndNoneBeforeTheFirst() {
         UUID team = team(course, "Mugs");
         member(course, team);
         long first = teamItem(course, team);
@@ -221,21 +209,15 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         UUID other = team(course, "Bowls");
         member(course, other);
         version(course, teamItem(course, other), 1, "2026-12-04T00:00:00Z");
+        UUID waiting = team(course, "Jugs");
+        item(course, waiting);
 
         assertThat(row(team).path("newestSubmittedAt").asString()).isEqualTo("2026-12-03T10:15:30Z");
         assertThat(row(other).path("newestSubmittedAt").asString()).isEqualTo("2026-12-04T00:00:00Z");
-    }
-
-    @Test
-    void shouldGiveNoSubmissionTimeToATeamWhoseItemsHaveNoVersionYet() {
-        UUID team = team(course, "Jugs");
-        item(course, team);
-
-        JsonNode row = row(team);
-
-        assertThat(row.path("items").size()).isOne();
-        assertThat(row.has("newestSubmittedAt")).isTrue();
-        assertThat(row.path("newestSubmittedAt").isNull()).isTrue();
+        JsonNode none = row(waiting);
+        assertThat(none.path("items").size()).isOne();
+        assertThat(none.has("newestSubmittedAt")).isTrue();
+        assertThat(none.path("newestSubmittedAt").isNull()).isTrue();
     }
 
     @Test
@@ -245,6 +227,8 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         for (int i = 0; i <= ListTeamProjectsTool.ITEMS_PER_TEAM; i++) boards.add(item(course, crowded));
         UUID single = team(course, "Knives");
         long only = item(course, single);
+        UUID full = team(course, "Ladles");
+        for (int i = 0; i < ListTeamProjectsTool.ITEMS_PER_TEAM; i++) item(course, full);
 
         JsonNode many = row(crowded);
         JsonNode one = row(single);
@@ -261,36 +245,9 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(one.path("items").size()).isOne();
         assertThat(one.path("items").path(0).path("itemId").asString()).isEqualTo(Long.toString(only));
         assertThat(one.path("moreItems").asBoolean(true)).isFalse();
-    }
-
-    @Test
-    void shouldSayThatATeamWithExactlyTwentyItemsHasNoMore() {
-        UUID team = team(course, "Ladles");
-        for (int i = 0; i < ListTeamProjectsTool.ITEMS_PER_TEAM; i++) item(course, team);
-
-        JsonNode row = row(team);
-
-        assertThat(row.path("items").size()).isEqualTo(ListTeamProjectsTool.ITEMS_PER_TEAM);
-        assertThat(row.path("moreItems").asBoolean(true)).isFalse();
-    }
-
-    @Test
-    void shouldListOnlyTheSetupOfTheLatestOfferAndNoneAfterAWithdrawal() {
-        UUID team = team(course, "Jugs");
-        long first = practice(course);
-        long second = practice(course);
-        teamSetups.offer(workspace(course), team, List.of(first), UUID.randomUUID());
-        var replacement = teamSetups.offer(workspace(course), team, List.of(second), UUID.randomUUID());
-
-        JsonNode offered = row(team).path("reviewSetup");
-
-        assertThat(offered.path("setupId").asString())
-                .isEqualTo(replacement.id().toString());
-        assertThat(strings(offered.path("practiceSlugs"))).containsExactly(slug(second));
-
-        teamSetups.withdraw(workspace(course), team);
-
-        assertThat(row(team).path("reviewSetup").isNull()).isTrue();
+        JsonNode exact = row(full);
+        assertThat(exact.path("items").size()).isEqualTo(ListTeamProjectsTool.ITEMS_PER_TEAM);
+        assertThat(exact.path("moreItems").asBoolean(true)).isFalse();
     }
 
     @Test
@@ -308,17 +265,6 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRefuseWithTheNextStepWhileTheTeamMentorIsOff() {
-        team(course, "Bowls");
-        teamMentor(course, false);
-
-        JsonNode result = response(TOOL, "{}").path("result");
-
-        assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(result.path("content").path(0).path("text").asString()).isEqualTo(ListTeamProjectsTool.MENTOR_OFF);
-    }
-
-    @Test
     void shouldRefuseAMemberWhoIsNotAnAdmin() {
         team(course, "Spoons");
         var membership = memberships
@@ -327,7 +273,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         membership.setRole(Membership.WorkspaceRole.MEMBER);
         memberships.save(membership);
 
-        JsonNode result = response(TOOL, "{}").path("result");
+        JsonNode result = call(writeToken, TOOL, "{}");
 
         assertThat(result.path("isError").asBoolean()).isTrue();
         assertThat(result.path("content").path(0).path("text").asString()).contains("workspace admin");
@@ -336,16 +282,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldTellAConnectingClientWhereToFindTeams() {
-        var initialized = response("initialize", """
-                {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
-                """);
-
-        assertThat(initialized.path("result").path("instructions").asString()).contains(TOOL, SET, REMOVE);
-    }
-
-    @Test
-    void shouldOfferTheTeamThePracticesBySlugAndRecordItAsTheWebRouteDoes() {
+    void shouldOfferTheTeamThePracticesBySlugAndRecordItOnceAsTheWebRouteDoes() {
         UUID team = team(course, "Kettles");
         long first = practice(course);
         long second = practice(course);
@@ -353,10 +290,13 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         JsonNode set = structured(call(writeToken, SET, setArguments(team, slug(second), slug(first))));
 
         assertThat(set.propertyNames()).containsExactlyInAnyOrder("setupId", "practiceSlugs");
-        UUID setup = UUID.fromString(set.path("setupId").asString());
+        UUID setup = setupId(set);
         assertThat(strings(set.path("practiceSlugs")))
                 .containsExactlyElementsOf(
                         List.of(slug(first), slug(second)).stream().sorted().toList());
+        UUID repeated = setupId(structured(call(writeToken, SET, setArguments(team, slug(first), slug(second)))));
+        assertThat(repeated).isEqualTo(setup);
+        assertThat(setupsOf(team)).containsExactly(setup);
         assertThat(standing(team)).containsExactly(setup);
         assertThat(jdbc.sql(
                                 "SELECT practice_id FROM review_setup_practice WHERE setup_id = :setup ORDER BY practice_id")
@@ -375,47 +315,21 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                             "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d,%d]}"
                                     .formatted(setup, Math.min(first, second), Math.max(first, second)));
         });
-    }
-
-    @Test
-    void shouldReplaceTheTeamsSetOnEachCall() {
-        UUID team = team(course, "Pans");
-        long first = practice(course);
-        long second = practice(course);
-
-        UUID earlier = setupId(structured(call(writeToken, SET, setArguments(team, slug(first)))));
-        UUID later = setupId(structured(call(writeToken, SET, setArguments(team, slug(second)))));
-
-        assertThat(later).isNotEqualTo(earlier);
-        assertThat(standing(team)).containsExactly(later);
-        assertThat(strings(row(team).path("reviewSetup").path("practiceSlugs"))).containsExactly(slug(second));
-        assertThat(audit(team)).hasSize(2);
-    }
-
-    @Test
-    void shouldAnswerARepeatedCallWithTheSameSetupAndWriteNothing() {
-        UUID team = team(course, "Trays");
-        long first = practice(course);
-        long second = practice(course);
-
-        UUID setup = setupId(structured(call(writeToken, SET, setArguments(team, slug(first), slug(second)))));
-        UUID repeated = setupId(structured(call(writeToken, SET, setArguments(team, slug(second), slug(first)))));
-
-        assertThat(repeated).isEqualTo(setup);
-        assertThat(setupsOf(team)).containsExactly(setup);
-        assertThat(audit(team)).hasSize(1);
         AuditedRequestCheck.acceptUnchanged(
                 tool("de.tum.cit.aet.hephaestus.workspaces.mcp.SetTeamReviewSetupTool"), "call");
     }
 
     @Test
-    void shouldOfferASetAgainAfterAnotherSet() {
+    void shouldReplaceTheTeamsSetOnEachCallAndOfferAnEarlierSetAgain() {
         UUID team = team(course, "Mugs");
         long first = practice(course);
         long second = practice(course);
 
         UUID a = setupId(structured(call(writeToken, SET, setArguments(team, slug(first)))));
         UUID b = setupId(structured(call(writeToken, SET, setArguments(team, slug(second)))));
+        JsonNode replaced = row(team).path("reviewSetup");
+        assertThat(replaced.path("setupId").asString()).isEqualTo(b.toString());
+        assertThat(strings(replaced.path("practiceSlugs"))).containsExactly(slug(second));
         UUID again = setupId(structured(call(writeToken, SET, setArguments(team, slug(first)))));
 
         assertThat(List.of(a, b, again)).doesNotHaveDuplicates();
@@ -425,65 +339,34 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRemoveTheSetupAndRecordItOnce() {
-        UUID team = team(course, "Sieves");
-        long practice = practice(course);
-        UUID setup = setupId(structured(call(writeToken, SET, setArguments(team, slug(practice)))));
-
-        JsonNode removed = structured(call(writeToken, REMOVE, removeArguments(team)));
-        JsonNode repeated = structured(call(writeToken, REMOVE, removeArguments(team)));
-
-        assertThat(removed.propertyNames()).containsExactly("removed");
-        assertThat(removed.path("removed").asString()).isEqualTo(team.toString());
-        assertThat(repeated.path("removed").asString()).isEqualTo(team.toString());
-        assertThat(standing(team)).isEmpty();
-        assertThat(row(team).path("reviewSetup").isNull()).isTrue();
-        assertThat(audit(team))
-                .hasSize(2)
-                .last()
-                .satisfies(audit -> assertThat(audit)
-                        .containsEntry("mcp_client_grant_id", grantOf(writeToken))
-                        .containsEntry(
-                                "old_value",
-                                "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d]}".formatted(setup, practice))
-                        .containsEntry("new_value", "{\"reviewSetupId\":null,\"practiceIds\":null}"));
-        AuditedRequestCheck.acceptUnchanged(
-                tool("de.tum.cit.aet.hephaestus.workspaces.mcp.RemoveTeamReviewSetupTool"), "call");
-    }
-
-    @Test
-    void shouldNameEverySlugThatNamesNoPracticeInUseAndOfferNothing() {
+    void shouldRefuseSlugsThatNameNoPracticeInUseHereAndAnEmptyOrRepeatedListAndOfferNothing() {
         UUID team = team(course, "Graters");
         long inUse = practice(course);
         long draft = practice(course, PracticeState.DRAFT);
+        String foreign = slug(practice(data.inAnotherWorkspace(course)));
 
-        JsonNode result = call(writeToken, SET, setArguments(team, slug(inUse), "zz-no-such-practice", slug(draft)));
+        JsonNode result =
+                call(writeToken, SET, setArguments(team, slug(inUse), "zz-no-such-practice", slug(draft), foreign));
 
         assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(result.path("content").path(0).path("text").asString())
-                .contains(List.of(slug(draft), "zz-no-such-practice").stream()
-                        .sorted()
-                        .collect(Collectors.joining(", ")))
+        assertThat(text(result))
+                .as("a practice of another workspace reads as an unknown slug")
+                .startsWith("These slugs name no practice in use: "
+                        + List.of(slug(draft), foreign, "zz-no-such-practice").stream()
+                                .sorted()
+                                .collect(Collectors.joining(", "))
+                        + ".")
                 .doesNotContain(slug(inUse))
                 .contains("list_practices");
+        for (var arguments : List.of(setArguments(team), setArguments(team, slug(inUse), slug(inUse)))) {
+            JsonNode refused = call(writeToken, SET, arguments);
+
+            // The SDK checks the input schema (minItems, uniqueItems) before the tool runs.
+            assertThat(refused.path("isError").asBoolean()).isTrue();
+            assertThat(text(refused)).startsWith("Tool (" + SET + ") input validation failed:");
+        }
         assertThat(setupsOf(team)).isEmpty();
         assertThat(audit(team)).isEmpty();
-    }
-
-    @Test
-    void shouldRefusePracticesOfMixedItemKindsAndKeepTheTeamsSetup() {
-        UUID team = team(course, "Whisks");
-        long board = practice(course);
-        UUID earlier = setupId(structured(call(writeToken, SET, setArguments(team, slug(board)))));
-        String pullRequests = course.practice().getSlug();
-
-        JsonNode result = call(writeToken, SET, setArguments(team, slug(board), pullRequests));
-
-        assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(result.path("content").path(0).path("text").asString())
-                .isEqualTo("Choose practices that review the same kind of team work.");
-        assertThat(setupsOf(team)).containsExactly(earlier);
-        assertThat(audit(team)).hasSize(1);
     }
 
     @Test
@@ -509,7 +392,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRefuseBothToolsWhileTheTeamMentorIsOffAndKeepTheSetup() {
+    void shouldRefuseEachToolWithTheNextStepWhileTheTeamMentorIsOffAndKeepTheSetup() {
         UUID team = team(course, "Funnels");
         long first = practice(course);
         long second = practice(course);
@@ -526,17 +409,31 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
             assertThat(text(result)).contains("team mentor is off");
         }
         assertThat(text(unknownSlug)).isEqualTo(text(set)).doesNotContain("zz-no-such-practice");
+        JsonNode list = call(writeToken, TOOL, "{}");
+        assertThat(list.path("isError").asBoolean()).isTrue();
+        assertThat(text(list)).isEqualTo(ListTeamProjectsTool.MENTOR_OFF);
         assertThat(standing(team)).containsExactly(setup);
         assertThat(audit(team)).hasSize(1);
     }
 
     @Test
-    void shouldAskForTheWriteScopeWhenTheGrantOnlyReads() {
+    void shouldNameTheToolsToAClientThatOnlyReadsAndAskItForTheWriteScope() {
         UUID team = team(course, "Colanders");
         String slug = slug(practice(course));
+        String readToken =
+                flow.connect(cookie, course.workspace().getWorkspaceSlug()).accessToken();
+
+        JsonNode initialized = answer(readToken, """
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18",
+                 "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
+                """);
+        assertThat(initialized.path("instructions").asString()).contains(TOOL, SET, REMOVE);
+        assertThat(structured(call(readToken, TOOL, "{}")).path("teams").valueStream())
+                .extracting(row -> row.path("teamId").asString())
+                .contains(team.toString());
 
         for (var call : List.of(request(SET, setArguments(team, slug)), request(REMOVE, removeArguments(team)))) {
-            assertThat(flow.callTool(accessToken, course.workspace().getWorkspaceSlug(), call)
+            assertThat(flow.callTool(readToken, course.workspace().getWorkspaceSlug(), call)
                             .expectStatus()
                             .isForbidden()
                             .returnResult(Void.class)
@@ -550,27 +447,20 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnEmptyOrRepeatedListOfSlugsAndOfferNothing() {
-        UUID team = team(course, "Tongs");
-        String slug = slug(practice(course));
-
-        for (var arguments : List.of(setArguments(team), setArguments(team, slug, slug))) {
-            JsonNode result = call(writeToken, SET, arguments);
-
-            // The SDK checks the input schema (minItems, uniqueItems) before the tool runs.
-            assertThat(result.path("isError").asBoolean()).isTrue();
-            assertThat(text(result)).startsWith("Tool (" + SET + ") input validation failed:");
-        }
-        assertThat(setupsOf(team)).isEmpty();
-    }
-
-    @Test
-    void shouldSetASetAgainAfterTheSetupWasRemoved() {
+    void shouldRemoveTheSetupOnceAndSetTheSameSetAgain() {
         UUID team = team(course, "Ramekins");
         long practice = practice(course);
 
         UUID first = setupId(structured(call(writeToken, SET, setArguments(team, slug(practice)))));
-        structured(call(writeToken, REMOVE, removeArguments(team)));
+        JsonNode removed = structured(call(writeToken, REMOVE, removeArguments(team)));
+        JsonNode repeated = structured(call(writeToken, REMOVE, removeArguments(team)));
+
+        assertThat(removed.propertyNames()).containsExactly("removed");
+        assertThat(removed.path("removed").asString()).isEqualTo(team.toString());
+        assertThat(repeated.path("removed").asString()).isEqualTo(team.toString());
+        assertThat(standing(team)).isEmpty();
+        assertThat(row(team).path("reviewSetup").isNull()).isTrue();
+
         UUID second = setupId(structured(call(writeToken, SET, setArguments(team, slug(practice)))));
         structured(call(writeToken, REMOVE, removeArguments(team)));
         UUID third = setupId(structured(call(writeToken, SET, setArguments(team, slug(practice)))));
@@ -579,28 +469,19 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(standing(team)).containsExactly(third);
         assertThat(setupsOf(team)).containsExactly(first, second, third);
         assertThat(audit(team))
-                .extracting(audit -> audit.get("new_value"))
+                .as("the repeated removal records nothing")
+                .extracting(audit -> audit.get("old_value"), audit -> audit.get("new_value"))
                 .containsExactly(
-                        snapshot(first, practice),
-                        NO_SETUP,
-                        snapshot(second, practice),
-                        NO_SETUP,
-                        snapshot(third, practice));
-    }
-
-    @Test
-    void shouldSetASetAgainAfterAWithdrawalThroughTheWebRoute() {
-        UUID team = team(course, "Cruets");
-        long practice = practice(course);
-        UUID first = setupId(structured(call(writeToken, SET, setArguments(team, slug(practice)))));
-
-        // What the web route's DELETE calls.
-        teamSetups.withdraw(workspace(course), team);
-        UUID second = setupId(structured(call(writeToken, SET, setArguments(team, slug(practice)))));
-
-        assertThat(second).isNotEqualTo(first);
-        assertThat(standing(team)).containsExactly(second);
-        assertThat(audit(team)).hasSize(3);
+                        tuple(NO_SETUP, snapshot(first, practice)),
+                        tuple(snapshot(first, practice), NO_SETUP),
+                        tuple(NO_SETUP, snapshot(second, practice)),
+                        tuple(snapshot(second, practice), NO_SETUP),
+                        tuple(NO_SETUP, snapshot(third, practice)));
+        assertThat(audit(team))
+                .extracting(audit -> audit.get("mcp_client_grant_id"))
+                .containsOnly(grantOf(writeToken));
+        AuditedRequestCheck.acceptUnchanged(
+                tool("de.tum.cit.aet.hephaestus.workspaces.mcp.RemoveTeamReviewSetupTool"), "call");
     }
 
     @Test
@@ -626,14 +507,24 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRefuseTheTeamsCurrentSetWhileOneOfItsPracticesIsStoppedAsTheWebRouteDoes() {
+    void shouldRefuseMixedItemKindsAndAStoppedPracticeOfTheCurrentSetAndKeepTheTeamsSetup() {
         UUID team = team(course, "Saltcellars");
         long reviewed = practice(course);
         long stopped = practice(course);
         UUID setup = setupId(structured(call(writeToken, SET, setArguments(team, slug(reviewed), slug(stopped)))));
+
+        JsonNode mixed = call(
+                writeToken,
+                SET,
+                setArguments(team, slug(reviewed), course.practice().getSlug()));
+
+        assertThat(mixed.path("isError").asBoolean()).isTrue();
+        assertThat(text(mixed)).isEqualTo("Choose practices that review the same kind of team work.");
+
         stop(stopped);
 
         JsonNode result = call(writeToken, SET, setArguments(team, slug(reviewed), slug(stopped)));
+        // What the web route's POST calls.
         var web = catchThrowableOfType(
                 ResponseStatusException.class,
                 () -> teamSetups.offer(workspace(course), team, List.of(reviewed, stopped), UUID.randomUUID()));
@@ -647,20 +538,6 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(audit(team)).hasSize(1);
     }
 
-    @Test
-    void shouldRefuseASlugOfAnotherWorkspaceAsAnUnknownSlug() {
-        var other = data.inAnotherWorkspace(course);
-        UUID team = team(course, "Butterdishes");
-        String foreign = slug(practice(other));
-
-        JsonNode result = call(writeToken, SET, setArguments(team, foreign));
-
-        assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(text(result)).startsWith("These slugs name no practice in use: " + foreign + ".");
-        assertThat(setupsOf(team)).isEmpty();
-        assertThat(audit(team)).isEmpty();
-    }
-
     /** The team's row, from whichever page holds it. */
     private JsonNode row(UUID team) {
         return allTeams().stream()
@@ -672,7 +549,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     private List<JsonNode> allTeams() {
         var rows = new ArrayList<JsonNode>();
         for (int page = 0; ; page++) {
-            JsonNode result = response(TOOL, "{\"page\":" + page + "}").path("result");
+            JsonNode result = call(writeToken, TOOL, "{\"page\":" + page + "}");
             assertThat(result.path("isError").asBoolean(true)).isFalse();
             JsonNode content = result.path("structuredContent");
             assertThat(content.propertyNames()).containsExactlyInAnyOrder("teams", "page", "hasMore");
@@ -682,29 +559,18 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
-    private JsonNode response(String method, String params) {
-        String body = method.equals(TOOL) ? """
-                {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "%s", "arguments": %s}}
-                """.formatted(TOOL, params) : """
-                {"jsonrpc": "2.0", "id": 1, "method": "%s", "params": %s}
-                """.formatted(method, params);
-        return Objects.requireNonNull(
-                flow.callTool(accessToken, course.workspace().getWorkspaceSlug(), body)
+    private JsonNode call(String token, String tool, String arguments) {
+        return answer(token, request(tool, arguments));
+    }
+
+    /** The result that the endpoint gives to one JSON-RPC request. */
+    private JsonNode answer(String token, String body) {
+        return Objects.requireNonNull(flow.callTool(token, course.workspace().getWorkspaceSlug(), body)
                         .expectStatus()
                         .isOk()
                         .expectBody(JsonNode.class)
                         .returnResult()
-                        .getResponseBody());
-    }
-
-    private JsonNode call(String token, String tool, String arguments) {
-        return Objects.requireNonNull(
-                        flow.callTool(token, course.workspace().getWorkspaceSlug(), request(tool, arguments))
-                                .expectStatus()
-                                .isOk()
-                                .expectBody(JsonNode.class)
-                                .returnResult()
-                                .getResponseBody())
+                        .getResponseBody())
                 .path("result");
     }
 

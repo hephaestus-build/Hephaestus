@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * A hint that PostgreSQL sends while the listener has no connection is lost, as after a database failover. After the
  * listener connects again, each subscriber hears every kind once, so each claimer looks at the committed rows.
  */
+@Isolated("a test ends every run listener of the instance")
 class AgentRunNotificationsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

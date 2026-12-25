@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -32,6 +33,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -69,7 +72,6 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -134,20 +136,20 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     @Autowired
     private CredentialBundleConverter credentialConverter;
 
-    @MockitoBean
+    @OwnMock
     private GitLabClient gitlab;
 
     @Autowired
     private StoredCredentials sourceCredentials;
 
-    @MockitoBean
+    @OwnMock
     private GitHubGraphQlClientProvider gitHubClients;
 
     @Test
     void shouldRefuseAGitLabAddWhoseTokenCannotReadTheSharedMirrorAndKeepTheAuthorizedWorkspace() {
-        String origin = "https://manual-authority.gitlab.example.test";
-        String path = "shared-org/private-project";
-        long nativeId = 7101L;
+        String origin = "https://" + Unique.name("manual-authority") + ".gitlab.example.test";
+        String path = Unique.name("shared-org/private-project");
+        long nativeId = Unique.id();
         IdentityProvider source =
                 gitProviderRepository.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
         Workspace authorized = gitLabWorkspace("manual-gitlab-a", persistUser("manual-gitlab-a-owner"), source);
@@ -179,11 +181,11 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldRefuseAGitHubTokenAddWhoseTokenCannotReadTheSharedMirrorAndKeepTheAuthorizedWorkspace() {
-        String path = "shared-org/private-repository";
+        String path = Unique.name("shared-org/private-repository");
         IdentityProvider source = ensureGitHubProvider();
         Workspace authorized = gitHubTokenWorkspace("manual-github-a");
         Workspace refused = gitHubTokenWorkspace("manual-github-b");
-        Repository shared = repository(source, 9101L, path);
+        Repository shared = repository(source, Unique.id(), path);
         Issue issue = issue(shared);
         PullRequest pull = pullRequest(shared);
         // A holds the repository on its own authority: the monitor and the event every admitted Add publishes.
@@ -210,11 +212,12 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldAddAGitHubRepositoryItsOwnTokenConfirmsOnTheSharedMirror() {
-        String path = "shared-org/confirmed-repository";
+        String path = Unique.name("shared-org/confirmed-repository");
+        long nativeId = Unique.gitHubId();
         IdentityProvider source = ensureGitHubProvider();
         Workspace holder = gitHubTokenWorkspace("manual-github-holder");
         Workspace confirmed = gitHubTokenWorkspace("manual-github-confirmed");
-        Repository shared = repository(source, 9201L, path);
+        Repository shared = repository(source, nativeId, path);
         issue(shared);
         pullRequest(shared);
         RepositoryToMonitor held = new RepositoryToMonitor();
@@ -224,12 +227,12 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         monitors.saveAndFlush(held);
         // GitHub names the repository, at the mirror's id, to this workspace's own token.
         when(gitHubClients.forConnection(eq(confirmed.getId()), eq(stored(confirmed)), any()))
-                .thenReturn(answering(gitHubRepository(9201L, path)));
+                .thenReturn(answering(gitHubRepository(nativeId, path)));
 
         monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
 
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(confirmed.getId(), path))
-                .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(9201L));
+                .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(nativeId));
         assertThat(repositories.findAllByWorkspaceMonitors(confirmed.getId()))
                 .as("the shared mirror is reused, not copied")
                 .extracting(Repository::getId)
@@ -241,12 +244,12 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldRefuseAGitHubTokenOfAnotherServerWithoutAskingGitHubDotCom() {
-        String server = "https://github.enterprise.example.test";
-        String path = "shared-org/enterprise-repository";
+        String server = "https://" + Unique.name("github") + ".enterprise.example.test";
+        String path = Unique.name("shared-org/enterprise-repository");
         IdentityProvider source =
                 gitProviderRepository.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, server));
         Workspace onServer = gitHubTokenWorkspace("manual-github-enterprise", server);
-        Repository mirrored = repository(source, 9401L, path);
+        Repository mirrored = repository(source, Unique.id(), path);
         issue(mirrored);
 
         Throwable refusal =
@@ -283,11 +286,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             throws Exception {
         boolean changed = !change.equals("NONE");
         boolean gitLab = kind == IntegrationKind.GITLAB;
-        String path = "shared-org/held-repository";
-        long nativeId = gitLab ? 7301L : 9301L;
+        String path = Unique.name("shared-org/held-repository");
+        long nativeId = Unique.gitHubId();
         IdentityProvider source = gitLab
-                ? gitProviderRepository.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://held-authority.gitlab.example.test"))
+                ? IdentityProviderFixtures.provider(
+                        gitProviderRepository,
+                        IdentityProviderType.GITLAB,
+                        "https://" + Unique.name("held-authority") + ".gitlab.example.test")
                 : ensureGitHubProvider();
         Workspace own = gitLab
                 ? gitLabWorkspace("manual-held-gitlab", persistUser("manual-held-owner"), source)
@@ -407,7 +412,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         Connection moved = new Connection(
                 workspace.getId(),
                 IntegrationKind.GITHUB,
-                new GitHubAppConfig(9301L, "https://github.enterprise.example.test"));
+                new GitHubAppConfig(Unique.id(), "https://github.enterprise.example.test"));
         ConnectionFixtures.reachState(moved, ConnectionState.ACTIVE);
         connections.saveAndFlush(moved);
     }
@@ -498,7 +503,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** A workspace whose token reads {@code serverUrl}, or github.com when it names none. */
     private Workspace gitHubTokenWorkspace(String slug, @Nullable String serverUrl) {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.slug(slug)));
         Connection connection =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(serverUrl));
         connection.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
@@ -528,7 +533,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         Issue issue = new Issue();
         issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
-        issue.setNativeId(repository.getNativeId() + 1);
+        issue.setNativeId(Unique.id());
         issue.setNumber(1);
         issue.setTitle(ISSUE_TITLE);
         issue.setState(Issue.State.OPEN);
@@ -540,7 +545,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         PullRequest pull = new PullRequest();
         pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
-        pull.setNativeId(repository.getNativeId() + 2);
+        pull.setNativeId(Unique.id());
         pull.setNumber(2);
         pull.setTitle(PULL_TITLE);
         pull.setBody(MARKER + " description");

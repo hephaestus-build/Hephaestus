@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -52,10 +53,8 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
     @BeforeEach
     void setUp() {
         // Create git provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        gitProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITHUB, "https://github.com");
 
         // Create test repository
         testRepository = new Repository();

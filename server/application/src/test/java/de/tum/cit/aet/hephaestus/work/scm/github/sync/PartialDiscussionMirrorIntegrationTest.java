@@ -13,7 +13,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -215,11 +215,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 installation);
         workspaceId = Objects.requireNonNull(workspace.getId());
         // The workspace's own connection names this provider, and the backfill finds repositories through it.
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com")
+                        .getId());
         // Native ids of this test alone: other tests share the github.com provider.
         base = 1_000_000L + (unique.hashCode() & 0xfffffL) * 1_000L;
         String name = "partial/" + unique;

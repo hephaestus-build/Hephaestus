@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
@@ -80,10 +81,8 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void provider() {
         databaseTestUtils.cleanDatabase();
-        IdentityProvider provider = identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseGet(() ->
-                        identityProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(identityProviderRepository, IdentityProviderType.GITLAB, SERVER_URL);
         providerId = Objects.requireNonNull(provider.getId());
     }
 

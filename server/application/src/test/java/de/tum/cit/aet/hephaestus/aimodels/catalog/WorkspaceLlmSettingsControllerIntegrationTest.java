@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -8,18 +9,22 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 // The response body is instance-wide; only the HTTP status proves that the workspace membership gate ran.
+@ResourceLock(LlmCatalogTestFixtures.INSTANCE_SETTINGS)
 class WorkspaceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WebTestClient webTestClient;
 
     @Autowired
-    private InstanceLlmSettingsRepository instanceLlmSettingsRepository;
+    private JdbcTemplate jdbc;
 
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
@@ -28,14 +33,16 @@ class WorkspaceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInt
         return workspace;
     }
 
+    @AfterEach
+    void allowWorkspaceConnectionsAgain() {
+        LlmCatalogTestFixtures.allowWorkspaceConnections(jdbc, true);
+    }
+
     @Test
     @WithAdminUser
     void aWorkspaceAdminReadsTheInstancePolicy() {
         Workspace workspace = setupWorkspace("llmsettings-read-ws");
-        InstanceLlmSettings settings = new InstanceLlmSettings();
-        settings.setId((short) 1);
-        settings.setAllowWorkspaceConnections(false);
-        instanceLlmSettingsRepository.save(settings);
+        LlmCatalogTestFixtures.allowWorkspaceConnections(jdbc, false);
 
         webTestClient
                 .get()
@@ -53,8 +60,6 @@ class WorkspaceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInt
     @WithMentorUser
     void aWorkspaceMemberCannotReachTheEndpoint() {
         Workspace workspace = setupWorkspace("llmsettings-member-ws");
-        // Login must match @WithMentorUser's default "mentor" principal so the membership resolver
-        // finds this exact row.
         User member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
 

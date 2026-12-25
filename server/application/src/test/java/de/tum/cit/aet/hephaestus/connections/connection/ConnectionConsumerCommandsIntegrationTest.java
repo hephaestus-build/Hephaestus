@@ -142,7 +142,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                         "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE id = ?",
                         mine.getId()));
         var second = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))));
+                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))),
+                Thread::startVirtualThread);
         first.commitAfter(second, () -> assertThat(second).isNotDone());
 
         assertThat(second.get(20, TimeUnit.SECONDS)).isEmpty();
@@ -161,8 +162,11 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId()));
-        var writer = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(template.execute(status ->
-                namesAGrant ? locks.hold(workspaceId, grant) : locks.holdActive(workspaceId, IntegrationKind.SLACK))));
+        var writer = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(template.execute(status -> namesAGrant
+                        ? locks.hold(workspaceId, grant)
+                        : locks.holdActive(workspaceId, IntegrationKind.SLACK))),
+                Thread::startVirtualThread);
         ending.commitAfter(writer, () -> {
             assertThat(writer).isNotDone();
             // Another writer can share the workspace, and nobody can change it.
@@ -194,10 +198,12 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(locks.share(workspaceId, grant)).isTrue());
         var otherWriter = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> locks.share(workspaceId, grant))));
+                () -> Objects.requireNonNull(template.execute(status -> locks.share(workspaceId, grant))),
+                Thread::startVirtualThread);
         assertThat(otherWriter.get(20, TimeUnit.SECONDS)).isTrue();
         var change = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))));
+                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))),
+                Thread::startVirtualThread);
         writer.commitAfter(change, () -> assertThat(change).isNotDone());
 
         assertThat(change.get(20, TimeUnit.SECONDS)).isPresent();
@@ -268,8 +274,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
         var ending = HeldTransaction.holdIn(
                 template, jdbc, () -> jdbc.queryForList("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", held));
-        var writer = CompletableFuture.supplyAsync(() ->
-                Objects.requireNonNull(template.execute(status -> locks.tryShare(workspaceId, mine.fencingToken()))));
+        var writer = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(
+                        template.execute(status -> locks.tryShare(workspaceId, mine.fencingToken()))),
+                Thread::startVirtualThread);
         try {
             assertThat(writer.get(20, TimeUnit.SECONDS)).isFalse();
         } finally {
@@ -297,10 +305,12 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                                         : locks.share(workspaceId, mine.fencingToken()))
                         .isTrue(),
                 () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId));
-        var disconnect = CompletableFuture.runAsync(() -> template.executeWithoutResult(status -> {
-            jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
-            jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
-        }));
+        var disconnect = CompletableFuture.runAsync(
+                () -> template.executeWithoutResult(status -> {
+                    jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
+                    jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
+                }),
+                Thread::startVirtualThread);
 
         writer.commitAfter(disconnect, () -> {
             assertThat(disconnect).isNotDone();
@@ -342,8 +352,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
         var writer = HeldTransaction.holdIn(
                 template, jdbc, () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", id));
-        var reader = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(
-                template.execute(status -> authorizations.holdActive(mine.getWorkspaceId(), id))));
+        var reader = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(
+                        template.execute(status -> authorizations.holdActive(mine.getWorkspaceId(), id))),
+                Thread::startVirtualThread);
         try {
             assertThat(reader.get(20, TimeUnit.SECONDS)).isInstanceOf(Hold.Busy.class);
         } finally {

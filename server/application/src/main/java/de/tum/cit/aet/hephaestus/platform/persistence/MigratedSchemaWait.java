@@ -102,7 +102,8 @@ public final class MigratedSchemaWait implements InitializingBean {
                 nextReport = now + REPORT_EVERY.toNanos();
             }
             try {
-                Thread.sleep(POLL);
+                // The last attempt is at the end of the wait, not up to one poll after it.
+                Thread.sleep(Duration.ofNanos(Math.min(POLL.toNanos(), timeout.toNanos() - (now - start))));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while waiting for the database migration", e);

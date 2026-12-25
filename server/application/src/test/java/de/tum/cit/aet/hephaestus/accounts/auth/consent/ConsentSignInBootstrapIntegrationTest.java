@@ -22,24 +22,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** The browser may carry another account's unfinished onboarding into an installed-client sign-in. */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-@Import(ConsentSignInBootstrapIntegrationTest.ConsentGateConfiguration.class)
 class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String CLIENT_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
@@ -66,18 +60,12 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class ConsentGateConfiguration {
-        @Bean
-        WebMvcConfigurer enableConsentGate(ConsentGateInterceptor interceptor) {
-            // The test profile omits ConsentWebConfiguration; these cases need the real consent gate.
-            return new WebMvcConfigurer() {
-                @Override
-                public void addInterceptors(InterceptorRegistry registry) {
-                    registry.addInterceptor(interceptor);
-                }
-            };
-        }
+    @Autowired
+    private ApplicationContext beans;
+
+    @BeforeEach
+    void closeTheConsentGate() {
+        OwnConsentGate.close(beans);
     }
 
     @Test

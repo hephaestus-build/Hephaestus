@@ -290,9 +290,10 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(actors("REVIEW_COMMENT_CREATED", noteId)).containsExactly(authorId, authorId);
         assertThat(jdbc.queryForList(
                         "SELECT actor_id FROM activity_event WHERE event_type='REVIEW_APPROVED' AND target_type='review'"
-                                + " AND target_id=?",
+                                + " AND target_id=? AND repository_id=?",
                         Long.class,
-                        noteId))
+                        noteId,
+                        repositoryId))
                 .as("the move takes only the note's facts")
                 .containsExactly(editorId);
 
@@ -375,22 +376,24 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT count(*) FROM pull_request_review WHERE id=?", Integer.class, reviewId));
     }
 
-    /** The review's facts in every workspace. */
+    /** The review's facts in every workspace. Another test can use the same number, so only this repository counts. */
     private int reviewActivity(long reviewId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM activity_event WHERE target_type='review' AND target_id=?",
+                "SELECT count(*) FROM activity_event WHERE target_type='review' AND target_id=? AND repository_id=?",
                 Integer.class,
-                reviewId));
+                reviewId,
+                repositoryId));
     }
 
     /** The actors of a review comment's facts of one type in every workspace. */
     private List<@Nullable Long> actors(String type, long commentId) {
         return jdbc.queryForList(
                 "SELECT actor_id FROM activity_event WHERE event_type=? AND target_type='review_comment'"
-                        + " AND target_id=? ORDER BY workspace_id",
+                        + " AND target_id=? AND repository_id=? ORDER BY workspace_id",
                 Long.class,
                 type,
-                commentId);
+                commentId,
+                repositoryId);
     }
 
     private void fact(long workspace, String type, long actor, String targetType, long targetId) {

@@ -34,8 +34,6 @@ import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
@@ -81,7 +79,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -164,9 +161,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private ActionExecutor executor;
 
     @Autowired
@@ -178,17 +172,13 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private JsonMapper mapper;
 
-    private boolean silencedBefore;
-
     @BeforeEach
     void deliverPublicCopies() {
-        silencedBefore = settings.get().isSilentModeEngaged();
-        silence(false);
-    }
-
-    @AfterEach
-    void restoreSilentMode() {
-        silence(silencedBefore);
+        // A new instance starts silenced, and so does the test database; these tests assert what is posted. It stays
+        // off, because the tests beside this one post too.
+        jdbc.update("INSERT INTO instance_settings(id, silent_mode_engaged, version) VALUES (1, FALSE, 0)"
+                + " ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE"
+                + " WHERE instance_settings.silent_mode_engaged");
     }
 
     @Test
@@ -204,7 +194,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                     .publicFeedbackHistory(review.identity())
                     .publicationContext();
             compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, work.workspaceId());
             first = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
         assertThat(feedback.findByIdAndWorkspaceId(first, work.workspaceId()))
@@ -239,7 +229,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         // Review 3: the problem is back. GitLab never reopens T1, so the same summary and a new note say it again.
         try (var review = claimed(work, "3".repeat(40), 10, QUOTE)) {
             var admitted = admitStaged(review, notMet(review));
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, work.workspaceId());
             assertThat(gitlab.threadWrites(work.iid())).containsExactly(discussion + " resolved=true");
             // The resolved note no longer stands as advice, so its summary words do not hold the new note back.
             assertThat(copies.findClosedAsFixed(work.workspaceId(), List.of(note.getId())))
@@ -273,7 +263,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
             var third = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(third, work.workspaceId()))
                     .hasValueSatisfying(row -> assertThat(row.getStopReason()).isNull());
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, work.workspaceId());
 
             assertThat(feedback.findByIdAndWorkspaceId(third, work.workspaceId()))
                     .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
@@ -336,7 +326,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
         // Once GitLab names the reviewed request at its number again, the waiting send delivers there.
         gitlab.withholdMergeRequestId(work.iid(), false);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, work.workspaceId());
 
         assertThat(feedback.findByIdAndWorkspaceId(sent, work.workspaceId()))
                 .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
@@ -352,7 +342,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                     .publicFeedbackHistory(review.identity())
                     .publicationContext();
             compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, work.workspaceId());
             return FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
     }
@@ -699,15 +689,5 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                         null)),
                 true,
                 publicationContext);
-    }
-
-    private void silence(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged)
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "restored after the GitLab returning problem test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
     }
 }

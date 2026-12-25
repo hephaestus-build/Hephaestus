@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.FrozenResults;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -198,7 +199,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         // The commit holds each member's write fence, which admits only an account with a linked identity.
@@ -287,14 +287,16 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     /**
      * A sealed team review reaches a claim through the seal's intake and the intake pass alone: one open request, one
      * queued background attempt and the team's ordering row, which the claim locks. A second pass writes nothing.
+     * The team's settings decide at the claim, so one that is off only while the pass runs loses no request.
      */
     @Test
     void shouldOpenOneRequestAndAttemptThatAClaimTakesForASealedTeamReview() {
         assertThat(teamOwners()).isZero();
-        assertThat(attempts.teams(null, 10)).containsExactly(team);
+        assertThat(waiting()).containsExactly(team);
 
+        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
         takeUp();
-        assertThat(intakePass.admit(team, 10)).isZero();
+        assertThat(admitted()).isZero();
 
         assertThat(row("mentor_request", request()))
                 .containsEntry("owner_kind", "TEAM")
@@ -306,6 +308,9 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(attemptsOfTheTeam()).containsExactly("QUEUED:BACKGROUND");
         assertThat(teamOwners()).isOne();
         assertThat(event()).containsExactly("OPENED:null");
+        assertThat(feedback()).as("the pass says nothing of the setting").isEmpty();
+        assertThat(messages()).as("the pass says nothing of the setting").isEmpty();
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
         assertThat(claim())
                 .singleElement()
                 .extracting(TeamAttemptLease::requestId)
@@ -326,36 +331,17 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     void shouldRecordWhyAndOpenNothingForAReviewThatTheTeamMayNotHave(String change, String reason) {
         owner.update(change, workspace);
 
-        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
+        assertThat(admitted()).as(reason).isEqualTo(1);
 
         assertThat(event()).containsExactly("RECORDED:" + reason);
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_request WHERE team_id = ?", Integer.class, team.teamId()))
+                .as(reason)
                 .isZero();
-        assertThat(attemptsOfTheTeam()).isEmpty();
-        assertThat(feedback()).containsExactly("SILENT:" + reason);
-        assertThat(messages()).isEmpty();
-        assertThat(attempts.teams(null, 10)).isEmpty();
-    }
-
-    /** The team's settings decide at the claim, so one that is off only while the pass runs loses no request. */
-    @Test
-    void shouldOpenTheTeamsRequestWhileTheTeamAiRuleRefusesAndLeaveTheRuleToTheClaim() {
-        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
-
-        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
-
-        assertThat(event()).containsExactly("OPENED:null");
-        assertThat(attemptsOfTheTeam()).containsExactly("QUEUED:BACKGROUND");
-        assertThat(feedback()).isEmpty();
-        assertThat(messages()).isEmpty();
-
-        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
-
-        assertThat(claim())
-                .singleElement()
-                .extracting(TeamAttemptLease::requestId)
-                .isEqualTo(request());
+        assertThat(attemptsOfTheTeam()).as(reason).isEmpty();
+        assertThat(feedback()).as(reason).containsExactly("SILENT:" + reason);
+        assertThat(messages()).as(reason).isEmpty();
+        assertThat(waiting()).as(reason).isEmpty();
     }
 
     /** A rule that is still off at the claim ends the opened request with its reason and the fixed line, once. */
@@ -398,31 +384,17 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 team.teamId());
     }
 
-    /** V24, V45: the post answered, so the team feedback is delivered with its codes and no fixed line is written. */
-    @Test
-    void shouldDeliverTheSealPostWithItsCodesAndNoFixedLine() {
-        TeamAttemptLease lease = prepared();
-
-        assertThat(commit(lease, sealPost()))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-
-        assertThat(row("mentor_request", request()))
-                .containsEntry("state", "ANSWERED")
-                .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("post_outcome", "WRITTEN")
-                .containsEntry("advice_outcome", "NOTHING_TO_SAY");
-        assertThat(feedback()).containsExactly("FEEDBACK:null");
-        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
-    }
-
     /**
      * RV3b2b: the commit writes the team's guidance from the same reply, under its locks and before the post, and the
-     * request records what became of it as its advice.
+     * request records what became of it as its advice. 0a: the post also rests on the earlier review, so it holds that
+     * review's version beside it, and commits.
      */
     @Test
     void shouldWriteTheTeamsGuidanceFromTheSealPostAndRecordItAsAdvice() {
+        UUID earlierResult = earlierReview();
         TeamAttemptLease lease = prepared();
         var plain = sealPost();
+        assertThat(plain.post().sources()).anyMatch(source -> source.id().equals(earlierResult));
         var read = reads.forTeam(workspace, team.teamId(), review).getFirst();
         var change = new TeamGuidanceChange.Revise(
                 read.result().candidate().practiceId(),
@@ -466,12 +438,23 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(adviceSources()).containsExactly(seen);
     }
 
-    /** As above for a reply that retires the guidance: a retired revision keeps its text too. */
+    /**
+     * As above for a reply that retires the guidance: a retired revision keeps its text too.
+     *
+     * <p>Opus 2: the budget drops the earlier review's result here, so the earlier review goes with it and its version.
+     * The store requires the version of every review that a post rests on, so the post commits.
+     */
     @Test
     void shouldPostOverTheGuidanceThatTheSameCommitRetires() {
         UUID seen = guidanceOfAnEarlierSeal();
+        UUID earlierResult = earlierReview();
         TeamAttemptLease lease = prepared();
-        var plain = sealPost(guidanceReads.currentForTeam(workspace, team.teamId()));
+        var plain = sealPost(
+                Set.of(earlierResult), null, List.of(), guidanceReads.currentForTeam(workspace, team.teamId()));
+        assertThat(plain.post().sources())
+                .noneMatch(source -> source.id().equals(earlierResult)
+                        || (source.kind() == TeamMessageSourceKind.REVIEW
+                                && !source.id().equals(review)));
         var change = new TeamGuidanceChange.Retire(practice(), seen, TeamGuidanceWrites.RetireReason.RESOLVED);
 
         assertThat(commit(lease, new Outcome.TeamReviewed(plain.decision(), plain.post(), List.of(change))))
@@ -614,9 +597,12 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     /**
      * A team's call leaves only while its lease holds the attempt on the call's model, the team may still have the
      * review answered, and its read is recorded.
+     *
+     * <p>The read's transaction ends before the call, which may then wait for capacity. A person's erasure that froze a
+     * result in between, or a version that ended, keeps the packet from the provider.
      */
     @Test
-    void shouldSendATeamsCallOnlyWhileItsLeaseRouteAndAuthorityHold() {
+    void shouldSendATeamsCallOnlyWhileItsLeaseRouteAuthorityAndReadHold() {
         TeamAttemptLease lease = prepared();
         var sent = new AtomicInteger();
         assertThat(send(lease, 11L, sent)).as("nothing read yet").isEqualTo(MentorDispatchFence.Admission.ENDED);
@@ -653,27 +639,10 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(send(lease, 11L, sent))
                 .as("the team mentor turned off")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
-
         assertThat(sent).hasValue(1);
-    }
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
 
-    /**
-     * The read's transaction ends before the call, which may then wait for capacity. A person's erasure that froze a
-     * result in between, or a version that ended, keeps the packet from the provider.
-     */
-    @Test
-    void shouldSendNothingOnceARowThatTheReadRecordedIsNoLongerRead() {
-        TeamAttemptLease lease = prepared();
-        recordRead(lease);
-        var sent = new AtomicInteger();
-        UUID erasure = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
-                        + " '{}', '{}')",
-                erasure,
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\",\"workspace_id\":\"" + workspace
-                        + "\"}}]}}");
+        UUID erasure = FrozenResults.freeze(owner, "ERASING", workspace, result);
 
         assertThat(send(lease, 11L, sent)).as("an erasure").isEqualTo(MentorDispatchFence.Admission.ENDED);
 
@@ -685,15 +654,16 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 workspace);
         assertThat(send(lease, 11L, sent)).as("an ended version").isEqualTo(MentorDispatchFence.Admission.ENDED);
 
-        assertThat(sent).hasValue(1);
+        assertThat(sent).hasValue(2);
     }
 
     /**
      * A later claim reads again and appends its edges. Its send rests on that read only, so a row that an earlier read
-     * recorded and that has ended since does not end every later call.
+     * recorded and that has ended since does not end every later call. V40, V45: once a version of that read ends before the commit, the attempt ends
+     * withheld and the team gets the fixed line.
      */
     @Test
-    void shouldCheckOnlyTheLatestReadAtTheSend() {
+    void shouldCheckOnlyTheLatestReadAtTheSendAndAtTheCommit() {
         UUID earlierResult = earlierReview();
         TeamAttemptLease lease = prepared();
         recordRead(lease);
@@ -706,11 +676,25 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 .as("the earlier review ended")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
 
-        assertThat(recordRead(lease).post().sources())
-                .noneMatch(source -> source.id().equals(earlierResult));
+        var latest = recordRead(lease);
+        assertThat(latest.post().sources()).noneMatch(source -> source.id().equals(earlierResult));
 
         assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
         assertThat(sent).hasValue(1);
+
+        owner.update(
+                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
+                version,
+                workspace);
+
+        assertThat(commit(lease, latest))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("end_reason", "BASIS_CHANGED")
+                .containsEntry("post_outcome", "NOT_RUN");
+        assertThat(feedback()).containsExactly("SILENT:BASIS_CHANGED");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
     }
 
     private MentorReviewDispatch fence() {
@@ -754,60 +738,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         return read;
     }
 
-    /** V40, V45: the version expired before the commit, so the attempt ends withheld and the team gets the line. */
-    @Test
-    void shouldWithholdWithTheFixedLineWhenTheBasisChangedBeforeTheCommit() {
-        TeamAttemptLease lease = prepared();
-        var post = sealPost();
-        owner.update(
-                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
-                version,
-                workspace);
-
-        assertThat(commit(lease, post))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
-
-        assertThat(row("mentor_request", request()))
-                .containsEntry("end_reason", "BASIS_CHANGED")
-                .containsEntry("post_outcome", "NOT_RUN");
-        assertThat(feedback()).containsExactly("SILENT:BASIS_CHANGED");
-        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
-    }
-
-    /**
-     * Opus 2: when the budget drops the earlier review's result, the earlier review goes with it and its version. The
-     * store requires the version of every review that a post rests on, so the post commits.
-     */
-    @Test
-    void shouldCommitAPostWhoseEarlierReviewTheBudgetDropped() {
-        UUID earlierResult = earlierReview();
-        TeamAttemptLease lease = prepared();
-
-        var post = sealPost(Set.of(earlierResult));
-
-        assertThat(post.post().sources())
-                .noneMatch(source -> source.id().equals(earlierResult)
-                        || (source.kind() == TeamMessageSourceKind.REVIEW
-                                && !source.id().equals(review)));
-        assertThat(commit(lease, post))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
-    }
-
-    /** 0a: a post that rests on the earlier review holds its version beside it, and commits. */
-    @Test
-    void shouldCommitAPostThatRestsOnTheEarlierReview() {
-        UUID earlierResult = earlierReview();
-        TeamAttemptLease lease = prepared();
-
-        var post = sealPost(Set.of());
-
-        assertThat(post.post().sources()).anyMatch(source -> source.id().equals(earlierResult));
-        assertThat(commit(lease, post))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
-    }
-
     /** An earlier team review of the same item, on its own version and sealed before the current one. */
     private UUID earlierReview() {
         UUID earlierVersion = UUID.randomUUID();
@@ -841,13 +771,14 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * V24, V45: the post answered, so the team feedback is delivered with its codes and no fixed line is written.
      * From the sealed rows to the member's screen: every citation of the message, of its choice and of its revisit
      * opens its element of the reviewed version. An element that the version does not store, or that a citation names
      * in another version, is not listed. Once the version is withdrawn, the read answers as for an unknown review, so
      * no place reads as available.
      */
     @Test
-    void shouldShowAMemberEachPlaceThatTheMessageCitesUntilItsVersionIsGone() {
+    void shouldDeliverThePostAndShowAMemberEachPlaceThatItCitesUntilItsVersionIsGone() {
         TeamAttemptLease lease = prepared();
         var row = reads.forTeam(workspace, team.teamId(), review).getFirst();
         var problem = row.result().problems().getFirst();
@@ -873,6 +804,13 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(commit(lease, sealPost(Set.of(), choice, List.of(revisit))))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(row("mentor_request", request()))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "NOTHING_TO_SAY");
+        assertThat(feedback()).containsExactly("FEEDBACK:null");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
 
         var mentor = mentorMessage();
         assertThat(mentor.path("status").asString()).isEqualTo("COMPOSED");
@@ -1026,9 +964,18 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         return lease;
     }
 
+    /**
+     * One claim. It never waits, so the copy fence keeps the erasures of other tests out, and the team's owner row, which
+     * a sweep over all teams can hold, is waited for before: what the claim leases or refuses is the rule's answer.
+     */
     private List<TeamAttemptLease> claim() {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)));
+        try (var _ = copies.capture()) {
+            return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                assertThat(workspaceLocks.holdActive(workspace)).isTrue();
+                assertThat(attempts.holdOwner(team)).isTrue();
+                return attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE);
+            }));
+        }
     }
 
     private PrepareResult prepare(TeamAttemptLease lease) {
@@ -1123,9 +1070,23 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** One intake pass of the team, which gives way to an erasure as a claim does. */
+    private int admitted() {
+        try (var _ = copies.capture()) {
+            return intakePass.admit(team, 10);
+        }
+    }
+
+    /** The teams of this test's workspace that the pass lists. The list goes by workspace, so they come first. */
+    private List<ReviewScope.Team> waiting() {
+        return attempts.teams(new ReviewScope.Team(workspace, new UUID(0, 0)), 10).stream()
+                .filter(listed -> listed.workspaceId() == workspace)
+                .toList();
+    }
+
     /** The intake pass takes up the team's event and opens its request. */
     private void takeUp() {
-        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
+        assertThat(admitted()).isEqualTo(1);
     }
 
     private UUID request() {

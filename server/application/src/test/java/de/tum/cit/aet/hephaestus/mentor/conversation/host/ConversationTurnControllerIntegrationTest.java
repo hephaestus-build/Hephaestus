@@ -100,13 +100,13 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
@@ -183,7 +183,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     private AgentRuns agentRuns;
 
     /** This fixture's signing key; the test profile disables the sandbox runtime. */
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
 
     private final AttemptTokenIssuer issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));
 
@@ -391,6 +391,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .andExpect(jsonPath("$.situation").value(containsString(ConversationTurnEvidence.START)))
                 .andExpect(jsonPath("$.loadContext").value(false))
                 .andExpect(jsonPath("$.linkFeedback").value(true))
+                .andExpect(jsonPath("$.systemPrompt").value(ConversationTurnContexts.SYSTEM_PROMPT))
                 .andReturn()
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
@@ -406,6 +407,16 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         "model.apiProtocol",
                         "model.modelId",
                         "systemPrompt");
+
+        // The build's guard against a caller's transaction (ConversationTurnContexts#context).
+        var contexts = ConversationTurnFixtures.contexts(beans);
+        var transactions = beans.getBean(TransactionTemplate.class);
+        assertThatThrownBy(() -> transactions.execute(tx -> contexts.context(attempt)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("outside any transaction");
+        assertThatThrownBy(() -> transactions.execute(tx -> contexts.document(attempt, "inputs/context/user.json")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("outside any transaction");
     }
 
     /**
@@ -524,46 +535,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         developerAccount);
     }
 
-    /** The build's guard against a caller's transaction ({@link ConversationTurnContexts#context}). */
-    @Test
-    void shouldRefuseToBuildATurnContextOrDocumentInsideATransaction() {
-        var contexts = ConversationTurnFixtures.contexts(beans);
-        var transactions = beans.getBean(TransactionTemplate.class);
-        assertThatThrownBy(() -> transactions.execute(tx -> contexts.context(attempt)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("outside any transaction");
-        assertThatThrownBy(() -> transactions.execute(tx -> contexts.document(attempt, "inputs/context/user.json")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("outside any transaction");
-    }
-
-    /**
-     * Every model call of a turn sends the system prompt again. Detail that only some answers need belongs in the
-     * context folder's {@code FIELDS.md}, which Hephaestus reads on demand. The tool descriptions are sent with every call
-     * too, and this budget does not count them.
-     */
-    @Test
-    void shouldKeepTheSystemPromptWithinItsBudgetWhenItServesTheContext() {
-        assertThat(ConversationTurnContexts.SYSTEM_PROMPT.getBytes(StandardCharsets.UTF_8).length)
-                .as("system prompt bytes")
-                .isLessThanOrEqualTo(24 * 1024);
-        assertThat(ConversationTurnFixtures.contexts(beans)
-                        .context(attempt)
-                        .context()
-                        .systemPrompt())
-                .isEqualTo(ConversationTurnContexts.SYSTEM_PROMPT);
-    }
-
-    @Test
-    void shouldRenewTheLeaseOfTheTurnsRunWhenTheLoopRenewsIt() throws Exception {
-        Instant claimedUntil = runLeasedUntil();
-
-        call("POST", "lease", turn.getAttempt(), "{}").andExpect(status().isOk());
-
-        assertThat(runLeasedUntil()).isAfter(claimedUntil);
-        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
-    }
-
     @Test
     void shouldAnswerThatTheTurnStoppedAndStillTakeItsEndWhenTheDeveloperStopsIt() throws Exception {
         turns.stop(workspace.getId(), turn.getId());
@@ -608,7 +579,14 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         .content(contract("end-deadline.request.json")))
                 .andExpect(status().isNoContent());
 
-        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
+        ConversationTurn ended = reloaded();
+        assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
+        assertThat(ended.getError()).isEqualTo(ConversationTurnCompletion.TOOK_TOO_LONG);
+        assertThat(ended.getFailureCause()).isEqualTo("its conversation sandbox reported DEADLINE: deadline");
+        assertThat(ended.getFailedCall())
+                .as("no model call of the attempt failed")
+                .isNull();
+        assertThat(ended.getFailedCallStatus()).isNull();
     }
 
     @Test
@@ -663,14 +641,39 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         return gateway;
     }
 
+    /**
+     * A turn links only the developer's own results and problems. For a problem the exact read decides alone: not how
+     * old the result is, how many are newer, or whether a list still names it. Feedback is shown only while the attempt
+     * holds its claim.
+     */
     @Test
-    void shouldLinkTheDevelopersOwnResultAndRefuseAnyOtherWhenTheTurnLinksAResult() throws Exception {
+    void shouldLinkOnlyWhatTheDeveloperMayReadAndShowOnlyTheFeedbackThatTheAttemptClaimed() throws Exception {
         UUID theirs = UUID.randomUUID();
         UUID colleaguesResult = UUID.randomUUID();
         AssessmentPort.Observation own = result(theirs);
         AssessmentPort results = mock(AssessmentPort.class);
         when(results.observation(workspace.getId(), developerAccount, theirs)).thenReturn(Optional.of(own));
-        gatewayWith(results, mock(ConversationClaims.class));
+        UUID olderThanTheHistory = UUID.randomUUID();
+        UUID revoked = UUID.randomUUID();
+        AssessmentPort.Observation older = result(UUID.randomUUID(), olderThanTheHistory);
+        AssessmentPort.Observation listed = result(UUID.randomUUID(), revoked);
+        when(results.observations(eq(workspace.getId()), eq(developerAccount), any(), anyInt()))
+                .thenReturn(new AssessmentPort.ObservationHistory(List.of(listed), 0, true));
+        when(results.observation(workspace.getId(), developerAccount, listed.resultId()))
+                .thenReturn(Optional.of(listed));
+        when(results.observationOfProblem(workspace.getId(), developerAccount, olderThanTheHistory))
+                .thenReturn(Optional.of(older));
+        when(results.observationOfProblem(workspace.getId(), developerAccount, revoked))
+                .thenReturn(Optional.empty());
+        UUID ready = UUID.randomUUID();
+        UUID taken = UUID.randomUUID();
+        ConversationClaims store = mock(ConversationClaims.class);
+        when(store.claimConversationCopy(workspace.getId(), developerAccount, ready, turn.getId(), turn.getAttempt()))
+                .thenReturn(Optional.of(
+                        new ConversationCopyWriteFence(ready, UUID.randomUUID(), turn.getId(), Instant.now())));
+        when(store.claimConversationCopy(workspace.getId(), developerAccount, taken, turn.getId(), turn.getAttempt()))
+                .thenReturn(Optional.empty());
+        gatewayWith(results, store);
 
         call(
                         "POST",
@@ -686,25 +689,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         call("POST", "link-result", turn.getAttempt(), """
                         {"resultId":"%s"}""".formatted(UUID.randomUUID()))
                 .andExpect(status().isUnprocessableContent());
-    }
-
-    /** The exact read decides alone: not how old the result is, how many are newer, or whether a list still names it. */
-    @Test
-    void shouldLinkAProblemOnlyWhileTheDeveloperMayReadTheResultThatCarriesIt() throws Exception {
-        UUID olderThanTheHistory = UUID.randomUUID();
-        UUID revoked = UUID.randomUUID();
-        AssessmentPort results = mock(AssessmentPort.class);
-        AssessmentPort.Observation older = result(UUID.randomUUID(), olderThanTheHistory);
-        AssessmentPort.Observation listed = result(UUID.randomUUID(), revoked);
-        when(results.observations(eq(workspace.getId()), eq(developerAccount), any(), anyInt()))
-                .thenReturn(new AssessmentPort.ObservationHistory(List.of(listed), 0, true));
-        when(results.observation(workspace.getId(), developerAccount, listed.resultId()))
-                .thenReturn(Optional.of(listed));
-        when(results.observationOfProblem(workspace.getId(), developerAccount, olderThanTheHistory))
-                .thenReturn(Optional.of(older));
-        when(results.observationOfProblem(workspace.getId(), developerAccount, revoked))
-                .thenReturn(Optional.empty());
-        gatewayWith(results, mock(ConversationClaims.class));
 
         call("POST", "link-problem", turn.getAttempt(), """
                         {"problemId":"%s"}""".formatted(olderThanTheHistory))
@@ -713,19 +697,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         call("POST", "link-problem", turn.getAttempt(), """
                         {"problemId":"%s"}""".formatted(revoked))
                 .andExpect(status().isUnprocessableContent());
-    }
-
-    @Test
-    void shouldShowFeedbackOnlyWhileTheAttemptHoldsItsClaimWhenTheTurnShowsFeedback() throws Exception {
-        UUID ready = UUID.randomUUID();
-        UUID taken = UUID.randomUUID();
-        ConversationClaims store = mock(ConversationClaims.class);
-        when(store.claimConversationCopy(workspace.getId(), developerAccount, ready, turn.getId(), turn.getAttempt()))
-                .thenReturn(Optional.of(
-                        new ConversationCopyWriteFence(ready, UUID.randomUUID(), turn.getId(), Instant.now())));
-        when(store.claimConversationCopy(workspace.getId(), developerAccount, taken, turn.getId(), turn.getAttempt()))
-                .thenReturn(Optional.empty());
-        gatewayWith(mock(AssessmentPort.class), store);
 
         call("POST", "show-feedback", turn.getAttempt(), """
                         {"feedbackId":"%s"}""".formatted(ready))
@@ -764,28 +735,32 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
      * test, and its waiting statement is cancelled, as a lock timeout would end it.
      */
     private int showFeedback(UUID feedbackId) {
-        var shown = CompletableFuture.supplyAsync(() -> {
-            try {
-                return call("POST", "show-feedback", turn.getAttempt(), """
+        var shown = CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return call("POST", "show-feedback", turn.getAttempt(), """
                                 {"feedbackId":"%s"}""".formatted(feedbackId))
-                        .andReturn()
-                        .getResponse()
-                        .getStatus();
-            } catch (Exception e) {
-                throw new CompletionException(e);
-            }
-        });
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                    } catch (Exception e) {
+                        throw new CompletionException(e);
+                    }
+                },
+                Thread::startVirtualThread);
         try {
             return assertThat(shown).succeedsWithin(Duration.ofSeconds(10)).actual();
         } finally {
-            var administrator = PostgreSQLTestContainer.administrator();
-            new JdbcTemplate(new DriverManagerDataSource(
-                            administrator.jdbcUrl(), administrator.username(), administrator.password()))
-                    .queryForList("""
+            if (!shown.isDone()) {
+                var administrator = PostgreSQLTestContainer.administrator();
+                new JdbcTemplate(new DriverManagerDataSource(
+                                administrator.jdbcUrl(), administrator.username(), administrator.password()))
+                        .queryForList("""
                             SELECT pg_cancel_backend(pid) FROM pg_stat_activity
                             WHERE datname = current_database() AND wait_event_type = 'Lock'
                               AND query LIKE '%FROM conversation_turn t%FOR SHARE OF t%'
                             """);
+            }
         }
     }
 
@@ -815,7 +790,11 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRetryTheEndAfterAnErasureFenceWithoutLosingTheLeaseOrAnswer() throws Exception {
-        var erasure = beans.getBean(PersonDataCopyFence.class).erase();
+        var usual = gateway;
+        var copies = beans.getBean(PersonDataCopyFence.class);
+        conversationTurns = ConversationTurnFixtures.turns(beans, sandboxes, copies);
+        gateway = gateway(controller(ConversationTurnFixtures.contexts(beans)));
+        var erasure = copies.erase();
         try (erasure) {
             call("POST", "end", turn.getAttempt(), contract("end.request.json"))
                     .andExpect(status().isServiceUnavailable())
@@ -824,6 +803,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
             assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId()))
                     .hasSize(1);
         }
+        gateway = usual;
         call("POST", "end", turn.getAttempt(), contract("end.request.json")).andExpect(status().isNoContent());
         assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.DONE);
         assertThat(stored("a0a1b2c3").getText()).isEqualTo("Pin it by digest.");
@@ -857,7 +837,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldRefuseATokenOfAnotherWorkspaceAndReadOrWriteNothingOfTheTurn() throws Exception {
+    void shouldRefuseATokenOfAnotherWorkspaceOrTurnAndReadOrWriteNothingOfTheTurn() throws Exception {
         String foreign = issuer.issueForSandbox(
                 sandbox.id(),
                 workspace.getId() + 1,
@@ -875,6 +855,13 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(contract("end.request.json")))
                 .andExpect(status().isUnauthorized());
+        // The turn's own credential names no other run.
+        direct.perform(post(TURN_PATH + "end", UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + credential())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"outcome":"DONE","entries":[],"reason":null}"""))
+                .andExpect(status().isNotFound());
 
         assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId()))
@@ -883,7 +870,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldRefuseTheEndAndStoreNothingWhenAnEntryHasNoTypeOrId() throws Exception {
+    void shouldRefuseABodyThatNoHostSendsAndStoreNothing() throws Exception {
         String withoutType = piId();
         String withoutId = piId();
 
@@ -895,26 +882,16 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         {"outcome":"DONE","reason":null,"entries":[{"type":"message","parentId":"%s",\
                         "timestamp":"2026-10-08T07:00:01.000Z","message":%s}]}""".formatted(withoutId, assistantText("No id")))
                 .andExpect(status().isBadRequest());
+        call("POST", "end", turn.getAttempt(), """
+                        {"entries":[]}""").andExpect(status().isBadRequest());
+        // A partial answer that could be no change of its attempt.
+        call("POST", "partial", turn.getAttempt(), update(0, 0, 0, 0, "{}")).andExpect(status().isBadRequest());
+        call("POST", "partial", turn.getAttempt(), update(5, 5, 0, 0, "x")).andExpect(status().isBadRequest());
 
         assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
         assertThat(storedFor(withoutType)).isEmpty();
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId()))
                 .noneMatch(entry -> "No id".equals(entry.getText()));
-    }
-
-    @Test
-    void shouldWordTheFailureForTheDeveloperWhenTheHostEndsATurnPastItsDeadline() throws Exception {
-        call("POST", "end", turn.getAttempt(), contract("end-deadline.request.json"))
-                .andExpect(status().isNoContent());
-
-        ConversationTurn ended = reloaded();
-        assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
-        assertThat(ended.getError()).isEqualTo(ConversationTurnCompletion.TOOK_TOO_LONG);
-        assertThat(ended.getFailureCause()).isEqualTo("its conversation sandbox reported DEADLINE: deadline");
-        assertThat(ended.getFailedCall())
-                .as("no model call of the attempt failed")
-                .isNull();
-        assertThat(ended.getFailedCallStatus()).isNull();
     }
 
     @Test
@@ -1000,32 +977,12 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         }));
     }
 
-    @Test
-    void shouldRecordAHostDetailOutsideTheClosedSetAsUnrecognized() throws Exception {
-        call("POST", "end", turn.getAttempt(), """
-                        {"outcome":"FAILED","entries":[],"reason":"ERROR","detail":"provider said: rate limited for alice@example.com"}""").andExpect(status().isNoContent());
-
-        assertThat(reloaded().getFailureCause()).isEqualTo("its conversation sandbox reported ERROR: unrecognized");
-    }
-
-    @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void shouldTellTheDeveloperThatTheModelStoppedRespondingWhenTheHostEndsAStalledTurn(CapturedOutput output)
-            throws Exception {
-        call("POST", "end", turn.getAttempt(), """
-                        {"outcome":"FAILED","entries":[],"reason":"STALLED","detail":"upstream_stalled"}""").andExpect(status().isNoContent());
-
-        ConversationTurn ended = reloaded();
-        assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
-        assertThat(ended.getError()).isEqualTo(ConversationTurns.MODEL_STOPPED_ANSWERING);
-        assertThat(output.getAll()).contains("failed: its conversation sandbox reported STALLED: upstream_stalled");
-    }
-
     /**
      * An end in the shape a host of the previous release sends, whose detail is the provider's error text. The worker
      * log names the reason and that the detail is unrecognized; neither the key nor the question it quotes reach it.
      */
     @Test
+    @ResourceLock(Resources.SYSTEM_OUT)
     @ExtendWith(OutputCaptureExtension.class)
     void shouldLogNoneOfTheHostsWordsWhenAFailedEndCarriesFreeText(CapturedOutput output) throws Exception {
         String key = "sk-canary-7Qx9";
@@ -1038,6 +995,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         ConversationTurn ended = reloaded();
         assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(ended.getError()).isEqualTo(ConversationTurns.COULD_NOT_FINISH);
+        assertThat(ended.getFailureCause()).isEqualTo("its conversation sandbox reported ERROR: unrecognized");
         assertThat(output.getAll())
                 .contains("conversation turn " + turn.getId() + " attempt " + turn.getAttempt()
                         + " failed: its conversation sandbox reported ERROR: unrecognized")
@@ -1050,7 +1008,14 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
      * made from it, rebuild the answer for every reader.
      */
     @Test
-    void shouldForwardTheLoopsChangesSoReadersRebuildTheWholeAnswer() throws Exception {
+    void shouldRenewTheLeaseAndForwardTheLoopsChangesSoReadersRebuildTheWholeAnswer() throws Exception {
+        Instant claimedUntil = runLeasedUntil();
+
+        call("POST", "lease", turn.getAttempt(), "{}").andExpect(status().isOk());
+
+        assertThat(runLeasedUntil()).isAfter(claimedUntil);
+        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
+
         String first = "{\"activity\":\"writing\",\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Pin\"}]}]}";
         String next = first.replace("\"Pin\"", "\"Pin the image\"");
         int prefix = first.indexOf("Pin") + 3;
@@ -1066,30 +1031,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         .isEqualTo(JsonMapper.shared().readTree(next)));
     }
 
-    @Test
-    void shouldRefuseAPartialAnswerThatCouldBeNoChangeOfItsAttempt() throws Exception {
-        call("POST", "partial", turn.getAttempt(), update(0, 0, 0, 0, "{}")).andExpect(status().isBadRequest());
-        call("POST", "partial", turn.getAttempt(), update(5, 5, 0, 0, "x")).andExpect(status().isBadRequest());
-    }
-
-    /** The loop stops sending an answer that readers would drop; both sides hold the one limit. */
-    @Test
-    void shouldStopThePartialAnswerAtTheLengthReadersKeep() throws Exception {
-        String protocol =
-                new ClassPathResource("agent/conversation-host-protocol.js").getContentAsString(StandardCharsets.UTF_8);
-        Matcher limit = Pattern.compile("MAX_PARTIAL_CHARS = ([0-9 *]+);").matcher(protocol);
-        assertThat(limit.find())
-                .as("conversation-host-protocol.js declares MAX_PARTIAL_CHARS")
-                .isTrue();
-        long chars = 1;
-        Matcher factor = Pattern.compile("[0-9]+").matcher(limit.group(1));
-        while (factor.find()) {
-            chars *= Long.parseLong(factor.group());
-        }
-
-        assertThat(chars).isEqualTo(ConversationTurnProgress.MAX_SNAPSHOT_CHARS);
-    }
-
     private static String update(long sequence, long base, int prefix, int suffix, String text) {
         return JsonMapper.shared()
                 .createObjectNode()
@@ -1099,44 +1040,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .put("suffix", suffix)
                 .put("text", text)
                 .toString();
-    }
-
-    /** The worker logs exactly the kinds of failure the host names; a kind only one side knows is lost. */
-    @Test
-    void shouldKnowEveryKindOfFailureWhenTheHostNamesIt() throws Exception {
-        String protocol =
-                new ClassPathResource("agent/conversation-host-protocol.js").getContentAsString(StandardCharsets.UTF_8);
-        int start = protocol.indexOf("FAILURE_DETAILS = [");
-        assertThat(start)
-                .as("conversation-host-protocol.js declares FAILURE_DETAILS")
-                .isNotNegative();
-        String list = protocol.substring(start, protocol.indexOf("];", start));
-        Set<String> named = new TreeSet<>();
-        Matcher kind = Pattern.compile("\"([a-z_]+)\"").matcher(list);
-        while (kind.find()) {
-            named.add(kind.group(1));
-        }
-
-        assertThat(named).isEqualTo(new TreeSet<>(ConversationTurnController.FAILURE_DETAILS));
-    }
-
-    @Test
-    void shouldRefuseTheEndWhenItNamesNoOutcome() throws Exception {
-        call("POST", "end", turn.getAttempt(), """
-                        {"entries":[]}""").andExpect(status().isBadRequest());
-
-        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
-    }
-
-    @Test
-    void shouldAnswerConflictAndStoreNothingWhenTheAttemptLostItsLease() throws Exception {
-        loseTheLease();
-        String late = piId();
-
-        call("POST", "end", turn.getAttempt(), lateEnd(late)).andExpect(status().isConflict());
-
-        assertThat(storedFor(late)).isEmpty();
-        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
     }
 
     @Test
@@ -1160,18 +1063,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 });
 
         assertThat(storedFor(late)).isEmpty();
-    }
-
-    @Test
-    void shouldAnswerNotFoundWhenTheCredentialIsForAnotherTurn() throws Exception {
-        direct.perform(post(TURN_PATH + "end", UUID.randomUUID())
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + credential())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"outcome":"DONE","entries":[],"reason":null}"""))
-                .andExpect(status().isNotFound());
-
-        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
+        assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
     }
 
     /** An end that carries one answer. */

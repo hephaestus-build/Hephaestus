@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -29,6 +31,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
 
     private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
     private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
@@ -59,8 +64,6 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
@@ -213,10 +216,8 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
     // Test Data Setup
 
     private void setupTestData() {
-        IdentityProvider provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
 
         Organization org = new Organization();
         org.setNativeId(1L);
@@ -244,7 +245,7 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("hephaestus-test-gitlab");
+        testWorkspace.setWorkspaceSlug(Unique.name("hephaestus-test-gitlab"));
         testWorkspace.setDisplayName("HephaestusTest GitLab");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);

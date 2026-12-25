@@ -2,15 +2,16 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -22,7 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -32,11 +33,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
@@ -98,9 +98,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -131,16 +134,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -203,22 +205,22 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ItemRepository items;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization authorization;
 
-    @MockitoBean
+    @OwnMock
     ReviewRuntimeQuery runtime;
 
-    @MockitoBean
+    @OwnMock
     ReviewModelBindings models;
 
-    @MockitoBean
+    @OwnMock
     ReviewBudget budget;
 
-    @MockitoBean
+    @OwnMock
     HistoryCustodyQuery custody;
 
-    @MockitoBean
+    @OwnMock
     ReviewAttemptGuard ownership;
 
     @Autowired
@@ -242,11 +244,11 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcTemplate jdbcTemplate;
 
-    @MockitoBean
+    @OwnMock
     PersonIdentityResolver people;
 
     @Autowired
-    PersonDataService erasures;
+    ApplicationContext beans;
 
     @Autowired
     IdentityProviderRepository identityProviders;
@@ -263,10 +265,13 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewJobRepository jobs;
 
-    @MockitoSpyBean
-    WorkspaceStatementInspector statements;
+    @Autowired
+    SqlStatementCounter statements;
 
     ScanReportTestData.Scenario scenario;
+
+    /** The GitHub repository that a scan of this test names. */
+    private final String scanned = Unique.name("course-org/scanned");
 
     long scenarioAccountId;
 
@@ -416,7 +421,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldExportATeamScanAsSarifToAdministratorsOnlyAsTeamMembers() {
-        scenario = data.scenarioWithSource("course-org/scanned");
+        scenario = data.scenarioWithSource(scanned);
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
         long ws = scan.getWorkspaceId();
@@ -432,7 +437,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         var run = scanJson(sarif).path("runs").path(0);
         var provenance = run.path("versionControlProvenance").path(0);
-        assertThat(provenance.path("repositoryUri").asString()).isEqualTo("https://github.com/course-org/scanned");
+        assertThat(provenance.path("repositoryUri").asString()).isEqualTo("https://github.com/" + scanned);
         assertThat(provenance.path("revisionId").asString()).isEqualTo("a".repeat(40));
         assertThat(StreamSupport.stream(run.path("results").spliterator(), false)
                         .map(result -> result.path("message").path("text").asString())
@@ -456,78 +461,69 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
     }
 
-    enum NotPublic {
-        PRIVATE,
-        INTERNAL
-    }
-
     /**
      * ADR 0125 decision 7: the scan export covers only repositories that are public on the provider. The scan finished
      * while its repository was public; the repository is private or internal when the export is asked for, so the
      * export refuses and names why. An internal repository is seen by some people only ({@code
      * Repository#isPublicOnProvider}).
-     */
-    @ParameterizedTest
-    @EnumSource(NotPublic.class)
-    void shouldRefuseTheSarifExportOfARepositoryThatIsNotPublicOnTheProvider(NotPublic visibility) {
-        scenario = data.scenarioWithSource("course-org/scanned");
-        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
-                + scan.getId() + "/report";
-        assertThat(scanJson(root)
-                        .path("availability")
-                        .path("repositoryVisibility")
-                        .asString())
-                .as("the report tells the export button that the repository is public")
-                .isEqualTo("PUBLIC");
-        jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
-                        + " WHERE name_with_owner='course-org/scanned'")
-                .param("visibility", visibility.name())
-                .param("private", visibility == NotPublic.PRIVATE)
-                .update();
-
-        assertThat(scanJson(root)
-                        .path("availability")
-                        .path("repositoryVisibility")
-                        .asString())
-                .isEqualTo("NOT_PUBLIC");
-        ownerGet(root + "/sarif")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("The export covers public repositories only.");
-    }
-
-    /**
-     * ADR 0093 decision 13 and ADR 0125 decision 7: a repository counts as public only while a sync confirms it. Its
-     * stored visibility is still public, but its last confirmation is older than the maximum age, so the export refuses
-     * and says that it is not confirmed, not that the repository is private.
+     *
+     * <p>ADR 0093 decision 13: a repository counts as public only while a sync confirms it. Once its last confirmation
+     * is older than the maximum age, the export says that it is not confirmed, not that the repository is private.
      */
     @Test
-    void shouldRefuseTheSarifExportWhileNoRecentSyncConfirmedTheRepositoryPublic() {
-        scenario = data.scenarioWithSource("course-org/scanned");
+    void shouldRefuseTheSarifExportUnlessTheRepositoryIsConfirmedPublicOnTheProvider() {
+        scenario = data.scenarioWithSource(scanned);
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report";
-        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now() - interval '3 days',"
-                        + " public_observation_at=now() - interval '3 days' WHERE name_with_owner='course-org/scanned'")
-                .update();
+        assertVisibility("PUBLIC", root, "PUBLIC");
 
-        assertThat(scanJson(root)
+        for (String hidden : List.of("PRIVATE", "INTERNAL")) {
+            visibility(hidden);
+            assertVisibility(hidden, root, "NOT_PUBLIC");
+            assertExportRefused(hidden, root, "The export covers public repositories only.");
+        }
+
+        visibility("PUBLIC");
+        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now() - interval '3 days',"
+                        + " public_observation_at=now() - interval '3 days' WHERE name_with_owner=:scanned")
+                .param("scanned", scanned)
+                .update();
+        assertVisibility("confirmed three days ago", root, "UNCONFIRMED");
+        assertExportRefused(
+                "confirmed three days ago",
+                root,
+                "Hephaestus has not confirmed recently that this repository is public. The export covers"
+                        + " public repositories only.");
+    }
+
+    private void visibility(String visibility) {
+        jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private WHERE name_with_owner=:scanned")
+                .param("scanned", scanned)
+                .param("visibility", visibility)
+                .param("private", visibility.equals("PRIVATE"))
+                .update();
+    }
+
+    /** The report tells the export button whether the repository is public. */
+    private void assertVisibility(String state, String report, String expected) {
+        assertThat(scanJson(report)
                         .path("availability")
                         .path("repositoryVisibility")
                         .asString())
-                .isEqualTo("UNCONFIRMED");
-        ownerGet(root + "/sarif")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("Hephaestus has not confirmed recently that this repository is public. The export covers"
-                        + " public repositories only.");
+                .as(state)
+                .isEqualTo(expected);
+    }
+
+    private void assertExportRefused(String state, String report, String detail) {
+        var refusal = ownerGet(report + "/sarif").expectBody(String.class).returnResult();
+        assertThat(refusal.getStatus()).as(state).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json.readTree(Objects.requireNonNull(refusal.getResponseBody()))
+                        .path("detail")
+                        .asString())
+                .as(state)
+                .isEqualTo(detail);
     }
 
     /**
@@ -536,17 +532,19 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldExportARenamedRepositoryWhoseOwnMonitorConfirmedItPublic() {
-        scenario = data.scenarioWithSource("course-org/scanned");
+        scenario = data.scenarioWithSource(scanned);
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report";
-        jdbc.sql(
-                        "UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
+        String renamed = Unique.name("course-org/renamed");
+        jdbc.sql("UPDATE repository SET name_with_owner=:renamed WHERE name_with_owner=:scanned")
+                .param("renamed", renamed)
+                .param("scanned", scanned)
                 .update();
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 scenario.owner().workspace(),
-                "course-org/renamed",
+                renamed,
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
 
         assertThat(scanJson(root)
@@ -573,12 +571,16 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody()));
     }
 
-    @ParameterizedTest
-    @EnumSource(ReviewStatus.class)
-    void shouldReportEachPersistedScanState(ReviewStatus status) {
-        var scan = data.scan(scenario, status, Instant.now());
+    @Test
+    void shouldReportEachPersistedScanState() {
+        for (var status : ReviewStatus.values()) {
+            var scan = data.scan(scenario, status, Instant.now());
 
-        assertThat(query.report(scan.getWorkspaceId(), scan.getId()).status()).isEqualTo(status);
+            assertThat(query.report(scan.getWorkspaceId(), scan.getId()).status())
+                    .isEqualTo(status);
+            // A repository has one open scan at a time.
+            if (!status.isTerminal()) data.terminal(scan, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+        }
     }
 
     @Test
@@ -634,61 +636,63 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())));
         when(runtime.usage(scan.getWorkspaceId(), scan.getId()))
                 .thenAnswer(call -> adapter.usage(scan.getWorkspaceId(), scan.getId()));
-        clearInvocations(statements);
+        var measured = statements.measure(() -> {
+            assertThat(adapter.runtime(scan.getWorkspaceId(), scan.getId())
+                            .orElseThrow()
+                            .jobs())
+                    .extracting(ReviewJobSnapshot::id)
+                    .containsExactlyInAnyOrder(active, failed, completed);
+            assertThat(adapter.activeJobIds(scan.getWorkspaceId(), scan.getId()))
+                    .containsExactly(active);
+            assertThat(jobs.findActiveId(scan.getId(), scan.getWorkspaceId(), Set.of(ReviewJobStatus.RUNNING)))
+                    .contains(active);
+            assertThat(adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId()))
+                            .get(scan.getId()))
+                    .containsExactlyInAnyOrderEntriesOf(Map.of(
+                            ReviewJobStatus.RUNNING, 1L, ReviewJobStatus.FAILED, 1L, ReviewJobStatus.COMPLETED, 1L));
+            assertThat(adapter.jobCounts(scan.getWorkspaceId() + 1, List.of(scan.getId())))
+                    .isEmpty();
+            assertThat(adapter.runtime(scan.getWorkspaceId() + 1, scan.getId())).isEmpty();
+            assertThat(adapter.activeJobIds(scan.getWorkspaceId() + 1, scan.getId()))
+                    .isEmpty();
+            RuntimeJobTestData.moveJob(
+                    jdbcTemplate,
+                    active,
+                    () -> jdbc.sql(
+                                    "UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL WHERE workspace_id=:ws AND id=:id")
+                            .param("ws", scan.getWorkspaceId())
+                            .param("id", active)
+                            .update());
+            assertThat(adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId()))
+                            .get(scan.getId()))
+                    .containsEntry(ReviewJobStatus.QUEUED, 1L)
+                    .doesNotContainKey(ReviewJobStatus.RUNNING);
+            assertThat(query.report(scan.getWorkspaceId(), scan.getId())
+                            .counts()
+                            .reviewed())
+                    .isOne();
+            assertThat(reportItems
+                            .items(
+                                    scan.getWorkspaceId(),
+                                    scan.getId(),
+                                    null,
+                                    20,
+                                    new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                            .content())
+                    .hasSize(1);
+            assertThat(reportItems
+                            .problems(
+                                    scan.getWorkspaceId(),
+                                    scan.getId(),
+                                    null,
+                                    20,
+                                    new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
+                            .content())
+                    .hasSize(2);
+            return true;
+        });
 
-        assertThat(adapter.runtime(scan.getWorkspaceId(), scan.getId())
-                        .orElseThrow()
-                        .jobs())
-                .extracting(ReviewJobSnapshot::id)
-                .containsExactlyInAnyOrder(active, failed, completed);
-        assertThat(adapter.activeJobIds(scan.getWorkspaceId(), scan.getId())).containsExactly(active);
-        assertThat(jobs.findActiveId(scan.getId(), scan.getWorkspaceId(), Set.of(ReviewJobStatus.RUNNING)))
-                .contains(active);
-        assertThat(adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId()))
-                        .get(scan.getId()))
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of(ReviewJobStatus.RUNNING, 1L, ReviewJobStatus.FAILED, 1L, ReviewJobStatus.COMPLETED, 1L));
-        assertThat(adapter.jobCounts(scan.getWorkspaceId() + 1, List.of(scan.getId())))
-                .isEmpty();
-        assertThat(adapter.runtime(scan.getWorkspaceId() + 1, scan.getId())).isEmpty();
-        assertThat(adapter.activeJobIds(scan.getWorkspaceId() + 1, scan.getId()))
-                .isEmpty();
-        RuntimeJobTestData.moveJob(
-                jdbcTemplate,
-                active,
-                () -> jdbc.sql(
-                                "UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL WHERE workspace_id=:ws AND id=:id")
-                        .param("ws", scan.getWorkspaceId())
-                        .param("id", active)
-                        .update());
-        assertThat(adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId()))
-                        .get(scan.getId()))
-                .containsEntry(ReviewJobStatus.QUEUED, 1L)
-                .doesNotContainKey(ReviewJobStatus.RUNNING);
-        assertThat(query.report(scan.getWorkspaceId(), scan.getId()).counts().reviewed())
-                .isOne();
-        assertThat(reportItems
-                        .items(
-                                scan.getWorkspaceId(),
-                                scan.getId(),
-                                null,
-                                20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
-                        .content())
-                .hasSize(1);
-        assertThat(reportItems
-                        .problems(
-                                scan.getWorkspaceId(),
-                                scan.getId(),
-                                null,
-                                20,
-                                new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
-                        .content())
-                .hasSize(2);
-
-        var sql = ArgumentCaptor.forClass(String.class);
-        verify(statements, atLeastOnce()).inspect(sql.capture());
-        var jobReads = sql.getAllValues().stream()
+        var jobReads = measured.sql().stream()
                 .filter(statement -> statement.contains("review_job"))
                 .toList();
         assertThat(jobReads)
@@ -713,7 +717,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExposeDurablePendingScanFactsAndRequireTheTenantLockTransaction() {
-        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        // The oldest scans come first, so the ones that other tests left do not push this one off the page.
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.EPOCH);
         assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(scan.getWorkspaceId(), scan.getId()));
         ScanExecutionSnapshot facts =
                 new TransactionTemplate(transactions).execute(tx -> store.lock(scan.getWorkspaceId(), scan.getId()));
@@ -814,7 +819,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     /** One list holds the scans of every workspace, so a scan whose repository is gone must not keep it from being read. */
     @Test
     void shouldEndTheScansOfRemovedRepositoriesAndAdvanceAnotherWorkspacesScanInTheSameTick(
-            @Autowired ReviewJobLifecycleService lifecycle, @Autowired ReviewJobCompletionService settlement) {
+            @Autowired ReviewJobLifecycleService lifecycle,
+            @Autowired ReviewRepository stored,
+            @Autowired BeanFactory beans) {
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         var job = invocation(running.getWorkspaceId(), running.getId(), ReviewJobStatus.RUNNING);
         var file = new ReviewAssignmentId(
@@ -839,8 +846,17 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var files = mock(ReviewQueue.class);
         var affordable = mock(ScanBudget.class);
         when(affordable.permits(any(), anyList())).thenReturn(true);
+        var workspaces = Set.of(running.getWorkspaceId(), queued.getWorkspaceId(), other.getWorkspaceId());
+        // The list holds the scans of other tests too: the driver would end them, and they would fill its one page.
+        var own = mock(ReviewScanStore.class, delegatesTo(store));
+        doAnswer(_ -> stored.activeScans(Pageable.unpaged()).stream()
+                        .filter(scan -> workspaces.contains(scan.getWorkspaceId()))
+                        .map(scan -> new ReviewScanStore.ActiveScan(scan.getWorkspaceId(), scan.getReviewId()))
+                        .toList())
+                .when(own)
+                .active(anyInt());
         var driver = new ScanDriver(
-                store,
+                own,
                 mock(ReviewScanReuse.class),
                 reviews,
                 mock(ReviewStart.class),
@@ -876,8 +892,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         driver.tick();
         assertThat(end(running)).as("before the cancelled job settles").isEqualTo("RUNNING none");
 
-        ScheduledLocks.free(jdbcTemplate, ReviewJobCompletionService.class, "tick");
-        settlement.tick();
+        RuntimeJobTestData.completionOf(beans, new TransactionTemplate(transactions), running.getWorkspaceId())
+                .run();
         driver.tick();
         assertThat(end(running)).isEqualTo("CANCELLED CANCELLED");
         assertThat(membership.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
@@ -1131,7 +1147,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldExportTheFileProblemsWithTheirBaselineWhenTheScanAlsoJudgedTheRepository() {
-        scenario = data.scenarioWithSource("course-org/scanned");
+        scenario = data.scenarioWithSource(scanned);
         var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, earlier);
         var later = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
@@ -1332,7 +1348,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExportTheOriginalRuleWhenAReusedResultPredatesAnEdit(@Autowired PracticeVersionService versions) {
-        scenario = data.scenarioWithSource("course-org/scanned");
+        scenario = data.scenarioWithSource(scanned);
         var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         var result = data.result(scenario, earlier);
         var later = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
@@ -1846,12 +1862,13 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var erasures = TestErasure.of(beans).only(TestErasure.reviewsAnd()).build();
         UUID id = erasures.preview(administratorId, null, identities).request().getId();
         var preview = erasures.get(id);
         assertThat(preview.request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
         erasures.requestErasure(id, administratorId, true, false);
 
-        erasures.run(id);
+        ErasureFixtures.run(erasures, id);
 
         assertThat(erasures.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.sql("SELECT count(*) FROM result WHERE id=:id")
@@ -1910,6 +1927,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var erasures = TestErasure.of(beans).only(TestErasure.reviewsAnd()).build();
         UUID id = erasures.preview(administratorId, null, identities).request().getId();
         // As the earlier release froze it: no copy store.
         Map<String, PersonDataSelection> frozen = new HashMap<>(json.readValue(

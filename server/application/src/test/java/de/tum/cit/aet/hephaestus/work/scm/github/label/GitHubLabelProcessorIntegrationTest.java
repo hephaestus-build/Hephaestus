@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
@@ -61,23 +64,25 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Repository testRepository;
     private Workspace testWorkspace;
     private IdentityProvider gitProvider;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
     private void setupTestData() {
         // Create GitHub provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("github") + ".example.test");
 
         // Create organization
         Organization org = new Organization();
@@ -108,7 +113,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("hephaestus-test");
+        testWorkspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         testWorkspace.setDisplayName("Hephaestus Test");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);
@@ -279,7 +284,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNativeId()).isEqualTo(existingId); // keeps original native ID
             assertThat(result.getDescription()).isEqualTo("new description");
             assertThat(result.getColor()).isEqualTo("222222");
-            assertThat(labelRepository.count()).isEqualTo(1);
+            assertThat(stored("label")).isEqualTo(1);
         }
 
         @Test
@@ -316,7 +321,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             eventListener.clear();
             processor.process(dto, testRepository, createContext());
 
-            assertThat(labelRepository.count()).isEqualTo(1);
+            assertThat(stored("label")).isEqualTo(1);
             assertThat(eventListener.inRepository(ScmDomainEvent.LabelUpdated.class, testRepository.getId()))
                     .hasSize(1);
             assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
@@ -384,6 +389,12 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(eventListener.inRepository(ScmDomainEvent.LabelDeleted.class, testRepository.getId()))
                     .isEmpty();
         }
+    }
+
+    /** The rows of the table on the GitHub server of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, gitProvider.getId()));
     }
 
     private Long gitProviderId() {

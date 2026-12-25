@@ -755,13 +755,15 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var plan = create(PLAN);
         var leaving =
                 HeldTransaction.holdIn(transactions, jdbc, () -> workspaceMembershipService.leave(workspace, ada));
-        var naming = CompletableFuture.supplyAsync(() -> statusOf(audience(plan, PlanAudience.NAMED_PEOPLE, ada)));
+        var naming = CompletableFuture.supplyAsync(
+                () -> statusOf(audience(plan, PlanAudience.NAMED_PEOPLE, ada)), Thread::startVirtualThread);
         leaving.commitAfter(naming);
         assertThat(naming.join()).isEqualTo(400);
 
         var namingBo = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.setContact(workspace, plan.id(), plan.revision(), bo));
-        var boLeaves = CompletableFuture.runAsync(() -> workspaceMembershipService.leave(workspace, bo));
+        var boLeaves = CompletableFuture.runAsync(
+                () -> workspaceMembershipService.leave(workspace, bo), Thread::startVirtualThread);
         namingBo.commitAfter(boLeaves);
         boLeaves.join();
 
@@ -782,7 +784,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(first).isLessThan(second);
         var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> removals.holdForErasure(List.of(erased)));
 
-        var naming = CompletableFuture.supplyAsync(() -> ok(audience(plan, PlanAudience.NAMED_PEOPLE, first, second)));
+        var naming = CompletableFuture.supplyAsync(
+                () -> ok(audience(plan, PlanAudience.NAMED_PEOPLE, first, second)), Thread::startVirtualThread);
         erasing.commitAfter(naming, () -> {
             assertThat(erasing.blockedStatements()).as("the naming waits").hasSize(1);
             assertThat(owner.queryForList(
@@ -916,7 +919,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var first = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.saveDraft(workspace, plan.id(), plan.revision(), OTHER));
 
-        var second = CompletableFuture.supplyAsync(() -> problem(save(plan, named("Third release")), 409));
+        var second = CompletableFuture.supplyAsync(
+                () -> problem(save(plan, named("Third release")), 409), Thread::startVirtualThread);
         first.commitAfter(second);
 
         assertThat(second.join().get("type")).asString().endsWith("changed-since-shown");
@@ -929,7 +933,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var saving = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.saveDraft(workspace, plan.id(), plan.revision(), OTHER));
 
-        var publishing = CompletableFuture.supplyAsync(() -> statusOf(publish(plan)));
+        var publishing = CompletableFuture.supplyAsync(() -> statusOf(publish(plan)), Thread::startVirtualThread);
         saving.commitAfter(publishing);
 
         assertThat(publishing.join()).isEqualTo(409);
@@ -938,7 +942,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var seen = get(plan);
         var publishingFirst = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.publish(workspace, plan.id(), seen.revision(), admin));
-        var savingSecond = CompletableFuture.supplyAsync(() -> statusOf(save(seen, PLAN)));
+        var savingSecond = CompletableFuture.supplyAsync(() -> statusOf(save(seen, PLAN)), Thread::startVirtualThread);
         publishingFirst.commitAfter(savingSecond);
 
         assertThat(savingSecond.join()).isEqualTo(409);

@@ -41,7 +41,8 @@ class TeamProjectRemovalPostIntegrationTest extends AbstractTeamDiscussionStorag
         var result = new AtomicReference<TeamPostResult>();
         var held = HeldTransaction.holdIn(transactions, jdbc, () -> result.set(posts.post(post)));
 
-        var removing = CompletableFuture.runAsync(() -> teamProjects.remove(place.id(), team));
+        var removing =
+                CompletableFuture.runAsync(() -> teamProjects.remove(place.id(), team), Thread::startVirtualThread);
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
@@ -55,7 +56,8 @@ class TeamProjectRemovalPostIntegrationTest extends AbstractTeamDiscussionStorag
         var post = feedback();
         var held = HeldTransaction.holdIn(transactions, jdbc, () -> teamProjects.remove(place.id(), team));
 
-        var posting = CompletableFuture.supplyAsync(() -> transactions.execute(status -> posts.post(post)));
+        var posting = CompletableFuture.supplyAsync(
+                () -> transactions.execute(status -> posts.post(post)), Thread::startVirtualThread);
         held.commitAfter(posting, () -> assertThat(posting).isNotDone());
 
         assertThatThrownBy(() -> posting.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);

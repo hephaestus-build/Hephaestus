@@ -37,6 +37,7 @@ class McpToolInvocationTest {
 
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicInteger uses = new AtomicInteger();
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final McpTool write = new ChangeSomething(() -> {
         calls.incrementAndGet();
         return McpTools.result(Map.of());
@@ -75,6 +76,7 @@ class McpToolInvocationTest {
         assertThat(problem(result)).containsEntry("type", "about:blank").containsEntry("status", 403);
         assertThat(calls).hasValue(0);
         assertThat(uses).as("a refused call is not a use").hasValue(0);
+        assertCounted(0, 1, 0);
     }
 
     @Test
@@ -96,6 +98,7 @@ class McpToolInvocationTest {
         assertThat(result.isError()).isNotEqualTo(true);
         assertThat(calls).hasValue(1);
         assertThat(uses).as("a call that succeeds records the grant's use").hasValue(1);
+        assertCounted(1, 0, 0);
     }
 
     /** Spring matches an advice handler by an exception's cause, so the handler must get the cause. */
@@ -117,6 +120,7 @@ class McpToolInvocationTest {
         // A client that checks structured content against the output schema would throw the refusal away.
         assertThat(result.structuredContent()).isNull();
         assertThat(uses).as("a call that its handler refuses is not a use").hasValue(0);
+        assertCounted(0, 1, 0);
     }
 
     /** The advice that names the cause comes first here, as the package names of two advices can put it. */
@@ -139,6 +143,7 @@ class McpToolInvocationTest {
         assertThat(result.isError()).isTrue();
         assertThat(problem(result)).containsEntry("type", "about:blank").containsEntry("status", 403);
         assertThat(uses).hasValue(0);
+        assertCounted(0, 1, 0);
     }
 
     @Test
@@ -160,6 +165,7 @@ class McpToolInvocationTest {
                         "detail",
                         "The tool failed. Try again later."));
         assertThat(uses).hasValue(0);
+        assertCounted(0, 0, 1);
     }
 
     @Test
@@ -209,7 +215,7 @@ class McpToolInvocationTest {
                 new McpToolScopes(List.of(write)),
                 new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
                 new McpRefusals(context),
-                new McpToolMetrics(new SimpleMeterRegistry(), List.of(write)),
+                new McpToolMetrics(registry, List.of(write)),
                 () -> {
                     throw new IllegalStateException("lock timeout");
                 });
@@ -230,7 +236,7 @@ class McpToolInvocationTest {
                 new McpToolScopes(List.of(throwing)),
                 new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
                 new McpRefusals(context),
-                new McpToolMetrics(new SimpleMeterRegistry(), List.of(throwing)),
+                new McpToolMetrics(registry, List.of(throwing)),
                 uses::incrementAndGet);
     }
 
@@ -282,8 +288,22 @@ class McpToolInvocationTest {
                 new McpToolScopes(List.of(write)),
                 new McpSchema.CallToolRequest("change_something", arguments, Map.of()),
                 new McpRefusals(context),
-                new McpToolMetrics(new SimpleMeterRegistry(), List.of(write)),
+                new McpToolMetrics(registry, List.of(write)),
                 uses::incrementAndGet);
+    }
+
+    /** The registry belongs to the test: in a running application every client counts on the same meters. */
+    private void assertCounted(double ok, double refused, double failed) {
+        assertThat(calls("ok")).as("ok").isEqualTo(ok);
+        assertThat(calls("refused")).as("refused").isEqualTo(refused);
+        assertThat(calls("failed")).as("failed").isEqualTo(failed);
+    }
+
+    private double calls(String outcome) {
+        return registry.get("mcp.tool.calls")
+                .tags("tool", "change_something", "outcome", outcome)
+                .counter()
+                .count();
     }
 
     private static void onRequest(McpCallGrant grant) {

@@ -227,6 +227,8 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
 
     private UUID request(PersonDataRequest.State state, String selections) {
         var request = new PersonDataRequest();
+        // An account export of any test reads the scope of every active request.
+        request.setScopeJson(mapper.writeValueAsString(new PersonScope(null, List.of(), List.of())));
         request.setSelectionsJson(selections);
         switch (state) {
             case PREVIEW, EXPIRED -> {}

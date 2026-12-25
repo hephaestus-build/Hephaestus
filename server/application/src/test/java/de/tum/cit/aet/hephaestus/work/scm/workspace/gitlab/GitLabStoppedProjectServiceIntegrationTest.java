@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEventRecorder;
@@ -69,7 +71,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -135,7 +136,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter credentialConverter;
 
     /** GitLab itself: a manual Add asks it whether the workspace's own stored token reads the project. */
-    @MockitoBean
+    @OwnMock
     private GitLabClient gitlab;
 
     @Autowired
@@ -684,9 +685,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Repository repository(String nameWithOwner) {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB_URL)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, GITLAB_URL);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

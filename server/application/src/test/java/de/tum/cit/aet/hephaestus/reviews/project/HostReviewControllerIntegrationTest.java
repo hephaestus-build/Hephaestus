@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -203,10 +204,12 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
         String review = project + "/reviews/" + started.reviewId();
         forbidden(submitToken, HttpMethod.GET, review);
         host.get(readToken, review).expectStatus().isOk().expectBody(Void.class);
-    }
 
-    @Test
-    void shouldIgnoreARetiredScopeOnAnExistingToken() {
+        String latestOfSource = path(team) + "/latest-review?source=" + UUID.randomUUID();
+        forbidden(submitToken, HttpMethod.GET, latestOfSource);
+        host.get(readToken, latestOfSource).expectStatus().isOk().expectBody(Void.class);
+
+        // A retired scope on an existing token grants nothing and takes nothing away.
         String legacy = tokenWith("host:submit host:feedback:read host:mentor:converse");
         host.get(legacy, "/host/teams").expectStatus().isOk().expectBody(Void.class);
         forbidden(tokenWith("host:mentor:converse"), HttpMethod.GET, "/host/teams");
@@ -244,6 +247,20 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
     void shouldStartTheReviewOfTheMembersOwnVersionAndAnswerTheSameReviewAgain() {
         offer();
         var version = submit();
+        // A request that also carries the session cookie is refused.
+        var refused = problem(
+                http.post()
+                        .uri(path(team) + "/reviews")
+                        .cookie(cookieName, cookie)
+                        .headers(h -> h.setBearerAuth(session.accessToken()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(Map.of("versionId", version.versionId()))
+                        .exchange(),
+                HttpStatus.BAD_REQUEST);
+
+        assertThat(refused)
+                .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
+        assertThat(reviewsOf(version.versionId())).isEmpty();
 
         var started = started(version.versionId());
 
@@ -301,7 +318,7 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
     }
 
     @Test
-    void shouldReadTheQueuedReviewOfTheTeamAndSayWhyItHasNoObservationYet() {
+    void shouldReadTheQueuedReviewOfTheTeamAndSayWhyItHasNoObservationBeforeAndAfterItsVersionEnds() {
         offer();
         var version = submit();
         var started = started(version.versionId());
@@ -328,13 +345,7 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
                         "Hephaestus is waiting to review this version."
                                 + " Its observations appear here once it records them.",
                         List.of()));
-    }
 
-    @Test
-    void shouldSayEvidenceNoLongerAvailableOnceTheReviewedVersionHasEnded() {
-        offer();
-        var version = submit();
-        var started = started(version.versionId());
         jdbc.update(
                 "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
                 workspace(),
@@ -356,48 +367,48 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
     }
 
     @Test
-    void shouldReadAReviewOfAnotherTeamOfTheMemberLikeAnUnknownReview() {
-        offer();
-        UUID second = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Second', now())",
-                second,
-                workspace());
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                workspace(),
-                second,
-                member);
-        var started = started(submit().versionId());
-
-        var unknown = stable(problem(read(second, UUID.randomUUID()), HttpStatus.NOT_FOUND));
-
-        assertThat(stable(problem(read(second, started.reviewId()), HttpStatus.NOT_FOUND)))
-                .isEqualTo(unknown);
-        read(team, started.reviewId()).expectStatus().isOk().expectBody(Void.class);
-    }
-
-    @Test
-    void shouldAnswerAWorkspaceAdminOutsideTheTeamLikeAnUnknownTeam() {
+    void shouldAnswerWhatACallerMayNotReadLikeAnUnknownReviewOrAnUnknownTeam() {
         offer();
         var version = submit();
         var started = started(version.versionId());
-        String adminCookie = host.signIn("host-admin");
-        memberships.createMembership(course, McpAuthorizationFlow.accountId(adminCookie), WorkspaceRole.ADMIN);
-        String token = host.pair(adminCookie).accessToken();
-        var unknown = stable(problem(
-                host.get(token, path(UUID.randomUUID()) + "/reviews/" + started.reviewId()), HttpStatus.NOT_FOUND));
 
-        assertThat(unknown).containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
-        assertThat(stable(
-                        problem(host.get(token, path(team) + "/reviews/" + started.reviewId()), HttpStatus.NOT_FOUND)))
-                .isEqualTo(unknown);
-        assertThat(stable(problem(request(token, team, version.versionId()), HttpStatus.NOT_FOUND)))
-                .isEqualTo(unknown);
-        assertThat(stable(problem(host.get(token, path(team)), HttpStatus.NOT_FOUND)))
-                .isEqualTo(unknown);
+        // The member's own second team does not read the review of the first.
+        UUID second = rows.team(workspace(), "Second", member);
+        var unknownReview = stable(problem(read(second, UUID.randomUUID()), HttpStatus.NOT_FOUND));
+        assertThat(stable(problem(read(second, started.reviewId()), HttpStatus.NOT_FOUND)))
+                .isEqualTo(unknownReview);
+        read(team, started.reviewId()).expectStatus().isOk().expectBody(Void.class);
+
+        var unknownTeam = stable(problem(read(UUID.randomUUID(), started.reviewId()), HttpStatus.NOT_FOUND));
+        assertThat(unknownTeam)
+                .containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
+        for (var role : List.of(WorkspaceRole.ADMIN, WorkspaceRole.MEMBER)) {
+            String outsider = host.signIn("host-outside-" + role.name().toLowerCase(Locale.ROOT));
+            memberships.createMembership(course, McpAuthorizationFlow.accountId(outsider), role);
+            assertTeamUnknown(
+                    role + " outside the team", host.pair(outsider).accessToken(), version, started, unknownTeam);
+        }
+
+        rows.teamMentoring(workspace(), false);
+        assertTeamUnknown("a member while mentoring is off", session.accessToken(), version, started, unknownTeam);
         assertThat(reviewsOf(version.versionId())).containsExactly(started.reviewId());
+    }
+
+    /** The team, its review and a request for one each answer as for a team that does not exist. */
+    private void assertTeamUnknown(
+            String caller,
+            String token,
+            HostSubmittedVersionDTO version,
+            HostReviewStartedDTO review,
+            Map<String, @Nullable Object> unknownTeam) {
+        var answers = List.of(
+                problem(host.get(token, path(team)), HttpStatus.NOT_FOUND),
+                problem(host.get(token, path(team) + "/reviews/" + review.reviewId()), HttpStatus.NOT_FOUND),
+                problem(request(token, team, version.versionId()), HttpStatus.NOT_FOUND));
+        for (var answer : answers) {
+            assertThat(stable(answer)).as(caller).isEqualTo(unknownTeam);
+            assertThat(answer).as(caller).doesNotContainKeys("items", "teamName", "observations", "statusText");
+        }
     }
 
     @Test
@@ -493,27 +504,19 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
     }
 
     @Test
-    void shouldListEachItemOfTheTeamWithItsNewestVersion() {
+    void shouldListEachItemOfTheTeamWithItsNewestVersionAndItsReviewOnceOneIsAskedFor() {
+        offer();
         var first = submit();
         var newer = submit(team, first.itemId());
         var other = submit();
 
         assertThat(teamRead(team)).isEqualTo(json(detail(List.of(item(other, null), item(newer, null)))));
-    }
 
-    @Test
-    void shouldNameTheLatestReviewOfAnItemOnceOneIsAskedFor() {
-        offer();
-        var first = submit();
-        var second = submit();
-
-        assertThat(teamRead(team)).isEqualTo(json(detail(List.of(item(second, null), item(first, null)))));
-
-        var started = started(first.versionId());
+        var started = started(newer.versionId());
 
         assertThat(teamRead(team))
                 .isEqualTo(json(detail(
-                        List.of(item(second, null), item(first, summary(started, first, "Review queued", true))))));
+                        List.of(item(other, null), item(newer, summary(started, newer, "Review queued", true))))));
     }
 
     // The latest review belongs to the highest version that has one, so a later review of an older version does not
@@ -544,65 +547,18 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
         assertThat(again.reviewId()).isNotEqualTo(failed.reviewId());
         assertThat(teamRead(team))
                 .isEqualTo(json(detail(List.of(item(newer, summary(again, first, "Review queued", true))))));
-    }
 
-    @Test
-    void shouldKeepTheTeamsReviewOfAVersionThatStaffTryAPracticeOnLater() {
-        offer();
-        var version = submit();
-        var review = started(version.versionId());
-        end(review.reviewId(), "FAILED");
-        var trial = started(version.versionId());
         // A trial starts on an admin's route; only this fixture turns the team's second review into one.
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = replica");
             jdbc.update(
                     "UPDATE review SET origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
-                    trial.reviewId(),
+                    again.reviewId(),
                     workspace());
         });
-
-        assertThat(trial.reviewId()).isNotEqualTo(review.reviewId());
         assertThat(teamRead(team).at("/items/0/latestReview/reviewId").asString())
-                .isEqualTo(review.reviewId().toString());
-    }
-
-    @Test
-    void shouldAnswerTheTeamReadLikeAnUnknownTeamWithNoItemsWhereTheMemberCannotSubmit() {
-        offer();
-        started(submit().versionId());
-        String outsiderCookie = host.signIn("host-outsider");
-        memberships.createMembership(course, McpAuthorizationFlow.accountId(outsiderCookie), WorkspaceRole.MEMBER);
-        var outsider = host.pair(outsiderCookie);
-        var unknown = stable(problem(host.get(outsider.accessToken(), path(UUID.randomUUID())), HttpStatus.NOT_FOUND));
-
-        var notAMember = problem(host.get(outsider.accessToken(), path(team)), HttpStatus.NOT_FOUND);
-        rows.teamMentoring(workspace(), false);
-        var mentorOff = problem(host.get(session.accessToken(), path(team)), HttpStatus.NOT_FOUND);
-
-        assertThat(unknown).containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
-        for (var refused : List.of(notAMember, mentorOff)) {
-            assertThat(stable(refused)).isEqualTo(unknown);
-            assertThat(refused).doesNotContainKeys("items", "teamName");
-        }
-    }
-
-    @Test
-    void shouldAnswerBothReviewRoutesLikeAnUnknownTeamOnceTheTeamMentorIsOff() {
-        offer();
-        var version = submit();
-        var started = started(version.versionId());
-        var unknown = stable(problem(read(UUID.randomUUID(), started.reviewId()), HttpStatus.NOT_FOUND));
-        rows.teamMentoring(workspace(), false);
-
-        var reading = problem(read(team, started.reviewId()), HttpStatus.NOT_FOUND);
-        var asking = problem(request(team, version.versionId()), HttpStatus.NOT_FOUND);
-
-        assertThat(unknown).containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
-        assertThat(stable(reading)).isEqualTo(unknown);
-        assertThat(stable(asking)).isEqualTo(unknown);
-        assertThat(reading).doesNotContainKeys("observations", "statusText");
-        assertThat(reviewsOf(version.versionId())).containsExactly(started.reviewId());
+                .as("a trial is not the team's review")
+                .isEqualTo(failed.reviewId().toString());
     }
 
     @Test
@@ -667,7 +623,7 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
     }
 
     @Test
-    void shouldFindOnlyItsOwnItemForEachKeyOfTwoSubmissionsOfTheSameNodeId() {
+    void shouldFindOnlyItsOwnItemForEachKeyOfTwoSubmissionsOfTheSameNodeIdAndNoneWithoutAKey() {
         offer();
         UUID one = UUID.randomUUID();
         UUID other = UUID.randomUUID();
@@ -693,11 +649,7 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
                         .at("/latest/reviewId")
                         .asString())
                 .isEqualTo(secondReview.reviewId().toString());
-    }
 
-    @Test
-    void shouldNeverMatchACaptureThatCarriedNoKey() {
-        offer();
         var older = submit(session.accessToken(), team, null, draft(null, "7:1"));
         started(older.versionId());
 
@@ -744,36 +696,6 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
                         key))
                 .isEqualTo(none);
         assertThat(sourceReview(session.accessToken(), team, ended)).isEqualTo(none);
-    }
-
-    @Test
-    void shouldRequireTheFeedbackScopeForTheLatestReviewOfASourceKey() {
-        String route = path(team) + "/latest-review?source=" + UUID.randomUUID();
-        forbidden(tokenWith(HostScope.SUBMIT.value()), HttpMethod.GET, route);
-        host.get(tokenWith(HostScope.READ_FEEDBACK.value()), route)
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-    }
-
-    @Test
-    void shouldRefuseAReviewRequestThatCarriesTheSessionCookie() {
-        offer();
-        var version = submit();
-
-        var refused = problem(
-                http.post()
-                        .uri(path(team) + "/reviews")
-                        .cookie(cookieName, cookie)
-                        .headers(h -> h.setBearerAuth(session.accessToken()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(Map.of("versionId", version.versionId()))
-                        .exchange(),
-                HttpStatus.BAD_REQUEST);
-
-        assertThat(refused)
-                .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
-        assertThat(reviewsOf(version.versionId())).isEmpty();
     }
 
     @Test

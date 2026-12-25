@@ -4,14 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -25,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -62,6 +67,9 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private ObjectMapper objectMapper;
 
@@ -74,27 +82,35 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    // An event fails on a locked monitor of its repository's name, also when the workspace of another test has it.
+    private final String login = Unique.name("HephaestusTest");
     private IdentityProvider gitProvider;
     private Repository testRepository;
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
     }
 
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
+    }
+
     private void setupTestData() {
-        // Create git provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(Unique.id());
         org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
-        org.setLogin("HephaestusTest");
+        org.setLogin(login);
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
@@ -106,8 +122,8 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setNativeId(998279771L);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
-        testRepository.setNameWithOwner("HephaestusTest/TestRepository");
-        testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
+        testRepository.setNameWithOwner(login + "/TestRepository");
+        testRepository.setHtmlUrl("https://github.com/" + login + "/TestRepository");
         testRepository.setVisibility(Repository.Visibility.PUBLIC);
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
@@ -118,14 +134,14 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(org.getId());
-        workspace.setAccountLogin("HephaestusTest");
+        workspace.setAccountLogin(login);
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = Objects.requireNonNull(workspaceRepository.save(workspace).getId());
     }
 
     private Issue createTestIssue(Long issueId, int number, String title) {
@@ -139,11 +155,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
         return issueRepository.save(issue);
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.sub_issues");
     }
 
     @Test
@@ -279,9 +290,8 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private Workspace monitoredWorkspace() {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        var workspace =
-                workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        var config = new GitHubAppConfig(installation, null);
+        var workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+        var config = new GitHubAppConfig(installation, gitProvider.getServerUrl());
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
@@ -311,9 +321,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotStoreASubIssueFromAnotherRepositoryUnderTheDeliveringOne() throws Exception {
         ObjectNode payload = (ObjectNode) objectMapper.readTree(json("sub_issues.sub_issue_added"));
-        ((ObjectNode) payload.required("sub_issue_repo"))
-                .put("id", 1L)
-                .put("full_name", "HephaestusTest/Unsynchronized");
+        ((ObjectNode) payload.required("sub_issue_repo")).put("id", 1L).put("full_name", login + "/Unsynchronized");
         GitHubSubIssuesEventDTO event = objectMapper.treeToValue(payload, GitHubSubIssuesEventDTO.class);
         createTestIssue(
                 required(event.parentIssue().getDatabaseId()),
@@ -331,8 +339,10 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         return objectMapper.readValue(json(filename), GitHubSubIssuesEventDTO.class);
     }
 
-    private static String json(String filename) throws IOException {
-        return new ClassPathResource("github/" + filename + ".json").getContentAsString(StandardCharsets.UTF_8);
+    private String json(String filename) throws IOException {
+        return new ClassPathResource("github/" + filename + ".json")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replace("HephaestusTest", login);
     }
 
     private static <T> T required(@Nullable T value) {

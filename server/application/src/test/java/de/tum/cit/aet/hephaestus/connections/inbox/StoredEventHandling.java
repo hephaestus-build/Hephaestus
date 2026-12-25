@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static org.awaitility.Awaitility.await;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -12,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
@@ -64,9 +67,33 @@ public final class StoredEventHandling {
         return dispatch(inbox, new ProviderEventStore.Claimed(id, null, event, 1, 0, leaseEpoch, null), handler);
     }
 
+    /** Handles the event, again as the inbox does when a person's erasure, also one of another test, held it. */
     public static boolean dispatch(
             ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
-        return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
+        return dispatch(inbox, claimed, handler, (attempt, handling) -> handling.run());
+    }
+
+    /** The same, where {@code admission} lets the handler run. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            ProviderEventStore.Claimed claimed,
+            ProviderEventHandler<?> handler,
+            BiConsumer<EventAttempt, Runnable> admission) {
+        return await().pollInSameThread()
+                .atMost(Duration.ofSeconds(30))
+                .ignoreExceptionsMatching(failure -> failure instanceof ProviderEventBusyException busy
+                        && busy.reason() == ProviderEventBusyException.Reason.ERASURE)
+                .until(() -> Optional.of(inbox.dispatch(claimed, handler, admission)), Optional::isPresent)
+                .orElseThrow();
+    }
+
+    /** One attempt to handle a {@link #leased} event. It fails while a person's erasure runs. */
+    static boolean dispatchOnce(ProviderEventDispatch inbox, long id, Consumer<EventAttempt> work) {
+        var event = new ProviderEvent("test.event", Map.of(), EMPTY, Instant.now());
+        return inbox.dispatch(
+                new ProviderEventStore.Claimed(id, null, event, 1, 0, 1, null),
+                handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work),
+                (attempt, handling) -> handling.run());
     }
 
     public static ProviderEventHandlerResolver dispatcher(

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -17,9 +18,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContri
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -47,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -82,6 +86,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -229,7 +236,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("user").get(0).path("id").asLong())
                 .isEqualTo(user.getId());
         personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
-        personData.run(snapshot.request().getId());
+        ErasureFixtures.run(personData, snapshot.request().getId());
         var receipt = personData.get(snapshot.request().getId()).request();
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         Map<String, Long> completed = PersonDataReceiptCounts.of(new ObjectMapper(), receipt.getCompletedJson());
@@ -238,7 +245,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(receipt.getSelectionsJson()).isNull();
         assertThat(users.findById(user.getId()).orElseThrow().getLogin()).startsWith("erased:");
         personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
-        personData.run(snapshot.request().getId());
+        ErasureFixtures.run(personData, snapshot.request().getId());
         assertThat(personData.get(snapshot.request().getId()).request().getCompletedJson())
                 .isEqualTo(receipt.getCompletedJson());
     }
@@ -462,7 +469,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(identity(provider, "42", null), identity(provider, "84", null));
         assertThat(visible.get(995205L)).containsExactly(identity(provider, "84", null));
 
-        var retained = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("retained-source-privacy"));
+        var retained =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("retained-source-privacy")));
         long retainedId = Objects.requireNonNull(retained.getId());
         jdbc.update(
                 "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?)", retainedId, 995204L);
@@ -478,8 +486,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
-        personData.requestErasure(request.request().getId(), administratorId, true, false);
+        var erasure = TestErasure.of(beans).only("user").build();
+        var request = erasure.preview(administratorId, null, List.of(identity(provider, "42", null)));
+        erasure.requestErasure(request.request().getId(), administratorId, true, false);
         for (long sourceId : scope.scmArtifactIds()) {
             assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", sourceId))
                     .isTrue();
@@ -487,8 +496,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", 995205L))
                 .isFalse();
-        personData.run(request.request().getId());
-        assertThat(personData.get(request.request().getId()).request().getState())
+        ErasureFixtures.run(erasure, request.request().getId());
+        assertThat(erasure.get(request.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).doesNotStartWith("erased:");
         jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", 995206L);
@@ -722,9 +731,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     private IdentityProvider provider(IdentityProviderType type) {
         if (type == IdentityProviderType.SLACK)
-            return providers
-                    .findByTypeAndServerUrl(type, "https://slack.com")
-                    .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, "https://slack.com")));
+            return IdentityProviderFixtures.provider(providers, type, "https://slack.com");
         return providers.saveAndFlush(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example.com"));
     }
 

@@ -5,7 +5,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -46,6 +46,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -57,6 +59,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * A GitLab connection in project-hook mode disconnects with a token that GitLab refuses, and the same group connects
  * again with a new token. Everything but GitLab's webhook API is the application's own.
  */
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
     private static final String REFUSED_TOKEN = "refused-token";
@@ -102,8 +107,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     @Autowired
     private PublicApiUrls urls;
 
-    /** The shared test double of the base context. */
-    @Autowired
+    @OwnMock
     private GitLabWebhookClient client;
 
     /** GitLab's webhooks by project, each a map from webhook id to URL. */
@@ -136,8 +140,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     }
 
     @AfterEach
-    void forgetGitLab() {
-        reset(client);
+    void deleteRemovals() {
         jdbc.update(
                 "DELETE FROM provider_resource_operation WHERE parent_id IN (?, ?)",
                 groupId + "/" + firstProject,

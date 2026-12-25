@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -28,14 +28,18 @@ import java.time.Clock;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -50,7 +54,7 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private ProviderResourceOperationOwnerRepository references;
 
-    @Autowired
+    @OwnMock
     private SlackOAuthClient client;
 
     @Autowired
@@ -74,11 +78,6 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
     @BeforeEach
     void permitTheRemoval() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-    }
-
-    @AfterEach
-    void resetSlack() {
-        reset(client);
     }
 
     @Test

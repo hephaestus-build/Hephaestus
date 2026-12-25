@@ -18,7 +18,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.web.DefaultSecurityFilterChain;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -27,7 +26,6 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * other address below {@code /webhooks/} is open to a sender without a session. Outline has its adapter only where it
  * is enabled.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
     /** A click on a button that Hephaestus sent. */
     private static final String SLACK_BUTTONS = "/webhooks/slack/interactivity";

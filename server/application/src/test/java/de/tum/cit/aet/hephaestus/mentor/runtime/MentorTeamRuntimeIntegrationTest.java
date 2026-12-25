@@ -49,7 +49,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -114,6 +113,10 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
+    /** The application's own connection, which joins the transaction of a read. */
+    @Autowired
+    private JdbcTemplate app;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -128,17 +131,26 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
     }
 
-    /** V7: a review request whose deadline passed expires, queued or leased, and the team sees the fixed line. */
-    @ParameterizedTest
-    @ValueSource(strings = {"QUEUED", "LEASED"})
-    void shouldExpireATeamReviewWhoseDeadlinePassedAndWithholdItsFeedback(String state) {
+    /**
+     * V7: a review request whose deadline passed expires, queued or leased, and the team sees the fixed line. V45: an
+     * ending that already committed is not written again: one record, one line, and the request stays.
+     */
+    @Test
+    void shouldExpireATeamReviewWhoseDeadlinePassedOnceAndWithholdItsFeedback() {
+        expiresOnce("QUEUED");
+        expiresOnce("LEASED");
+    }
+
+    private void expiresOnce(String state) {
         var review = request(team, "now() - interval '1 second'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() - interval '1 second'");
         if (state.equals("LEASED")) lease(attempt, "now() + interval '1 minute'", 1);
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isOne();
 
-        assertThat(row("mentor_request", review.request()))
+        var settled = row("mentor_request", review.request());
+        assertThat(settled)
+                .as("a %s attempt", state)
                 .containsEntry("state", "EXPIRED")
                 .containsEntry("end_reason", "DEADLINE_PASSED")
                 .containsEntry("post_outcome", "NOT_RUN")
@@ -146,8 +158,15 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("advice_outcome", null)
                 .containsEntry("contact_outcome", null);
         assertThat(row("mentor_attempt", attempt))
+                .as("a %s attempt", state)
                 .containsEntry("state", "ENDED")
                 .containsEntry("end_reason", "REQUEST_EXPIRED");
+
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT))
+                .as("a second pass")
+                .isZero();
+
+        assertThat(row("mentor_request", review.request())).isEqualTo(settled);
         assertThat(feedback(review)).containsExactly("SILENT:DEADLINE_PASSED");
         assertThat(lines(review)).containsExactly("REVIEW_FEEDBACK NOT_COMPOSED " + review.request());
     }
@@ -165,8 +184,8 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID left = attempt(retried, WorkClass.CALLBACK, "now() + interval '1 hour'");
         lease(left, "now() - interval '1 second'", MentorAttempt.MAX_CLAIMS - 1);
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
-        var reclaimed = attempts.claim(team, WorkClass.CALLBACK, LIMIT, LEASE);
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        var reclaimed = claim(team, WorkClass.CALLBACK, LIMIT);
 
         assertThat(row("mentor_request", exhausted.request()))
                 .containsEntry("state", "FAILED")
@@ -185,46 +204,34 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A provider's timeout or server error names the provider in the team's record. An empty answer and a call that
-     * our own deadline cut short give no such evidence.
+     * A provider's server error names the provider in the team's record. An empty answer gives no such evidence.
+     * MentorReviewModelCallIntegrationTest has the timeouts, on the same call path.
      */
     @ParameterizedTest
-    @CsvSource({
-        "ERROR, PROVIDER_UNAVAILABLE",
-        "TIMEOUT, PROVIDER_UNAVAILABLE",
-        "DEADLINE, ATTEMPTS_EXHAUSTED",
-        "EMPTY, ATTEMPTS_EXHAUSTED"
-    })
+    @CsvSource({"ERROR, PROVIDER_UNAVAILABLE", "EMPTY, ATTEMPTS_EXHAUSTED"})
     void shouldNameTheProviderWhenItFailedTheLastClaimOfATeamReview(String failure, String reason) throws Exception {
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(
-                    switch (failure) {
-                        case "ERROR", "TIMEOUT" ->
-                            new MockResponse.Builder()
-                                    .code(failure.equals("TIMEOUT") ? 408 : 503)
+                    failure.equals("ERROR")
+                            ? new MockResponse.Builder()
+                                    .code(503)
                                     .addHeader("Content-Type", "application/json")
                                     .body("{}")
-                                    .build();
-                        case "DEADLINE" ->
-                            new MockResponse.Builder()
-                                    .headersDelay(1, TimeUnit.MINUTES)
-                                    .build();
-                        default ->
-                            new MockResponse.Builder()
+                                    .build()
+                            : new MockResponse.Builder()
                                     .addHeader("Content-Type", "application/json")
-                                    .build();
-                    });
+                                    .build());
             var review = request(team, "now() + interval '1 hour'");
             UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
             lease(attempt, "now() + interval '1 minute'", MentorAttempt.MAX_CLAIMS);
 
-            var answer = ask(upstream, review, attempt);
+            var answer = ask(upstream, review, attempt, Instant.now().plusSeconds(5));
             assertThat(upstream.getRequestCount()).isOne();
             assertThat(answer).isNotInstanceOf(ReviewModelCalls.Answer.Called.class);
             owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
 
-            assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+            assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isOne();
 
             assertThat(row("mentor_request", review.request()))
                     .containsEntry("state", "FAILED")
@@ -237,7 +244,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     /** One call of the team attempt's last claim through the real gateway. The route and the send fence let it pass. */
-    private ReviewModelCalls.Answer ask(MockWebServer upstream, Review review, UUID attempt) {
+    private ReviewModelCalls.Answer ask(MockWebServer upstream, Review review, UUID attempt, Instant deadline) {
         var routed = MentorModelProxy.model(
                 context, owner, workspace, upstream.url("/").toString());
         var routes = mock(RunModelRouteReader.class);
@@ -251,7 +258,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 .ask(new ReviewModelCalls.Call(
                         attempt,
                         MentorAttempt.MAX_CLAIMS,
-                        Instant.now().plusSeconds(5),
+                        deadline,
                         team,
                         MentorModelProxy.route(workspace, routed),
                         new SealedReviewRef(workspace, review.review(), UUID.randomUUID(), "digest"),
@@ -263,24 +270,28 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
      * A question names the review that its thread discusses, but it is not that review's request. When it ends without
      * an answer, the review's feedback keeps its state and the thread gets no fixed line.
      */
-    @ParameterizedTest
-    @ValueSource(strings = {"DEADLINE_PASSED", "ATTEMPTS_EXHAUSTED"})
-    void shouldLeaveTheReviewsFeedbackAloneWhenAQuestionEndsUnanswered(String reason) {
+    @Test
+    void shouldLeaveTheReviewsFeedbackAloneWhenAQuestionEndsUnanswered() {
+        leavesTheReviewAlone("DEADLINE_PASSED");
+        leavesTheReviewAlone("ATTEMPTS_EXHAUSTED");
+    }
+
+    private void leavesTheReviewAlone(String reason) {
         boolean expired = reason.equals("DEADLINE_PASSED");
         var question = question(team, expired ? "now() - interval '1 second'" : "now() + interval '1 hour'");
         UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
         if (!expired) lease(attempt, "now() - interval '1 second'", MentorAttempt.MAX_CLAIMS);
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
-        assertThat(attempts.control(team, MentorRequest.Kind.MESSAGE, LIMIT)).isOne();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(control(MentorRequest.Kind.MESSAGE, LIMIT)).isOne();
 
         assertThat(row("mentor_request", question.request()))
                 .containsEntry("state", expired ? "EXPIRED" : "FAILED")
                 .containsEntry("end_reason", reason)
                 .containsEntry("post_outcome", null);
-        assertThat(row("mentor_attempt", attempt)).containsEntry("state", "ENDED");
-        assertThat(feedback(question)).isEmpty();
-        assertThat(lines(question)).isEmpty();
+        assertThat(row("mentor_attempt", attempt)).as(reason).containsEntry("state", "ENDED");
+        assertThat(feedback(question)).as(reason).isEmpty();
+        assertThat(lines(question)).as(reason).isEmpty();
     }
 
     /** The team AI rule holds for a question as it does for a review: no lease, so no call carries the question. */
@@ -290,7 +301,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
 
-        assertThat(attempts.claim(team, WorkClass.INTERACTIVE, LIMIT, LEASE)).isEmpty();
+        assertThat(claim(team, WorkClass.INTERACTIVE, LIMIT)).isEmpty();
 
         assertThat(row("mentor_request", question.request()))
                 .containsEntry("state", "FAILED")
@@ -300,27 +311,12 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(lines(question)).isEmpty();
     }
 
-    /** V45: an ending that already committed is not written again: one record, one line, and the request stays. */
-    @Test
-    void shouldWriteAnEndingOnceWhenTheControlPassRunsAgain() {
-        var review = request(team, "now() - interval '1 second'");
-        attempt(review, WorkClass.BACKGROUND, "now() - interval '1 second'");
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
-        var settled = row("mentor_request", review.request());
-
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
-
-        assertThat(row("mentor_request", review.request())).isEqualTo(settled);
-        assertThat(feedback(review)).containsExactly("SILENT:DEADLINE_PASSED");
-        assertThat(lines(review)).hasSize(1);
-    }
-
     /** V4: a settled request, or an ended attempt, takes no claim, no renew and no second ending. */
     @Test
     void shouldLeaveASettledTeamRequestAlone() {
         var review = request(team, "now() + interval '1 hour'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        var lease = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        var lease = claim(team, WorkClass.BACKGROUND, LIMIT).getFirst();
         owner.update(
                 "UPDATE mentor_request SET state = 'FAILED', end_reason = 'NOT_ADMITTED', settled_at = now()"
                         + " WHERE id = ?",
@@ -332,8 +328,8 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         owner.update("UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", review.request());
 
         assertThat(attempts.renew(lease, LEASE)).isFalse();
-        assertThat(attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)).isEmpty();
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(claim(team, WorkClass.BACKGROUND, LIMIT)).isEmpty();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isZero();
 
         assertThat(row("mentor_request", review.request())).containsEntry("end_reason", "NOT_ADMITTED");
         assertThat(feedback(review)).isEmpty();
@@ -345,10 +341,10 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     void shouldRenewOnlyTheLatestLeaseOfATeamAttempt() {
         var review = request(team, "now() + interval '1 hour'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        var first = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        var first = claim(team, WorkClass.BACKGROUND, LIMIT).getFirst();
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
 
-        var second = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        var second = claim(team, WorkClass.BACKGROUND, LIMIT).getFirst();
 
         assertThat(second.leaseEpoch()).isEqualTo(first.leaseEpoch() + 1);
         assertThat(attempts.renew(first, LEASE)).isFalse();
@@ -360,7 +356,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseTeamRenewalWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
         var review = request(team, "now() + interval '1 hour'");
         attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        var lease = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        var lease = claim(team, WorkClass.BACKGROUND, LIMIT).getFirst();
         assertThat(attempts.renew(lease, LEASE)).isTrue();
 
         MentorAttemptLeaseWait.assertRefused(
@@ -375,7 +371,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     void shouldKeepATeamLeaseThatWasExtendedWhileTheControlPassReadItsLapse() throws Exception {
         var review = request(team, "now() + interval '1 hour'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        assertThat(attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)).hasSize(1);
+        assertThat(claim(team, WorkClass.BACKGROUND, LIMIT)).hasSize(1);
 
         var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, review.request(), attempt, seen -> {
             var pass = new MentorTeamAttempts(
@@ -391,8 +387,10 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     removals,
                     List.of(),
                     basisRecorder);
-            return Objects.requireNonNull(new TransactionTemplate(transactions)
-                    .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
+            try (var _ = copies.capture()) {
+                return Objects.requireNonNull(new TransactionTemplate(transactions)
+                        .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
+            }
         });
 
         assertThat(controlled.seen().candidates(MentorTeamAttemptRepository.Overdue.class))
@@ -415,40 +413,29 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Follow-up 20: the proxy learns a team attempt's owner from the database only while that lease epoch holds the
-     * attempt and the lease has not lapsed: the team, its workspace and the review it answers, and no account.
+     * attempt and the lease has not lapsed: the team, its workspace and the review it answers, and no account. The
+     * call's ledger row then needs only the copy fence, and only under the same lease.
      */
     @Test
     void shouldNameATeamAttemptsOwnerOnlyWhileItsLeaseHoldsIt() {
         var review = request(team, "now() + interval '1 hour'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
         lease(attempt, "now() + interval '1 minute'", 1);
+        var tx = new TransactionTemplate(transactions);
 
         assertThat(callSources.source(attempt, 1))
                 .contains(new MentorCallSources.Source.Team(workspace, team.teamId(), review.review()));
         assertThat(callSources.source(attempt, 2)).as("another epoch").isEmpty();
-        owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
-        assertThat(callSources.source(attempt, 1)).as("a lapsed lease").isEmpty();
-    }
-
-    /**
-     * A team's call names no account, so its ledger row needs only the copy fence, and only while the lease holds the
-     * attempt.
-     */
-    @Test
-    void shouldHoldATeamCallsLedgerRowOnlyWhileItsLeaseHoldsTheAttempt() {
-        var review = request(team, "now() + interval '1 hour'");
-        UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        lease(attempt, "now() + interval '1 minute'", 1);
-        var tx = new TransactionTemplate(transactions);
-
         assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 1)))
+                .as("the ledger row of the lease")
                 .isTrue();
         assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 2)))
-                .as("another epoch")
+                .as("the ledger row of another epoch")
                 .isFalse();
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
+        assertThat(callSources.source(attempt, 1)).as("a lapsed lease").isEmpty();
         assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 1)))
-                .as("a lapsed lease")
+                .as("the ledger row of a lapsed lease")
                 .isFalse();
     }
 
@@ -461,10 +448,10 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         var otherTeam = team(workspace);
         attempt(request(otherTeam, "now() + interval '1 hour'"), WorkClass.BACKGROUND, "now() + interval '1 hour'");
 
-        assertThat(attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)).hasSize(1);
-        assertThat(attempts.claim(team, WorkClass.CALLBACK, LIMIT, LEASE)).hasSize(1);
-        assertThat(attempts.claim(team, WorkClass.CALLBACK, LIMIT, LEASE)).isEmpty();
-        assertThat(attempts.claim(otherTeam, WorkClass.BACKGROUND, LIMIT, LEASE))
+        assertThat(claim(team, WorkClass.BACKGROUND, LIMIT)).hasSize(1);
+        assertThat(claim(team, WorkClass.CALLBACK, LIMIT)).hasSize(1);
+        assertThat(claim(team, WorkClass.CALLBACK, LIMIT)).isEmpty();
+        assertThat(claim(otherTeam, WorkClass.BACKGROUND, LIMIT))
                 .as("another team's leases count apart")
                 .hasSize(1);
     }
@@ -476,7 +463,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID replaced = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
         owner.update("UPDATE mentor_request SET version = 2 WHERE id = ?", review.request());
 
-        assertThat(attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)).isEmpty();
+        assertThat(claim(team, WorkClass.BACKGROUND, LIMIT)).isEmpty();
 
         assertThat(row("mentor_attempt", replaced))
                 .containsEntry("state", "ENDED")
@@ -488,9 +475,13 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
      * thread, the claim and the control pass return at once and write nothing; a held team or thread rolls the pass
      * back. Once the row is free, the next pass ends the review once.
      */
-    @ParameterizedTest
-    @ValueSource(strings = {"workspace", "mentor_team_owner", "review", "project_team", "team_thread"})
-    void shouldNeverWaitForAHeldRowAndEndTheReviewOnceItIsFree(String held) throws Exception {
+    @Test
+    void shouldNeverWaitForAHeldRowAndEndTheReviewOnceItIsFree() throws Exception {
+        for (String held : List.of("workspace", "mentor_team_owner", "review", "project_team", "team_thread"))
+            endsTheReviewOnceItIsFree(held);
+    }
+
+    private void endsTheReviewOnceItIsFree(String held) throws Exception {
         var review = request(team, "now() - interval '1 second'");
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() - interval '1 second'");
         if (held.equals("team_thread")) {
@@ -512,25 +503,28 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         whileHeld(lock + " FOR UPDATE", () -> {
             boolean rollsBack = held.equals("project_team") || held.equals("team_thread");
             if (rollsBack) {
-                assertThatThrownBy(() -> soon(() -> attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)))
+                assertThatThrownBy(() -> soon(() -> control(MentorRequest.Kind.REVIEW, LIMIT)))
+                        .as(held)
                         .hasRootCauseInstanceOf(TeamReviewEndings.Busy.class);
             } else {
-                assertThat(soon(() -> attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)))
+                assertThat(soon(() -> control(MentorRequest.Kind.REVIEW, LIMIT)))
+                        .as(held)
                         .isZero();
             }
             if (held.equals("workspace") || held.equals("mentor_team_owner")) {
-                assertThat(soon(() -> attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)))
+                assertThat(soon(() -> claim(team, WorkClass.BACKGROUND, LIMIT)))
+                        .as(held)
                         .isEmpty();
             }
-            assertThat(row("mentor_request", review.request())).containsEntry("state", "OPEN");
-            assertThat(row("mentor_attempt", attempt)).containsEntry("state", "QUEUED");
-            assertThat(feedback(review)).isEmpty();
-            assertThat(lines(review)).isEmpty();
+            assertThat(row("mentor_request", review.request())).as(held).containsEntry("state", "OPEN");
+            assertThat(row("mentor_attempt", attempt)).as(held).containsEntry("state", "QUEUED");
+            assertThat(feedback(review)).as(held).isEmpty();
+            assertThat(lines(review)).as(held).isEmpty();
         });
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
-        assertThat(feedback(review)).containsExactly("SILENT:DEADLINE_PASSED");
-        assertThat(lines(review)).hasSize(1);
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).as(held).isOne();
+        assertThat(feedback(review)).as(held).containsExactly("SILENT:DEADLINE_PASSED");
+        assertThat(lines(review)).as(held).hasSize(1);
     }
 
     /**
@@ -543,24 +537,25 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         attempt(review, WorkClass.BACKGROUND, "now() - interval '1 second'");
         var latch = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var purge = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
-            owner.queryForList("SELECT 1 FROM workspace WHERE id = ? FOR UPDATE", Integer.class, workspace);
-            owner.queryForList(
-                    "SELECT 1 FROM project_team WHERE workspace_id = ? FOR UPDATE", Integer.class, workspace);
-            latch.countDown();
-            await(release);
-            owner.update("DELETE FROM project_team WHERE id = ?", team.teamId());
-        }));
+        var purge = CompletableFuture.runAsync(
+                () -> ownerTransaction().executeWithoutResult(status -> {
+                    owner.queryForList("SELECT 1 FROM workspace WHERE id = ? FOR UPDATE", Integer.class, workspace);
+                    owner.queryForList(
+                            "SELECT 1 FROM project_team WHERE workspace_id = ? FOR UPDATE", Integer.class, workspace);
+                    latch.countDown();
+                    await(release);
+                    owner.update("DELETE FROM project_team WHERE id = ?", team.teamId());
+                }),
+                Thread::startVirtualThread);
         latch.await();
         try {
-            assertThat(soon(() -> attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)))
-                    .isZero();
+            assertThat(soon(() -> control(MentorRequest.Kind.REVIEW, LIMIT))).isZero();
         } finally {
             release.countDown();
             purge.get(10, TimeUnit.SECONDS);
         }
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isZero();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_request WHERE id = ?", Long.class, review.request()))
                 .isZero();
@@ -569,10 +564,11 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The team's binding opens only its own rows: its pass ends neither another team's overdue review nor a member's
-     * personal review in the same workspace.
+     * personal review in the same workspace. One pass ends at most one review, because nothing may lock after its
+     * thread; the next pass ends the next.
      */
     @Test
-    void shouldEndOnlyTheBoundTeamsRequests() {
+    void shouldEndOnlyTheBoundTeamsRequestsAndOnePerPass() {
         var otherTeam = team(workspace);
         var others = request(otherTeam, "now() - interval '1 second'");
         attempt(others, WorkClass.BACKGROUND, "now() - interval '1 second'");
@@ -583,32 +579,24 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     opened_at, deadline)
                 VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now() - interval '3 hours', now() - interval '1 second')
                 """, personal, member, UUID.randomUUID(), review(workspace, null), workspace);
-        var own = request(team, "now() - interval '1 second'");
-        attempt(own, WorkClass.BACKGROUND, "now() - interval '1 second'");
-
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
-
-        assertThat(row("mentor_request", own.request())).containsEntry("state", "EXPIRED");
-        assertThat(row("mentor_request", others.request())).containsEntry("state", "OPEN");
-        assertThat(row("mentor_request", personal)).containsEntry("state", "OPEN");
-        assertThat(feedback(others)).isEmpty();
-    }
-
-    /** One pass ends at most one review, because nothing may lock after its thread; the next pass ends the next. */
-    @Test
-    void shouldEndOneTeamReviewPerPassWhenSeveralAreOverdue() {
         var first = request(team, "now() - interval '2 seconds'");
         attempt(first, WorkClass.BACKGROUND, "now() - interval '1 second'");
         var second = request(team, "now() - interval '1 second'");
         attempt(second, WorkClass.BACKGROUND, "now() - interval '1 second'");
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(row("mentor_request", first.request())).containsEntry("state", "EXPIRED");
         assertThat(lines(first)).hasSize(1);
         assertThat(lines(second)).isEmpty();
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isOne();
         assertThat(lines(second)).hasSize(1);
         assertThat(row("mentor_request", second.request())).containsEntry("state", "EXPIRED");
+
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(row("mentor_request", others.request())).containsEntry("state", "OPEN");
+        assertThat(row("mentor_request", personal)).containsEntry("state", "OPEN");
+        assertThat(feedback(others)).isEmpty();
     }
 
     /**
@@ -619,7 +607,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveOneBackgroundLeaseWhenARenewRunsBesideAClaim() throws Exception {
         var running = request(team, "now() + interval '2 hours'");
         UUID attempt = attempt(running, WorkClass.BACKGROUND, "now() + interval '1 hour'");
-        lease(attempt, "now() + interval '2 seconds'", 1);
+        lease(attempt, "now() + interval '1500 milliseconds'", 1);
         var waiting = request(team, "now() + interval '2 hours'");
         attempt(waiting, WorkClass.BACKGROUND, "now() + interval '1 hour'");
         var lease = new TeamAttemptLease(
@@ -633,12 +621,14 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 Instant.now());
         var renewed = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var renewal = CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactions).execute(status -> {
-            boolean held = attempts.renew(lease, LEASE);
-            renewed.countDown();
-            await(release);
-            return held;
-        }));
+        var renewal = CompletableFuture.supplyAsync(
+                () -> new TransactionTemplate(transactions).execute(status -> {
+                    boolean held = attempts.renew(lease, LEASE);
+                    renewed.countDown();
+                    await(release);
+                    return held;
+                }),
+                Thread::startVirtualThread);
         assertThat(renewed.await(10, TimeUnit.SECONDS)).isTrue();
         try {
             // The renew has not committed, so the lease's old end is what a claim reads.
@@ -648,8 +638,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                             "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
                             Boolean.class,
                             attempt)));
-            assertThat(soon(() -> attempts.claim(team, WorkClass.BACKGROUND, 2, LEASE)))
-                    .isEmpty();
+            assertThat(soon(() -> claim(team, WorkClass.BACKGROUND, 2))).isEmpty();
         } finally {
             release.countDown();
         }
@@ -681,16 +670,24 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 (UUID) Objects.requireNonNull(row("mentor_attempt", attempt).get("lease_token")),
                 Instant.now());
         var read = new CompletableFuture<TeamReadHold>();
+        var reading = new CompletableFuture<Integer>();
         whileHeld("SELECT 1 FROM pg_advisory_xact_lock(2165, 1)", () -> {
-            var _ = read.completeAsync(() -> new TransactionTemplate(transactions)
-                    .execute(status -> attempts.holdForRead(lease, List.of(running.review()))));
+            var _ = read.completeAsync(
+                    () -> new TransactionTemplate(transactions).execute(status -> {
+                        reading.complete(
+                                Objects.requireNonNull(app.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        return attempts.holdForRead(lease, List.of(running.review()));
+                    }),
+                    Thread::startVirtualThread);
+            int reader = reading.get(10, TimeUnit.SECONDS);
             Awaitility.await()
                     .atMost(10, TimeUnit.SECONDS)
                     .until(() -> Integer.valueOf(1)
                             .equals(owner.queryForObject(
                                     "SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND classid = 2165"
-                                            + " AND objid = 1 AND NOT granted",
-                                    Integer.class)));
+                                            + " AND objid = 1 AND NOT granted AND pid = ?",
+                                    Integer.class,
+                                    reader)));
             assertThat(read).isNotDone();
             assertThat(owner.queryForObject(
                             "SELECT 1 FROM workspace WHERE id = ? FOR UPDATE NOWAIT", Integer.class, workspace))
@@ -719,7 +716,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(listed()).contains(team, waiting).doesNotContain(idle);
         assertThat(attempts.teams(team, 1_000)).as("after the cursor").doesNotContain(team);
 
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(control(MentorRequest.Kind.REVIEW, LIMIT)).isOne();
         assertThat(listed()).doesNotContain(team).contains(waiting);
     }
 
@@ -858,11 +855,13 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     private void whileHeld(String lock, ThrowingRunnable check) throws Exception {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var other = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
-            owner.queryForList(lock, Integer.class);
-            locked.countDown();
-            await(release);
-        }));
+        var other = CompletableFuture.runAsync(
+                () -> ownerTransaction().executeWithoutResult(status -> {
+                    owner.queryForList(lock, Integer.class);
+                    locked.countDown();
+                    await(release);
+                }),
+                Thread::startVirtualThread);
         locked.await();
         try {
             check.run();
@@ -872,9 +871,36 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** The call's result, which must come without waiting for the held row. */
-    private static <T> T soon(Supplier<T> call) throws Exception {
-        return CompletableFuture.supplyAsync(call).get(5, TimeUnit.SECONDS);
+    /**
+     * The call's result, which must come without waiting for the held row. The call's thread first waits out an erasure
+     * of another test, which the five seconds do not measure.
+     */
+    private <T> T soon(Supplier<T> call) throws Exception {
+        var admitted = new CompletableFuture<Void>();
+        var result = CompletableFuture.supplyAsync(
+                () -> {
+                    try (var _ = copies.capture()) {
+                        admitted.complete(null);
+                        return call.get();
+                    }
+                },
+                Thread::startVirtualThread);
+        CompletableFuture.anyOf(admitted, result).get();
+        return result.get(5, TimeUnit.SECONDS);
+    }
+
+    /** One claim. It does not wait for the copy fence, so the lease keeps the erasures of other tests out. */
+    private List<TeamAttemptLease> claim(ReviewScope.Team of, WorkClass workClass, int limit) {
+        try (var _ = copies.capture()) {
+            return attempts.claim(of, workClass, limit, LEASE);
+        }
+    }
+
+    /** One control pass of the team, which gives way to an erasure as a claim does. */
+    private int control(MentorRequest.Kind kind, int limit) {
+        try (var _ = copies.capture()) {
+            return attempts.control(team, kind, limit);
+        }
     }
 
     private TransactionTemplate ownerTransaction() {

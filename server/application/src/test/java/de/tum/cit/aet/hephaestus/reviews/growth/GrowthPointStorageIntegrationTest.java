@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -73,12 +74,11 @@ class GrowthPointStorageIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         course = data.scenario();
         workspace = id(course.workspace());
         person = Objects.requireNonNull(course.account().getId());
         item = Objects.requireNonNull(course.item().getId());
-        work = digest("github.com/repositories/1/pulls/7");
+        work = digest("github.com/repositories/" + Unique.id() + "/pulls/7");
     }
 
     @Test
@@ -319,11 +319,14 @@ class GrowthPointStorageIntegrationTest extends BaseIntegrationTest {
 
         // A leave keeps the membership row and sets left_at. Its removal of points stands in for a leave under Closed,
         // which must write left_at before it deletes: that write waits for the insert's share lock on the membership.
-        var leave = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            memberships.leave(workspace, classmate);
-            entities.flush();
-            jdbc.update("DELETE FROM growth_point WHERE workspace_id = ? AND account_id = ?", workspace, classmate);
-        }));
+        var leave = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    memberships.leave(workspace, classmate);
+                    entities.flush();
+                    jdbc.update(
+                            "DELETE FROM growth_point WHERE workspace_id = ? AND account_id = ?", workspace, classmate);
+                }),
+                Thread::startVirtualThread);
         writing.commitAfter(leave);
         leave.join();
 

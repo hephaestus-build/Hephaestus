@@ -1,28 +1,26 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** Report filing with the real draft run, captured email and a test-controlled GitHub destination. */
-@Import({CapturingMailTestConfiguration.class, DraftReportRunFixture.class})
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+@ResourceLock(AbstractProductFeedbackFilingIntegrationTest.DESTINATION)
 abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrationTest {
-    // One adapter implements both interfaces. Replace both so no call can reach the provider.
-    @MockitoBean
+    /** The lock of the classes that change where reports go. A class that only sends reports takes it to read. */
+    static final String DESTINATION = "the destination of product feedback";
+
+    @OwnMock
     protected ProductFeedbackIssues issues;
 
-    @MockitoBean
+    @OwnMock
     protected ProductFeedbackIssueUpdates updates;
 
     @Autowired

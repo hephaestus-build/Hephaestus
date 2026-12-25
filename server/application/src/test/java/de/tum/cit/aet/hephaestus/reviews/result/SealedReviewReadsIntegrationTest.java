@@ -7,9 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.FrozenResults;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
@@ -184,14 +185,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID review = review("TEAM");
         UUID frozen = result(review, null, true);
         link(frozen);
-        UUID request = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
-                request,
-                state,
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
-                        + "\"}}]}}");
+        UUID request = FrozenResults.freeze(jdbc, state, id(course), frozen);
 
         assertThat(reads.forTeam(id(course), team, review)).isEmpty();
 
@@ -361,15 +355,14 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID frozen = result(previous, null, true);
         link(frozen);
         UUID current = review("TEAM", version(teamItem, student), first.plus(2, ChronoUnit.HOURS));
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
-                        + " '{}', '{}')",
-                UUID.randomUUID(),
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
-                        + "\"}}]}}");
+        UUID erasure = FrozenResults.freeze(jdbc, "ERASING", id(course), frozen);
 
-        assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+        // The erasure job of a test beside this one takes up every open request.
+        try {
+            assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+        } finally {
+            jdbc.update("DELETE FROM person_data_request WHERE id = ?", erasure);
+        }
     }
 
     @Test
@@ -492,14 +485,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReturnNothingToTheOwnerWhileAnActiveErasureFrozeTheirResult() {
         Result frozen = owned(ResultOutcome.NOT_MET, "MENTOR");
-        UUID request = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
-                        + " '{}', '{}')",
-                request,
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen.getId() + "\",\"workspace_id\":\""
-                        + id(course) + "\"}}]}}");
+        UUID request = FrozenResults.freeze(jdbc, "ERASING", id(course), frozen.getId());
 
         assertThat(reads.forOwner(id(course), frozen.getReviewId(), owner())).isEmpty();
 
@@ -699,11 +685,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     /** Restricts the account's GitHub identity, as an erasure request does. Deleting the returned row lifts it. */
     private UUID restrict(long account) {
-        long provider = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        long provider = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com")
+                        .getId());
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(provider);

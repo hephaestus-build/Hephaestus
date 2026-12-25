@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -46,6 +48,7 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
     private EvidenceReceipts custody;
 
     @Test
+    @ResourceLock("the receipts of deleted jobs") // The pass takes those of the whole instance.
     void shouldDeleteOnlyTheReceiptsWhoseJobRetentionDeleted() {
         Workspace workspace = createWorkspace(
                 "receipt-retention",
@@ -71,6 +74,7 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    @ResourceLock("the receipts of deleted jobs") // The pass takes those of the whole instance.
     void shouldRetainPhysicalCleanupUntilADeletedJobsSandboxIsRemoved() {
         Workspace workspace = createWorkspace(
                 "pending-sandbox-receipt",
@@ -115,15 +119,16 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         UUID missing = job(workspace).getId();
         UUID unvouched = job(workspace).getId();
         UUID erased = job(workspace).getId();
+        String erasedKey = Unique.name("batch-erased");
         receipt(workspace, complete, "READY", vouching("batch-kept"));
         receipt(workspace, capturing, "CAPTURING", vouching("batch-capturing"));
         receipt(workspace, unvouched, "READY", "{\"identities\":[],\"repositories\":[],\"copiedJobs\":[]}");
-        receipt(workspace, erased, "READY", vouching("batch-erased"));
+        receipt(workspace, erased, "READY", vouching(erasedKey));
         jdbc.update(
                 "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 provider.getId(),
-                "batch-erased");
+                erasedKey);
         var all = List.of(complete, capturing, missing, unvouched, erased);
 
         var batch = custody.custodyOfEach(workspace.getId(), all);

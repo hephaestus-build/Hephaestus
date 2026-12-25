@@ -1,6 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -9,17 +14,20 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ConversationalFeedbackDeliveryLoopIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     ConversationFeedbackTtlSweeper sweeper;
+
+    @Autowired
+    ConversationFeedbackTtlPurger purger;
 
     @Test
     void shouldExpireOnlyUnfencedReadyConversationFeedbackAndRetainItsHistory() {
@@ -53,20 +61,19 @@ class ConversationalFeedbackDeliveryLoopIntegrationTest extends AbstractFeedback
                 first.getId().toString().compareTo(second.getId().toString()) < 0;
         var poisoned = firstIsReachedFirst ? first : second;
         var healthy = firstIsReachedFirst ? second : first;
-        String block = "test_block_ttl_" + Long.toUnsignedString(System.nanoTime());
-        // A fixture changes the schema as its owner: the application role cannot.
-        JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.execute("CREATE FUNCTION " + block
-                + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'expiry blocked'; END $$");
-        try {
-            owner.execute("CREATE TRIGGER " + block + " BEFORE UPDATE ON feedback FOR EACH ROW WHEN (OLD.id = '"
-                    + poisoned.getId() + "') EXECUTE FUNCTION " + block + "()");
+        // The database refuses the last statement of this row's transaction.
+        ConversationFeedbackTtlPurger refusing = mock(ConversationFeedbackTtlPurger.class, delegatesTo(purger));
+        doAnswer(call -> new TransactionTemplate(transactionManager).execute(status -> {
+                    assertThat(purger.expire(workspace.getId(), poisoned.getId(), call.getArgument(2)))
+                            .isOne();
+                    return jdbc.queryForObject("SELECT 1 / 0", Integer.class);
+                }))
+                .when(refusing)
+                .expire(eq(workspace.getId()), eq(poisoned.getId()), any());
 
-            sweeper.expireWorkspaceBefore(workspace.getId(), AT.plusSeconds(1));
-        } finally {
-            owner.execute("DROP TRIGGER IF EXISTS " + block + " ON feedback");
-            owner.execute("DROP FUNCTION IF EXISTS " + block + "()");
-        }
+        new ConversationFeedbackTtlSweeper(feedback, refusing, Clock.systemUTC())
+                .expireWorkspaceBefore(workspace.getId(), AT.plusSeconds(1));
+
         assertThat(feedback.findById(poisoned.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
         var withheld = feedback.findById(healthy.getId()).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(FeedbackState.WITHHELD);

@@ -22,10 +22,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -68,12 +71,14 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     @EnumSource(IntegrationKind.class)
     void shouldGrantAccessOnlyToTheVerifiedOwnerWhenLinkingAgainOrReconnecting(IntegrationKind kind) {
         var primary = register(kind == IntegrationKind.GITHUB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB);
+        // The provider of a Figma account is figma.com, which other tests have too.
+        String subject = String.valueOf(Unique.id());
         long owner = signIn(primary, user("71"));
-        long other = signIn(primary, user("42"));
+        long other = signIn(primary, user(subject));
         var provider = register(kind);
         OAuth2User principal = switch (kind) {
-            case GITHUB, GITLAB -> user("42");
-            case FIGMA -> new LinkedAccountPrincipal("42", "Member");
+            case GITHUB, GITLAB -> user(subject);
+            case FIGMA -> new LinkedAccountPrincipal(subject, "Member");
             case SLACK, OUTLINE -> teamMember(kind, "T1");
         };
         var key = identity(
@@ -114,7 +119,8 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                 .isEmpty();
         assertThat(links.resolveHolderAccountId(key.providerId(), key.subject(), key.providerTeamId()))
                 .contains(owner);
-        assertThat(links.resolveActiveAccountId(namespace(primary), "42", null)).contains(other);
+        assertThat(links.resolveActiveAccountId(namespace(primary), subject, null))
+                .contains(other);
         if (kind == IntegrationKind.FIGMA) {
             assertThatThrownBy(() -> signIn(provider, principal))
                     .isInstanceOfSatisfying(
@@ -164,7 +170,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     void shouldClaimOnlyTheExactHostWhenCodeHostsIssueTheSameNativeId() {
         var github = register(IntegrationKind.GITHUB);
         var gitlab = register(IntegrationKind.GITLAB);
-        var selfHosted = register(IntegrationKind.GITLAB, "local-lab", "https://gitlab.example.test", "read_user");
+        var selfHosted = register(IntegrationKind.GITLAB);
         var principal = user("42");
         var local = identity(selfHosted, principal, null);
         long unclaimed = people.ensureHuman(local, "Member").requireAccountId();
@@ -218,15 +224,28 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
 
     private LoginProvider register(IntegrationKind kind) {
         return switch (kind) {
-            case GITHUB -> register(kind, "github", "https://github.com", "read:user user:email");
-            case GITLAB -> register(kind, "gitlab", "https://gitlab.com", "read_user");
-            case SLACK -> register(kind, "slack", "https://slack.com", "openid profile email");
-            case OUTLINE -> register(kind, "outline", "https://wiki.example.test", "read");
+            case GITHUB -> registerOwn(kind, "read:user user:email");
+            case GITLAB -> registerOwn(kind, "read_user");
+            case SLACK -> registerOwn(kind, "openid profile email");
+            case OUTLINE -> registerOwn(kind, "read");
             case FIGMA -> {
+                removeFigma();
                 var app = figma.registration("https://www.figma.com");
                 yield register(kind, app.id(), app.origin(), app.scopes());
             }
         };
+    }
+
+    /** A provider at an address that no other test has. */
+    private LoginProvider registerOwn(IntegrationKind kind, String scopes) {
+        String id = Unique.name(kind.name().toLowerCase(Locale.ROOT));
+        return register(kind, id, "https://" + id + ".example.test", scopes);
+    }
+
+    /** The instance has one Figma app, and its id is fixed: a test takes it from the test before it. */
+    @AfterEach
+    void removeFigma() {
+        registrations.findByRegistrationId(FigmaApp.REGISTRATION_ID).ifPresent(registrations::delete);
     }
 
     private LoginProvider register(IntegrationKind kind, String id, String origin, String scopes) {

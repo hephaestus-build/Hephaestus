@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -54,8 +56,7 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        repository = repository(provider("https://github.com"), 1L, "fixture/checks");
+        repository = repository(provider("github"), 1L, "fixture/checks");
     }
 
     @ParameterizedTest
@@ -103,7 +104,7 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
         Repository sibling =
                 repository(providers.findById(repository.getProviderId()).orElseThrow(), 2L, "fixture/sibling");
         PullRequest otherRepository = pullRequest(sibling, 21, HEAD);
-        Repository otherInstance = repository(provider("https://github.example"), 1L, "fixture/checks");
+        Repository otherInstance = repository(provider("other-github"), 1L, "fixture/checks");
         PullRequest otherProvider = pullRequest(otherInstance, 11, HEAD);
         ProcessingContext context =
                 ProcessingContext.forWebhook(1L, repository, "completed", IdentityProviderType.GITHUB);
@@ -124,10 +125,10 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private IdentityProvider provider(String origin) {
-        return providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, origin)
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, origin)));
+    /** A server of its own, so the names and ids belong to this test alone. */
+    private IdentityProvider provider(String name) {
+        return IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://" + Unique.name(name) + ".example.test");
     }
 
     private Repository repository(IdentityProvider provider, long nativeId, String name) {

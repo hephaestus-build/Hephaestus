@@ -70,7 +70,7 @@ A rule that main does not satisfy yet says "1.0 target" and names the pull reque
     A change that grants or removes the workspace owner role also needs it ([#4083](https://github.com/hephaestus-build/Hephaestus/pull/4083)).
     Enforced by: `RecentSignInByDefaultArchTest` and `StepUpGateIntegrationTest#aStaleAdminIsAskedToConfirmAccessAndTheRoleIsUnchanged`.
 15. **The last active instance admin stays.** Nobody demotes the last one or themselves. A demotion revokes the sessions of that account.
-    Enforced by: `AccountAdminRoleIntegrationTest#concurrentDemotionsCannotDrainTheRoleToZero`, `#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
+    Enforced by: `LastAdministratorIntegrationTest#concurrentDemotionsCannotDrainTheRoleToZero`, `AccountAdminRoleIntegrationTest#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
 16. **Nobody acts as another account.** An instance admin reads a member's private pages through [read-only user views](../contributor/instance-admin.mdx#earlier-user-views). Each view is audited.
     Enforced by: rule 6 and `UserViewIntegrationTest#shouldRefuseToDeleteTheMessageAndRecordNothingWhenAnAdminViewsTheUser`.
 17. **Deleting your account erases you.** The request revokes every session at once and sets `DELETING`. After `hephaestus.auth.delete-cooldown` (48 hours), `AccountPurger` runs `PersonDataService.eraseForAccount`. This is the full person erasure: results, feedback, memberships and identities go. The `account` row stays as a `DELETED` tombstone. There is no self-service undo.

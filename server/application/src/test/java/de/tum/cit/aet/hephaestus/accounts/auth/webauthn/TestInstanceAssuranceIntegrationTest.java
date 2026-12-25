@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
@@ -17,20 +18,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** Signed, old browser sessions retain ordinary authorization while added assurance is suspended. */
-@TestPropertySource(
-        properties = {
-            "hephaestus.auth.assurance-enforced=false",
-            "hephaestus.auth.passkeys.instance-admin-required=true",
-            "hephaestus.auth.passkeys.workspace-admin-required=true"
-        })
+@ResourceLock(ResearchConsentTestSupport.REMOVAL_CHECK)
 class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private WebTestClient client;
@@ -49,6 +47,14 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookie;
+
+    @Autowired
+    private ApplicationContext beans;
+
+    @BeforeEach
+    void suspendAssurance() {
+        OwnAdminAssurance.suspend(beans);
+    }
 
     private Account account(boolean admin) {
         var account = new Account("Test-instance administrator");

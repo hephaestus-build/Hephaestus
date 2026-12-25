@@ -184,7 +184,7 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAnAttemptWhoseLeaseLapsedWhileTheWriteWaitedForIt() throws Exception {
         owner.update(
-                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 seconds' WHERE id = ?",
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '1500 milliseconds' WHERE id = ?",
                 attempt);
         var administrator = PostgreSQLTestContainer.administrator();
         try (var holder = DriverManager.getConnection(
@@ -194,8 +194,11 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
             hold.execute("SET LOCAL search_path TO " + owner.queryForObject("SELECT current_schema()", String.class));
             hold.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", attempt);
 
-            CompletableFuture<Void> write = CompletableFuture.runAsync(() -> run(
-                    account, () -> writes.record(account, attempt, List.of(edge(BasisKind.ADVICE, "a1", READ_AT)))));
+            CompletableFuture<Void> write = CompletableFuture.runAsync(
+                    () -> run(
+                            account,
+                            () -> writes.record(account, attempt, List.of(edge(BasisKind.ADVICE, "a1", READ_AT)))),
+                    Thread::startVirtualThread);
             // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))

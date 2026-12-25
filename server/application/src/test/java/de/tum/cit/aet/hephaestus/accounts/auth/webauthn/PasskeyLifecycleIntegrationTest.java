@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsAdminController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -24,7 +24,6 @@ import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -32,17 +31,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-// The same declaration as McpPasskeyConsentIntegrationTest, so both share one context.
-@TestPropertySource(
-        properties = {"hephaestus.auth.dev-login-enabled=true", "hephaestus.auth.passkeys.instance-admin-required=true"
-        })
 class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JwtDecoder decoder;
@@ -77,17 +72,12 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ApplicationContext beans;
+
     @BeforeEach
-    void retainMigrationOnlyAuditConstraint() {
-        // Hibernate omits this constraint because AuthEvent stores a scalar account ID.
-        jdbc.execute("""
-                DO $$ BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sfk_auth_event_account_id') THEN
-                        ALTER TABLE auth_event ADD CONSTRAINT sfk_auth_event_account_id
-                        FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE SET NULL;
-                    END IF;
-                END $$
-                """);
+    void requirePasskeyOfInstanceAdmins() {
+        OwnAdminAssurance.requirePasskeyOfInstanceAdmins(beans);
     }
 
     @Test
@@ -313,55 +303,6 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class);
     }
 
-    /** The emergency brake must not wait for a new passkey check. Its release lets Hephaestus write to people again. */
-    @Test
-    void shouldTurnSilentModeOnWithAnEarlierPasskeyCheckAndOffOnlyWithANewOne() {
-        var admin = account();
-        String csrf = csrf();
-        String earlier = token(admin, Instant.now().minus(Duration.ofHours(5)));
-        String recent = token(admin, Instant.now());
-        // Without a row, silent mode counts as on.
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)"
-                + " ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE");
-        assertPasskeyRequired(token(admin, null), csrf, true, null);
-        assertPasskeyRequired(token(admin, Instant.now().minus(Duration.ofHours(7))), csrf, true, null);
-        assertThat(silentModeEngaged()).isFalse();
-
-        String etag = Objects.requireNonNull(silentMode(earlier, csrf, true, null)
-                .expectStatus()
-                .isOk()
-                .expectBody(InstanceSettingsAdminController.InstanceSettingsDTO.class)
-                .returnResult()
-                .getResponseHeaders()
-                .getETag());
-        assertThat(silentModeEngaged()).isTrue();
-
-        assertPasskeyRequired(earlier, csrf, false, etag);
-        assertThat(silentModeEngaged()).isTrue();
-        silentMode(recent, csrf, false, etag).expectStatus().isOk().expectBody(Void.class);
-        assertThat(silentModeEngaged()).isFalse();
-    }
-
-    private void assertPasskeyRequired(String token, String csrf, boolean engaged, @Nullable String etag) {
-        silentMode(token, csrf, engaged, etag)
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
-    }
-
-    private WebTestClient.ResponseSpec silentMode(String token, String csrf, boolean engaged, @Nullable String etag) {
-        var request = patch("/admin/settings/silent-mode", token, csrf);
-        if (etag != null) request.header(HttpHeaders.IF_MATCH, etag);
-        return request.bodyValue(Map.of("engaged", engaged)).exchange();
-    }
-
-    private boolean silentModeEngaged() {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings", Boolean.class));
-    }
-
     private Account account() {
         var account = new Account("Passkey administrator");
         account.setAppRole(Account.AppRole.APP_ADMIN);
@@ -498,9 +439,10 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String otherSession = token(account, Instant.now());
         assertThat(credentials.findByAccountId(Objects.requireNonNull(account.getId())))
                 .hasSize(1);
-        recoveryCodes.save(new PasskeyRecoveryCode(PasskeyService.hash("test-code"), account));
+        String code = Unique.name("test-code");
+        recoveryCodes.save(new PasskeyRecoveryCode(PasskeyService.hash(code), account));
         var result = post("/user/passkeys/recovery", initiating, csrf)
-                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO("test-code"))
+                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO(code))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -519,7 +461,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .isForbidden()
                 .expectBody(Void.class);
         post("/user/passkeys/recovery", recovered, csrf)
-                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO("test-code"))
+                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO(code))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()

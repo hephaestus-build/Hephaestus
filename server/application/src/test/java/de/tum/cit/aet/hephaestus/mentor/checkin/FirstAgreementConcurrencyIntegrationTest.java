@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -23,9 +23,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -78,29 +80,18 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         long accountId = Objects.requireNonNull(account.getId());
         PersonIdentity identity = link(account);
         String token = token(accountId);
-        var held = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                removals.holdForErasure(List.of(identity));
-                held.countDown();
-                waitFor(release);
-                return jdbc.queryForObject(
-                        "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
-            }));
-            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            var saver = executor.submit(() -> answer(token));
-            try {
-                await().atMost(Duration.ofSeconds(10)).until(this::aBackendWaitsForAnAdvisoryLock);
-            } finally {
-                release.countDown();
-            }
+        var status = new AtomicReference<@Nullable String>();
+        var eraser = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> removals.holdForErasure(List.of(identity)),
+                () -> status.set(statusForErasure(accountId)));
+        var saver = CompletableFuture.supplyAsync(() -> answer(token), Thread::startVirtualThread);
 
-            assertThat(eraser.get(20, TimeUnit.SECONDS)).isEqualTo("ACTIVE");
-            assertThat(saver.get(20, TimeUnit.SECONDS).weeklyReflection()).isNotNull();
-        } finally {
-            release.countDown();
-        }
+        eraser.commitAfter(saver, () -> assertThat(saver).isNotDone());
+
+        assertThat(status.get()).isEqualTo("ACTIVE");
+        assertThat(saver.get(20, TimeUnit.SECONDS).weeklyReflection()).isNotNull();
         assertThat(list(token)).hasSize(1);
     }
 
@@ -111,34 +102,19 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         long accountId = Objects.requireNonNull(account.getId());
         link(account);
         String token = token(accountId);
-        var held = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.queryForObject("SELECT id FROM account WHERE id=? FOR NO KEY UPDATE", Long.class, accountId);
-                held.countDown();
-                waitFor(release);
-            }));
-            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            var first = executor.submit(() -> answer(token));
-            var second = executor.submit(() -> answer(token));
-            try {
-                await().atMost(Duration.ofSeconds(10)).until(() -> backendsWaitingForARowLock() >= 2);
-            } finally {
-                release.countDown();
-            }
-            blocker.get(20, TimeUnit.SECONDS);
+        var blocker = holdTheRow(accountId);
+        var first = CompletableFuture.supplyAsync(() -> answer(token), Thread::startVirtualThread);
+        var second = CompletableFuture.supplyAsync(() -> answer(token), Thread::startVirtualThread);
 
-            UUID firstReflection = Objects.requireNonNull(
-                            first.get(20, TimeUnit.SECONDS).weeklyReflection())
-                    .id();
-            UUID secondReflection = Objects.requireNonNull(
-                            second.get(20, TimeUnit.SECONDS).weeklyReflection())
-                    .id();
-            assertThat(secondReflection).isEqualTo(firstReflection);
-        } finally {
-            release.countDown();
-        }
+        blocker.commitAfter(CompletableFuture.anyOf(first, second), () -> blocker.awaitBlocked(2));
+
+        UUID firstReflection = Objects.requireNonNull(
+                        first.get(20, TimeUnit.SECONDS).weeklyReflection())
+                .id();
+        UUID secondReflection = Objects.requireNonNull(
+                        second.get(20, TimeUnit.SECONDS).weeklyReflection())
+                .id();
+        assertThat(secondReflection).isEqualTo(firstReflection);
         assertThat(list(token)).hasSize(1);
     }
 
@@ -154,37 +130,27 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         long accountId = Objects.requireNonNull(account.getId());
         link(account);
         String token = token(accountId);
-        var held = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.queryForObject("SELECT id FROM account WHERE id=? FOR NO KEY UPDATE", Long.class, accountId);
-                held.countDown();
-                waitFor(release);
-            }));
-            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            var saver = executor.submit(() -> answer(token));
-            try {
-                await().atMost(Duration.ofSeconds(10)).until(() -> backendsWaitingForARowLock() >= 1);
-                PersonIdentity late = link(account);
-                var erasureHolds = new CountDownLatch(1);
-                var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                    removals.holdForErasure(List.of(late));
+        var late = new CompletableFuture<PersonIdentity>();
+        var erasureHolds = new CountDownLatch(1);
+        CompletableFuture<String> eraser = late.thenApplyAsync(
+                identity -> Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                    removals.holdForErasure(List.of(identity));
                     erasureHolds.countDown();
-                    return jdbc.queryForObject(
-                            "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
-                }));
-                assertThat(erasureHolds.await(10, TimeUnit.SECONDS)).isTrue();
-                await().atMost(Duration.ofSeconds(10)).until(() -> backendsWaitingForARowLock() >= 2);
-                release.countDown();
-                blocker.get(20, TimeUnit.SECONDS);
+                    return statusForErasure(accountId);
+                })),
+                Thread::startVirtualThread);
+        var blocker = holdTheRow(accountId);
+        var saver = CompletableFuture.supplyAsync(() -> answer(token), Thread::startVirtualThread);
 
-                assertThat(saver.get(20, TimeUnit.SECONDS).weeklyReflection()).isNotNull();
-                assertThat(eraser.get(20, TimeUnit.SECONDS)).isEqualTo("ACTIVE");
-            } finally {
-                release.countDown();
-            }
-        }
+        blocker.commitAfter(saver, () -> {
+            assertThat(saver).isNotDone();
+            late.complete(link(account));
+            waitFor(erasureHolds);
+            blocker.awaitBlocked(2);
+        });
+
+        assertThat(saver.get(20, TimeUnit.SECONDS).weeklyReflection()).isNotNull();
+        assertThat(eraser.get(20, TimeUnit.SECONDS)).isEqualTo("ACTIVE");
         assertThat(list(token)).hasSize(1);
     }
 
@@ -236,18 +202,14 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         return new PersonIdentity(providerId, key, null);
     }
 
-    private boolean aBackendWaitsForAnAdvisoryLock() {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database()"
-                        + " AND wait_event = 'advisory')",
-                Boolean.class));
+    private HeldTransaction holdTheRow(long account) {
+        return HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> statusForErasure(account));
     }
 
-    private int backendsWaitingForARowLock() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                        + " AND wait_event_type = 'Lock' AND wait_event IN ('transactionid', 'tuple')",
-                Integer.class));
+    /** Takes the account row as an erasure does after its hold. */
+    private String statusForErasure(long account) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, account));
     }
 
     private static void waitFor(CountDownLatch latch) {

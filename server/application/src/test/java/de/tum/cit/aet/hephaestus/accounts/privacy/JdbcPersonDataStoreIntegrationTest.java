@@ -11,6 +11,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,18 +29,31 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void dropKeyFixture() {
-        PostgreSQLTestContainer.ownerJdbc().execute("DROP TABLE IF EXISTS public.person_data_key_test");
+        PostgreSQLTestContainer.ownerJdbc().execute("DROP SCHEMA IF EXISTS person_data_fixture CASCADE");
+    }
+
+    /** A schema of its own, so the checks of the public schema beside this one never see the table. */
+    private static void createKeyTable(String columns) {
+        PostgreSQLTestContainer.ownerJdbc().execute("""
+            CREATE SCHEMA person_data_fixture;
+            CREATE TABLE person_data_fixture.person_data_key_test (%s);
+            GRANT USAGE ON SCHEMA person_data_fixture TO hephaestus_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON person_data_fixture.person_data_key_test TO hephaestus_app
+            """.formatted(columns));
+    }
+
+    /** The store names its table without a schema, so the transaction finds the table on its path. */
+    private JdbcTemplate plainWithKeyTable() {
+        var plain = jdbc.getJdbcTemplate();
+        plain.execute("SET LOCAL search_path TO person_data_fixture, public");
+        return plain;
     }
 
     @Test
     void shouldPreserveFrozenTimestampKeysAcrossSessionTimeZonesAndLargeScopes() {
-        PostgreSQLTestContainer.ownerJdbc().execute("""
-            CREATE TABLE public.person_data_key_test (
-                id bigint, occurred_at timestamptz, owner_id bigint, body text, PRIMARY KEY (id, occurred_at)
-            )
-            """);
+        createKeyTable("id bigint, occurred_at timestamptz, owner_id bigint, body text, PRIMARY KEY (id, occurred_at)");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var plain = jdbc.getJdbcTemplate();
+            var plain = plainWithKeyTable();
             plain.execute(
                     "INSERT INTO person_data_key_test VALUES (1,'2026-10-01T12:00:00Z',42,'Target content'),(2,'2026-10-01T12:00:00Z',70001,'Other content')");
             var store = new JdbcPersonDataStore(
@@ -73,11 +87,9 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRedactOnlyFrozenReferencesUsingTheOriginalSubjectScope() {
-        PostgreSQLTestContainer.ownerJdbc()
-                .execute(
-                        "CREATE TABLE public.person_data_key_test (id bigint PRIMARY KEY, subject_id bigint, actor_id bigint)");
+        createKeyTable("id bigint PRIMARY KEY, subject_id bigint, actor_id bigint");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var plain = jdbc.getJdbcTemplate();
+            var plain = plainWithKeyTable();
             plain.execute("INSERT INTO person_data_key_test VALUES (1,42,84),(2,84,42)");
             var store = new JdbcPersonDataStore(
                     jdbc,
@@ -108,11 +120,9 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotEraseARowWhoseFrozenAccountAttributionChanged() {
-        PostgreSQLTestContainer.ownerJdbc()
-                .execute(
-                        "CREATE TABLE public.person_data_key_test (id bigint PRIMARY KEY, owner_id bigint, body text)");
+        createKeyTable("id bigint PRIMARY KEY, owner_id bigint, body text");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var plain = jdbc.getJdbcTemplate();
+            var plain = plainWithKeyTable();
             plain.execute("INSERT INTO person_data_key_test VALUES (1,42,'Shared operational facts')");
             var store = new JdbcPersonDataStore(
                     jdbc,

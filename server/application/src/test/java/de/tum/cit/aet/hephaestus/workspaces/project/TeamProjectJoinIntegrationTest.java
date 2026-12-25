@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -274,7 +275,7 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         rows.teamMentoring(space, true);
         Workspace personal = workspaces.findById(space).orElseThrow();
         UUID personalTeam = rows.team(space, "Mine");
-        String ofPersonal = "P".repeat(43);
+        String ofPersonal = (Unique.name("P") + "P".repeat(43)).substring(0, 43);
         jdbc.update(
                 "INSERT INTO project_team_join_link(team_id, workspace_id, token, created_at)"
                         + " VALUES (?, ?, ?, clock_timestamp())",

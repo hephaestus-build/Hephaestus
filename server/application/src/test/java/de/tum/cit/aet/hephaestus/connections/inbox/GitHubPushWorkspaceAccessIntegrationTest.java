@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubje
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -56,6 +57,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -66,20 +68,19 @@ import tools.jackson.databind.node.ObjectNode;
 /** One push that two workspaces receive, from the receiver to the clone of each. Git and GitHub are replaced. */
 class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
-    private static final String REPOSITORY = "HephaestusTest/TestRepository";
-    private static final String CLONE_URL = "https://github.com/" + REPOSITORY + ".git";
     private static final String SHA = "5e25fac12d5c56488a01b1e4375828fe7d30d64e";
-    private static final long REPOSITORY_NATIVE_ID = 998279771L;
-    private static final long INSTALLATION = 30001L;
+
+    private final String login = Unique.name("HephaestusTest");
+    private final String repositoryName = login + "/TestRepository";
+    private final String cloneUrl = "https://github.com/" + repositoryName + ".git";
+    private final long repositoryNativeId = Unique.id();
+    private final long installation = Unique.id();
 
     @Autowired
     private ProviderEventReceiver receiver;
 
     @Autowired
-    private ProviderEventStore store;
-
-    @Autowired
-    private ProviderEventDispatch inbox;
+    private ApplicationContext context;
 
     @Autowired
     private EventTraceContext traceContext;
@@ -147,19 +148,20 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final GitHubAppTokenService appTokens = mock(GitHubAppTokenService.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private OwnInbox inbox;
     private ProviderEventConsumer consumer;
     private long repositoryId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
+        inbox = new OwnInbox(context);
         var row = new Repository();
         row.setProviderId(Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId()));
-        row.setNativeId(REPOSITORY_NATIVE_ID);
+        row.setNativeId(repositoryNativeId);
         row.setName("TestRepository");
-        row.setNameWithOwner(REPOSITORY);
-        row.setHtmlUrl("https://github.com/" + REPOSITORY);
+        row.setNameWithOwner(repositoryName);
+        row.setHtmlUrl("https://github.com/" + repositoryName);
         row.setVisibility(Repository.Visibility.PRIVATE);
         row.setDefaultBranch("main");
         row.setPushedAt(Instant.parse("2026-10-01T09:00:00Z"));
@@ -167,13 +169,14 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         when(git.isEnabled()).thenReturn(true);
         when(appTokens.isAppConfigured()).thenReturn(true);
-        when(appTokens.installationToken(INSTALLATION)).thenReturn("installation-token");
+        when(appTokens.installationToken(installation)).thenReturn("installation-token");
         consumer = consumer();
     }
 
     @AfterEach
     void stop() {
         consumer.close();
+        inbox.close();
         registry.close();
     }
 
@@ -184,10 +187,10 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         receivePush();
 
-        verify(git).ensureRepository(eq(clone(installed)), eq(CLONE_URL), signsInWith("installation-token"));
-        verify(git).ensureRepository(eq(clone(personal)), eq(CLONE_URL), signsInWith("personal-token"));
+        verify(git).ensureRepository(eq(clone(installed)), eq(cloneUrl), signsInWith("installation-token"));
+        verify(git).ensureRepository(eq(clone(personal)), eq(cloneUrl), signsInWith("personal-token"));
         verify(git, times(2)).ensureRepository(any(), any(), any());
-        verify(appTokens).installationToken(INSTALLATION);
+        verify(appTokens).installationToken(installation);
     }
 
     @Test
@@ -197,7 +200,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         receivePush();
 
-        verify(git).ensureRepository(eq(clone(installed)), eq(CLONE_URL), signsInWith("installation-token"));
+        verify(git).ensureRepository(eq(clone(installed)), eq(cloneUrl), signsInWith("installation-token"));
         verify(git, never()).ensureRepository(eq(clone(personal)), any(), any());
         verify(git).ensureRepository(any(), any(), any());
         // The replaced Git stores nothing, so the commit is the one of the payload.
@@ -211,18 +214,22 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private void receivePush() throws Exception {
         var payload = (ObjectNode) mapper.readTree(new ClassPathResource("github/push.json").getContentAsByteArray());
         payload.put("ref", "refs/heads/main");
-        ((ObjectNode) payload.path("installation")).put("id", INSTALLATION);
+        ((ObjectNode) payload.path("installation")).put("id", installation);
+        var pushed = (ObjectNode) payload.path("repository");
+        pushed.put("id", repositoryNativeId);
+        pushed.put("full_name", repositoryName);
+        ((ObjectNode) pushed.path("owner")).put("login", login);
+        String delivery = Unique.name("push-workspace-access");
 
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
                         new GitHubSubjectKeyDeriver().read(payload, Map.of("X-GitHub-Event", "push")),
-                        "push-workspace-access",
+                        delivery,
                         mapper.writeValueAsBytes(payload)))
                 .isEqualTo(new Stored(2));
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(jdbc.queryForList(
-                        "SELECT state FROM provider_event WHERE delivery_key = 'push-workspace-access'", String.class))
+        assertThat(jdbc.queryForList("SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery))
                 .containsExactly("DONE", "DONE");
     }
 
@@ -230,14 +237,14 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces,
                 connections,
-                WorkspaceTestFixtures.installationWorkspace(INSTALLATION, "HephaestusTest")
-                        .withSlug("push-access-app"),
-                INSTALLATION);
+                WorkspaceTestFixtures.installationWorkspace(installation, login)
+                        .withSlug(Unique.name("push-access-app")),
+                installation);
         return monitoring(workspace);
     }
 
     private Workspace tokenWorkspace(@Nullable BearerToken token) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("push-access-token"));
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("push-access-token")));
         var connection = new Connection(
                 Objects.requireNonNull(workspace.getId()),
                 IntegrationKind.GITHUB,
@@ -249,7 +256,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     }
 
     private Workspace monitoring(Workspace workspace) {
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, REPOSITORY, REPOSITORY_NATIVE_ID));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, repositoryName, repositoryNativeId));
+        inbox.ownWorkspace(workspace.getId());
         return workspace;
     }
 
@@ -274,11 +282,11 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventHandlerRegistry(List.of(handler)),
                 new ProviderEventSubjects(List.of(new GitHubSubjectParser())));
         return new ProviderEventConsumer(
-                store,
+                inbox.store(),
                 dispatcher,
                 List.of(),
-                inbox,
-                new ProviderEventErrorHandler(properties, registry, store, clock),
+                inbox.dispatch(),
+                new ProviderEventErrorHandler(properties, registry, inbox.store(), clock),
                 traceContext,
                 new ProviderEventMetrics(registry, clock),
                 mock(ProcessedEventListener.class),

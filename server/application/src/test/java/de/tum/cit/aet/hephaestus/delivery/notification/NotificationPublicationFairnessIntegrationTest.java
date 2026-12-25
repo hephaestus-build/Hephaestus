@@ -17,11 +17,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
@@ -36,8 +36,13 @@ import tools.jackson.databind.ObjectMapper;
  * The redelivery sweep's fair order ({@link NotificationPublicationConfiguration}): a batch of failed publications
  * that keeps failing, or that only expires, never starves a later one. Listeners run inline here.
  */
-@Import(RegistryProbeConfiguration.class)
+@ResourceLock("the redelivery of failed events") // One pass takes the failed events of the whole instance.
 class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest {
+
+    /** A pass takes the oldest failed events of the instance up to its limit. No other test has older ones. */
+    private static final Instant BEFORE_ALL_OTHERS = Instant.parse("1960-01-01T00:00:00Z");
+
+    private static final Instant AFTER_THE_BATCH = BEFORE_ALL_OTHERS.plus(Duration.ofDays(1));
 
     @Autowired
     private ProbeListener probe;
@@ -73,15 +78,12 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         try {
             for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
                 expiredIds.add(copy(
-                        source,
-                        new ProbeEvent("expired-" + UUID.randomUUID(), true),
-                        Instant.now().minus(Duration.ofDays(8)),
-                        "FAILED"));
+                        source, new ProbeEvent("expired-" + UUID.randomUUID(), true), BEFORE_ALL_OTHERS, "FAILED"));
             }
             jdbc.update(
                     "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    Timestamp.from(AFTER_THE_BATCH),
+                    Timestamp.from(AFTER_THE_BATCH),
                     source);
             probe.failing(false);
 
@@ -108,14 +110,14 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         try {
             jdbc.update(
                     "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    Timestamp.from(AFTER_THE_BATCH),
+                    Timestamp.from(AFTER_THE_BATCH),
                     newest);
             for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
                 older.add(copy(
                         newest,
                         new ProbeEvent("older-" + UUID.randomUUID(), false),
-                        Instant.now().minus(Duration.ofHours(1)).plusSeconds(i),
+                        BEFORE_ALL_OTHERS.plusSeconds(i),
                         "FAILED"));
             }
             new NotificationRedeliveryJob(failedPublications).resubmitFailed();
@@ -140,8 +142,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     .containsExactly(newest);
 
             probe.failing(false);
-            failedPublications.resubmit(
-                    ResubmissionOptions.defaults().withBatchSize(1).withMaxInFlight(1));
+            failedPublications.resubmit(ResubmissionOptions.defaults().withBatchSize(1));
 
             assertThat(probe.delivered()).containsOnlyOnce(key);
             assertThat(publications(key)).isEmpty();
@@ -158,13 +159,11 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         try {
             jdbc.update(
                     "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
-                    Timestamp.from(Instant.parse("2001-01-01T00:00:00Z")),
-                    Timestamp.from(Instant.parse("2001-01-01T00:00:00Z")),
+                    Timestamp.from(AFTER_THE_BATCH),
+                    Timestamp.from(AFTER_THE_BATCH),
                     source);
             for (String status : List.of("PUBLISHED", "PROCESSING", "RESUBMITTED", "COMPLETED", "FAILED")) {
-                Instant date = status.equals("FAILED")
-                        ? Instant.now().plus(Duration.ofDays(1))
-                        : Instant.parse("2000-01-01T00:00:00Z");
+                Instant date = status.equals("FAILED") ? Instant.now().plus(Duration.ofDays(1)) : BEFORE_ALL_OTHERS;
                 other.add(copy(source, new ProbeEvent("other-" + UUID.randomUUID(), false), date, status));
             }
             assertThat(publicationRepository.findFailedPublications(FailedCriteria.ALL
@@ -191,14 +190,14 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         try {
             jdbc.update(
                     "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    Timestamp.from(AFTER_THE_BATCH),
+                    Timestamp.from(AFTER_THE_BATCH),
                     next);
             for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
                 UUID id = copy(
                         next,
                         new ProbeEvent("exhausted-" + UUID.randomUUID(), false),
-                        Instant.now().minus(Duration.ofHours(2)).plusSeconds(i),
+                        BEFORE_ALL_OTHERS.plusSeconds(i),
                         "FAILED");
                 jdbc.update(
                         "UPDATE event_publication SET completion_attempts = ? WHERE id = ?",
@@ -237,14 +236,14 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         try {
             jdbc.update(
                     "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    Timestamp.from(AFTER_THE_BATCH),
+                    Timestamp.from(AFTER_THE_BATCH),
                     next);
             for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
                 UUID id = copy(
                         next,
                         new ProbeEvent("unreadable-" + UUID.randomUUID(), false),
-                        Instant.now().minus(Duration.ofHours(2)).plusSeconds(i),
+                        BEFORE_ALL_OTHERS.plusSeconds(i),
                         "FAILED");
                 if (typeRemoved) {
                     jdbc.update(
@@ -260,7 +259,9 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             try (var logs = new LogCapture(NotificationPublicationConfiguration.class)) {
                 new NotificationRedeliveryJob(failedPublications).resubmitFailed();
 
+                List<String> ids = unreadable.stream().map(UUID::toString).toList();
                 assertThat(logs.events("event.publication.unreadable"))
+                        .filteredOn(fields -> ids.contains(fields.get("event.publication.id")))
                         .hasSize(unreadable.size())
                         .allSatisfy(fields -> assertThat(fields).containsKeys("event.publication.type", "error.type"));
             }
@@ -286,8 +287,8 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         try {
             jdbc.update(
                     "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
-                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    Timestamp.from(AFTER_THE_BATCH),
+                    Timestamp.from(AFTER_THE_BATCH),
                     failed);
 
             // One server's pass, then the other's a moment later: both find the publication older than the minimum age.

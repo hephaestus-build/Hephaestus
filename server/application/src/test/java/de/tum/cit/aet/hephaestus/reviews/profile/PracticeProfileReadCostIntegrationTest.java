@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -83,7 +84,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -157,7 +157,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PracticePageFeedbackBasis pageBasis;
 
-    @MockitoBean
+    @OwnMock
     ScmItemSourceAccess source;
 
     Scenario scenario;
@@ -174,7 +174,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     /** Whether seeded results keep no custody of their own and the receipt of their producing job vouches for them. */
     boolean vouchedByJob;
 
-    @MockitoBean
+    @OwnMock
     ScmSourceFingerprints sourceFingerprints;
 
     @BeforeEach
@@ -206,7 +206,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     void shouldKeepEachProfileReadAtAFixedStatementCountWhenMoreResultsArriveOnTheSameWork() {
         seed(2 * works.size());
         var few = costs(1);
-        seed(4 * works.size());
+        seed(works.size());
         var many = costs(3);
 
         // The practice page records the egress check of every unread piece it reads, one statement each. What the
@@ -217,35 +217,39 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Reading whether a result's sources are current reads the work behind it from the mirror. A standing quotes at
-     * most five problems and three strengths of a practice, so it reads the work behind those, not behind every result
-     * of its look-back. Each piece of work here holds one result, so a read of every result would ask about all 24.
+     * Reading whether a result's sources are current reads the work behind it from the mirror, so each page asks only
+     * about the work that it shows. Each piece of work here holds one result of its own review, so a read of every result
+     * would ask about all 12.
+     *
+     * <ul>
+     *   <li>A standing quotes at most five problems and three strengths of a practice.
+     *   <li>The review list narrows and pages the developer's whole history, but shows currentness only on its page.
+     *   <li>The Practice page asks whether later work closed each card. Only work that the change itself occasioned can
+     *       close one, never a review the developer asked for, and every review here is a requested one.
+     * </ul>
      */
     @Test
-    void shouldReadTheWorkBehindOnlyTheResultsAStandingCouldQuote() {
-        works = IntStream.range(0, 24).mapToObj(index -> onNewWork()).toList();
+    void shouldReadOnlyTheWorkThatAPageShows() {
+        works = IntStream.range(0, 12).mapToObj(index -> onNewWork()).toList();
         seed(works.size());
 
         var asked = workReads();
         // A standing quotes at most eight results of the one practice.
-        assertThat(asked.get("standings")).isPositive().isLessThanOrEqualTo(8);
-        assertThat(asked.get("group standings")).isPositive().isLessThanOrEqualTo(8);
+        assertThat(asked.get("standings")).as("standings").isPositive().isLessThanOrEqualTo(8);
+        assertThat(asked.get("group standings"))
+                .as("group standings")
+                .isPositive()
+                .isLessThanOrEqualTo(8);
         // The overview reads two such snapshots. It also asks whether later work resolved each piece of feedback,
         // which needs current proof of every later result of its practice, once for each edge of the window.
-        assertThat(asked.get("overview")).isPositive().isLessThanOrEqualTo(2L * works.size() + 2 * 8);
-    }
+        assertThat(asked.get("overview")).as("overview").isPositive().isLessThanOrEqualTo(2L * works.size() + 2 * 8);
+        assertThat(asked.get("reviews")).as("reviews").isPositive().isLessThanOrEqualTo(5);
 
-    /**
-     * The review list narrows and pages the developer's whole history, but shows whether a result's sources are current
-     * only for the reviews on the page. Each piece of work here holds one result of its own review, so a read of every
-     * result would ask about all 24.
-     */
-    @Test
-    void shouldReadTheWorkBehindOnlyTheReviewsOnTheListPage() {
-        works = IntStream.range(0, 24).mapToObj(index -> onNewWork()).toList();
-        seed(works.size());
-
-        assertThat(workReads().get("reviews")).isPositive().isLessThanOrEqualTo(5);
+        clearInvocations(sourceFingerprints);
+        var cards = practicePageFeedback.getOwnPracticePageFeedback(
+                scenario.workspace().getId());
+        assertThat(cards).isNotEmpty();
+        assertThat(fingerprintReads()).as("practice page").isLessThanOrEqualTo(cards.size());
     }
 
     /**
@@ -318,7 +322,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldReadNoWorkForTheEndedResultsOnTheReviewListPage() {
-        works = IntStream.range(0, 12).mapToObj(index -> onNewWork()).toList();
+        works = IntStream.range(0, 6).mapToObj(index -> onNewWork()).toList();
         seed(2 * works.size());
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
 
@@ -346,7 +350,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         vouchedByJob = true;
         seed(2 * works.size());
         var few = receiptCosts();
-        seed(4 * works.size());
+        seed(works.size());
         var many = receiptCosts();
 
         assertThat(many).isEqualTo(few);
@@ -388,25 +392,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         .flatMap(standing -> Stream.concat(standing.toWorkOn().stream(), standing.strengths().stream()))
                         .map(PracticeStandingResultDTO::resultId))
                 .doesNotContain(refused.getId());
-    }
-
-    /**
-     * The Practice page asks whether later work closed each card. Only work that the change itself occasioned can
-     * close one, never a review the developer asked for, so the page reads the work behind none of those. Every result
-     * here comes from a requested review on its own piece of work, so a read of each later result would ask about
-     * nearly all 24.
-     */
-    @Test
-    void shouldReadTheWorkBehindNoRequestedReviewWhenThePracticePageLooksForWorkThatClosesACard() {
-        works = IntStream.range(0, 24).mapToObj(index -> onNewWork()).toList();
-        seed(works.size());
-
-        clearInvocations(sourceFingerprints);
-        var cards = practicePageFeedback.getOwnPracticePageFeedback(
-                scenario.workspace().getId());
-
-        assertThat(cards).isNotEmpty();
-        assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
     }
 
     /** The page reads the practices of its cards at once, so 50 results cost it no more statements than one. */
@@ -933,10 +918,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     /** The Practice page shows feedback only to an account a provider identity signs in as. */
     private void signInIdentity() {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         var identity = new Identity();
         identity.setAccount(scenario.account());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

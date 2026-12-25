@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -30,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
@@ -49,7 +49,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     EvidenceDeliveryAuthorization authorization;
 
-    @MockitoBean
+    @OwnMock
     CitedSourceAccess access;
 
     @Autowired
@@ -142,7 +142,6 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
                 .thenReturn(Set.of(stored.getId()));
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
-
         assertThat(Objects.requireNonNull(stored.getEvidence()).path("citations"))
                 .isEmpty();
         assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))

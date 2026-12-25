@@ -8,10 +8,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,7 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -45,7 +44,9 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
@@ -61,7 +62,9 @@ import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -72,9 +75,10 @@ import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,7 +87,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -97,7 +100,11 @@ import tools.jackson.databind.node.ObjectNode;
  */
 // The same context as OutlineDocumentSyncIntegrationTest: Outline is off by default, and a removal skips a
 // connection whose integration is off.
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@ResourceLock(
+        value = "github.connect.attempts",
+        mode = ResourceAccessMode.READ) // An open one holds every installation back.
+@ResourceLock(value = "instance.public.address", mode = ResourceAccessMode.READ)
+@ResourceLock(value = OwnInbox.GITHUB_WEBHOOKS, mode = ResourceAccessMode.READ)
 class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrationTest {
     private static final String OUTLINE = "https://outline.example.test";
 
@@ -171,9 +178,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private ProviderEventConsumer consumer;
-
-    @Autowired
     private WebTestClient http;
 
     @Autowired
@@ -182,14 +186,16 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     @Value("${hephaestus.integration.github.webhook-secret}")
     private String webhookSecret;
 
-    /** The shared test double of the base context. */
-    @Autowired
+    @OwnMock
     private OutlineWebhookClient outlineWebhookClient;
 
     private final GitHubAppTokenService appTokens = mock(GitHubAppTokenService.class);
 
     /** Outline's subscriptions, from id to URL. */
     private final ConcurrentHashMap<String, String> outline = new ConcurrentHashMap<>();
+
+    /** The IDs of this test's repositories, by full name, so each event of an account names the same ones. */
+    private final Map<String, Long> repositoryIds = new HashMap<>();
 
     private GitHubInstallationEventHandler installations;
 
@@ -201,7 +207,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         if (identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty()) {
-            identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+            IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.GITHUB, "https://github.com");
         }
         installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
@@ -216,11 +222,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                         throw new IllegalStateException("A provider call ran inside a transaction");
                     return outline.remove(call.<String>getArgument(2)) != null;
                 });
-    }
-
-    @AfterEach
-    void forgetOutline() {
-        reset(outlineWebhookClient);
     }
 
     @Test
@@ -283,7 +284,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 jdbc,
                 () -> assertThat(locks.share(workspace.getId(), fencingToken)).isTrue());
 
-        var uninstall = CompletableFuture.runAsync(() -> binding.end(installationId));
+        var uninstall = CompletableFuture.runAsync(() -> binding.end(installationId), Thread::startVirtualThread);
         writer.commitAfter(uninstall, () -> assertThat(uninstall).isNotDone());
         uninstall.get(20, TimeUnit.SECONDS);
 
@@ -344,7 +345,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         var suspension =
                 HeldTransaction.holdIn(transactionTemplate, jdbc, () -> binding.reportSuspension(installationId, true));
 
-        var disconnect = CompletableFuture.runAsync(() -> disconnectGitHub(workspace, installationId));
+        var disconnect = CompletableFuture.runAsync(
+                () -> disconnectGitHub(workspace, installationId), Thread::startVirtualThread);
         suspension.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
         disconnect.get(20, TimeUnit.SECONDS);
 
@@ -362,7 +364,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 () -> connectionLifecycle.disconnect(
                         gitHubConnection(workspace, installationId), byAdmin(), gitHubStrategy));
 
-        var suspension = CompletableFuture.runAsync(() -> binding.reportSuspension(installationId, true));
+        var suspension = CompletableFuture.runAsync(
+                () -> binding.reportSuspension(installationId, true), Thread::startVirtualThread);
         disconnect.commitAfter(suspension, () -> assertThat(suspension).isNotDone());
         suspension.get(20, TimeUnit.SECONDS);
 
@@ -506,6 +509,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     /** An uninstall names an installation and no workspace, so a pause of the workspace holds nothing back. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
+    @ResourceLock(OwnInbox.INSTALLATION_EVENTS)
     void shouldCloseAPausedWorkspaceLikeAnActiveOneWhenTheSignedUninstallArrives(boolean pausedByGitHub)
             throws Exception {
         long installationId = newInstallationId();
@@ -522,8 +526,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         }
         assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
         assertThat(isClosed(workspace)).isFalse();
-        // Every installation event has one order, so an event of an earlier test could hold this one back.
-        jdbc.update("DELETE FROM provider_event");
+        OwnInbox.forgetInstallationEvents(jdbc);
 
         String delivery = UUID.randomUUID().toString();
         postSigned(delivery, installationPayload("installation.deleted", installationId, installationId));
@@ -560,7 +563,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Instant due = eraseAfter.plusSeconds(1);
 
         // The organization changed its login: the job asks by account id.
-        jdbc.update("UPDATE workspace SET account_login = ? WHERE id = ?", "renamed-org", workspace.getId());
+        jdbc.update(
+                "UPDATE workspace SET account_login = ? WHERE id = ?", Unique.name("renamed-org"), workspace.getId());
         doReturn(true).when(appTokens).installedOnAccount(accountId);
         erasure().eraseDue(due);
         assertThat(workspaceStatus(workspace))
@@ -676,12 +680,15 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     /** Handles the stored event. */
     private void handleUntilDone(String deliveryKey) {
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            consumer.claimAndHandle();
-            assertThat(jdbc.queryForObject(
-                            "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, deliveryKey))
-                    .isEqualTo("DONE");
-        });
+        try (var inbox = new OwnInbox(context)) {
+            inbox.ownDelivery(deliveryKey);
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                inbox.consumer().claimAndHandle();
+                assertThat(jdbc.queryForObject(
+                                "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, deliveryKey))
+                        .isEqualTo("DONE");
+            });
+        }
     }
 
     private @Nullable Boolean isClosed(Workspace workspace) {
@@ -741,7 +748,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private static long newInstallationId() {
-        return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
+        return Unique.id();
     }
 
     private Workspace installedWorkspace(long installationId) throws Exception {
@@ -772,7 +779,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     private Connection gitLabConnection(Workspace workspace) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var config = new GitLabConfig("https://gitlab.example.test", 31L, null);
+            var config = new GitLabConfig("https://gitlab.example.test", Unique.id(), null);
             Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
             ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
             return connections.saveAndFlush(connection);
@@ -839,7 +846,15 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         var installation = (ObjectNode) event.get("installation");
         installation.put("id", installationId);
         // Its own account, so no workspace of an earlier test claims the installation.
-        ((ObjectNode) installation.get("account")).put("id", accountId).put("login", "uninstall-" + accountId);
+        String login = "uninstall-" + accountId;
+        ((ObjectNode) installation.get("account")).put("id", accountId).put("login", login);
+        // An erasure locks the monitors, and an item event of a test with the same repository name would fail on them.
+        for (var repository : event.path("repositories")) {
+            String fullName = login + "/" + repository.path("name").asString();
+            ((ObjectNode) repository)
+                    .put("id", repositoryIds.computeIfAbsent(fullName, _ -> Unique.id()))
+                    .put("full_name", fullName);
+        }
         return event;
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.SecurityConfig;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -12,6 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -31,13 +33,20 @@ public class TestSecurityConfig {
     private static final String IMPERSONATION_JTI = "11111111-1111-1111-1111-111111111111";
     private static final String NUMERIC_JTI = "22222222-2222-2222-2222-222222222222";
 
-    /** Mock sessions are recent unless the token names a stale sign-in. StepUpGateIntegrationTest covers the real
-     * issuer and decoder. Named fixtures must be linked during setup. Decoding is read-only. */
+    /** Mock sessions are recent unless the token names a stale sign-in. Every token that is no mock
+     * goes to the decoder of the product, which takes only a token that it signed and that is not revoked. Named fixtures
+     * must be linked during setup. Decoding is read-only. */
     @Bean
     @Primary
     public JwtDecoder mockJwtDecoder(
-            UserRepository users, IdentityProviderRepository providers, IdentityRepository identities) {
+            UserRepository users,
+            IdentityProviderRepository providers,
+            IdentityRepository identities,
+            ObjectProvider<RevocationAwareJwtDecoder> issued) {
         return token -> {
+            if (!token.startsWith("mock-jwt")) {
+                return issued.getObject().decode(token);
+            }
             // RFC 8693 act marks impersonation; logout also requires a valid jti.
             if (IMPERSONATION_TOKEN.equals(token)) {
                 return Jwt.withTokenValue(token)
@@ -121,7 +130,7 @@ public class TestSecurityConfig {
                 userId = "admin-user-id";
                 roles = new String[] {"app_admin"};
             } else {
-                // Any other token, "mock-jwt-token-for-test-user" included, is the default test user.
+                // Any other mock token, "mock-jwt-token-for-test-user" included, is the default test user.
                 username = "testuser";
                 userId = "test-user-id";
                 roles = new String[] {};

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -113,7 +115,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ScmRestrictedIdentitySweep sweep;
+    private ItemEventPersonDataCatalog itemEventCatalog;
 
     @Autowired
     private ErasureRequestRows requestRows;
@@ -136,11 +138,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        gitHub = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        gitHub = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://" + Unique.name("github") + ".example.test");
         var organization = new Organization();
         organization.setNativeId(ORGANIZATION_ID);
         organization.setLogin("erasure-org");
@@ -167,11 +166,11 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(repository);
 
         workspace = new Workspace();
-        workspace.setWorkspaceSlug("erasure-refresh");
+        workspace.setWorkspaceSlug(Unique.name("erasure-refresh"));
         workspace.setDisplayName("Erasure refresh");
         workspace.resume();
         workspace.setOrganizationId(organization.getId());
-        workspace.setAccountLogin("erasure-org");
+        workspace.setAccountLogin(Unique.name("erasure-org"));
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
     }
@@ -256,7 +255,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         pullRequests.process(pullRequest(BEFORE_ERASURE), context());
         long pullRequestId = itemId(12);
         long erasedUser = userId(ERASED_ID);
-        long threadId = 961_880_100L;
+        long threadId = Unique.id();
         new SchemaRowSeeder(jdbc)
                 .insert(
                         "pull_request_review_thread",
@@ -279,11 +278,14 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .as("the session read P as merger")
                     .isNotNull();
             // The erasure clears both links in its own transaction and commits while the session is still open.
-            CompletableFuture.runAsync(() -> {
-                        jdbc.update(
-                                "UPDATE pull_request_review_thread SET resolved_by_id = NULL WHERE id = ?", threadId);
-                        jdbc.update("UPDATE issue SET merged_by_id = NULL WHERE id = ?", pullRequestId);
-                    })
+            CompletableFuture.runAsync(
+                            () -> {
+                                jdbc.update(
+                                        "UPDATE pull_request_review_thread SET resolved_by_id = NULL WHERE id = ?",
+                                        threadId);
+                                jdbc.update("UPDATE issue SET merged_by_id = NULL WHERE id = ?", pullRequestId);
+                            },
+                            Thread::startVirtualThread)
                     .join();
             thread.setResolvedAt(AFTER_ERASURE);
             pullRequest.setTitle("A title the session changed");
@@ -309,7 +311,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAnUpdateThatLinksAnErasedPerson() {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
-        seedLinks(960_005L, List.of(other));
+        seedLinks(List.of(other));
         restrict(ERASED_ID);
 
         for (var link : LINKS.entrySet())
@@ -355,7 +357,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         pullRequests.process(pullRequest(BEFORE_ERASURE), context());
         long pullRequestId = itemId(12);
         long erasedUser = userId(ERASED_ID);
-        long threadId = 961_880_101L;
+        long threadId = Unique.id();
         new SchemaRowSeeder(jdbc)
                 .insert(
                         "pull_request_review_thread",
@@ -430,7 +432,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(ERASED_ID);
 
         // Foreign keys are not checked in replica mode; the ENABLE ALWAYS triggers still fire.
-        seedLinks(960_001L, List.of(erased, other));
+        seedLinks(List.of(erased, other));
 
         assertThat(count("issue_assignee", "user_id", erased))
                 .as("no assignee row")
@@ -464,10 +466,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
         jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
-        seedLinks(960_003L, List.of(erased, other));
+        seedLinks(List.of(erased, other));
         restrict(ERASED_ID);
 
-        sweep.repairAll();
+        sweep(itemEventCatalog).repairAll();
 
         for (var link : LINKS.entrySet()) {
             assertThat(count(link.getKey(), link.getValue(), erased))
@@ -484,10 +486,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
         // Links stored before the restriction commits: the triggers admitted them, and no request froze them.
-        seedLinks(960_002L, List.of(erased, other));
+        seedLinks(List.of(erased, other));
         restrict(ERASED_ID);
 
-        sweep.repairAll();
+        sweep(itemEventCatalog).repairAll();
 
         for (var link : LINKS.entrySet()) {
             assertThat(count(link.getKey(), link.getValue(), erased))
@@ -503,7 +505,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThat(count("issue", "author_id", other))
                 .as("the other person's item keeps its author")
                 .isEqualTo(1L);
-        assertThat(sweep.repairAll())
+        assertThat(sweep(itemEventCatalog).repairAll())
                 .as("a second pass finds nothing to repair")
                 .isZero();
     }
@@ -531,10 +533,13 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(ERASED_ID);
 
         var refreshPid = new AtomicInteger();
-        var refresh = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            refreshPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            pullRequests.process(pullRequest(AFTER_ERASURE), context());
-        }));
+        var refresh = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    refreshPid.set(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    pullRequests.process(pullRequest(AFTER_ERASURE), context());
+                }),
+                Thread::startVirtualThread);
         // The refresh itself must wait for the holder, directly or behind a sweep pass that reached the row first.
         // Either way its delete then finds the row gone.
         await().atMost(Duration.ofSeconds(20))
@@ -554,6 +559,18 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         pullRequestId))
                 .as("the refresh committed")
                 .isTrue();
+    }
+
+    /** The product's sweep over the erased people of this test. */
+    private ScmRestrictedIdentitySweep sweep(ItemEventPersonDataCatalog itemEvents) {
+        return new ScmRestrictedIdentitySweep(
+                jdbc,
+                catalog,
+                itemEvents,
+                new ErasedPeopleOf(Objects.requireNonNull(gitHub.getId()), requestRows),
+                transactionManager,
+                new SimpleMeterRegistry(),
+                Clock.systemUTC());
     }
 
     private ProcessingContext context() {
@@ -672,7 +689,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(OTHER_ID);
 
         // A scheduled pass can repair the rows first, so only the rows are asserted, not this pass's count.
-        sweep.repairAll();
+        sweep(itemEventCatalog).repairAll();
         for (long person : erased)
             assertThat(count("item_event", "actor_user_id", person))
                     .as("the actor link alone makes each person a candidate")
@@ -692,14 +709,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .doCallRealMethod()
                 .when(itemEventReads)
                 .query(anyString(), anyMap(), ArgumentMatchers.<RowMapper<Object>>any());
-        var interrupted = new ScmRestrictedIdentitySweep(
-                jdbc,
-                catalog,
-                new ItemEventPersonDataCatalog(itemEventReads, mapper),
-                requestRows,
-                transactionManager,
-                new SimpleMeterRegistry(),
-                Clock.systemUTC());
+        var interrupted = sweep(new ItemEventPersonDataCatalog(itemEventReads, mapper));
 
         assertThatThrownBy(interrupted::repairAll)
                 .as("a pass that does not know the actors did not finish")
@@ -727,6 +737,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "id",
                                 UUID.randomUUID(),
+                                "workspace_id",
+                                workspace.getId(),
+                                "item_id",
+                                Unique.id(),
                                 "name",
                                 "scm.pull_request.merged",
                                 "found_by",
@@ -747,7 +761,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveARowThatMovedToAnotherPersonBetweenSelectionAndErasure() {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
-        seedLinks(960_004L, List.of(erased));
+        seedLinks(List.of(erased));
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
         var scope = new PersonScope(null, List.of(identity), List.of(erased));
         PersonDataContributor merger = catalog.contributors().stream()
@@ -771,27 +785,29 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1L);
     }
 
-    /** One row per link table for each person, under the replica role so foreign keys are not checked. */
-    private void seedLinks(long item, List<Long> people) {
+    /** One pull request for each person, with a row per link table, under the replica role that checks no foreign key. */
+    private void seedLinks(List<Long> people) {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
+            int number = 100;
             for (long person : people) {
+                long item = Unique.id();
                 rows.insert("issue_assignee", Map.of("issue_id", item, "user_id", person));
                 rows.insert("pull_request_requested_reviewers", Map.of("pull_request_id", item, "user_id", person));
                 rows.insert(
                         "issue",
                         Map.of(
                                 "id",
-                                person,
+                                item,
                                 "issue_type",
                                 "PULL_REQUEST",
                                 "state",
                                 "MERGED",
                                 "number",
-                                (int) (person % 100_000),
+                                number++,
                                 "native_id",
-                                person,
+                                item,
                                 "provider_id",
                                 Objects.requireNonNull(gitHub.getId()),
                                 "repository_id",
@@ -804,11 +820,13 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         "pull_request_review_thread",
                         Map.of(
                                 "id",
-                                person,
+                                item,
+                                "pull_request_id",
+                                item,
                                 "state",
                                 "RESOLVED",
                                 "native_id",
-                                person,
+                                item,
                                 "provider_id",
                                 Objects.requireNonNull(gitHub.getId()),
                                 "resolved_by_id",
@@ -818,6 +836,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "id",
                                 UUID.randomUUID(),
+                                "workspace_id",
+                                workspace.getId(),
+                                "item_id",
+                                Unique.id(),
                                 "name",
                                 "scm.pull_request.merged",
                                 "found_by",

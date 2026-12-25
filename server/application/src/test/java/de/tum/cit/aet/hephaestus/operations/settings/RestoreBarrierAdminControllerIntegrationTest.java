@@ -69,7 +69,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldRefuseEveryoneButAnInstanceAdmin() {
+    void shouldRefuseEveryoneButAnInstanceAdminWithARecentSignIn() {
         raise();
         UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
         long memberId = Objects.requireNonNull(persistAccount("Member").getId());
@@ -108,8 +108,27 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                     .expectStatus()
                     .isForbidden();
         }
+        // Stopping the checks is final, so an admin with an old sign-in must confirm access first.
+        webTestClient
+                .post()
+                .uri(URI + "/stop-checks")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-stale-admin-" + adminId))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
 
         assertThat(outcome(pending)).isEqualTo("PENDING");
+        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(jdbc.queryForList(
+                        "SELECT result FROM auth_event WHERE event_type = 'RESTORE_CHECKS_STOPPED'"
+                                + " AND acting_account_id = ?",
+                        String.class,
+                        adminId))
+                .containsExactly("FAILURE");
     }
 
     @Test

@@ -9,6 +9,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -113,7 +115,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var reporter = HeldTransaction.holdIn(transactions, jdbc, () -> jdbc.execute("""
             SELECT pg_advisory_xact_lock(hashtext('hephaestus'), hashtext('privacy-journal-backup-horizon'))
             """));
-        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now));
+        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now), Thread::startVirtualThread);
         reporter.commitAfter(sweep);
 
         assertThat(sweep.get(20, TimeUnit.SECONDS)).isZero();
@@ -131,7 +133,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.queryForObject(
                         "SELECT id FROM privacy_journal WHERE entry_id = ? FOR UPDATE", Long.class, old));
-        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now));
+        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now), Thread::startVirtualThread);
         row.commitAfter(
                 sweep, () -> assertThat(jdbc.queryForObject("""
             SELECT pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('privacy-journal-backup-horizon'))
@@ -328,11 +330,10 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExportEachFactThatNamesTheExactIdentity() {
-        var providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")))
-                .getId());
+        var providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com")
+                        .getId());
+        long workspace = Unique.id();
         var erasure = UUID.randomUUID();
         var withdrawal = UUID.randomUUID();
         var earlierWithdrawal = UUID.randomUUID();
@@ -350,7 +351,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                     PrivacyJournalKind.AI_CHOICE_NARROWED,
                     Map.of(
                             "accountId",
-                            661L,
+                            Unique.id(),
                             "choice",
                             "NO_AI",
                             "decidedAt",
@@ -371,7 +372,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                     PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
                     Map.of(
                             "workspaceId",
-                            357L,
+                            workspace,
                             "slackTeamId",
                             "T123",
                             "slackUserIds",
@@ -386,7 +387,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                     PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
                     Map.of(
                             "workspaceId",
-                            357L,
+                            workspace,
                             "slackTeamId",
                             "T123",
                             "slackUserId",

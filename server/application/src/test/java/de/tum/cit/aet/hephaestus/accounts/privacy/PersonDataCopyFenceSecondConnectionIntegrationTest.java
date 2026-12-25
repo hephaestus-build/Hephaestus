@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import javax.sql.DataSource;
 import org.awaitility.Awaitility;
@@ -189,23 +190,27 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
     }
 
     @Test
-    void shouldGiveALeaseItsOwnLockWhenItsThreadsTransactionHoldsTheFence() throws SQLException {
+    void shouldGiveALeaseItsOwnLockWhenItsThreadsTransactionHoldsTheFence() {
         var transactions = new TransactionTemplate(transactionManager);
-        var lease = Objects.requireNonNull(transactions.execute(status -> {
-            receipts.holdCopyAdmission();
-            return copyFence.capture();
-        }));
-        try {
+        var asked = new AtomicReference<PersonDataCopyFence.Lease>();
+        // While an erasure of another test waits for the transaction, the transaction serves the lease itself.
+        Awaitility.await("a lease with a session of its own")
+                .pollInSameThread()
+                .atMost(15, TimeUnit.SECONDS)
+                .until(() -> Boolean.TRUE.equals(transactions.execute(status -> {
+                    receipts.holdCopyAdmission();
+                    var lease = copyFence.capture();
+                    asked.set(lease);
+                    return backend(lease.jdbc()) != backend(jdbc);
+                })));
+        Set<Integer> session;
+        try (var lease = Objects.requireNonNull(asked.get())) {
+            session = Set.of(backend(lease.jdbc()));
             assertThat(count(lease.jdbc()))
-                    .as("the lease locks the fence on its own session, so it may outlive the transaction")
+                    .as("the lease locks the fence on its own session, so it still holds it after the commit")
                     .isEqualTo(1);
-            assertThat(erasureCouldStart())
-                    .as("the lease still holds the fence after the commit")
-                    .isFalse();
-        } finally {
-            lease.close();
         }
-        assertThat(erasureCouldStart()).isTrue();
+        assertNothingLeft(session);
     }
 
     @Test
@@ -214,15 +219,17 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         // relies on it.
         var transactions = new TransactionTemplate(transactionManager);
         ExecutorService other = Executors.newVirtualThreadPerTaskExecutor();
+        Set<Integer> session;
         try {
             var lease = copyFence.capture();
+            session = Set.of(backend(lease.jdbc()));
             transactions.executeWithoutResult(status -> {
                 receipts.holdCopyAdmission();
                 try {
                     other.submit(lease::close).get(15, TimeUnit.SECONDS);
-                    assertThat(erasureCouldStart())
+                    assertThat(rowsOf(session))
                             .as("the closed lease keeps its lock while this transaction relies on it")
-                            .isFalse();
+                            .isEqualTo(1);
                 } catch (Exception failed) {
                     throw new IllegalStateException(failed);
                 }
@@ -230,9 +237,8 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         } finally {
             other.shutdownNow();
         }
-        assertThat(erasureCouldStart())
-                .as("the lock ends with the last transaction that relied on it")
-                .isTrue();
+        // The lock ends with the last transaction that relied on it.
+        assertNothingLeft(session);
     }
 
     @Test
@@ -367,7 +373,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         } finally {
             release(executor, refused, ours, 20);
         }
-        assertThat(rowsOf(ours)).as("no request of this case is left").isZero();
+        assertNothingLeft(ours);
     }
 
     @Test
@@ -414,7 +420,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         } finally {
             release(executor, erasing, ours, 20);
         }
-        assertThat(rowsOf(ours)).as("no request of this case is left").isZero();
+        assertNothingLeft(ours);
     }
 
     /**
@@ -450,7 +456,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
             release(executor, reader, ours, 20);
             if (erasure != null) release(executor, erasure, ours, 60);
         }
-        assertThat(rowsOf(ours)).as("no request of this case is left").isZero();
+        assertNothingLeft(ours);
     }
 
     /**
@@ -497,15 +503,11 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         return Objects.requireNonNull(session.queryForObject(BACKEND, Integer.class));
     }
 
-    /** Whether an erasure on another session could take the fence now; it releases it again at once. */
-    private boolean erasureCouldStart() throws SQLException {
-        try (var connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(
-                        // CASE fixes the order: the unlock runs only after a granted try.
-                        "SELECT CASE WHEN pg_try_advisory_lock(2165,1) THEN pg_advisory_unlock(2165,1) ELSE false END");
-                var result = statement.executeQuery()) {
-            return result.next() && result.getBoolean(1);
-        }
+    /** The pool may lend a session of the case to another test, which can use the fence for a moment. */
+    private void assertNothingLeft(Set<Integer> ours) {
+        Awaitility.await("no session of this case holds the fence or waits for it")
+                .atMost(15, TimeUnit.SECONDS)
+                .until(() -> rowsOf(ours) == 0);
     }
 
     private int rowsOf(Set<Integer> ours) {

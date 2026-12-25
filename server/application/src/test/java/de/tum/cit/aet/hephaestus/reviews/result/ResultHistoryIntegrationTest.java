@@ -10,12 +10,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
@@ -23,11 +25,13 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResponseService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.operations.settings.spi.ReviewHistoryStart;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -35,8 +39,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -54,6 +60,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -79,22 +87,26 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class ResultHistoryIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -107,7 +119,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     IssueRepository issues;
 
-    @MockitoSpyBean
+    @OwnSpy
     ProductItemQuery productItems;
 
     @Autowired
@@ -158,25 +170,28 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PracticeVersionRepository historicalVersions;
 
-    @MockitoBean
+    @OwnMock
     ResultSourceAuthorization authorization;
 
-    @MockitoSpyBean
-    ResultCaptureTimes captureTimes;
+    @Autowired
+    ReviewItemRepository assignments;
 
-    @MockitoBean
+    @Autowired
+    ApplicationContext beans;
+
+    @OwnMock
     HistoryCustodyQuery custody;
 
-    @MockitoBean
+    @OwnMock
     ReviewRuntimeQuery runtime;
 
-    @MockitoBean
+    @OwnMock
     ReviewModelBindings models;
 
-    @MockitoBean
+    @OwnMock
     ReviewBudget budget;
 
-    @MockitoBean
+    @OwnMock
     ReviewAttemptGuard ownership;
 
     ReviewIntegrationData.Scenario scenario;
@@ -240,32 +255,68 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .checkAll(anyLong(), any(), any());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"hidden", "left", "suspended"})
-    void shouldDenyHistoryWhenMembershipIsNotActiveAndVisible(String restriction) {
+    /** The history as the server reads it, with these capture times. */
+    private ResultHistoryQueryService historyOver(ResultCaptureTimes captureTimes) {
+        return new ResultHistoryQueryService(
+                read,
+                beans.getBean(ProblemRepository.class),
+                beans.getBean(ResultMarkRepository.class),
+                beans.getBean(ReviewPracticeQueries.class),
+                beans.getBean(ReviewRepository.class),
+                productItems,
+                authorization,
+                captureTimes,
+                beans.getBean(ResultHistoryRepository.class),
+                beans.getBean(AccountMembershipQuery.class),
+                beans.getBean(ReviewHistoryStart.class));
+    }
+
+    /** A service that the test builds has no transaction of its own. */
+    private <T> T readOnly(Supplier<T> query) {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setReadOnly(true);
+        return Objects.requireNonNull(transaction.execute(status -> query.get()));
+    }
+
+    @Test
+    void shouldDenyHistoryWhenMembershipIsNotActiveAndVisible() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        switch (restriction) {
-            case "hidden" ->
-                jdbc.update(
-                        "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
-                        result.getWorkspaceId(),
-                        scenarioAccountId);
-            case "left" ->
-                jdbc.update(
-                        "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
-                        result.getWorkspaceId(),
-                        scenarioAccountId);
-            case "suspended" -> jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", scenarioAccountId);
-            default -> throw new IllegalArgumentException(restriction);
-        }
+        assertHistoryReads(result, "a visible member", true);
+
+        jdbc.update(
+                "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
+                result.getWorkspaceId(),
+                scenarioAccountId);
+        assertHistoryReads(result, "hidden", false);
+
+        jdbc.update(
+                "UPDATE membership SET hidden=false,left_at=now() WHERE workspace_id=? AND account_id=?",
+                result.getWorkspaceId(),
+                scenarioAccountId);
+        assertHistoryReads(result, "left", false);
+
+        jdbc.update(
+                "UPDATE membership SET left_at=NULL WHERE workspace_id=? AND account_id=?",
+                result.getWorkspaceId(),
+                scenarioAccountId);
+        assertHistoryReads(result, "a member again", true);
+
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", scenarioAccountId);
+        assertHistoryReads(result, "suspended", false);
+    }
+
+    private void assertHistoryReads(Result result, String reader, boolean allowed) {
         assertThat(history.forDeveloper(result.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20))
-                .isEmpty();
+                .as("history of %s", reader)
+                .hasSize(allowed ? 1 : 0);
         assertThat(history.find(
-                        result.getWorkspaceId(),
-                        result.getId(),
-                        scenarioAccountId,
-                        SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isEmpty();
+                                result.getWorkspaceId(),
+                                result.getId(),
+                                scenarioAccountId,
+                                SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
+                        .isPresent())
+                .as("result of %s", reader)
+                .isEqualTo(allowed);
     }
 
     @Test
@@ -305,13 +356,10 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(rows.getFirst().endReason()).isNull();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"ABSENT", "PREPARED", "QUEUED", "RUNNING", "FAILED"})
-    void shouldKeepAnAddressedResponseSeparateFromANewAssessmentUntilANewResultIsRecorded(String recheck) {
-        var provider = identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> identityProviders.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+    @Test
+    void shouldKeepAnAddressedResponseSeparateFromANewAssessmentUntilANewResultIsRecorded() {
+        var provider =
+                IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.GITHUB, "https://github.com");
         var identity = new Identity();
         identity.setAccount(scenario.account());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -348,49 +396,29 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(responseAt).isAfter(original.recordedAt());
         var recheckAt = responseAt.plusMillis(1);
 
-        if (!recheck.equals("ABSENT")) {
-            var pending = admissions.pending(scenario, recheckAt, scenarioAccountId);
-            assertThat(pending.review().getOrderedAt()).isAfter(responseAt);
-            if (recheck.equals("PREPARED")) {
-                admissions.removeRuntime(pending);
-                jdbc.update(
-                        "UPDATE review SET status='QUEUED' WHERE workspace_id=? AND id=?",
-                        workspace,
-                        pending.review().getId());
-            } else {
-                RuntimeJobTestData.updateJobs(
-                        jdbc,
-                        "UPDATE review_job SET status=?,completed_at=CASE WHEN ? IN ('QUEUED','RUNNING') THEN NULL"
-                                + " ELSE now() END WHERE workspace_id=? AND id=?",
-                        recheck,
-                        recheck,
-                        workspace,
-                        pending.jobId());
-            }
-            assertThat(read.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
-                            workspace, pending.review().getId()))
-                    .isEmpty();
+        assertOnlyRecorded(original, feedbackId, "no recheck");
+        var pending = admissions.pending(scenario, recheckAt, scenarioAccountId);
+        assertThat(pending.review().getOrderedAt()).isAfter(responseAt);
+        for (var status : List.of("QUEUED", "RUNNING", "FAILED")) {
+            RuntimeJobTestData.updateJobs(
+                    jdbc,
+                    "UPDATE review_job SET status=?,completed_at=CASE WHEN ? IN ('QUEUED','RUNNING') THEN NULL"
+                            + " ELSE now() END WHERE workspace_id=? AND id=?",
+                    status,
+                    status,
+                    workspace,
+                    pending.jobId());
+            assertOnlyRecorded(original, feedbackId, "recheck " + status);
         }
-
-        var visibleResponse =
-                feedbackHistory.find(workspace, feedbackId, scenarioAccountId).orElseThrow();
-        assertThat(visibleResponse.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
-        assertThat(visibleResponse.resultIds()).containsExactly(negative.getId());
-        assertThat(history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20))
-                .singleElement()
-                .satisfies(recorded -> {
-                    assertThat(recorded.resultId()).isEqualTo(original.resultId());
-                    assertThat(recorded.reviewId()).isEqualTo(original.reviewId());
-                    assertThat(recorded.outcome()).isEqualTo(ResultOutcome.NOT_MET);
-                    assertThat(recorded.summary()).isEqualTo(original.summary());
-                    assertThat(recorded.explanation()).isEqualTo(original.explanation());
-                    assertThat(recorded.itemVersion()).isEqualTo(original.itemVersion());
-                    assertThat(recorded.recordedAt()).isEqualTo(original.recordedAt());
-                    assertThat(recorded.endedAt()).isNull();
-                });
-        assertThat(read.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspace, negative.getItemId()))
-                .extracting(Result::getId)
-                .containsExactly(negative.getId());
+        admissions.removeRuntime(pending);
+        jdbc.update(
+                "UPDATE review SET status='QUEUED' WHERE workspace_id=? AND id=?",
+                workspace,
+                pending.review().getId());
+        assertOnlyRecorded(original, feedbackId, "recheck without a job");
+        assertThat(read.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
+                        workspace, pending.review().getId()))
+                .isEmpty();
 
         var completedAt = recheckAt.plusMillis(1);
         data.end(negative, completedAt);
@@ -413,6 +441,33 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                         .reviewId())
                 .isEqualTo(later.getReviewId())
                 .isNotEqualTo(original.reviewId());
+    }
+
+    /** The addressed response and the one recorded assessment, as they were before the recheck. */
+    private void assertOnlyRecorded(ResultHistoryEntry original, UUID feedbackId, String state) {
+        long workspace = scenario.workspace().getId();
+        var response =
+                feedbackHistory.find(workspace, feedbackId, scenarioAccountId).orElseThrow();
+        assertThat(response.resolution()).as(state).isEqualTo(FeedbackResolution.ADDRESSED);
+        assertThat(response.resultIds()).as(state).containsExactly(original.resultId());
+        assertThat(history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20))
+                .as(state)
+                .singleElement()
+                .satisfies(recorded -> {
+                    assertThat(recorded.resultId()).isEqualTo(original.resultId());
+                    assertThat(recorded.reviewId()).isEqualTo(original.reviewId());
+                    assertThat(recorded.outcome()).isEqualTo(ResultOutcome.NOT_MET);
+                    assertThat(recorded.summary()).isEqualTo(original.summary());
+                    assertThat(recorded.explanation()).isEqualTo(original.explanation());
+                    assertThat(recorded.itemVersion()).isEqualTo(original.itemVersion());
+                    assertThat(recorded.recordedAt()).isEqualTo(original.recordedAt());
+                    assertThat(recorded.endedAt()).isNull();
+                });
+        assertThat(read.findByWorkspaceIdAndItemIdAndEndedAtIsNull(
+                        workspace, scenario.item().getId()))
+                .as(state)
+                .extracting(Result::getId)
+                .containsExactly(original.resultId());
     }
 
     @Test
@@ -527,19 +582,19 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     /** The check behind a problem link in an answer: the age of the result does not matter, who may read it does. */
     @Test
-    void shouldReadTheResultOfAProblemThatNinetyNewerResultsFollow() {
+    void shouldReadTheResultOfAProblemWhenNewerResultsFillTheList() {
         long workspace = scenario.workspace().getId();
         var now = Instant.now();
         var oldest = data.result(scenario, ResultOutcome.NOT_MET, now.minus(200, ChronoUnit.DAYS));
         data.end(oldest, now.minus(199, ChronoUnit.DAYS));
-        for (int newer = 90; newer > 0; newer--) {
+        for (int newer = 3; newer > 0; newer--) {
             var result = data.result(scenario, ResultOutcome.MET, now.minusSeconds(newer));
             data.end(result, now);
         }
         assertThat(assessments
-                        .observations(workspace, scenarioAccountId, Instant.EPOCH, 90)
+                        .observations(workspace, scenarioAccountId, Instant.EPOCH, 3)
                         .entries())
-                .hasSize(90)
+                .hasSize(3)
                 .extracting(AssessmentPort.Observation::resultId)
                 .doesNotContain(oldest.getId());
 
@@ -549,39 +604,48 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(oldest.getId());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"colleague", "another workspace", "left", "team review", "withdrawn source"})
-    void shouldNotReadTheResultOfAProblemThatTheDeveloperMayNotRead(String restriction) {
+    @Test
+    void shouldNotReadTheResultOfAProblemThatTheDeveloperMayNotRead() {
         long workspace = scenario.workspace().getId();
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var problem = problemOf(result);
-        assertThat(assessments.observationOfProblem(workspace, scenarioAccountId, problem))
-                .isPresent();
-        long readIn = workspace;
-        long reader = scenarioAccountId;
-        switch (restriction) {
-            case "colleague" ->
-                reader = Objects.requireNonNull(data.member(workspace).getId());
-            case "another workspace" -> {
-                var other = data.scenario();
-                readIn = other.workspace().getId();
-                jdbc.update(
-                        "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
-                        readIn,
-                        reader);
-            }
-            case "left" ->
-                jdbc.update(
-                        "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?", workspace, reader);
-            case "team review" -> {
-                var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-                rows.readBy(result.getReviewId(), rows.team(workspace, reader));
-            }
-            case "withdrawn source" -> decide(purpose -> false);
-            default -> throw new IllegalArgumentException(restriction);
-        }
+        assertProblemReads(workspace, scenarioAccountId, result, "the developer", true);
 
-        assertThat(assessments.observationOfProblem(readIn, reader, problem)).isEmpty();
+        long colleague = Objects.requireNonNull(data.member(workspace).getId());
+        assertProblemReads(workspace, colleague, result, "colleague", false);
+
+        long other = data.scenario().workspace().getId();
+        jdbc.update(
+                "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
+                other,
+                scenarioAccountId);
+        assertProblemReads(other, scenarioAccountId, result, "another workspace", false);
+
+        decide(purpose -> false);
+        assertProblemReads(workspace, scenarioAccountId, result, "withdrawn source", false);
+        decide(purpose -> true);
+
+        jdbc.update(
+                "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
+                workspace,
+                scenarioAccountId);
+        assertProblemReads(workspace, scenarioAccountId, result, "left", false);
+        jdbc.update(
+                "UPDATE membership SET left_at=NULL WHERE workspace_id=? AND account_id=?",
+                workspace,
+                scenarioAccountId);
+        assertProblemReads(workspace, scenarioAccountId, result, "the developer again", true);
+
+        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        rows.readBy(result.getReviewId(), rows.team(workspace, scenarioAccountId));
+        assertProblemReads(workspace, scenarioAccountId, result, "team review", false);
+    }
+
+    private void assertProblemReads(long workspace, long reader, Result result, String restriction, boolean allowed) {
+        assertThat(assessments
+                        .observationOfProblem(workspace, reader, problemOf(result))
+                        .isPresent())
+                .as(restriction)
+                .isEqualTo(allowed);
     }
 
     private UUID problemOf(Result result) {
@@ -602,15 +666,15 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, start.plusSeconds(2));
         var reviews = List.of(crossing.getReviewId(), later.getReviewId(), foreign.getReviewId());
 
-        ReviewHistoryStartRows.set(jdbc, start);
-
-        assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
-                .containsExactly(later.getReviewId());
-        assertThat(history.reviewsReadAsContext(workspaceId, crossing.getReviewId(), reviews))
-                .as("for the review that crosses the start")
-                .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
-        assertThat(contextResults.readAsContext(workspaceId, UUID.randomUUID(), List.of(later, crossing)))
-                .containsExactly(later);
+        ReviewHistoryStartRows.during(transactionManager, jdbc, start, () -> {
+            assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
+                    .containsExactly(later.getReviewId());
+            assertThat(history.reviewsReadAsContext(workspaceId, crossing.getReviewId(), reviews))
+                    .as("for the review that crosses the start")
+                    .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
+            assertThat(contextResults.readAsContext(workspaceId, UUID.randomUUID(), List.of(later, crossing)))
+                    .containsExactly(later);
+        });
     }
 
     @Test
@@ -660,17 +724,12 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportTheSameStoredWorkVersionWhenTheStoredWorkStillHasTheRecordedVersion() {
+    void shouldReportADifferentStoredWorkVersionWithoutEndingTheResultWhenOnlyTheDescriptionChanged() {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         assertStoredWorkVersion(recorded, "SAME");
         assertStillAsRecorded(recorded);
-    }
 
-    @Test
-    void shouldReportADifferentStoredWorkVersionWithoutEndingTheResultWhenOnlyTheDescriptionChanged() {
-        var work = monitoredPullRequest();
-        var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         var pull = issues.findById(Objects.requireNonNull(work.item().getSourceId()))
                 .orElseThrow();
         pull.setBody("Description that now explains why");
@@ -714,8 +773,10 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         decide(purpose -> false);
+        var captureTimes = spy(new ResultCaptureTimes(assignments, custody));
+        var query = historyOver(captureTimes);
 
-        var row = history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20)
+        var row = readOnly(() -> query.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20))
                 .getFirst();
         assertThat(row.copyAuthorityComplete()).isFalse();
         assertThat(row.storedWorkVersion()).isEqualTo(ResultHistoryEntry.StoredWorkVersion.UNKNOWN);
@@ -764,6 +825,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var job = UUID.randomUUID();
         var capturedAt = recordedAt.minusSeconds(3600);
         long workspace = own.getWorkspaceId();
+        var captureTimes = spy(new ResultCaptureTimes(assignments, custody));
+        var query = historyOver(captureTimes);
         doReturn(Map.of(own.getId(), job, other.getId(), job))
                 .when(captureTimes)
                 .producingJobs(eq(workspace), any());
@@ -772,7 +835,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var undated = new HistoryCustodyQuery.Receipt(other.getReviewId(), job);
         when(custody.capturedAt(eq(workspace), any())).thenReturn(Map.of(dated, capturedAt));
 
-        var rows = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
+        var rows = readOnly(() -> query.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20));
         assertThat(rows).extracting(ResultHistoryEntry::resultId).containsExactly(own.getId(), other.getId());
         assertThat(rows.getFirst().capturedAt())
                 .isEqualTo(capturedAt)
@@ -785,7 +848,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         verify(productItems).currentWorkVersion(workspace, work.item().getId());
         verify(captureTimes).producingJobs(eq(workspace), any());
         verify(custody).capturedAt(workspace, Set.of(dated, undated));
-        var detail = history.find(workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
+        var detail = readOnly(() -> query.find(
+                        workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .orElseThrow();
         assertThat(detail.capturedAt()).isEqualTo(capturedAt);
         assertThat(detail.storedWorkVersion()).isEqualTo(ResultHistoryEntry.StoredWorkVersion.SAME);
@@ -914,31 +978,37 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(problem -> assertThat(problem.getResultId()).isEqualTo(recorded.getId()));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"missing", "invalid-kind", "invalid-hash", "scalar", "unsupported"})
-    void shouldNotRenderAResultWithoutUsableCapturedFingerprintsAsCurrent(String fault) {
+    @Test
+    void shouldNotRenderAResultWithoutUsableCapturedFingerprintsAsCurrent() {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
+        assertUnverifiable(recorded, "missing", json.createObjectNode());
+        for (var kind : List.of("not a source", "retired.source")) {
+            var facts = json.createObjectNode();
+            facts.putObject("sourceFingerprints").put(kind, "a".repeat(64));
+            assertUnverifiable(recorded, kind, facts);
+        }
+        var invalidHash = json.createObjectNode();
+        invalidHash.putObject("sourceFingerprints").put("scm.pull-request.core", "invalid");
+        assertUnverifiable(recorded, "invalid hash", invalidHash);
+        assertUnverifiable(recorded, "scalar", json.createObjectNode().put("sourceFingerprints", "invalid"));
+    }
+
+    private void assertUnverifiable(Result recorded, String fault, ObjectNode facts) {
         var assignment = captureDecisions
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
                 .orElseThrow();
-        var facts = json.createObjectNode();
-        switch (fault) {
-            case "invalid-kind" -> facts.putObject("sourceFingerprints").put("not a source", "a".repeat(64));
-            case "invalid-hash" -> facts.putObject("sourceFingerprints").put("scm.pull-request.core", "invalid");
-            case "scalar" -> facts.put("sourceFingerprints", "invalid");
-            case "unsupported" -> facts.putObject("sourceFingerprints").put("retired.source", "a".repeat(64));
-            default -> {}
-        }
         assignment.setCaptureDecision(facts);
         captureDecisions.saveAndFlush(assignment);
+        assertThat(presentation.currentness(resultViews
+                        .views(recorded.getWorkspaceId(), facts(List.of(recorded)))
+                        .getFirst()))
+                .as(fault)
+                .isEqualTo(Currentness.UNVERIFIABLE);
         assertCurrentness(recorded, Currentness.UNVERIFIABLE);
         assertOpenProblem(recorded, 0);
-        assertThat(read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
-                        .orElseThrow()
-                        .getEndedAt())
-                .isNull();
+        assertStillAsRecorded(recorded);
     }
 
     /** Monitored, mirrored pull request work of the scenario's developer and practice. */

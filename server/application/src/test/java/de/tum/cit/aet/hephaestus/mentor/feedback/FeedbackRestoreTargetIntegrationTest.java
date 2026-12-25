@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -48,10 +49,12 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     private RestoreCheckStore restoreChecks;
 
     @ParameterizedTest
-    @CsvSource({"GITHUB, true, github:5151#23", "GITLAB, true, gitlab:5151!23", "GITLAB, false, gitlab:5151#23"})
+    @CsvSource({"GITHUB, true, github:%d#23", "GITLAB, true, gitlab:%d!23", "GITLAB, false, gitlab:%d#23"})
     void shouldSkipALaterCopyWhenTheCanonicalTargetWasRead(
-            IdentityProviderType providerKind, boolean pullRequest, String providerTarget) {
-        createReviewOn(mirrorWork(providerKind, pullRequest));
+            IdentityProviderType providerKind, boolean pullRequest, String targetOfRepository) {
+        long repositoryId = Unique.id();
+        String providerTarget = targetOfRepository.formatted(repositoryId);
+        createReviewOn(mirrorWork(providerKind, pullRequest, repositoryId));
         var target = targets.restoreTarget(workspace.getId(), itemId).orElseThrow();
         assertThat(target.providerTarget()).isEqualTo(providerTarget);
         assertThat(target.targetCreatedAt()).isEqualTo(AT);
@@ -91,23 +94,24 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
                 """, String.class, workspace.getId(), key);
     }
 
-    private long mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
+    private long mirrorWork(IdentityProviderType providerKind, boolean pullRequest, long repositoryId) {
         var provider = providerKind == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
         connectActivitySource(workspace, provider);
         var repository = new Repository();
-        repository.setNativeId(5151L);
+        repository.setNativeId(repositoryId);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("restore");
-        repository.setNameWithOwner("feedback-org/restore");
+        repository.setNameWithOwner(Unique.name("feedback-org/restore"));
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository.setPushedAt(AT);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         var stored = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, stored.getNameWithOwner(), 5151L));
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, stored.getNameWithOwner(), repositoryId));
 
         Issue work = pullRequest ? new PullRequest() : new Issue();
-        work.setNativeId(8720L);
+        work.setNativeId(Unique.id());
         work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setRepository(stored);
         work.setTitle("Work restored from the mirror");

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -27,18 +27,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.HashSet;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String TOKEN = "xoxb-scopes-test";
@@ -46,7 +39,7 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
+    @OwnMock
     private SlackOAuthClient slackOAuthClient;
 
     @Autowired
@@ -59,15 +52,9 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void setUp() {
-        reset(slackOAuthClient);
         User owner = persistUser("slack-scopes-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "slack-scopes-" + System.nanoTime(), "Slack Scopes Test", "slack-scopes-org", AccountType.ORG, owner);
-    }
-
-    @AfterEach
-    void resetSlackOAuthClient() {
-        reset(slackOAuthClient);
     }
 
     @Test

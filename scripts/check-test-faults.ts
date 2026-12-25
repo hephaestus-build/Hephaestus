@@ -217,7 +217,7 @@ function testsOf({ code }: Source) {
 export const FAULTS: Readonly<Record<string, Fault>> = {
 	"own-context": {
 		instead:
-			"Use the application that the integration tests share, and tell its fake providers what to answer. Each other configuration, property or mock bean starts the server once more.",
+			"Use the application that the integration tests share, and tell its fake providers what to answer, or replace a bean for one test with @OwnMock or @OwnSpy. Each other configuration, property or mock bean starts the server once more.",
 		find: ({ code }) => offsets(code, OWN_CONTEXT),
 	},
 	"whole-table": {

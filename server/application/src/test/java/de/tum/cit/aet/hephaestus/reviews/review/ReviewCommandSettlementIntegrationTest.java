@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -58,7 +58,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -130,11 +129,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
             """);
     }
 
-    @AfterEach
-    void restoreSilentMode() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
-    }
-
     @ParameterizedTest
     @EnumSource(
             value = IntegrationKind.class,
@@ -202,7 +196,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
             }
         }
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, workspace);
 
         assertThat(target.replies().on(target.thread()))
                 .extracting(ScriptedCommentThreads.Comment::id)
@@ -247,18 +241,18 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .build()));
 
         end(result);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
         assertThat(answers(target)).as("feedback can still follow").isEmpty();
 
         transactions.executeWithoutResult(transaction ->
                 outcomes.update(Objects.requireNonNull(piece), FeedbackState.WITHHELD, FeedbackStopReason.NO_AI, null));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
         assertNothingToPost(target);
 
         // A report that is delivered again finds the answer.
         transactions.executeWithoutResult(
                 transaction -> feedbackReviews.settledOnWork(target.event().workspaceId(), result.getReviewId()));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
         assertNothingToPost(target);
     }
 
@@ -276,13 +270,13 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 result.getReviewId());
 
         end(result);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
         assertThat(answers(target)).as("the mentor has not decided").isEmpty();
 
         for (int report = 0; report < 2; report++) {
             transactions.executeWithoutResult(
                     transaction -> onWork.decided(target.event().workspaceId(), result.getReviewId()));
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
             assertNothingToPost(target);
         }
     }
@@ -295,7 +289,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var target = command(kind);
 
         end(commandedReview(target, ResultOutcome.MET));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
 
         assertNothingToPost(target);
     }
@@ -303,7 +297,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     private void assertNothingToPost(ReplyTarget target) {
         String work = target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
         // The link is on each answer, and it does not say that feedback exists.
-        String link = "[Open this work in Hephaestus](http://localhost:4200/w/"
+        String link = "[Open this work in Hephaestus](https://hephaestus.build/w/"
                 + target.scenario().workspace().getWorkspaceSlug() + "/feedback/"
                 + target.event().itemId() + ")";
         assertThat(answers(target))
@@ -346,7 +340,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
         // The listener queues the reply; the outbox posts it.
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, target.event().workspaceId());
 
         assertThat(target.replies().on(target.thread()))
                 .filteredOn(comment -> !comment.id().equals(target.command()))
@@ -375,9 +369,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         boolean isGitHub = kind == IntegrationKind.GITHUB;
         var providerType = isGitHub ? IdentityProviderType.GITHUB : IdentityProviderType.GITLAB;
         String origin = isGitHub ? "https://github.com" : ScriptedGitLabNotes.SERVER;
-        var provider = providers
-                .findByTypeAndServerUrl(providerType, origin)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(providerType, origin)));
+        var provider = IdentityProviderFixtures.provider(providers, providerType, origin);
         var identity = new Identity();
         identity.setAccount(seed.account());
         long providerId = Objects.requireNonNull(provider.getId());

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -414,10 +414,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonIdentity gitLabIdentity() {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://gitlab.com");
         return new PersonIdentity(
                 Objects.requireNonNull(provider.getId()), UUID.randomUUID().toString(), null);
     }
@@ -486,10 +483,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonIdentity identity(@Nullable String team) {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         return new PersonIdentity(
                 Objects.requireNonNull(provider.getId()), UUID.randomUUID().toString(), team);
     }

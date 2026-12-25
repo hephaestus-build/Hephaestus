@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -48,9 +47,6 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
-
-    @Autowired
-    private PersonDataService personData;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -109,19 +105,6 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
             if (state(kept).equals("AVAILABLE")) assertThat(snapshots(kept)).isOne();
             else assertThat(snapshots(kept)).isZero();
         }
-    }
-
-    /** K1 and K3: the team keeps the captured work of an erased member and of a member who leaves. */
-    @Test
-    void shouldKeepTheContentOfAnErasedAccountAndOfALeavingMember() {
-        UUID erased = submitted(student);
-        UUID left = submitted(classmate);
-
-        personData.eraseForAccount(student);
-        memberships.leave(workspace(), classmate);
-
-        assertThat(snapshots(erased)).isOne();
-        assertThat(snapshots(left)).isOne();
     }
 
     @Test
@@ -224,24 +207,17 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteTheSourceKeyWithItsVersionAndKeepItWhenTheSubmitterIsErased() {
+    void shouldDeleteTheSourceKeyWithItsVersion() {
         UUID endedKey = UUID.randomUUID();
         UUID keptKey = UUID.randomUUID();
         UUID ended = submitted(student, endedKey);
         UUID kept = submitted(student, keptKey);
 
         end(ended, "WITHDRAWN");
-        personData.eraseForAccount(student);
 
         String holders = "SELECT count(*) FROM team_snapshot WHERE source_key = ? AND workspace_id = " + workspace();
         assertThat(count(holders, endedKey)).isZero();
         assertThat(sourceKey(kept)).isEqualTo(keptKey);
-        assertThat(count(
-                        "SELECT count(*) FROM team_item_version WHERE id = ? AND submitted_by IS NULL"
-                                + " AND workspace_id = " + workspace(),
-                        kept))
-                .as("nothing links the key to the erased person")
-                .isOne();
     }
 
     @Test

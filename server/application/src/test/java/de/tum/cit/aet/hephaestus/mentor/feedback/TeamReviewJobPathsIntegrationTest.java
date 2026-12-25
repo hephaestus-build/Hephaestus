@@ -27,11 +27,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
@@ -46,9 +46,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.convention.TestBean;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** A review job or a conversation reads, replaces, claims or lists no team review's feedback (ADR 0167 decision 3). */
@@ -67,24 +64,19 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
     FeedbackReadService reads;
 
     // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
-    @MockitoBean
+    @OwnMock
     CurrentDeveloperLookup currentDeveloper;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels itemLabels;
 
-    @MockitoBean
+    @OwnMock
     ResultVisibilityPolicy resultVisibility;
 
-    @MockitoBean
+    @OwnMock
     PracticePageFeedbackRouter pageRouter;
 
-    @SuppressWarnings(
-            "UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
-    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
-    Clock clock;
-
-    @MockitoSpyBean
+    @OwnSpy
     HistoryCustodyQuery historyCustody;
 
     @BeforeEach

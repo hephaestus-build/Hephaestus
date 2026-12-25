@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -55,8 +56,9 @@ class AgentRunClaimWaitIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        runs = new AgentRuns(repository, bean.capacity(), meters, generations, members, timing, List.of());
+        // The test profile lets one turn run in the installation, and another test may hold it.
+        var capacity = AgentRunsFixtures.withoutTurnCap(bean.capacity());
+        runs = new AgentRuns(repository, capacity, meters, generations, members, timing, List.of());
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("claim-wait-" + UUID.randomUUID()))
                 .getId();
@@ -83,8 +85,10 @@ class AgentRunClaimWaitIntegrationTest extends BaseIntegrationTest {
                     .as("the claim is not committed yet")
                     .isZero();
         });
-        transactions.executeWithoutResult(
-                status -> assertThat(runs.claimSubject(workspace, "conversation:waited", Set.of(AgentRunKind.TURN)))
+        // A claim skips the turns while a claim of another test holds the lock of their cap, and is made again.
+        await().pollInSameThread()
+                .until(() -> Objects.requireNonNull(transactions.execute(status ->
+                                runs.claimSubject(workspace, "conversation:waited", Set.of(AgentRunKind.TURN))))
                         .isPresent());
 
         Timer reviews = timer(AgentRunKind.REVIEW, AgentRunBand.BATCH);

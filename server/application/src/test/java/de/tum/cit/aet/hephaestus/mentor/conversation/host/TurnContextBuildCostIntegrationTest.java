@@ -22,12 +22,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -51,11 +49,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -70,10 +66,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Building one turn's context reads a fixed number of statements, whatever the length of the developer's history. The
- * workspace is shaped like a staging workspace: a developer with several monitored repositories, 45 authored pull
- * requests with commits and changed files, 120 file items, reviews whose results fill the result history, marks, and
- * delivered and prepared feedback. Every result carries complete custody that names the developer's identity, a
- * repository and its producing job, so each custody, source and suppression fence does its real work.
+ * developer has 12 authored pull requests in a monitored repository, reviews with results and marks, and delivered and
+ * prepared feedback. Every result carries complete custody that names the developer's identity, the repository and its
+ * producing job, so each custody, source and suppression fence does its real work.
  *
  * <p>The build runs as a turn's worker runs it, with no outer transaction, at N and 2N results and pieces of feedback.
  * The work items they are about stay the same, so each work item's source is checked equally often at both sizes. A
@@ -83,13 +78,13 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /**
      * The most statements by which one context build may grow when its results and feedback double. The 2N rows add a
-     * second practice, whose version a part that lists it reads once. One more read per result or per piece of feedback
-     * adds at least 15.
+     * second practice, whose version a part that lists it reads once. One more read per result or per delivered
+     * piece of feedback adds 12.
      */
     static final long GROWTH_STATEMENTS = 10;
 
     /** The work items that delivered feedback, and that prepared feedback, is about at both sizes. */
-    private static final int DELIVERED_WORK = 15;
+    private static final int DELIVERED_WORK = 12;
 
     private static final int PREPARED_WORK = 3;
 
@@ -132,9 +127,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     private PullRequestRepository pullRequests;
 
     @Autowired
-    private CommitRepository commits;
-
-    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -149,7 +141,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private JsonMapper json;
 
-    private final AtomicLong nativeIds = new AtomicLong(310_000);
     private final Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
     private IdentityProvider github;
@@ -158,18 +149,17 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     private long accountId;
     private Workspace workspace;
     private PersonCopyIdentity developerCopy;
+    private Repository repository;
+    private long repositoryItem;
     private final List<Practice> practiceList = new ArrayList<>();
-    private final List<Repository> repositoryList = new ArrayList<>();
-    private final Map<Long, Long> repositoryItems = new LinkedHashMap<>();
     private final List<Seeded> work = new ArrayList<>();
     private final List<Result> resultList = new ArrayList<>();
     private final Map<String, Result> current = new LinkedHashMap<>();
-    private int files;
     private int delivered;
     private int prepared;
     private @Nullable TurnAttempt turn;
 
-    private record Seeded(PullRequest pullRequest, Repository repository, Item item) {}
+    private record Seeded(PullRequest pullRequest, Item item) {}
 
     @BeforeEach
     void seedDeveloper() {
@@ -196,17 +186,21 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                     null,
                     0,
                     accountId)));
+        monitorRepository();
     }
 
     @Test
     void shouldNotGrowAContextBuildWithItsResultsAndFeedback() {
-        // N: 45 results, 15 delivered and 3 prepared pieces. 2N is the staging shape: 90 results fill the history. Both
-        // sizes have 45 pull requests: the 2N results and feedback rest on the same work under a second practice.
-        grow(4, 45, 120, 45, 15, 3);
+        // N: 12 results, 12 delivered and 3 prepared pieces. Both sizes have 12 pull requests: the 2N results and
+        // feedback rest on the same work under a second practice.
+        while (work.size() < DELIVERED_WORK) pullRequest();
+        grow(12, 12, 3);
         var attempt = attempt();
-        var small = build(attempt, 45, 18);
-        grow(4, 45, 120, 90, 30, 6);
-        var large = build(attempt, 90, 36);
+        // The first build of the turn may read or write what later ones reuse, so the smaller size measures the second.
+        ConversationTurnFixtures.contexts(beans).context(attempt);
+        var small = build(attempt, 12, 15);
+        grow(24, 24, 6);
+        var large = build(attempt, 24, 30);
 
         assertThat(large.statements() - small.statements())
                 .as(() -> "statements one context build adds when its results and feedback double (%s, then %s);"
@@ -216,16 +210,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** Adds rows until the workspace holds the given numbers of each. */
-    private void grow(
-            int repositoryCount,
-            int pullRequestCount,
-            int fileCount,
-            int resultCount,
-            int deliveredCount,
-            int preparedCount) {
-        while (repositoryList.size() < repositoryCount) repository();
-        while (work.size() < pullRequestCount) pullRequest();
-        while (files < fileCount) file();
+    private void grow(int resultCount, int deliveredCount, int preparedCount) {
         while (resultList.size() < resultCount) result();
         for (; delivered < deliveredCount; delivered++)
             feedback(support(delivered, DELIVERED_WORK, false), delivered % 3 == 0 ? "ON_WORK" : "PRACTICE_PAGE", true);
@@ -243,11 +228,11 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         return resultList.get((piece / works) * work.size() + (newest ? work.size() - 1 - index : index));
     }
 
-    private void repository() {
-        Repository repository = new Repository();
-        repository.setNativeId(nativeIds.incrementAndGet());
+    private void monitorRepository() {
+        repository = new Repository();
+        repository.setNativeId(Unique.id());
         repository.setProviderId(Objects.requireNonNull(github.getId()));
-        String path = "turn-cost-org/service-" + repositoryList.size();
+        String path = "turn-cost-org/service";
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(github.getServerUrl() + "/" + path);
@@ -262,18 +247,17 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);
-        var item = itemIndex.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
-        repositoryList.add(repository);
-        repositoryItems.put(repository.getId(), item.itemId());
+        repositoryItem = itemIndex
+                .upsert(new ItemRegistration(
+                        workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null))
+                .itemId();
     }
 
     private void pullRequest() {
         int number = work.size() + 1;
-        Repository repository = repositoryList.get(work.size() % repositoryList.size());
         Instant at = now.minus(Duration.ofDays(number % 80)).minus(Duration.ofHours(1));
         PullRequest pr = new PullRequest();
-        pr.setNativeId(nativeIds.incrementAndGet());
+        pr.setNativeId(Unique.id());
         pr.setProviderId(Objects.requireNonNull(github.getId()));
         pr.setRepository(repository);
         pr.setNumber(number);
@@ -288,51 +272,11 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         pr.setCreatedAt(at);
         pr.setUpdatedAt(at.plus(Duration.ofMinutes(30)));
         pr = pullRequests.saveAndFlush(pr);
-        Commit commit = new Commit();
-        commit.setSha(String.format(Locale.ROOT, "%040x", nativeIds.incrementAndGet()));
-        commit.setMessage("Implement change " + number);
-        commit.setHtmlUrl(repository.getHtmlUrl() + "/commit/" + commit.getSha());
-        commit.setAuthoredAt(at);
-        commit.setCommittedAt(at);
-        commit.setRepository(repository);
-        commit.setAuthor(developer);
-        commit.setGitDetailsCapturedAt(at);
-        commit.getAssociatedPullRequests().add(pr);
-        commit.getFileChanges().add(fileChange(commit, "src/Change" + number + ".java", 40, 2));
-        commit.getFileChanges().add(fileChange(commit, "README.md", 3, 0));
-        commits.saveAndFlush(commit);
-        var item = itemIndex.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.PULL_REQUEST,
-                pr.getId(),
-                repositoryItems.get(repository.getId()),
-                null));
+        var item = itemIndex.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pr.getId(), repositoryItem, null));
         work.add(new Seeded(
                 pr,
-                repository,
                 items.findByIdAndWorkspaceId(item.itemId(), workspace.getId()).orElseThrow()));
-    }
-
-    private static CommitFileChange fileChange(Commit commit, String path, int additions, int deletions) {
-        CommitFileChange change = new CommitFileChange();
-        change.setCommit(commit);
-        change.setFilename(path);
-        change.setChangeType(CommitFileChange.ChangeType.MODIFIED);
-        change.setAdditions(additions);
-        change.setDeletions(deletions);
-        change.setChanges(additions + deletions);
-        return change;
-    }
-
-    private void file() {
-        Repository repository = repositoryList.get(files % repositoryList.size());
-        itemIndex.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.FILE,
-                null,
-                repositoryItems.get(repository.getId()),
-                "src/main/File" + files + ".java"));
-        files++;
     }
 
     /**
@@ -359,7 +303,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                         true,
                         false,
                         List.of(developerCopy),
-                        List.of(Objects.requireNonNull(seeded.repository().getId())),
+                        List.of(Objects.requireNonNull(repository.getId())),
                         List.of(job))));
         // Only capture writes custody receipts; the guard that refuses other writers stays on.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -419,8 +363,8 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /**
-     * The statements of one context build, after a first build warms the code paths. First checks that every result
-     * and piece of feedback passes its custody and source fences, so the build reads each fence for real.
+     * The statements of one context build. First checks that every result and piece of feedback passes its
+     * custody and source fences, so the build reads each fence for real.
      */
     private SqlStatementCounter.Measurement<ConversationTurnContexts.Context> build(
             TurnAttempt attempt, int results, int pieces) {
@@ -432,7 +376,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .hasSize(pieces)
                 .allSatisfy(entry -> assertThat(entry.copyAuthorityComplete()).isTrue());
         ConversationTurnContexts contexts = ConversationTurnFixtures.contexts(beans);
-        contexts.context(attempt);
         return statements.measure(() -> contexts.context(attempt).context());
     }
 

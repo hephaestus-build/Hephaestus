@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -11,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -46,8 +47,10 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -56,6 +59,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -71,6 +75,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -103,8 +108,10 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder events;
 
-    @Autowired
-    private MeterRegistry meters;
+    private final MeterRegistry meters = new SimpleMeterRegistry();
+
+    /** The address of the test's own GitLab, so its people are no other test's. */
+    private final String origin = "https://" + Unique.name("heph-erasure") + ".example.test";
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
@@ -167,7 +174,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationEntryService entryService;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private ExportGenerationWorker exportWorker;
@@ -177,6 +184,19 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OwnerScope ownerScope;
+
+    /** The erasure of a developer's own account and conversations. */
+    private PersonDataService ownErasure() {
+        return TestErasure.of(beans)
+                .only(
+                        "conversation_entry",
+                        "conversation_turn",
+                        "conversation",
+                        "identity",
+                        "account",
+                        ConversationEntryRepository.COPIES_PERSON_DATA_STORE)
+                .build();
+    }
 
     @Autowired
     private ConnectionRepository connections;
@@ -191,12 +211,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Erasure requestErasure(PersonDataContributor source, boolean targetLeft) {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-erasure.example.test"));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, origin);
         User target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         User developer = users.saveAndFlush(TestUserFactory.createUser(84L, "developer", provider));
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-erasure"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.slug("ask-erasure")));
         membership(workspace, target);
         membership(workspace, developer);
         if (targetLeft)
@@ -225,7 +244,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         transaction()
                 .executeWithoutResult(status ->
                         erasure.service().requestErasure(erasure.requestId(), erasure.adminId(), true, false));
-        erasure.service().run(erasure.requestId());
+        ErasureFixtures.run(erasure.service(), erasure.requestId());
     }
 
     private TransactionTemplate transaction() {
@@ -362,12 +381,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     /** The developer's own erasure: a turn that runs meanwhile stores nothing, and the conversation goes. */
     @Test
     void shouldDiscardTheRunningTurnOfADeveloperWhoseErasureRuns() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-erasure.example.test"));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, origin);
         User developer = users.saveAndFlush(TestUserFactory.createUser(86L, "developer", provider));
         long developerId = accountFor(developer);
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("own-erasure"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("own-erasure")));
         membership(workspace, developer);
         Conversation main = conversations.findOrCreateMain(workspace.getId(), developerId);
         ConversationTurn running = ask(workspace, main, "Who merges?");
@@ -376,6 +394,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "86", null));
+        PersonDataService personData = ownErasure();
         UUID requestId = Objects.requireNonNull(
                         transaction().execute(status -> personData.preview(adminId, null, identities)))
                 .request()
@@ -394,7 +413,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         null));
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), running.getId()))
                 .noneSatisfy(entry -> assertThat(entry.getKind()).isEqualTo(ConversationEntry.Kind.ANSWER));
-        personData.run(requestId);
+        ErasureFixtures.run(personData, requestId);
 
         assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
@@ -460,8 +479,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
      * then erased in each workspace that read a channel of their Slack, and in no other.
      */
     @ParameterizedTest
-    @CsvSource({"T-ERASED, ACTIVE, true", "T-ERASED, PENDING, false", "T-OTHER, ACTIVE, false"})
-    void shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead(String teamId, String state, boolean erased) {
+    @CsvSource({"true, ACTIVE, true", "true, PENDING, false", "false, ACTIVE, false"})
+    void shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead(boolean theirSlack, String state, boolean erased) {
+        String team = "T" + Unique.id();
+        String teamId = theirSlack ? team : "T" + Unique.id();
+        String person = "U" + Unique.id();
         Erasure earlier = requestErasure(sourceThatFailsOnce());
         run(earlier);
         Workspace workspace = earlier.workspace();
@@ -477,8 +499,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         + " VALUES (?, 'C-ERASED', ?, now())",
                 workspace.getId(),
                 state);
-        var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
-        var identities = List.of(new PersonIdentity(Objects.requireNonNull(slack.getId()), "U-ERASED", "T-ERASED"));
+        var slack = IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(slack.getId()), person, team));
         UUID requestId = Objects.requireNonNull(
                         transaction().execute(status -> earlier.service().preview(earlier.adminId(), null, identities)))
                 .request()
@@ -514,10 +536,10 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheEntriesOfATurnInAnotherWorkspaceThatRanAcrossTheErasure() {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
-        // The only provider: the erasure's fixture cleaned the database first.
-        User elsewhere = users.saveAndFlush(TestUserFactory.createUser(
-                168L, "elsewhere", providers.findAll().getFirst()));
-        Workspace other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-erasure-other"));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, origin);
+        User elsewhere = users.saveAndFlush(TestUserFactory.createUser(168L, "elsewhere", provider));
+        Workspace other =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("ask-erasure-other")));
         membership(other, elsewhere);
         Conversation otherMain = conversations.findOrCreateMain(other.getId(), accountFor(elsewhere));
         ConversationTurn running = ask(other, otherMain, "Who reviews the API?");
@@ -605,12 +627,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNoConversationOrQuestionOfADeveloperWhoseErasureCameAfterTheAdmission() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-erasure.example.test"));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, origin);
         User developer = users.saveAndFlush(TestUserFactory.createUser(84L, "developer", provider));
         long developerId = accountFor(developer);
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-erasure"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.slug("ask-erasure")));
         membership(workspace, developer);
         Conversation main = conversations.findOrCreateMain(workspace.getId(), developerId);
         ConversationEntry parent =
@@ -620,6 +641,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "84", null));
+        PersonDataService personData = ownErasure();
         UUID requestId = Objects.requireNonNull(
                         transaction().execute(status -> personData.preview(adminId, null, identities)))
                 .request()
@@ -637,7 +659,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         null,
                         null)));
         assertErased(() -> conversations.openThread(workspace.getId(), parent.getId()));
-        personData.run(requestId);
+        ErasureFixtures.run(personData, requestId);
         assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertErased(() -> conversations.findOrCreateMain(workspace.getId(), developerId));
 
@@ -653,12 +675,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeleteTheSummaryAndSearchResultOfTheErasedDevelopersConversation() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-erasure.example.test"));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, origin);
         User developer = users.saveAndFlush(TestUserFactory.createUser(85L, "developer", provider));
         long developerId = accountFor(developer);
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("copy-erasure"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("copy-erasure")));
         membership(workspace, developer);
         Conversation main = conversations.findOrCreateMain(workspace.getId(), developerId);
         ConversationEntry answer = entryService.append(
@@ -701,13 +722,14 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "85", null));
+        PersonDataService personData = ownErasure();
         UUID requestId = Objects.requireNonNull(
                         transaction().execute(status -> personData.preview(adminId, null, identities)))
                 .request()
                 .getId();
 
         transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true, false));
-        personData.run(requestId);
+        ErasureFixtures.run(personData, requestId);
 
         assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
@@ -727,12 +749,12 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ConversationTurn ask(Workspace workspace, Conversation main, String text) {
-        turns.submit(
+        var submitted = turns.submit(
                 workspace.getId(),
                 main.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.APP, text, UUID.randomUUID().toString(), null, null));
-        return claims.claimNext().orElseThrow();
+        return claims.claim(submitted.turn());
     }
 
     /** Ends the turn as a host does after a {@code fetch_context} read that copied the person's data. */
@@ -762,7 +784,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         var failed = erasure.service().get(erasure.requestId()).request();
         assertThat(failed.getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(failed.getFailureCode()).isEqualTo("STORE_ERASURE_RETRY_PENDING");
-        var runner = new PersonDataJobRunner(jdbc, erasure.service());
+        var runner = runnerOf(erasure);
         runner.run();
         var completed = erasure.service().get(erasure.requestId()).request();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -786,7 +808,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(interrupted.getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(interrupted.getFailureCode()).isEqualTo("STORE_ERASURE_RETRY_PENDING");
 
-        new PersonDataJobRunner(jdbc, erasure.service()).run();
+        runnerOf(erasure).run();
         var completed = erasure.service().get(erasure.requestId()).request();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(completed.getFailureCode()).isNull();
@@ -797,7 +819,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         double failuresBefore = meters.counter("person.data.erasure.failures").count();
         Erasure erasure =
                 requestErasure(sourceThatFails(2, new DataAccessResourceFailureException("connection unavailable")));
-        var runner = new PersonDataJobRunner(jdbc, erasure.service());
+        var runner = runnerOf(erasure);
         runner.run();
         var stopped = erasure.service().get(erasure.requestId()).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -807,6 +829,25 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         runner.run();
         assertThat(erasure.service().get(erasure.requestId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.FAILED);
+    }
+
+    /**
+     * The scheduled runner, which finds this erasure among the first. It passes by the requests of other tests: this
+     * service has only a few stores and would erase too little for them.
+     */
+    private PersonDataJobRunner runnerOf(Erasure erasure) {
+        assertThat(jdbc.update(
+                        "UPDATE person_data_request SET created_at = TIMESTAMPTZ '2000-01-01' WHERE id = ?",
+                        erasure.requestId()))
+                .isOne();
+        PersonDataService ownRequestOnly = mock(PersonDataService.class);
+        doAnswer(call -> {
+                    erasure.service().run(erasure.requestId());
+                    return null;
+                })
+                .when(ownRequestOnly)
+                .run(erasure.requestId());
+        return new PersonDataJobRunner(jdbc, ownRequestOnly);
     }
 
     /** A source step that fails on its first run, before the last step, so the erasure fails and resumes. */

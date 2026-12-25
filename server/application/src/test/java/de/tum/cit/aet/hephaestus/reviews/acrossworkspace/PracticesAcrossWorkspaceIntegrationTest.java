@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,7 +28,6 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
@@ -40,12 +40,12 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization evidenceAuthorization;
 
     // The fixture records no capture custody; the standing fences themselves are covered by
     // ResultSourceAuthorizationTest and ResultVisibilityPolicyTest.
-    @MockitoBean
+    @OwnMock
     ResultSourceAuthorization sources;
 
     Scenario scenario;

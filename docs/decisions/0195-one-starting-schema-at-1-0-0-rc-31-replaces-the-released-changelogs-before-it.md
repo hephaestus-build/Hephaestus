@@ -49,7 +49,7 @@ The Java change classes that only the removed files named are gone too.
 - Before the files went, both ways ran on empty databases in the `dev` and `prod` contexts. `pg_dump` gave the same objects, owners, grants, policies and rows. Only the form of some conditions differed, because PostgreSQL prints `ARRAY[...]::text[]` in another form when it reads its own text again. The schema fingerprint does not contain that difference.
 - `release-upgrade.yml` upgrades a real 1.0.0-rc.31 database and compares its schema fingerprint with a fresh installation.
 - `UpgradeFloorDatabaseTest` fails if a database with that change set and another checksum runs the starting schema again, or if an older database is accepted.
-- `LiquibaseBaselineIntegrationTest` fails if the first rows change or if `master.xml` accepts another history.
+- `LiquibaseBaselineDatabaseTest` fails if the first rows change or if `master.xml` accepts another history.
 - `check-changelog-immutability.ts` fails if a released file changes in any other way.
 
 ## Revisit trigger

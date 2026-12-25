@@ -75,7 +75,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
-import org.junit.jupiter.api.AfterEach;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -138,36 +139,52 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     private MeterRegistry metrics;
 
     /** This test's signing key: the agent runtime, which signs attempt tokens, is off in the test context. */
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
 
     private final AttemptTokenIssuer issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));
 
     private final AttemptTokenVerifier verifier =
             new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry());
 
+    /** One gateway serves every test of the class: a test has its own workspace, turn and sandbox. */
+    private static @Nullable SharedGateway shared;
+
+    /** What stands between the gateway and the provider; a test may replace it for its own call. */
+    private static volatile ExchangeFilterFunction modelExchange = (request, next) -> next.exchange(request);
+
     private AgentSandboxes sandboxes;
     private AgentSandboxes.LiveSandbox sandbox;
     private final HttpClient http = HttpClient.newHttpClient();
-    private ConfigurableApplicationContext gateway;
     private int gatewayPort;
     private long developer;
     private Workspace workspace;
     private Conversation conversation;
     private ConversationTurn turn;
-    private volatile ExchangeFilterFunction modelExchange = (request, next) -> next.exchange(request);
+
+    private record SharedGateway(ConfigurableApplicationContext application, AgentSandboxes sandboxes) {}
 
     @BeforeEach
-    void startTheGateway() throws Exception {
+    void askThroughTheGateway() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         User developerUser = persistUser("ask-gateway-" + suffix);
         workspace = createWorkspace(
                 "ask-gateway-" + suffix, "Hephaestus Gateway", "ask-gateway-org", AccountType.ORG, developerUser);
         developer = accountId(developerUser);
         conversation = conversations.findOrCreateMain(workspace.getId(), developer);
-        sandboxes = SandboxOwnerFixtures.owner(beans, issuer);
+        modelExchange = (request, next) -> next.exchange(request);
+        var gateway = shared;
+        if (gateway == null) {
+            sandboxes = SandboxOwnerFixtures.owner(beans, issuer);
+            gateway = new SharedGateway(newGateway(), sandboxes);
+            shared = gateway;
+        }
+        sandboxes = gateway.sandboxes();
         startTurn(conversation, FIRST_QUESTION);
-        gateway = newGateway();
-        gatewayPort = gateway.getBean(SandboxGatewayConnector.class).port();
+        gatewayPort = port(gateway.application());
+    }
+
+    private static int port(ConfigurableApplicationContext gateway) {
+        return gateway.getBean(SandboxGatewayConnector.class).port();
     }
 
     private void startTurn(Conversation target, String question) {
@@ -234,15 +251,18 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 "--hephaestus.sandbox.gateway.port=0");
     }
 
-    @AfterEach
-    void stopTheGateway() {
-        gateway.close();
+    @AfterAll
+    static void stopTheGateway() {
+        var gateway = shared;
+        shared = null;
+        if (gateway != null) gateway.application().close();
     }
 
     @Test
     void shouldRetryACutModelStreamOnAnotherServerAndAdmitAndChargeTheAnswerOnce() throws Exception {
         var mapper = beans.getBean(ObjectMapper.class);
         var jdbc = beans.getBean(JdbcTemplate.class);
+        var lostServer = newGateway();
         var driver = new ProcessBuilder(
                         "node",
                         Path.of("src/test/resources/agent/turn-proxy-restart.ts")
@@ -251,16 +271,13 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 .start();
         var reader = Executors.newVirtualThreadPerTaskExecutor();
         var output = driver.inputReader(StandardCharsets.UTF_8);
-        try (var input = driver.outputWriter(StandardCharsets.UTF_8);
-                var survivingServer = newGateway()) {
+        try (var input = driver.outputWriter(StandardCharsets.UTF_8)) {
             var ready = mapper.readTree(nextEvent(output, reader));
             String upstream = ready.required("modelUrl").asString();
             admitModel(upstream);
-            int survivorPort =
-                    survivingServer.getBean(SandboxGatewayConnector.class).port();
             input.write(mapper.writeValueAsString(Map.of(
-                    "first", GATEWAY + gatewayPort,
-                    "second", GATEWAY + survivorPort,
+                    "first", GATEWAY + port(lostServer),
+                    "second", GATEWAY + gatewayPort,
                     "runId", turn.getRunId(),
                     "epoch", turn.getAttempt(),
                     "token", credential())));
@@ -278,7 +295,10 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                             workspace.getId(),
                             turn.getRunId()))
                     .containsExactly("OPEN");
-            gateway.close();
+            lostServer.close();
+            // The first server is gone, so the runtime needs no longer wait before it asks again.
+            input.newLine();
+            input.flush();
 
             assertThat(mapper.readTree(nextEvent(output, reader))
                             .required("recovered")
@@ -319,6 +339,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                     .extracting(ConversationEntry::getText)
                     .containsExactly("Here is the whole answer. " + "More of it. ".repeat(20));
         } finally {
+            lostServer.close();
             if (driver.isAlive()) driver.destroyForcibly();
             reader.shutdownNow();
             output.close();

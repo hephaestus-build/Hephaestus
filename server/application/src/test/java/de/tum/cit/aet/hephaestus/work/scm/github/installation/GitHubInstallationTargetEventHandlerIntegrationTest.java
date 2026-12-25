@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -22,11 +25,11 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegrationTest {
 
@@ -42,6 +45,9 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private ConnectionRepository connectionRepository;
 
@@ -51,21 +57,13 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
     @Autowired
     private ObjectMapper objectMapper;
 
-    @BeforeEach
-    void setUp() {
-        databaseTestUtils.cleanDatabase();
-    }
-
     private Workspace setupTestWorkspace(Long installationId, String login) {
-        // Create GitHub provider
-        IdentityProvider gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        IdentityProvider gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(Unique.id());
         org.setLogin(login);
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -75,23 +73,14 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
-        // Create workspace + matching ACTIVE GitHub App Connection in one shot.
-        // Provider classification + installation id come from the Connection registry,
-        // not from legacy Workspace columns.
-        WorkspaceTestFixtures.WorkspaceBuilder builder = WorkspaceTestFixtures.installationWorkspace(
-                        installationId, login)
-                .withSlug(login.toLowerCase(Locale.ROOT))
-                .withAccountType(AccountType.ORG);
-        Workspace saved = WorkspaceTestFixtures.persistInstallationWorkspace(
-                workspaceRepository, connectionRepository, builder, installationId);
+        Workspace saved = workspaceRepository.save(WorkspaceTestFixtures.installationWorkspace(installationId, login)
+                .withSlug(Unique.slug(login.toLowerCase(Locale.ROOT)))
+                .withAccountType(AccountType.ORG)
+                .build());
+        WorkspaceTestFixtures.connectGitHubApp(connectionRepository, saved, installationId, gitProvider.getServerUrl());
         saved.setPublicActivityEnabled(true);
         saved.setOrganizationId(org.getId());
         return workspaceRepository.save(saved);
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("installation.installation_target");
     }
 
     @Test
@@ -176,8 +165,10 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
 
     private GitHubInstallationTargetEventDTO loadPayload(String filename) throws IOException {
         ClassPathResource resource = new ClassPathResource("github/" + filename + ".json");
-        String json = resource.getContentAsString(StandardCharsets.UTF_8);
-        return objectMapper.readValue(json, GitHubInstallationTargetEventDTO.class);
+        ObjectNode payload = (ObjectNode) objectMapper.readTree(resource.getContentAsString(StandardCharsets.UTF_8));
+        // One connection of the server holds an installation.
+        payload.withObject("installation").put("id", Unique.id());
+        return objectMapper.treeToValue(payload, GitHubInstallationTargetEventDTO.class);
     }
 
     private static <T> T required(@Nullable T value) {

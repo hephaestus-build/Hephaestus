@@ -43,7 +43,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  */
 class ScheduledLockCallArchTest extends HephaestusArchitectureTest {
 
-    /** The tests of the lock itself: they call a locked job to see it skip a run while another context holds it. */
+    /** The tests of the lock itself: they call a locked job to see it skip a run while another replica holds it. */
     private static final Set<String> LOCK_TESTS =
             Set.of("de.tum.cit.aet.hephaestus.platform.runtime.ScheduledWorkAcrossReplicasIntegrationTest");
 

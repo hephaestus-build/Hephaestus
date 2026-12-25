@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -64,20 +66,18 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         workspace = new Workspace();
-        workspace.setWorkspaceSlug("backfill-workspace");
+        workspace.setWorkspaceSlug(Unique.name("backfill-workspace"));
         workspace.setDisplayName("Backfill Workspace");
-        workspace.setAccountLogin("backfill-org");
+        workspace.setAccountLogin(Unique.name("backfill-org"));
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
 
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        gitProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.com");
 
         author = new User();
-        author.setNativeId(900L);
-        author.setLogin("alice");
+        author.setNativeId(Unique.id());
+        author.setLogin(Unique.name("alice"));
         author.setName("Alice");
         author.setAvatarUrl("https://example.com/alice.png");
         author.setHtmlUrl("https://gitlab.com/alice");
@@ -87,13 +87,13 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         author.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         author = userRepository.save(author);
 
-        targetRepository = persistRepository(5001L, "backfill-org/target");
-        otherRepository = persistRepository(5002L, "backfill-org/sibling");
+        targetRepository = persistRepository(workspace.getAccountLogin() + "/target");
+        otherRepository = persistRepository(workspace.getAccountLogin() + "/sibling");
     }
 
-    private Repository persistRepository(long nativeId, String nameWithOwner) {
+    private Repository persistRepository(String nameWithOwner) {
         Repository repo = new Repository();
-        repo.setNativeId(nativeId);
+        repo.setNativeId(Unique.id());
         repo.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repo.setNameWithOwner(nameWithOwner);
         repo.setHtmlUrl("https://gitlab.com/" + nameWithOwner);
@@ -206,13 +206,17 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void skipsAnErasedNativeAuthorWithoutSkippingAnotherAuthorInTheSameBatch() {
-        var other = userRepository.saveAndFlush(TestUserFactory.createUser(901L, "another-person", gitProvider));
+        var other = userRepository.saveAndFlush(
+                TestUserFactory.createUser(Unique.id(), Unique.name("another-person"), gitProvider));
         var targetCommit = persistCommit("ffffffffffffffffffffffffffffffffffffffff", targetRepository, author);
         var otherCommit = persistCommit("1111111111111111111111111111111111111111", targetRepository, other);
         var targetEvent = persistCommitCreatedEvent(targetCommit, null);
         var otherEvent = persistCommitCreatedEvent(otherCommit, null);
         activityEventRepository.flush();
-        databaseTestUtils.erase(Objects.requireNonNull(gitProvider.getId()), "900", "");
+        databaseTestUtils.erase(
+                Objects.requireNonNull(gitProvider.getId()),
+                author.getNativeId().toString(),
+                "");
         assertThat(activityEventService.backfillCommitActors(targetRepository.getId()))
                 .isEqualTo(1);
         assertThat(activityEventRepository

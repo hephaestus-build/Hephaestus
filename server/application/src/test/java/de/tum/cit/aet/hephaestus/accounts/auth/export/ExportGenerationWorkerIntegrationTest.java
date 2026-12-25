@@ -8,14 +8,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -31,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -47,7 +49,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accountRepository;
 
     @Autowired
-    private AccountPurger purger;
+    private ApplicationContext beans;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -84,8 +86,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 jdbc,
                 () -> accountRepository.lockStatusForUpdate(accountId));
-        var generation =
-                CompletableFuture.runAsync(() -> worker(assembler, registry).generate(exportId, accountId));
+        var generation = CompletableFuture.runAsync(
+                () -> worker(assembler, registry).generate(exportId, accountId), Thread::startVirtualThread);
         // The worker can finish while erasure holds the account lock.
         erasure.commitAfter(generation, () -> assertThat(generation).isDone());
         generation.get(30, TimeUnit.SECONDS);
@@ -102,16 +104,27 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 .getId());
         long exportId = seedExport(accountId);
         var registry = new SimpleMeterRegistry();
+        var erasure = TestErasure.of(beans).only("account_export", "account").build();
 
         duringAssembly(exportId, accountId, registry, () -> {
             if (purge) {
-                purger.purge(accountId);
+                erasure.eraseForAccount(accountId);
             } else {
                 setAccountStatus(accountId, Account.Status.DELETING);
             }
         });
 
         if (purge) {
+            // An open transaction of another test can hold the pass, which then leaves the export to a later one.
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT status FROM account_export WHERE id = ?"
+                                            + " AND (status = 'READY' OR payload IS NOT NULL)",
+                                    String.class,
+                                    exportId))
+                    .as("the finished generation publishes nothing, also before the erasure is complete")
+                    .isEmpty();
+            ErasureFixtures.goOnPastOpenWrites(erasure, accountId);
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, exportId))
                     .isEmpty();

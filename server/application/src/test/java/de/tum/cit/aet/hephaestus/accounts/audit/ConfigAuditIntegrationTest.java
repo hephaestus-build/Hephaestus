@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
@@ -13,13 +14,14 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.UpdatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -35,22 +37,14 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.UnaryOperator;
-import java.util.stream.Stream;
-import org.hamcrest.MatcherAssert;
-import org.hamcrest.Matchers;
-import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.util.UriBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,11 +53,6 @@ import tools.jackson.databind.json.JsonMapper;
  * say the right thing, and that a workspace admin can never read another workspace's history.
  */
 class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    @BeforeAll
-    static void declarePublicHosts() {
-        OfflineNetwork.answer("api.openai.com", OfflineNetwork.PUBLIC_ADDRESS);
-    }
 
     @Autowired
     private WebTestClient webTestClient;
@@ -82,12 +71,12 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void practiceReviewPatchWritesExactlyOneRowNamingTheFieldThatChanged() {
+    void shouldRecordEachChangeOfASettingOnceAndAlsoItsReset() {
         Workspace workspace = setupWorkspace("audit-a");
 
         patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
 
-        List<ConfigAuditEvent> rows = configAuditEventRepository.findAll();
+        List<ConfigAuditEvent> rows = trailOf(workspace);
         assertThat(rows).hasSize(1);
         ConfigAuditEvent row = rows.getFirst();
         assertThat(row.getEntityType()).isEqualTo(ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS);
@@ -105,6 +94,16 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // subject; production subjects are always the account id.
         assertThat(row.getActorKind()).isEqualTo(ConfigAuditActorKind.USER);
         assertThat(row.isElevatedViaInstanceAdmin()).isFalse();
+
+        // A page that sends its whole form again must not hide the real changes.
+        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        assertThat(trailOf(workspace)).as("after the same change again").hasSize(1);
+
+        patchPracticeReview(workspace, Map.of("reset", List.of("COOLDOWN_MINUTES")));
+        List<ConfigAuditEvent> afterReset = trailOf(workspace);
+        assertThat(afterReset).as("after the reset").hasSize(2);
+        assertThat(afterReset.get(1).changedKeyList()).containsExactly("cooldownMinutes");
+        assertThat(afterReset.get(1).getNewValue()).contains("\"cooldownMinutes\":null");
     }
 
     @Test
@@ -163,7 +162,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody(Void.class);
 
-        ConfigAuditEvent row = configAuditEventRepository.findAll().stream()
+        ConfigAuditEvent row = trailOf(workspace).stream()
                 .filter(e -> e.getEntityType() == ConfigAuditEntityType.WORKSPACE_FEATURES)
                 .findFirst()
                 .orElseThrow();
@@ -222,11 +221,9 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNoContent()
                 .expectBody(Void.class);
 
-        List<ConfigAuditEvent> rows = configAuditEventRepository.findAll().stream()
-                .filter(row -> Objects.equals(row.getWorkspaceId(), workspace.getId()))
+        List<ConfigAuditEvent> rows = trailOf(workspace).stream()
                 .filter(row -> row.getEntityType() == ConfigAuditEntityType.PRACTICE_DEFINITION)
                 .filter(row -> row.getEntityId().equals(String.valueOf(practice.id())))
-                .sorted(Comparator.comparing(ConfigAuditEvent::getId))
                 .toList();
 
         assertThat(rows)
@@ -244,120 +241,9 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    @WithAdminUser
-    void anIdempotentRepeatOfTheSamePatchAddsNoSecondRow() {
-        // Otherwise a settings page that re-submits its whole form buries real changes in noise.
-        Workspace workspace = setupWorkspace("audit-noop");
-
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-
-        assertThat(configAuditEventRepository.findAll()).hasSize(1);
-    }
-
-    @Test
-    @WithAdminUser
-    void clearingAnOverrideBackToInheritIsRecorded() {
-        // The null-versus-absent case: under NON_NULL serialization this change would vanish.
-        Workspace workspace = setupWorkspace("audit-reset");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-
-        patchPracticeReview(workspace, Map.of("reset", List.of("COOLDOWN_MINUTES")));
-
-        List<ConfigAuditEvent> rows = configAuditEventRepository.findAll().stream()
-                .sorted(Comparator.comparing(ConfigAuditEvent::getId))
-                .toList();
-        assertThat(rows).hasSize(2);
-        assertThat(rows.get(1).changedKeyList()).containsExactly("cooldownMinutes");
-        assertThat(rows.get(1).getNewValue()).contains("\"cooldownMinutes\":null");
-    }
-
-    @Test
-    @WithAdminUser
-    void workspaceAdminSeesOnlyTheirOwnWorkspacesHistory() {
-        Workspace mine = setupWorkspace("audit-mine");
-        Workspace theirs = setupWorkspace("audit-theirs");
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(theirs, Map.of("cooldownMinutes", 15));
-
-        webTestClient
-                .get()
-                .uri("/workspaces/{slug}/config-audit", mine.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].workspaceId")
-                .isEqualTo(mine.getId());
-    }
-
-    @Test
-    @WithAdminUser
-    void filteringByChangedKeyNarrowsToOneControl() {
-        Workspace workspace = setupWorkspace("audit-filter");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("deliverToMerged", true));
-
-        webTestClient
-                .get()
-                .uri(uri -> uri.path("/workspaces/{slug}/config-audit")
-                        .queryParam("changedKey", "deliverToMerged")
-                        .build(workspace.getWorkspaceSlug()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].changedKeys[0]")
-                .isEqualTo("deliverToMerged");
-    }
-
-    @Test
-    @WithAdminUser
-    void instanceAdminSeesEveryWorkspaceAndCanNarrowToOne() {
-        // First and only execution of findForAdmin: its SpEL binds and the CAST(:workspaceId AS
-        // bigint)
-        // null-branch are compile-clean but runtime-fragile, so nothing else proves they work.
-        Workspace a = setupWorkspace("audit-inst-a");
-        Workspace b = setupWorkspace("audit-inst-b");
-        patchPracticeReview(a, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(b, Map.of("cooldownMinutes", 15));
-
-        webTestClient
-                .get()
-                .uri("/admin/config-audit")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(2);
-
-        webTestClient
-                .get()
-                .uri(uri -> uri.path("/admin/config-audit")
-                        .queryParam("workspaceId", b.getId())
-                        .build())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].workspaceId")
-                .isEqualTo(b.getId());
-    }
-
-    @Test
     @WithMentorUser
     void aWorkspaceAdminIsRefusedAnotherWorkspacesTrail() {
+        persistUser("mentor");
         // Deliberately not @WithAdminUser: app_admin carries cross-workspace elevation, so that
         // user
         // reads any workspace by design. The sibling test also administers both workspaces, so it
@@ -369,16 +255,15 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 AccountType.ORG,
                 persistUser("audit-gate-theirs-owner"));
 
-        // 401, not 403: a non-member resolves no workspace context at all, so the request is
-        // refused
-        // before the admin gate is consulted. Either way the trail is not served.
+        // 404, not 403: a person who is not a member gets the answer of a workspace that does not exist,
+        // before the admin gate is consulted.
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/config-audit", theirs.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
-                .isUnauthorized()
+                .isNotFound()
                 .expectBody(Void.class);
     }
 
@@ -395,130 +280,118 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(Void.class);
     }
 
-    static Stream<Arguments> filterCases() {
+    /** One trail with three changes answers each filter, because each case is only another question about it. */
+    @Test
+    @WithAdminUser
+    @ResourceLock(value = LlmCatalogTestFixtures.INSTANCE_SETTINGS, mode = ResourceAccessMode.READ)
+    void shouldReturnOnlyTheChangesThatTheFilterNames() {
+        Workspace workspace = setupWorkspace("audit-filters");
+        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        createConnection(workspace, "primary");
+        patchPracticeReview(workspace, Map.of("deliverToMerged", true));
+        List<Long> trail = trailOf(workspace).stream()
+                .map(ConfigAuditEvent::getId)
+                .map(Objects::requireNonNull)
+                .toList();
+        assertThat(trail).hasSize(3);
+        Long cooldown = trail.get(0);
+        Long connection = trail.get(1);
+        Long merged = trail.get(2);
+        String own = String.valueOf(workspace.getId());
         String future = Instant.now().plusSeconds(60).toString();
         String past = Instant.now().minusSeconds(60).toString();
-        return Stream.of(
-                Arguments.of("entityType matches", "entityType", "WORKSPACE_LLM_CONNECTION", 1),
-                Arguments.of("entityType matches the other kind", "entityType", "PRACTICE_REVIEW_SETTINGS", 1),
-                Arguments.of("action matches", "action", "CREATED", 1),
-                Arguments.of("action excludes", "action", "DELETED", 0),
-                Arguments.of("actorId excludes", "actorId", "999999", 0),
-                Arguments.of("from excludes the past", "from", future, 0),
-                Arguments.of("from includes the past", "from", past, 2),
-                Arguments.of("to excludes the present", "to", past, 0),
-                Arguments.of("to includes the present", "to", future, 2));
+
+        assertAll(
+                () -> assertFilterReturns(workspace, "entityType=WORKSPACE_LLM_CONNECTION", connection),
+                () -> assertFilterReturns(workspace, "entityType=PRACTICE_REVIEW_SETTINGS", cooldown, merged),
+                () -> assertFilterReturns(
+                        workspace,
+                        "entityType=WORKSPACE_LLM_CONNECTION&entityType=PRACTICE_REVIEW_SETTINGS",
+                        cooldown,
+                        connection,
+                        merged),
+                () -> assertFilterReturns(workspace, "action=CREATED", connection),
+                () -> assertFilterReturns(workspace, "action=DELETED"),
+                () -> assertFilterReturns(workspace, "action=CREATED&action=DELETED", connection),
+                () -> assertFilterReturns(workspace, "changedKey=deliverToMerged", merged),
+                () -> assertFilterReturns(workspace, "actorId=999999"),
+                () -> assertFilterReturns(workspace, "from=" + future),
+                () -> assertFilterReturns(workspace, "from=" + past, cooldown, connection, merged),
+                () -> assertFilterReturns(workspace, "to=" + past),
+                () -> assertFilterReturns(workspace, "to=" + future, cooldown, connection, merged),
+                () -> assertFilterReturns(
+                        workspace, "entityType=PRACTICE_REVIEW_SETTINGS&entityId=" + own, cooldown, merged),
+                () -> assertFilterReturns(workspace, "entityType=PRACTICE_REVIEW_SETTINGS&entityId=999999"),
+                // Id spaces are per type, so an unqualified ID would match across types by accident.
+                () -> readTrail(workspace, "entityId=" + own)
+                        .expectStatus()
+                        .isBadRequest()
+                        .expectBody(Void.class));
+
+        // A filter on a present type also finds the rows that are stored under its earlier name.
+        jdbcTemplate.update("UPDATE config_audit_event SET entity_type = 'AGENT_BINDING' WHERE id = ?", cooldown);
+
+        assertAll(
+                () -> assertFilterReturns(workspace, "entityType=MODEL_ASSIGNMENT", cooldown),
+                () -> assertFilterReturns(workspace, "entityType=AGENT_BINDING", cooldown),
+                () -> assertFilterReturns(workspace, "entityType=AGENT_CONFIG"),
+                () -> assertFilterReturns(workspace, "entityType=PRACTICE_REVIEW_SETTINGS", merged));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("filterCases")
-    @WithAdminUser
-    void eachFilterPredicateNarrowsIndependently(String name, String param, String value, int expected) {
-        Workspace workspace = setupWorkspace("audit-matrix");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        createConnection(workspace, "primary");
-
-        assertFilterYields(workspace, uri -> uri.queryParam(param, value), expected);
-    }
-
+    /**
+     * The newest change comes first. Two changes share an instant, which a normal write rarely does, and the page ends
+     * between them, so the cursor must hold the ID too.
+     */
     @Test
     @WithAdminUser
-    void narrowingToOneResourceIsWhatMakesAPerResourceHistoryPossible() {
-        Workspace workspace = setupWorkspace("audit-entity");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-
-        assertFilterYields(
-                workspace,
-                uri -> uri.queryParam("entityType", "PRACTICE_REVIEW_SETTINGS")
-                        .queryParam("entityId", String.valueOf(workspace.getId())),
-                1);
-        assertFilterYields(
-                workspace,
-                uri -> uri.queryParam("entityType", "PRACTICE_REVIEW_SETTINGS").queryParam("entityId", "999999"),
-                0);
-    }
-
-    @Test
-    @WithAdminUser
-    void aFilterOnACurrentTypeAlsoFindsRowsStoredUnderItsEarlierName() {
-        Workspace workspace = setupWorkspace("audit-old-name");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        Long renamed = Objects.requireNonNull(jdbcTemplate.queryForObject(
-                "SELECT id FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_REVIEW_SETTINGS'",
-                Long.class,
-                workspace.getId()));
-        jdbcTemplate.update("UPDATE config_audit_event SET entity_type = 'AGENT_BINDING' WHERE id = ?", renamed);
-        // A row of an unrelated type in the same workspace, which no filter below may return.
-        createConnection(workspace, "primary");
-
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "MODEL_ASSIGNMENT"), renamed);
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "AGENT_BINDING"), renamed);
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "AGENT_CONFIG"));
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "PRACTICE_REVIEW_SETTINGS"));
-    }
-
-    @Test
-    @WithAdminUser
-    void repeatingAFilterParameterWidensItRatherThanReplacingIt() {
-        Workspace workspace = setupWorkspace("audit-multi");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        createConnection(workspace, "primary");
-
-        assertFilterYields(
-                workspace,
-                uri -> uri.queryParam("entityType", "WORKSPACE_LLM_CONNECTION")
-                        .queryParam("entityType", "PRACTICE_REVIEW_SETTINGS"),
-                2);
-        assertFilterYields(workspace, uri -> uri.queryParam("action", "CREATED").queryParam("action", "DELETED"), 1);
-    }
-
-    @Test
-    @WithAdminUser
-    void newestRowsComeFirstEvenWhenTwoShareAnInstant() {
-        // Equal timestamps exercise the id tie-break; normal writes rarely share a microsecond.
-        Workspace workspace = setupWorkspace("audit-order");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 46));
+    void shouldWalkTheTrailOnceAndShowAndCountOnlyTheScopeOfEachConsole() {
+        Workspace mine = setupWorkspace("audit-pages-mine");
+        Workspace theirs = setupWorkspace("audit-pages-theirs");
+        // The trail of the instance holds the changes of other tests too, so its questions name who made the change.
+        long operator = persistedId(persistInstanceAdmin("Audit operator"));
+        patchPracticeReviewAs(mine, token(operator), Map.of("cooldownMinutes", 45));
+        patchPracticeReviewAs(mine, token(operator), Map.of("cooldownMinutes", 50));
+        patchPracticeReviewAs(mine, token(operator), Map.of("cooldownMinutes", 55));
+        patchPracticeReviewAs(theirs, token(operator), Map.of("cooldownMinutes", 15));
+        List<Long> trail = trailOf(mine).stream()
+                .map(ConfigAuditEvent::getId)
+                .map(Objects::requireNonNull)
+                .toList();
+        assertThat(trail).hasSize(3);
         jdbcTemplate.update(
                 "UPDATE config_audit_event SET occurred_at = ? WHERE workspace_id = ?",
                 Timestamp.from(Instant.parse("2026-07-01T00:00:00Z")),
-                workspace.getId());
+                mine.getId());
+        jdbcTemplate.update(
+                "UPDATE config_audit_event SET occurred_at = ? WHERE id = ?",
+                Timestamp.from(Instant.parse("2026-07-02T00:00:00Z")),
+                trail.get(0));
 
-        webTestClient
-                .get()
-                .uri("/workspaces/{slug}/config-audit", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content[0].newValue")
-                .value((String value) -> MatcherAssert.assertThat(value, Matchers.containsString("46")))
-                .jsonPath("$.content[1].newValue")
-                .value((String value) -> MatcherAssert.assertThat(value, Matchers.containsString("45")));
-    }
+        String path = "/workspaces/" + mine.getWorkspaceSlug() + "/config-audit";
+        var first = auditPage(path + "?size=2");
+        assertThat(ids(first)).containsExactly(trail.get(0), trail.get(2));
+        var second =
+                auditPage(path + "?size=2&cursor=" + first.get("nextCursor").asString());
+        assertThat(ids(second)).containsExactly(trail.get(1));
+        assertThat(second.has("nextCursor")).isFalse();
+        assertThat(workspaces(first)).as("the workspace's own trail").containsOnly(mine.getId());
 
-    @Test
-    @WithAdminUser
-    void entityIdWithoutEntityTypeIsRejected() {
-        // Id spaces are per-type, so an unqualified id would match across types by accident.
-        Workspace workspace = setupWorkspace("audit-badfilter");
+        assertThat(workspaces(auditPage("/admin/config-audit?actorId=" + operator)))
+                .as("the trail of the instance")
+                .containsExactlyInAnyOrder(mine.getId(), mine.getId(), mine.getId(), theirs.getId());
+        assertThat(workspaces(auditPage("/admin/config-audit?actorId=" + operator + "&workspaceId=" + theirs.getId())))
+                .as("the trail of the instance, narrowed to one workspace")
+                .containsExactly(theirs.getId());
 
-        webTestClient
-                .get()
-                .uri(uri -> uri.path("/workspaces/{slug}/config-audit")
-                        .queryParam("entityId", "1")
-                        .build(workspace.getWorkspaceSlug()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
+        assertCount(path + "/count", 3);
+        assertCount("/admin/config-audit/count?actorId=" + operator, 4);
+        assertCount("/admin/config-audit/count?actorId=" + operator + "&workspaceId=" + theirs.getId(), 1);
     }
 
     @Test
     @WithAdminUser
     @Transactional
+    @ResourceLock(TenancyViolations.COUNT)
     void anUnscopedReadOfTheAuditTableIsCaughtByTenancyEnforcement() {
         // Pins that the table is registered workspace-scoped; isolation itself is carried by the
         // gate
@@ -530,37 +403,24 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .hasMessageContaining("config_audit_event");
     }
 
-    @Test
-    @WithAdminUser
-    void bothConsolesWalkTheTrailOnceAndCountOnlyTheirScope() {
-        Workspace mine = setupWorkspace("audit-pages-mine");
-        Workspace theirs = setupWorkspace("audit-pages-theirs");
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 50));
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 55));
-        patchPracticeReview(theirs, Map.of("cooldownMinutes", 15));
-
-        String path = "/workspaces/" + mine.getWorkspaceSlug() + "/config-audit";
-        var first = auditPage(path, null);
-        assertThat(first.get("content").size()).isEqualTo(2);
-        var second = auditPage(path, first.get("nextCursor").asString());
-        assertThat(second.get("content").size()).isEqualTo(1);
-        assertThat(second.has("nextCursor")).isFalse();
-        assertThat(Stream.of(first, second)
-                        .flatMap(page -> page.get("content").valueStream())
-                        .map(entry -> entry.get("id").asLong()))
-                .doesNotHaveDuplicates()
-                .hasSize(3);
-
-        assertCount(path + "/count", 3);
-        assertCount("/admin/config-audit/count", 4);
-        assertCount("/admin/config-audit/count?workspaceId=" + theirs.getId(), 1);
+    private static List<Long> ids(JsonNode page) {
+        return page.get("content")
+                .valueStream()
+                .map(entry -> entry.get("id").asLong())
+                .toList();
     }
 
-    private JsonNode auditPage(String path, @Nullable String cursor) {
+    private static List<Long> workspaces(JsonNode page) {
+        return page.get("content")
+                .valueStream()
+                .map(entry -> entry.get("workspaceId").asLong())
+                .toList();
+    }
+
+    private JsonNode auditPage(String uri) {
         String body = webTestClient
                 .get()
-                .uri(path + "?size=2" + (cursor == null ? "" : "&cursor=" + cursor))
+                .uri(uri)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -584,34 +444,36 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(expected);
     }
 
-    private void assertFilterReturns(Workspace workspace, UnaryOperator<UriBuilder> query, Long... ids) {
-        webTestClient
-                .get()
-                .uri(uri ->
-                        query.apply(uri.path("/workspaces/{slug}/config-audit")).build(workspace.getWorkspaceSlug()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
+    private void assertFilterReturns(Workspace workspace, String filter, Long... ids) {
+        readTrail(workspace, filter)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[*].id")
                 .<List<Number>>value(found -> assertThat(
                                 found.stream().map(Number::longValue).toList())
+                        .as(filter)
                         .containsExactlyInAnyOrder(ids));
     }
 
-    private void assertFilterYields(Workspace workspace, UnaryOperator<UriBuilder> query, int expected) {
-        webTestClient
+    private WebTestClient.ResponseSpec readTrail(Workspace workspace, String filter) {
+        return webTestClient
                 .get()
-                .uri(uri ->
-                        query.apply(uri.path("/workspaces/{slug}/config-audit")).build(workspace.getWorkspaceSlug()))
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/config-audit?" + filter)
                 .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(expected);
+                .exchange();
+    }
+
+    /** The workspace's changes, the oldest first. */
+    private List<ConfigAuditEvent> trailOf(Workspace workspace) {
+        return configAuditEventRepository
+                .findAllById(jdbcTemplate.query(
+                        "SELECT id FROM config_audit_event WHERE workspace_id = ?",
+                        (row, _) -> row.getLong("id"),
+                        workspace.getId()))
+                .stream()
+                .sorted(Comparator.comparing(ConfigAuditEvent::getId))
+                .toList();
     }
 
     private Workspace setupWorkspace(String slug) {
@@ -660,9 +522,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private ConfigAuditEvent reviewSettingsRowFor(Workspace workspace) {
-        return configAuditEventRepository.findAll().stream()
-                .filter(e -> workspace.getId().equals(e.getWorkspaceId())
-                        && e.getEntityType() == ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS)
+        return trailOf(workspace).stream()
+                .filter(e -> e.getEntityType() == ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS)
                 .reduce((first, second) -> {
                     throw new AssertionError("the patch wrote more than one review-settings row");
                 })
@@ -688,7 +549,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .bodyValue(new CreateWorkspaceLlmConnectionRequestDTO(
                         slug,
                         "My Provider",
-                        "https://api.openai.com",
+                        LlmCatalogTestFixtures.PUBLIC_BASE_URL,
                         LlmApiProtocol.OPENAI_COMPLETIONS,
                         LlmAuthMode.BEARER,
                         "sk-workspace-secret-9999",

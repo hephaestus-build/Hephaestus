@@ -37,17 +37,17 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 ## Decision
 
 1. **Activity needs a workspace membership.** It reads the workspace's repositories without a provider permission check for each viewer. The privacy page says so.
-   Enforced by: `ActivityControllerIntegrationTest#shouldDenyEveryAnonymousActivityReadEvenWhenTheWorkspacePublicActivityEnabled`.
+   Enforced by: `ActivityControllerIntegrationTest#shouldDenyEveryAnonymousActivityReadAndTheAutomationChangeOfAMember`.
 2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author.
-   Enforced by: `ActivityControllerIntegrationTest#shouldCountDistinctWorkAcrossReviewsAndWeeksWhenContributorReviewsRepeatedly`, `#shouldExcludeOwnReviewsAndUnmonitoredRepositoriesWhenCountingPeople` and `#shouldSeparateBotsAndIncludeOutsideContributorsWhenMembershipIsNotRequired`.
+   Enforced by: `ActivityControllerIntegrationTest#shouldCountDistinctWorkAcrossReviewsAndWeeksWhenContributorReviewsRepeatedly`, `#shouldExcludeOwnReviewsAndUnmonitoredRepositoriesWhenCountingPeople` and `#shouldSeparateBotsAndMoveMachineUsersInBothDirectionsWithoutGrantingMembership`.
 3. **Every count opens its list,** and the list follows the rules of its count. Charts are weekly, never a daily calendar.
-   Enforced by: `ActivityControllerIntegrationTest#shouldAddUpToTheSummaryWhenEveryPageOfWorkspaceWorkIsWalked`. Weekly only: not enforced. Review catches a daily series in a DTO.
+   Enforced by: `ActivityControllerIntegrationTest#shouldAddUpToTheSummaryWhenEveryPageOfWorkIsWalked`. Weekly only: not enforced. Review catches a daily series in a DTO.
 4. **People sort by a count.** The default is **Contributions**, most first, and a tie keeps name order. A sorted table shows positions by standard competition ranking (1, 2, 2, 4) from the shown counts. A name search does not renumber.
    Enforced by: `people-positions.test.ts` and `activity-people-rows.test.ts`.
 5. **Active weeks is a figure, never a sort key or a position.**
    1.0 target: on main, `active-weeks` is a sort column with positions (`people-positions.ts`). No pull request delivers it yet.
 6. **Needs you,** covered review requests and team review requests work as [Activity § Needs you](../user/activity.mdx#needs-you) describes.
-   Enforced by: `ActivityControllerIntegrationTest#shouldListATeamRequestOnlyWhenNothingElseAsksTheMemberOrAnswersIt`.
+   Enforced by: `ActivityControllerIntegrationTest#shouldListATeamRequestOnlyToMembersOfTheTeamWhomNothingElseAsksAndWhoGaveNoAnswer`.
 
 7. **Three switches must all be on.** The instance setting **Allow public activity pages** is off by default. A workspace admin publishes the page after a confirmation that states what becomes public. Both take effect at once.
    Enforced by: `ActivityControllerIntegrationTest#shouldReservePublicationChangesForAdministratorsAndApplyBothSwitchesImmediately`.

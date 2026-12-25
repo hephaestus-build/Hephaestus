@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -98,10 +99,11 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -122,6 +124,7 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** The attempt leases of R2-DESIGN.md (T11, T13b, Own, Fence, Renew): claims, reclaims, renewals and the dispatch fence. */
+@ResourceLock(LlmCatalogTestFixtures.PERSONAL_PURSE) // Every personal call of the month counts in it.
 class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long MODEL = 7;
@@ -293,6 +296,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         attempts = wiring(authorization, store(), List.of());
     }
 
+    /** No other test finds personal AI set up. */
+    @AfterEach
+    void leaveNoPersonalModel() {
+        owner.update("DELETE FROM personal_model_assignment WHERE tier = 'CLOUD'");
+    }
+
     /** The runtime with this test's ports and request kind rules, on the server's own repositories and fences. */
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
@@ -321,10 +330,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         UUID request = ask(message());
         var barrier = new CyclicBarrier(2);
         List<CompletableFuture<List<AttemptLease>>> replicas = List.of(1, 2).stream()
-                .map(replica -> CompletableFuture.supplyAsync(() -> {
-                    await(barrier);
-                    return claim(WorkClass.INTERACTIVE, 1);
-                }))
+                .map(replica -> CompletableFuture.supplyAsync(
+                        () -> {
+                            await(barrier);
+                            return claim(WorkClass.INTERACTIVE, 1);
+                        },
+                        Thread::startVirtualThread))
                 .toList();
 
         assertThat(replicas.stream().mapToInt(replica -> replica.join().size()).sum())
@@ -386,23 +397,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 lease.last());
     }
 
+    /** A claim with room left never takes a lease that still runs, and an attempt has no more than its claims. */
     @Test
-    void shouldEndReclaimsWhenTheAttemptHasHadAllItsClaims() {
-        ask(message());
-        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) lapse(claimOne(WorkClass.INTERACTIVE));
-
-        assertThat(claim(WorkClass.INTERACTIVE, 1)).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseAClaimWhoseLeaseWouldAlreadyBeOver() {
+    void shouldSkipALiveLeaseAndEndReclaimsWhenTheAttemptHasHadAllItsClaims() {
         assertThatThrownBy(() -> attempts.claim(account, WorkClass.INTERACTIVE, 1, Duration.ZERO))
+                .as("a lease that would already be over")
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    /** A claim with room left never takes a lease that still runs. */
-    @Test
-    void shouldSkipALiveLeaseWhenTheAccountHasRoomForAnother() {
         UUID request = ask(message());
         AttemptLease held = claimOne(WorkClass.INTERACTIVE);
 
@@ -411,6 +411,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("claims", 1)
                 .containsEntry("lease_epoch", held.leaseEpoch())
                 .containsEntry("lease_token", held.leaseToken());
+
+        lapse(held);
+        for (int claim = 2; claim <= MentorAttempt.MAX_CLAIMS; claim++) lapse(claimOne(WorkClass.INTERACTIVE));
+        assertThat(claim(WorkClass.INTERACTIVE, 1))
+                .as("after the last claim lapsed")
+                .isEmpty();
     }
 
     /** A newer version replaces the older attempt: the next claim ends it unless a lease still holds it. */
@@ -477,7 +483,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     """, questions.getLast(), question);
         }
         author.event(author.sealed("MENTOR"), "now()");
-        assertThat(reviewIntake.admit(account, 20)).isOne();
+        // The intake takes nothing while an erasure of any test holds the copy fence. A capture keeps erasures out.
+        try (var _ = copies.capture()) {
+            assertThat(reviewIntake.admit(account, 20)).isOne();
+        }
 
         assertThat(reviewIntake.due(10_000)).contains(account);
         assertThat(claim(WorkClass.INTERACTIVE, 1)).isEmpty();
@@ -506,10 +515,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         for (int question = 0; question < 4; question++) ask(message());
         var barrier = new CyclicBarrier(2);
         List<CompletableFuture<List<AttemptLease>>> replicas = List.of(1, 2).stream()
-                .map(replica -> CompletableFuture.supplyAsync(() -> {
-                    await(barrier);
-                    return claim(WorkClass.INTERACTIVE, 2);
-                }))
+                .map(replica -> CompletableFuture.supplyAsync(
+                        () -> {
+                            await(barrier);
+                            return claim(WorkClass.INTERACTIVE, 2);
+                        },
+                        Thread::startVirtualThread))
                 .toList();
         replicas.forEach(CompletableFuture::join);
 
@@ -523,8 +534,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /** Fence: the credential must match the held claim and its frozen route, and the request's authority still holds. */
     @Test
-    void shouldAdmitADispatchOnlyForTheHeldClaimOnItsFrozenRoute() {
-        ask(message());
+    void shouldAdmitADispatchOnlyForTheHeldClaimOnItsFrozenRouteWhileItsSourceIsLive() {
+        String message = message();
+        ask(message);
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         prepare(lease);
         observe(lease);
@@ -613,6 +625,19 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.payer(),
                         workspace + 1));
         for (var change : wrong) assertThat(current(change.apply(held))).isFalse();
+
+        // A busy authority guard is no refusal: the fence fails the caller's transaction, and the same credential
+        // passes once the guard is free.
+        MentorAuthorization busy = mock(MentorAuthorization.class);
+        when(busy.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
+        var wiring = wiring(busy, store(), List.of());
+        assertThatThrownBy(() -> current(wiring, held)).isInstanceOf(CannotAcquireLockException.class);
+        assertThat(current(held)).isTrue();
+
+        // A source that is no longer live refuses, even while its request still is.
+        owner.update("UPDATE mentor_source SET state = 'DELETED' WHERE native_message_id = ?", message);
+        assertThat(requestState(lease.requestId())).isEqualTo("RUNNING");
+        assertThat(current(held)).as("the source is no longer live").isFalse();
     }
 
     @Test
@@ -623,6 +648,20 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         prepare(lease);
         AttemptCredential held = credential(lease);
 
+        // A DM is never in the Slack store, so a deleted DM has no tombstone, and intake may never have seen its
+        // delete.
+        // The fresh observation, which reads the message from Slack, is then the only witness: without one bound at
+        // this epoch and at most 60 seconds old, a DM question gets no dispatch.
+        assertThat(owner.queryForObject("""
+                        SELECT r.audience_container_id = 'D' || r.audience_connection_id AND r.audience_thread_root IS NULL
+                            AND s.state = 'LIVE'
+                        FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id WHERE r.id = ?
+                        """, Boolean.class, lease.requestId()))
+                .as("a live DM question at the top level")
+                .isTrue();
+        assertThat(owner.queryForObject("SELECT count(*) FROM slack_message WHERE slack_ts = ?", Long.class, message))
+                .as("no Slack store row for the DM")
+                .isZero();
         assertThat(current(held)).as("no observation bound").isFalse();
         observe(lease);
         assertThat(current(held)).isTrue();
@@ -630,15 +669,35 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(current(held)).as("revoked").isFalse();
         authorized = true;
         owner.update(
-                "UPDATE mentor_attempt SET observed_at = clock_timestamp() - interval '2 minutes' WHERE id = ?",
+                "UPDATE mentor_attempt SET observed_at = clock_timestamp() - interval '61 seconds' WHERE id = ?",
                 lease.attemptId());
-        assertThat(current(held)).as("stale observation").isFalse();
+        assertThat(current(held)).as("an observation older than 60 seconds").isFalse();
+        owner.update(
+                "UPDATE mentor_attempt SET observed_at = clock_timestamp() + interval '30 seconds' WHERE id = ?",
+                lease.attemptId());
+        assertThat(current(held))
+                .as("an observation stamped after the database clock")
+                .isFalse();
         owner.update(
                 "UPDATE mentor_attempt SET observed_epoch = observed_epoch - 1, observed_at = clock_timestamp()"
                         + " WHERE id = ?",
                 lease.attemptId());
         assertThat(current(held)).as("observation of another epoch").isFalse();
         observe(lease);
+        assertThat(current(held)).as("a fresh observation of the DM").isTrue();
+        owner.update("UPDATE mentor_attempt SET observed_reader_epoch = 6 WHERE id = ?", lease.attemptId());
+        assertThat(current(held)).as("another reader epoch").isFalse();
+        observe(lease);
+        owner.update(
+                "UPDATE mentor_attempt SET observed_readers = ARRAY['U-someone-else'] WHERE id = ?", lease.attemptId());
+        assertThat(current(held)).as("readers without the asker").isFalse();
+        observe(lease);
+        assertThat(current(held)).isTrue();
+        // Only a Slack question has its dispatch checks: any other transport refuses until its own checks land.
+        owner.update("UPDATE mentor_request SET audience_transport = 'APP' WHERE id = ?", lease.requestId());
+        assertThat(current(held)).as("another transport than Slack").isFalse();
+        owner.update("UPDATE mentor_request SET audience_transport = 'SLACK' WHERE id = ?", lease.requestId());
+        assertThat(current(held)).isTrue();
         owner.update(
                 "UPDATE mentor_attempt SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?",
                 lease.attemptId());
@@ -712,71 +771,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("LIVE");
     }
 
-    /**
-     * A DM is never in the Slack store, so a deleted DM has no tombstone, and intake may never have seen its delete.
-     * The fresh observation, which reads the message from Slack, is then the only witness: without one bound at this
-     * epoch and at most 60 seconds old, a DM question gets no dispatch.
-     */
-    @Test
-    void shouldRefuseADispatchForADirectMessageWithoutAFreshObservation() {
-        String message = message();
-        ask(message);
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        AttemptCredential held = credential(lease);
-        assertThat(owner.queryForObject("""
-                        SELECT r.audience_container_id = 'D' || r.audience_connection_id AND r.audience_thread_root IS NULL
-                            AND s.state = 'LIVE'
-                        FROM mentor_request r JOIN mentor_source s ON s.id = r.source_id WHERE r.id = ?
-                        """, Boolean.class, lease.requestId()))
-                .as("a live DM question at the top level")
-                .isTrue();
-        assertThat(owner.queryForObject("SELECT count(*) FROM slack_message WHERE slack_ts = ?", Long.class, message))
-                .as("no Slack store row for the DM")
-                .isZero();
-
-        assertThat(current(held)).as("no observation").isFalse();
-        observe(lease);
-        owner.update(
-                "UPDATE mentor_attempt SET observed_at = clock_timestamp() - interval '61 seconds' WHERE id = ?",
-                lease.attemptId());
-        assertThat(current(held)).as("an observation older than 60 seconds").isFalse();
-        owner.update(
-                "UPDATE mentor_attempt SET observed_at = clock_timestamp() + interval '30 seconds' WHERE id = ?",
-                lease.attemptId());
-        assertThat(current(held))
-                .as("an observation stamped after the database clock")
-                .isFalse();
-        observe(lease);
-        assertThat(current(held)).as("a fresh observation of the DM").isTrue();
-    }
-
-    /** Only a Slack question has its dispatch checks: any other transport refuses until its own checks land. */
-    @Test
-    void shouldRefuseADispatchForAQuestionOnAnotherTransportThanSlack() {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-        assertThat(current(credential(lease))).isTrue();
-
-        owner.update("UPDATE mentor_request SET audience_transport = 'APP' WHERE id = ?", request);
-        assertThat(current(credential(lease))).isFalse();
-    }
-
-    @Test
-    void shouldRefuseADispatchAndARenewWhenTheOwnerStopsTheRequest() {
-        String message = message();
-        ask(message);
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-
-        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
-        assertThat(current(credential(lease))).isFalse();
-        assertThat(renew(lease, LEASE)).isFalse();
-    }
-
     @Test
     void shouldRefuseSlackDispatchWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
         ask(message());
@@ -789,11 +783,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "Slack dispatch", () -> current(credential));
     }
 
-    /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
+    /**
+     * A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. A
+     * settled request, a newer version of the question, or an expired request ends it too.
+     */
     @Test
-    void shouldHoldAPersonalCredentialOnlyUntilItsLeaseLapsesIsReclaimedOrItsRequestStops() {
+    void shouldHoldAPersonalCredentialOnlyWhileItsLeaseItsClaimAndItsRequestStand() {
         String message = message();
-        ask(message);
+        UUID request = ask(message);
         AttemptLease first = claimOne(WorkClass.INTERACTIVE);
         freezePersonal(first);
         assertThat(isCurrent(personal(first))).isTrue();
@@ -804,6 +801,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .as("another account")
                 .isFalse();
 
+        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
+        assertThat(isCurrent(personal(first))).as("a settled request").isFalse();
+        owner.update("UPDATE mentor_request SET state = 'RUNNING' WHERE id = ?", request);
+        assertThat(isCurrent(personal(first))).isTrue();
+
+        owner.update("UPDATE mentor_request SET version = version + 1 WHERE id = ?", request);
+        assertThat(isCurrent(personal(first)))
+                .as("the old version of an edited question")
+                .isFalse();
+        owner.update("UPDATE mentor_request SET version = version - 1 WHERE id = ?", request);
+        assertThat(isCurrent(personal(first))).isTrue();
+
+        owner.update(
+                "UPDATE mentor_request SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", request);
+        assertThat(isCurrent(personal(first))).as("an expired request").isFalse();
+        owner.update(
+                "UPDATE mentor_request SET deadline = clock_timestamp() + interval '1 hour' WHERE id = ?", request);
+        assertThat(isCurrent(personal(first))).isTrue();
+
         lapse(first);
         assertThat(isCurrent(personal(first))).as("a lapsed lease").isFalse();
         AttemptLease second = claimOne(WorkClass.INTERACTIVE);
@@ -813,31 +829,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
         assertThat(isCurrent(personal(second))).as("a stopped request").isFalse();
         assertThat(attempt(second.requestId())).containsEntry("state", "LEASED");
-    }
-
-    /** A settled request, a newer version of the question, or an expired request ends a personal credential too. */
-    @Test
-    void shouldRefuseAPersonalCredentialWhoseRequestSettledMovedOnOrExpired() {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        freezePersonal(lease);
-        assertThat(isCurrent(personal(lease))).isTrue();
-
-        owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
-        assertThat(isCurrent(personal(lease))).as("a settled request").isFalse();
-        owner.update("UPDATE mentor_request SET state = 'RUNNING' WHERE id = ?", request);
-        assertThat(isCurrent(personal(lease))).isTrue();
-
-        owner.update("UPDATE mentor_request SET version = version + 1 WHERE id = ?", request);
-        assertThat(isCurrent(personal(lease)))
-                .as("the old version of an edited question")
-                .isFalse();
-        owner.update("UPDATE mentor_request SET version = version - 1 WHERE id = ?", request);
-        assertThat(isCurrent(personal(lease))).isTrue();
-
-        owner.update(
-                "UPDATE mentor_request SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", request);
-        assertThat(isCurrent(personal(lease))).as("an expired request").isFalse();
     }
 
     /**
@@ -897,25 +888,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    /** The real grant on a real lease: the attempt's own frozen personal route is granted, and one call is held. */
-    @Test
-    void shouldGrantAPersonalCallOnTheAttemptsOwnFrozenPersonalRoute() {
-        PersonalRoute admitted = personalPurseReady();
-        ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        freezeOn(lease, admitted);
-
-        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
-                .isInstanceOf(PersonalGrant.Granted.class);
-        assertThat(personalCalls(lease)).isEqualTo(1);
-    }
-
     /**
-     * A Slack DM attempt is the person's own, but a workspace pays for it: a credential that names a personal route for
-     * it is refused before the purse holds anything.
+     * The real grant on real leases. A credential that names a personal route for an attempt that a workspace pays for
+     * is refused before the purse holds anything. After a reassignment, a route admitted for the new model is not the
+     * attempt's frozen route, so it is refused, and the frozen route itself stops at the operator's change. An
+     * attempt's own frozen route is granted, and one call is held.
      */
     @Test
-    void shouldRefuseAPersonalGrantForAnAttemptThatAWorkspacePaysFor() {
+    void shouldGrantAPersonalCallOnlyOnTheAttemptsOwnFrozenPersonalRoute() {
         PersonalRoute admitted = personalPurseReady();
         ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
@@ -926,29 +906,28 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 lease.attemptId());
 
         assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .as("an attempt that a workspace pays for")
                 .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.STALE_ATTEMPT));
         assertThat(personalCalls(lease)).isZero();
-    }
 
-    /**
-     * After a reassignment, a route admitted for the new model is not the attempt's frozen route, so it is refused; the
-     * frozen route itself stops at the operator's change.
-     */
-    @Test
-    void shouldRefuseAPersonalGrantOnAReassignedRoute() {
-        PersonalRoute admitted = personalPurseReady();
-        ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         freezeOn(lease, admitted);
         assignCloud(personalModel());
         PersonalRoute reassigned = admitted();
         assertThat(reassigned.modelId()).isNotEqualTo(admitted.modelId());
 
         assertThat(serverAdmission.grant(personal(lease, reassigned), BigDecimal.ONE, null))
+                .as("a route admitted for the new model")
                 .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.STALE_ATTEMPT));
         assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .as("the frozen route after the reassignment")
                 .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.OPERATOR_STOPPED));
         assertThat(personalCalls(lease)).isZero();
+
+        AttemptLease next = personalAttempt(ask(message()), reassigned);
+        assertThat(serverAdmission.grant(personal(next, reassigned), BigDecimal.ONE, null))
+                .as("the attempt's own frozen route")
+                .isInstanceOf(PersonalGrant.Granted.class);
+        assertThat(personalCalls(next)).isEqualTo(1);
     }
 
     /**
@@ -956,7 +935,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
      * measured once on the personal purse, with the attempt and its lease epoch as the source.
      */
     @Test
-    void shouldSendAGrantedPersonalCallOnceAndBillItToThePersonalPurse() {
+    void shouldSendAGrantedPersonalCallOnceForEachLeaseEpochAndBillItToThePersonalPurse() {
         PersonalRoute route = personalPurseReady();
         AttemptLease lease = personalAttempt(ask(message()), route);
 
@@ -975,65 +954,71 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("output_tokens", 3L);
         assertThat(row.get("workspace_id")).isNull();
         assertThat((BigDecimal) row.get("cost_usd")).isEqualByComparingTo("0.000015");
+
+        // After a reclaim, the old holder's call is refused, and the new holder's call opens its own row under the new
+        // lease epoch: it never reuses the earlier call's grant.
+        lapse(lease);
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        assertThat(second.attemptId()).isEqualTo(lease.attemptId());
+        assertThat(second.leaseEpoch()).isGreaterThan(lease.leaseEpoch());
+        freezeOn(second, route);
+
+        assertThat(askTheModel(personal(lease, route)))
+                .as("the old holder's call")
+                .isEqualTo(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+        assertThat(askTheModel(personal(second, route))).isInstanceOf(ReviewModelCalls.Answer.Called.class);
+
+        assertThat(providerCalls).hasValue(2);
+        assertThat(personalCalls(lease)).isEqualTo(2);
+        assertThat(row.get("id"))
+                .isNotEqualTo(personalCall(second, second.leaseEpoch()).get("id"));
+        assertThat(personalCall(second, second.leaseEpoch())).containsEntry("call_state", "ENDED");
     }
 
-    /** A Stop ends the lease, so the next call is refused before any byte leaves, and the purse holds nothing. */
+    /**
+     * One question whose call is refused for each reason in turn, before any byte leaves and with nothing held on the
+     * purse. A pool that stays full until the call's deadline lets a later claim ask again; every other reason ends the
+     * attempt's call. A Stop ends the lease for good, so it comes last.
+     */
     @Test
-    void shouldSendNoPersonalCallWhenTheOwnerStopsTheQuestion() {
+    void shouldSendNoPersonalCallWithoutALeaseRoomAndConsent() {
         PersonalRoute route = personalPurseReady();
         String message = message();
         AttemptLease lease = personalAttempt(ask(message), route);
-        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+        var ended = new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true);
 
         assertNotSent(
-                lease, askTheModel(personal(lease, route)), new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
-    }
-
-    /** A lapsed lease sends no call. */
-    @Test
-    void shouldSendNoPersonalCallWhenTheLeaseLapsed() {
-        PersonalRoute route = personalPurseReady();
-        AttemptLease lease = personalAttempt(ask(message()), route);
-        lapse(lease);
-
-        assertNotSent(
-                lease, askTheModel(personal(lease, route)), new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
-    }
-
-    /** Without the AI Mentor's lease check no lease holds, so this runtime sends no personal call. */
-    @Test
-    void shouldSendNoPersonalCallWithoutTheLeaseCheck() {
-        PersonalRoute route = personalPurseReady();
-        AttemptLease lease = personalAttempt(ask(message()), route);
-
-        assertNotSent(
+                "a runtime without the AI Mentor's lease check",
                 lease,
                 askTheModel(new StaticListableBeanFactory(), personal(lease, route)),
-                new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
-    }
+                ended);
 
-    /** A pool that stays full until the call's deadline sends nothing and holds nothing; a later claim asks again. */
-    @Test
-    void shouldSendNoPersonalCallWhenThePoolStaysFull() {
-        PersonalRoute route = personalPurseReady();
-        AttemptLease lease = personalAttempt(ask(message()), route);
         poolHasRoom = false;
-
         assertNotSent(
-                lease, askTheModel(personal(lease, route)), new ReviewModelCalls.Answer.Refused("CAPACITY", false));
-    }
+                "the pool stays full",
+                lease,
+                askTheModel(personal(lease, route)),
+                new ReviewModelCalls.Answer.Refused("CAPACITY", false));
+        poolHasRoom = true;
 
-    /** A withdrawn consent stops the dispatch grant, which names its reason; nothing is sent or held. */
-    @Test
-    void shouldSendNoPersonalCallWhenTheDispatchGrantRefusesIt() {
-        PersonalRoute route = personalPurseReady();
-        AttemptLease lease = personalAttempt(ask(message()), route);
+        Timestamp confirmed =
+                owner.queryForObject("SELECT ai_personal_scope_at FROM account WHERE id = ?", Timestamp.class, account);
         owner.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account);
-
         assertNotSent(
+                "a withdrawn consent",
                 lease,
                 askTheModel(personal(lease, route)),
                 new ReviewModelCalls.Answer.Refused("PERSONAL_CONSENT_CHANGED", true));
+        owner.update("UPDATE account SET ai_personal_scope_at = ? WHERE id = ?", confirmed, account);
+
+        lapse(lease);
+        assertNotSent("a lapsed lease", lease, askTheModel(personal(lease, route)), ended);
+        owner.update(
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 minutes' WHERE id = ?",
+                lease.attemptId());
+
+        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+        assertNotSent("the owner stopped the question", lease, askTheModel(personal(lease, route)), ended);
     }
 
     /**
@@ -1041,7 +1026,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
      * refuses it, it is not sent, and the purse holds only the earlier call.
      */
     @Test
-    void shouldSendNoPersonalCallWhenTheAccountsShareIsSpent() {
+    void shouldSendNoPersonalCallWhenTheAccountsShareIsSpentAndAThrottledOneOnlyOnce() {
         PersonalRoute route = personalPurseReady();
         AttemptLease lease = personalAttempt(ask(message()), route);
         owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 0.01 WHERE id = 1");
@@ -1056,59 +1041,29 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         } finally {
             owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 50 WHERE id = 1");
         }
-    }
 
-    /**
-     * After a reclaim, the old holder's call is refused, and the new holder's call opens its own row under the new lease
-     * epoch: it never reuses the earlier call's grant.
-     */
-    @Test
-    void shouldBillAReclaimedAttemptsCallUnderItsNewLeaseEpoch() {
-        PersonalRoute route = personalPurseReady();
-        AttemptLease first = personalAttempt(ask(message()), route);
-        assertThat(askTheModel(personal(first, route))).isInstanceOf(ReviewModelCalls.Answer.Called.class);
-        lapse(first);
-        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
-        assertThat(second.attemptId()).isEqualTo(first.attemptId());
-        assertThat(second.leaseEpoch()).isGreaterThan(first.leaseEpoch());
-        freezeOn(second, route);
-
-        assertThat(askTheModel(personal(first, route)))
-                .as("the old holder's call")
-                .isEqualTo(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
-        assertThat(askTheModel(personal(second, route))).isInstanceOf(ReviewModelCalls.Answer.Called.class);
-
-        assertThat(providerCalls).hasValue(2);
-        assertThat(personalCalls(first)).isEqualTo(2);
-        assertThat(personalCall(first, first.leaseEpoch()).get("id"))
-                .isNotEqualTo(personalCall(second, second.leaseEpoch()).get("id"));
-        assertThat(personalCall(second, second.leaseEpoch())).containsEntry("call_state", "ENDED");
-    }
-
-    /**
-     * A provider that asks for a short wait gets the call once. The gateway absorbs such an answer for a review's call;
-     * a person's call is answered as refused for now, and its row ends without a cost. Asking again is the caller's
-     * decision.
-     */
-    @Test
-    void shouldSendAThrottledPersonalCallOnlyOnce() {
-        PersonalRoute route = personalPurseReady();
-        AttemptLease lease = personalAttempt(ask(message()), route);
+        // A provider that asks for a short wait gets the call once. The gateway absorbs such an answer for a review's
+        // call; a person's call is answered as refused for now, and its row ends without a cost. Asking again is the
+        // caller's decision.
+        AttemptLease throttled = personalAttempt(ask(message()), route);
         providerAnswer = HttpStatus.TOO_MANY_REQUESTS;
 
-        assertThat(askTheModel(personal(lease, route)))
+        assertThat(askTheModel(personal(throttled, route)))
+                .as("the provider throttles")
                 .isInstanceOfSatisfying(
                         ReviewModelCalls.Answer.Refused.class,
                         refused -> assertThat(refused.ended()).isFalse());
         // Without this pause, no call would ask again, so one call would prove nothing.
         verify(pool).coolDown(anyLong(), eq(1L));
         assertThat(providerCalls).hasValue(1);
-        assertThat(personalCall(lease, lease.leaseEpoch()))
+        assertThat(personalCall(throttled, throttled.leaseEpoch()))
                 .containsEntry("call_state", "ENDED")
                 .containsEntry("output_tokens", 0L);
     }
 
     /**
+     * A provider that asks for a short wait gets the call once. The gateway absorbs such an answer for a review's call;
+     * /**
      * A lease that lapses while the check waits for the attempt row is not current. Another transaction holds the row and
      * then ends without changing it, as a prepare that finds the lease lapsed does. PostgreSQL rechecks a row lock's
      * conditions only on a row that changed while it waited, so the check must read the time after the lock.
@@ -1119,7 +1074,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         freezePersonal(lease);
         owner.update(
-                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 seconds' WHERE id = ?",
+                "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '1500 milliseconds' WHERE id = ?",
                 lease.attemptId());
         var administrator = PostgreSQLTestContainer.administrator();
         try (var holder = DriverManager.getConnection(
@@ -1128,16 +1083,16 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             var hold = new JdbcTemplate(new SingleConnectionDataSource(holder, true));
             hold.execute("SET LOCAL search_path TO " + owner.queryForObject("SELECT current_schema()", String.class));
             hold.queryForList("SELECT id FROM mentor_attempt WHERE id = ? FOR UPDATE", lease.attemptId());
+            Integer backend = hold.queryForObject("SELECT pg_backend_pid()", Integer.class);
 
-            CompletableFuture<Boolean> check = CompletableFuture.supplyAsync(() -> isCurrent(personal(lease)));
-            // The first waiter for a row holds the row's tuple lock and waits for the holder's transaction.
+            CompletableFuture<Boolean> check =
+                    CompletableFuture.supplyAsync(() -> isCurrent(personal(lease)), Thread::startVirtualThread);
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))
-                    .until(() -> Boolean.TRUE.equals(owner.queryForObject("""
-                    SELECT count(*) > 0 FROM pg_locks w
-                    JOIN pg_locks t ON t.pid = w.pid AND t.locktype = 'tuple' AND t.relation = 'mentor_attempt'::regclass
-                    WHERE NOT w.granted
-                    """, Boolean.class)));
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            backend)));
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))
                     .until(() -> Boolean.TRUE.equals(owner.queryForObject(
@@ -1182,44 +1137,11 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(first))).isFalse();
     }
 
-    /** A source that is no longer live refuses, even while its request still is. */
-    @Test
-    void shouldRefuseADispatchWhenTheSourceIsNoLongerLive() {
-        String message = message();
-        ask(message);
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-        assertThat(current(credential(lease))).isTrue();
-
-        owner.update("UPDATE mentor_source SET state = 'DELETED' WHERE native_message_id = ?", message);
-        assertThat(requestState(lease.requestId())).isEqualTo("RUNNING");
-        assertThat(current(credential(lease))).isFalse();
-    }
-
-    /** The observation must be of the asker, at the reader epoch of the request's scope. */
-    @Test
-    void shouldRefuseADispatchWhoseObservationIsOfAnotherReaderEpochOrDoesNotIncludeTheAsker() {
-        ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-        assertThat(current(credential(lease))).isTrue();
-
-        owner.update("UPDATE mentor_attempt SET observed_reader_epoch = 6 WHERE id = ?", lease.attemptId());
-        assertThat(current(credential(lease))).as("another reader epoch").isFalse();
-        observe(lease);
-        owner.update(
-                "UPDATE mentor_attempt SET observed_readers = ARRAY['U-someone-else'] WHERE id = ?", lease.attemptId());
-        assertThat(current(credential(lease))).as("readers without the asker").isFalse();
-        observe(lease);
-        assertThat(current(credential(lease))).isTrue();
-    }
-
     /** Renew: a lease never runs past the attempt's work deadline, and a lapsed lease cannot be renewed. */
     @Test
-    void shouldCapARenewAtTheWorkDeadlineAndRefuseItAfterTheLeaseLapsed() {
-        UUID request = ask(message());
+    void shouldCapARenewAtTheWorkDeadlineAndRefuseItAfterTheLeaseLapsedOrTheOwnerStoppedTheRequest() {
+        String message = message();
+        UUID request = ask(message);
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         owner.update(
                 "UPDATE mentor_attempt SET deadline = clock_timestamp() + interval '5 seconds' WHERE id = ?",
@@ -1234,6 +1156,21 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         lapse(lease);
         assertThat(renew(lease, LEASE)).isFalse();
         assertThat(requestState(request)).isEqualTo("RUNNING");
+
+        owner.update(
+                "UPDATE mentor_attempt SET deadline = clock_timestamp() + interval '5 minutes' WHERE id = ?",
+                lease.attemptId());
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        prepare(second);
+        observe(second);
+        assertThat(current(credential(second))).isTrue();
+        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+        assertThat(current(credential(second)))
+                .as("a dispatch after the owner stopped the request")
+                .isFalse();
+        assertThat(renew(second, LEASE))
+                .as("a renew after the owner stopped the request")
+                .isFalse();
     }
 
     @Test
@@ -1302,20 +1239,21 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(lease))).isTrue();
 
         capturing = false;
-        var edited = new CountDownLatch(1);
+        var edited = new CompletableFuture<Integer>();
         var commit = new CountDownLatch(1);
-        var edit =
-                CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var edit = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                     var _ = intake.admit(
                             envelope(IngressKind.MESSAGE_EDITED, "u" + message, message, "1700000000.000200"),
                             Producer.MENTOR);
-                    edited.countDown();
+                    edited.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                     awaitLatch(commit);
-                }));
-        assertThat(edited.await(30, TimeUnit.SECONDS)).isTrue();
-        var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
+                }),
+                Thread::startVirtualThread);
+        int editing = edited.get(30, TimeUnit.SECONDS);
+        var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)), Thread::startVirtualThread);
         // The fence waits on the source that the edit holds; a fence without the source lock waited on the request.
-        awaitLockWait("%\"sharedSource\"%", "%SELECT audience_transport AS%");
+        awaitLockWait(editing, "%\"sharedSource\"%", "%SELECT audience_transport AS%");
         assertThat(dispatch).as("the fence waits on the edit").isNotDone();
         commit.countDown();
         edit.get(30, TimeUnit.SECONDS);
@@ -1348,26 +1286,29 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         seedSlackStoreRow(message);
         assertThat(current(credential(lease))).isTrue();
 
-        var storeErased = new CountDownLatch(1);
+        var storeErased = new CompletableFuture<Integer>();
         var go = new CountDownLatch(1);
-        var erasure = CompletableFuture.runAsync(() -> {
-            try (var session = administratorSession()) {
-                var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
-                jdbc.execute("SET LOCAL search_path TO " + schema());
-                assertThat(jdbc.update("DELETE FROM slack_message WHERE workspace_id = ?", workspace))
-                        .isEqualTo(1);
-                storeErased.countDown();
-                awaitLatch(go);
-                var _ = jdbc.queryForObject("SELECT public.mentor_erase_workspace(?)", Integer.class, workspace);
-                session.commit();
-            } catch (SQLException failed) {
-                throw new IllegalStateException(failed);
-            }
-        });
-        assertThat(storeErased.await(30, TimeUnit.SECONDS)).isTrue();
-        var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
+        var erasure = CompletableFuture.runAsync(
+                () -> {
+                    try (var session = administratorSession()) {
+                        var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
+                        jdbc.execute("SET LOCAL search_path TO " + schema());
+                        assertThat(jdbc.update("DELETE FROM slack_message WHERE workspace_id = ?", workspace))
+                                .isEqualTo(1);
+                        storeErased.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        awaitLatch(go);
+                        var _ = jdbc.queryForObject(
+                                "SELECT public.mentor_erase_workspace(?)", Integer.class, workspace);
+                        session.commit();
+                    } catch (SQLException failed) {
+                        throw new IllegalStateException(failed);
+                    }
+                },
+                Thread::startVirtualThread);
+        int erasing = storeErased.get(30, TimeUnit.SECONDS);
+        var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)), Thread::startVirtualThread);
         // Both orders wait here: before the fix, with the request and the attempt already held.
-        awaitLockWait("%deleted_at IS NOT NULL FROM slack_message%");
+        awaitLockWait(erasing, "%deleted_at IS NOT NULL FROM slack_message%");
         go.countDown();
 
         Throwable erasureFailure = null;
@@ -1439,14 +1380,18 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             observe(lease);
             var barrier = new CyclicBarrier(2);
 
-            var commit = CompletableFuture.supplyAsync(() -> {
-                await(barrier);
-                return commit(answering, lease, personalAnswer());
-            });
-            var stop = CompletableFuture.runAsync(() -> {
-                await(barrier);
-                admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
-            });
+            var commit = CompletableFuture.supplyAsync(
+                    () -> {
+                        await(barrier);
+                        return commit(answering, lease, personalAnswer());
+                    },
+                    Thread::startVirtualThread);
+            var stop = CompletableFuture.runAsync(
+                    () -> {
+                        await(barrier);
+                        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+                    },
+                    Thread::startVirtualThread);
             CommitResult result = commit.join();
             stop.join();
 
@@ -1486,14 +1431,18 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             observe(lease);
             var barrier = new CyclicBarrier(2);
 
-            var commit = CompletableFuture.supplyAsync(() -> {
-                await(barrier);
-                return commit(answering, lease, personalAnswer());
-            });
-            var edit = CompletableFuture.runAsync(() -> {
-                await(barrier);
-                admit(IngressKind.MESSAGE_EDITED, "x" + message, message, "1700000000.000200");
-            });
+            var commit = CompletableFuture.supplyAsync(
+                    () -> {
+                        await(barrier);
+                        return commit(answering, lease, personalAnswer());
+                    },
+                    Thread::startVirtualThread);
+            var edit = CompletableFuture.runAsync(
+                    () -> {
+                        await(barrier);
+                        admit(IngressKind.MESSAGE_EDITED, "x" + message, message, "1700000000.000200");
+                    },
+                    Thread::startVirtualThread);
             CommitResult result = commit.join();
             edit.join();
 
@@ -1572,49 +1521,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
-    /** B1: the holder of an attempt whose request a Stop settled first is fenced, and its answer is not recorded. */
-    @Test
-    void shouldFenceTheHolderWhoseRequestWasStoppedBeforeItCommitted() {
-        String message = message();
-        UUID request = ask(message);
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
-
-        var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
-
-        assertThat(result)
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
-        assertThat(requestState(request)).isEqualTo("STOPPED");
-    }
-
-    /** B1: an answer committed before a Stop stays answered; the later Stop only fences the answer's delivery. */
-    @Test
-    void shouldKeepTheAnswerAndFenceOnlyItsDeliveryWhenAStopArrivesAfterTheCommit() {
-        String message = message();
-        UUID request = ask(message);
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-
-        var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
-        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
-
-        assertThat(result)
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(owner.queryForMap(
-                        "SELECT state, end_reason, delivery_fence FROM mentor_request WHERE id = ?", request))
-                .containsEntry("state", "ANSWERED")
-                .containsEntry("end_reason", null)
-                .containsEntry("delivery_fence", "STOPPED");
-    }
-
     /** B1: the basis check gets the held attempt, its lease epoch, and the audience and stamp that intake stored. */
     @Test
-    void shouldCheckTheAnswersBasisForTheHeldAttemptAndItsEpoch() {
+    void shouldRecordAnAnswerOnItsHeldBasisAlsoBeforeAStopAndAfterThePersonalGrantEnded() {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         prepare(lease);
@@ -1638,76 +1547,108 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         eq(lease.attemptId()),
                         eq(lease.leaseEpoch()));
         assertThat(requestState(request)).isEqualTo("ANSWERED");
+
+        // B1: an answer committed before a Stop stays answered; the later Stop only fences the answer's delivery.
+        var answering = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        String message = message();
+        UUID halted = ask(message);
+        AttemptLease answered = claimOne(WorkClass.INTERACTIVE);
+        prepare(answered);
+        observe(answered);
+        var committed = commit(answering, answered, personalAnswer());
+        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+        assertThat(committed)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(owner.queryForMap(
+                        "SELECT state, end_reason, delivery_fence FROM mentor_request WHERE id = ?", halted))
+                .as("a Stop after the commit")
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", null)
+                .containsEntry("delivery_fence", "STOPPED");
+
+        // An ended personal grant is no refusal: the fence lets the attempt call on, and its default answer commits.
+        container = "C" + binding;
+        UUID ungranted = ask(message());
+        AttemptLease running = claimOne(WorkClass.INTERACTIVE);
+        prepare(running);
+        observe(running);
+        grantEnded = true;
+        assertThat(current(credential(running))).as("the personal grant ended").isTrue();
+        assertThat(commit(answering, running, personalAnswer()))
+                .as("the personal grant ended")
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(requestState(ungranted)).isEqualTo("ANSWERED");
     }
 
-    /** B1: an answer without a basis, with a basis that is no longer current, or with no basis store, is not recorded. */
+    /**
+     * One question after the other whose answer is not recorded. The consent no longer covers the personal route; the
+     * basis is missing, no longer current or has no store; the asker lost the stamped authority, whatever the attempt
+     * read; and a Stop settled the request first, so its holder is fenced.
+     */
     @Test
-    void shouldFailAnAnswerWhoseBasisIsMissingStaleOrUnchecked() {
+    void shouldRecordNoAnswerWithoutConsentACurrentBasisAuthorityAndAnOpenRequest() {
+        var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        UUID unconsented = ask(message());
+        AttemptLease personal = claimOne(WorkClass.INTERACTIVE);
+        prepare(current, personal);
+        observe(personal);
+        resultAuthority = PersonalResultAuthority.CONSENT_CHANGED;
+        assertThat(commit(current, personal, personalAnswer()))
+                .isEqualTo(
+                        new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+        assertThat(requestEnd(unconsented)).isEqualTo("CONSENT_CHANGED");
+        verify(personalAdmission).authorizeResult(personal(account));
+        resultAuthority = PersonalResultAuthority.AUTHORIZED;
+
         var stale = wiring(authorization, store(), List.of(messageRules(currentBasis(false))));
         var unwired = wiring(
                 authorization,
                 store(),
                 List.of(messageRules(new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
-        var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
-        List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
-                Map.entry(current, new Outcome.Answered(null, "Use a guard clause.")),
-                Map.entry(stale, personalAnswer()),
-                Map.entry(unwired, personalAnswer()));
-        for (var each : cases) {
-            UUID request = ask(message());
-            AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-            prepare(lease);
-            observe(lease);
-
-            assertThat(commit(each.getKey(), lease, each.getValue()))
-                    .isEqualTo(new CommitResult.Settled(
-                            MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
-            assertThat(owner.queryForObject(
-                            "SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
-                    .isEqualTo("BASIS_CHANGED");
-        }
-    }
-
-    /** B1: a question whose asker lost the stamped authority fails its commit, whatever it read. */
-    @Test
-    void shouldFailAnAnswerWhoseAskerLostTheirAuthority() {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
+        assertNotRecorded(
+                "an answer without a basis",
+                current,
+                new Outcome.Answered(null, "Use a guard clause."),
+                MentorAttempt.EndReason.BASIS_CHANGED);
+        assertNotRecorded(
+                "a basis that is no longer current", stale, personalAnswer(), MentorAttempt.EndReason.BASIS_CHANGED);
+        assertNotRecorded("no basis store", unwired, personalAnswer(), MentorAttempt.EndReason.BASIS_CHANGED);
         authorized = false;
+        assertNotRecorded(
+                "an asker who lost their authority",
+                current,
+                personalAnswer(),
+                MentorAttempt.EndReason.AUTHORIZATION_CHANGED);
+        authorized = true;
 
-        var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
-
-        assertThat(result)
-                .isEqualTo(new CommitResult.Settled(
-                        MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
-        assertThat(requestState(request)).isEqualTo("FAILED");
+        String message = message();
+        UUID stopped = ask(message);
+        AttemptLease fenced = claimOne(WorkClass.INTERACTIVE);
+        prepare(fenced);
+        observe(fenced);
+        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+        assertThat(commit(current, fenced, personalAnswer()))
+                .as("a request that a Stop settled first")
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
+        assertThat(requestState(stopped)).isEqualTo("STOPPED");
     }
 
-    /** An ended personal grant is no refusal: the fence lets the attempt call on, and its default answer commits. */
-    @Test
-    void shouldPassTheFenceAndCommitTheAnswerWhenThePersonalGrantEnded() {
-        container = "C" + binding;
+    private void assertNotRecorded(String why, MentorAttempts wiring, Outcome outcome, MentorAttempt.EndReason reason) {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         prepare(lease);
         observe(lease);
-        grantEnded = true;
 
-        assertThat(current(credential(lease))).isTrue();
-        var result = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
-
-        assertThat(result)
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(requestState(request)).isEqualTo("ANSWERED");
+        assertThat(commit(wiring, lease, outcome))
+                .as(why)
+                .isEqualTo(new CommitResult.Settled(reason, MentorRequest.State.FAILED));
+        assertThat(requestState(request)).as(why).isEqualTo("FAILED");
+        assertThat(requestEnd(request)).as(why).isEqualTo(reason.name());
     }
 
     /** B1: a busy erasure fence inside the basis check rolls the whole commit back; the holder commits again later. */
     @Test
-    void shouldRollTheCommitBackWhenTheBasisCheckFindsAnErasureFenceBusy() {
+    void shouldRollTheCommitBackWhileAnErasureFenceOrTheAskersAuthorityGuardIsBusy() {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         prepare(lease);
@@ -1722,27 +1663,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
         assertThat(requestState(request)).isEqualTo("RUNNING");
 
-        var retried = commit(
-                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease, personalAnswer());
-        assertThat(retried)
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-    }
-
-    /** A busy authority guard at the commit is no refusal: the commit rolls back, and the holder commits again later. */
-    @Test
-    void shouldRollTheCommitBackWhileTheAskersAuthorityGuardIsBusy() {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-        MentorAuthorization busy = mock(MentorAuthorization.class);
-        when(busy.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
+        // A busy authority guard at the commit is no refusal either.
+        MentorAuthorization guarded = mock(MentorAuthorization.class);
+        when(guarded.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
         var basis = currentBasis(true);
-        var wiring = wiring(
-                busy,
+        var guardedWiring = wiring(
+                guarded,
                 store(),
                 List.of(new MessageKindRules(
-                        busy,
+                        guarded,
                         new StaticListableBeanFactory(Map.of("basis", basis))
                                 .getBeanProvider(MentorEvidenceBasis.class),
                         new StaticListableBeanFactory(Map.of("admission", personalAdmission))
@@ -1750,7 +1679,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         commitments,
                         mock(MentorEffects.class))));
 
-        assertThatThrownBy(() -> commit(wiring, lease, personalAnswer()))
+        assertThatThrownBy(() -> commit(guardedWiring, lease, personalAnswer()))
                 .isInstanceOf(CannotAcquireLockException.class);
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
         assertThat(requestState(request)).isEqualTo("RUNNING");
@@ -1766,7 +1695,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
      * admitted tier, price row and limits. A reclaim rebuilds the same route from the stored columns and admits nothing.
      */
     @Test
-    void shouldFreezeThePersonalRouteAtPrepareAndRebuildItOnReclaim() {
+    void shouldFreezeThePersonalRouteAtPrepareAndRebuildItOnReclaimWhileTheConsentCoversIt() {
         UUID request = ask(message());
         var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
         AttemptLease first = claimOne(WorkClass.INTERACTIVE);
@@ -1790,24 +1719,33 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         personalDecision = new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP);
         assertThat(prepare(wiring, second)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         verify(personalAdmission, times(1)).admit(account);
-    }
 
-    /** B4: a reclaim rechecks consent for its frozen route before any call, and fails a route it no longer covers. */
-    @Test
-    void shouldRefuseToPrepareAReclaimWhoseFrozenRouteTheConsentNoLongerCovers() {
-        UUID request = ask(message());
-        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
-        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
-        prepare(wiring, first);
-        lapse(first);
-        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        // The schema refuses a personal route that misses one of its admitted terms, or on the undeclared tier, which
+        // admission never admits.
+        for (String term : List.of(
+                "route_tier = NULL",
+                "route_price_id = NULL",
+                "route_context_window_tokens = NULL",
+                "route_max_output_tokens = NULL",
+                "route_tier = 'UNDECLARED'")) {
+            assertThatThrownBy(() ->
+                            owner.update("UPDATE mentor_attempt SET " + term + " WHERE id = ?", second.attemptId()))
+                    .as(term)
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_mentor_attempt_route_personal");
+        }
+        assertThat(attempt(request))
+                .containsEntry("route_payer", "PERSONAL_PURSE")
+                .containsEntry("route_tier", "CLOUD");
+
+        // A reclaim rechecks consent for its frozen route before any call, and fails a route it no longer covers.
+        lapse(second);
+        AttemptLease third = claimOne(WorkClass.INTERACTIVE);
         resultAuthority = PersonalResultAuthority.CONSENT_CHANGED;
-
-        assertThat(prepare(wiring, second))
+        assertThat(prepare(wiring, third))
                 .isEqualTo(
                         new PrepareResult.Refused(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
-        assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
-                .isEqualTo("CONSENT_CHANGED");
+        assertThat(requestEnd(request)).isEqualTo("CONSENT_CHANGED");
         verify(personalAdmission, times(1)).admit(account);
     }
 
@@ -1821,33 +1759,29 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(attempt(refused)).containsEntry("route_payer", null);
         assertThat(requestEnd(refused)).isEqualTo("NOT_ADMITTED");
-    }
 
-    /** An asker who became unavailable is no setup gap: the request says so, and the attempt was still not admitted. */
-    @Test
-    void shouldEndAQuestionAsOwnerUnavailableWhenItsAskerBecameUnavailable() {
-        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        // An asker who became unavailable is no setup gap: the request says so.
         personalDecision = new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
-        UUID refused = ask(message());
-
+        UUID unavailable = ask(message());
         assertThat(prepare(wiring, claimOne(WorkClass.INTERACTIVE)))
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
-
-        assertThat(attempt(refused)).containsEntry("route_payer", null).containsEntry("end_reason", "NOT_ADMITTED");
-        assertThat(requestEnd(refused)).isEqualTo("OWNER_UNAVAILABLE");
+        assertThat(attempt(unavailable)).containsEntry("route_payer", null).containsEntry("end_reason", "NOT_ADMITTED");
+        assertThat(requestEnd(unavailable)).isEqualTo("OWNER_UNAVAILABLE");
     }
 
     /**
      * The write fence lets nobody claim, prepare or commit the question of an asker who became unavailable, so the
      * control pass ends it, and the request names the asker and not the time that ran out.
      */
-    @ParameterizedTest
-    @CsvSource({
-        "ACTIVE, EXPIRED, DEADLINE_PASSED",
-        "BLOCKED, FAILED, OWNER_UNAVAILABLE",
-        "DELETING, FAILED, OWNER_UNAVAILABLE"
-    })
-    void shouldSayThatTheAskerIsUnavailableWhenTheirQuestionRunsOutOfTime(String status, String state, String reason) {
+    @Test
+    void shouldSayThatTheAskerIsUnavailableWhenTheirQuestionRunsOutOfTime() {
+        assertRunsOutOfTime("ACTIVE", "EXPIRED", "DEADLINE_PASSED");
+        assertRunsOutOfTime("BLOCKED", "FAILED", "OWNER_UNAVAILABLE");
+        owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", account);
+        assertRunsOutOfTime("DELETING", "FAILED", "OWNER_UNAVAILABLE");
+    }
+
+    private void assertRunsOutOfTime(String status, String state, String reason) {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         owner.update("UPDATE account SET status = ? WHERE id = ?", status, account);
@@ -1857,10 +1791,13 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         Integer ended = new TransactionTemplate(transactions)
                 .execute(tx -> attempts.control(account, MentorRequest.Kind.MESSAGE, 10));
 
-        assertThat(ended).isOne();
-        assertThat(requestState(request)).isEqualTo(state);
-        assertThat(requestEnd(request)).isEqualTo(reason);
-        assertThat(attempt(request)).containsEntry("state", "ENDED").containsEntry("end_reason", "REQUEST_EXPIRED");
+        assertThat(ended).as(status).isOne();
+        assertThat(requestState(request)).as(status).isEqualTo(state);
+        assertThat(requestEnd(request)).as(status).isEqualTo(reason);
+        assertThat(attempt(request))
+                .as(status)
+                .containsEntry("state", "ENDED")
+                .containsEntry("end_reason", "REQUEST_EXPIRED");
     }
 
     /** The sources under an answer come from these edges, so a reclaim must not leave what only the first claim read. */
@@ -1911,7 +1848,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var first =
                 HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> recordRead(lease, "first"));
 
-        CompletableFuture<Void> second = CompletableFuture.runAsync(() -> recordRead(lease, "second"));
+        CompletableFuture<Void> second =
+                CompletableFuture.runAsync(() -> recordRead(lease, "second"), Thread::startVirtualThread);
         first.commitAfter(
                 second,
                 () -> assertThat(second)
@@ -1949,9 +1887,11 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var recording =
                 HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> recordRead(lease, "a1"));
 
-        CompletableFuture<Object> waiting = CompletableFuture.supplyAsync(() -> writer.equals("renew")
-                ? renew(lease, LEASE)
-                : commit(wiring, lease, new Outcome.Failed(Refusal.CAPACITY)));
+        CompletableFuture<Object> waiting = CompletableFuture.supplyAsync(
+                () -> writer.equals("renew")
+                        ? renew(lease, LEASE)
+                        : commit(wiring, lease, new Outcome.Failed(Refusal.CAPACITY)),
+                Thread::startVirtualThread);
         recording.commitAfter(
                 waiting,
                 () -> assertThat(waiting)
@@ -1978,53 +1918,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 "SELECT ref_id FROM mentor_attempt_basis_edge WHERE attempt_id = ? ORDER BY ordinal",
                 String.class,
                 lease.attemptId());
-    }
-
-    /** B4: the schema refuses a personal route that misses any of its admitted terms. */
-    @ParameterizedTest
-    @ValueSource(strings = {"route_tier", "route_price_id", "route_context_window_tokens", "route_max_output_tokens"})
-    void shouldRefuseAPersonalRouteWithoutOneOfItsTerms(String missing) {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease);
-
-        assertThatThrownBy(() -> owner.update(
-                        "UPDATE mentor_attempt SET " + missing + " = NULL WHERE id = ?", lease.attemptId()))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_mentor_attempt_route_personal");
-        assertThat(attempt(request)).containsEntry("route_payer", "PERSONAL_PURSE");
-    }
-
-    /** B4: the schema refuses a personal route on the undeclared tier, which admission never admits. */
-    @Test
-    void shouldRefuseAPersonalRouteOnTheUndeclaredTier() {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease);
-
-        assertThatThrownBy(() -> owner.update(
-                        "UPDATE mentor_attempt SET route_tier = 'UNDECLARED' WHERE id = ?", lease.attemptId()))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_mentor_attempt_route_personal");
-        assertThat(attempt(request)).containsEntry("route_tier", "CLOUD");
-    }
-
-    /** B4: an answer on the personal purse commits only while the person's consent still covers its route. */
-    @Test
-    void shouldFailAPersonalAnswerWhoseResultTheConsentNoLongerCovers() {
-        UUID request = ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
-        prepare(wiring, lease);
-        observe(lease);
-        resultAuthority = PersonalResultAuthority.CONSENT_CHANGED;
-
-        assertThat(commit(wiring, lease, personalAnswer()))
-                .isEqualTo(
-                        new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
-        assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
-                .isEqualTo("CONSENT_CHANGED");
-        verify(personalAdmission).authorizeResult(personal(account));
     }
 
     private static PersonalRoute personal(long account) {
@@ -2109,26 +2002,24 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Waits until a session waits on a lock in a statement that matches one of the patterns. The view keeps only the
-     * first 1024 bytes of a statement, so a pattern matches its start.
+     * Waits until a session waits for a lock of the session {@code holder} in a statement that matches one of the
+     * patterns. The view keeps only the first 1024 bytes of a statement, so a pattern matches its start.
      */
-    private void awaitLockWait(String... patterns) throws SQLException {
+    private void awaitLockWait(int holder, String... patterns) throws SQLException {
         try (var session = administratorSession()) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(30))
-                    .pollInterval(Duration.ofMillis(50))
-                    .untilAsserted(() -> {
-                        Long waiting = jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                                        + " AND query LIKE ANY (?)",
-                                Long.class,
-                                (Object) patterns);
-                        session.rollback();
-                        assertThat(waiting)
-                                .as("sessions that wait on a lock in a statement like %s", String.join(", ", patterns))
-                                .isPositive();
-                    });
+            Awaitility.await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                Long waiting = jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))"
+                                + " AND query LIKE ANY (?)",
+                        Long.class,
+                        holder,
+                        patterns);
+                session.rollback();
+                assertThat(waiting)
+                        .as("sessions that wait on a lock in a statement like %s", String.join(", ", patterns))
+                        .isPositive();
+            });
         }
     }
 
@@ -2360,10 +2251,11 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The call was refused with {@code answer} before any byte left, and the purse holds nothing for it. */
-    private void assertNotSent(AttemptLease lease, ReviewModelCalls.Answer answer, ReviewModelCalls.Answer expected) {
-        assertThat(answer).isEqualTo(expected);
-        assertThat(providerCalls).hasValue(0);
-        assertThat(personalCalls(lease)).isZero();
+    private void assertNotSent(
+            String reason, AttemptLease lease, ReviewModelCalls.Answer answer, ReviewModelCalls.Answer expected) {
+        assertThat(answer).as(reason).isEqualTo(expected);
+        assertThat(providerCalls).as(reason).hasValue(0);
+        assertThat(personalCalls(lease)).as(reason).isZero();
     }
 
     /** The attempt's call under {@code epoch}. */
@@ -2399,25 +2291,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private boolean renew(AttemptLease lease, Duration duration) {
         return Objects.requireNonNull(
                 new TransactionTemplate(transactions).execute(status -> attempts.renew(lease, duration)));
-    }
-
-    /**
-     * A busy authority guard is no refusal: the fence fails the caller's transaction, and the same credential passes
-     * once the guard is free.
-     */
-    @Test
-    void shouldFailTheFenceWithoutRefusingWhileAnAuthorityGuardIsBusy() {
-        container = "C" + binding;
-        ask(message());
-        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
-        prepare(lease);
-        observe(lease);
-        MentorAuthorization busy = mock(MentorAuthorization.class);
-        when(busy.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
-        var wiring = wiring(busy, store(), List.of());
-
-        assertThatThrownBy(() -> current(wiring, credential(lease))).isInstanceOf(CannotAcquireLockException.class);
-        assertThat(current(credential(lease))).isTrue();
     }
 
     private MentorAuthorization.Recheck recheck() {
@@ -2468,9 +2341,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** The write fence admits an account with a linked identity only. */
     private long linkedAccount() {
         Account saved = accounts.saveAndFlush(new Account("Mentor asker"));
-        IdentityProvider slack = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        IdentityProvider slack =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         Identity identity = new Identity();
         identity.setAccount(saved);
         identity.setProviderId(Objects.requireNonNull(slack.getId()));

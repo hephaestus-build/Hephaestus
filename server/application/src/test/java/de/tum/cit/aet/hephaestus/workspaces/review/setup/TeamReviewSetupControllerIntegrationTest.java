@@ -497,7 +497,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                 () -> held[0] = teamSetups.offer(workspace(course), team, List.of(practice), UUID.randomUUID()));
 
         var deletion = CompletableFuture.runAsync(
-                () -> deletePractice(practice).expectStatus().isNoContent().expectBody(Void.class));
+                () -> deletePractice(practice).expectStatus().isNoContent().expectBody(Void.class),
+                Thread::startVirtualThread);
         holder.commitAfter(deletion, () -> assertThat(deletion).isNotDone());
         deletion.get(25, TimeUnit.SECONDS);
 
@@ -539,7 +540,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> held[0] = teamSetups.offer(workspace(course), team, List.of(next, practice), UUID.randomUUID()));
 
-        var later = CompletableFuture.supplyAsync(() -> offered(team, List.of(practice, next), UUID.randomUUID()));
+        var later = CompletableFuture.supplyAsync(
+                () -> offered(team, List.of(practice, next), UUID.randomUUID()), Thread::startVirtualThread);
         holder.commitAfter(later);
         var second = later.get(25, TimeUnit.SECONDS);
 
@@ -555,10 +557,12 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         var holder = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team));
 
-        var waiting = CompletableFuture.runAsync(() -> offer(team, List.of(practice), UUID.randomUUID())
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class));
+        var waiting = CompletableFuture.runAsync(
+                () -> offer(team, List.of(practice), UUID.randomUUID())
+                        .expectStatus()
+                        .isNotFound()
+                        .expectBody(Void.class),
+                Thread::startVirtualThread);
         holder.commitAfter(waiting);
         waiting.get(25, TimeUnit.SECONDS);
 

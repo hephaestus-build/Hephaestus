@@ -29,20 +29,11 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - shard: review
-          - shard: "1"
-          - shard: "2"
-          - shard: "3"
-          - shard: "4"
-          - shard: "5"
-          - shard: "6"
-          - shard: "7"
-          - shard: "8"
+          - shard: whole
     permissions:
       contents: read
       actions: read
     env:
-      HEPHAESTUS_INTEGRATION_SHARD: ${{ matrix.shard }}
       HISTORY_ARTIFACT: ci-profile-history-gradle-jfr-${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,8 +92,7 @@ jobs:
           mkdir -p ci-metrics
           /usr/bin/time -v -o ci-metrics/server-integration-resource.txt \
             vp run test:server:integration \
-            -PprofileTests=true \
-            --profile --no-daemon \
+            --tests '*' --continue --profile --no-daemon \
             2>&1 | tee ci-metrics/server-integration.log
 
       - name: Validate profile artifacts

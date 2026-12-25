@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
@@ -43,13 +42,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 
 /** Who gets an email when a provider refuses a workspace's token, from the refusal to the relay. */
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ConnectionProblemService recorder;
@@ -136,7 +131,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         subscriptions.unsubscribe(token);
 
         recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, workspace.getId());
         refuse();
 
         assertThat(emailsTo(admin)).hasSize(3);
@@ -156,7 +151,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         lifecycle.disconnectForErasure(
                 connections.findById(connection.getId()).orElseThrow(),
                 new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", null, "erase-now", null));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, workspace.getId());
 
         var content = new ByteArrayOutputStream();
         assertThat(emailsTo(owner)).hasSize(1);
@@ -188,18 +183,18 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private void reportUnconfirmedWebhook(boolean refused) {
         recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace.getId(), Set.of(), refused);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, workspace.getId());
     }
 
     private void endUnconfirmedWebhook() {
         recorder.observeWebhooks(
                 connection.fencingToken(), workspace.getId(), ConnectionProblemType.WEBHOOK_UNAVAILABLE, true);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, workspace.getId());
     }
 
     private void refuse() {
         recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, workspace.getId());
     }
 
     private long member(WorkspaceRole role) {

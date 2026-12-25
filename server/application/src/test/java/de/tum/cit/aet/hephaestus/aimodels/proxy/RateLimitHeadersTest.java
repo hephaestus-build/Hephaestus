@@ -80,6 +80,21 @@ class RateLimitHeadersTest extends BaseUnitTest {
         assertThat(RateLimitHeaders.reached(answer, NOW)).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "x-ratelimit-remaining-requests, x-ratelimit-reset-requests, requests",
+        "x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens, tokens",
+        "anthropic-ratelimit-requests-remaining, anthropic-ratelimit-requests-reset, requests",
+        "anthropic-ratelimit-tokens-remaining, anthropic-ratelimit-tokens-reset, tokens",
+        "anthropic-ratelimit-input-tokens-remaining, anthropic-ratelimit-input-tokens-reset, input_tokens",
+        "anthropic-ratelimit-output-tokens-remaining, anthropic-ratelimit-output-tokens-reset, output_tokens"
+    })
+    void shouldReadEachBucketThatAProviderNames(String remaining, String reset, String bucket) {
+        var answer = headers(remaining, "0", reset, "2026-11-06T12:01:00Z");
+
+        assertThat(reached(answer)).isEqualTo(new RateLimitHeaders.Reached(bucket, Duration.ofSeconds(1)));
+    }
+
     @Test
     void shouldSayNothingWithoutHeaders() {
         assertThat(RateLimitHeaders.reached(new HttpHeaders(), NOW)).isNull();

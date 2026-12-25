@@ -6,17 +6,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,6 +56,9 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The store of the decisions, and the account. */
     private PersonDataService personData;
 
     @Autowired
@@ -69,6 +76,7 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        personData = TestErasure.of(beans).only("team_decision", "account").build();
         databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
         course = scenario.workspace();
@@ -162,7 +170,11 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
         UUID id = first("key:a");
         var before = row(id);
 
-        personData.eraseForAccount(author);
+        var erasure = TestErasure.of(beans)
+                .only("team_decision", "account")
+                .firstLook(Duration.ZERO)
+                .build();
+        ErasureFixtures.eraseAccount(erasure, author);
 
         var after = row(id);
         assertThat(after.get("decided_by")).isNull();
@@ -264,9 +276,10 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
         var recording = HeldTransaction.holdIn(
                 transactions, jdbc, () -> insert(id, id, null, version, practice, "key:a", author));
 
-        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(author));
+        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(author), Thread::startVirtualThread);
         recording.commitAfter(erasure);
         erasure.join();
+        ErasureFixtures.goOnPastOpenWrites(personData, author);
 
         assertThat(count(id)).isOne();
         assertThat(row(id).get("decided_by")).isNull();

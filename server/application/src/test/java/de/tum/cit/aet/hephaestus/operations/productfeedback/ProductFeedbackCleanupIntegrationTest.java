@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,9 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotific
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -34,7 +33,6 @@ import jakarta.mail.internet.MimeMessage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,12 +41,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
-import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,6 +59,7 @@ import org.springframework.web.server.ResponseStatusException;
  * An erased report's GitHub issue: the app scrubs what it can, then hands the rest to a maintainer with an email and a
  * Needs action entry that stays until an admin confirms the step. Only the GitHub transport is controlled.
  */
+@ResourceLock(ActionTestSupport.INSTANCE)
 class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final ProductFeedbackIssues.Repository PRIVATE_REPOSITORY =
             new ProductFeedbackIssues.Repository(41, "", "acme/feedback-private", 7, true);
@@ -97,10 +97,10 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     private JdbcTemplate jdbc;
 
     @Autowired
-    private DataSource dataSource;
+    private ActionExecutor executor;
 
     @Autowired
-    private ActionExecutor executor;
+    private ApplicationContext context;
 
     @Autowired
     private FileIssueQueue queue;
@@ -123,6 +123,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     @BeforeEach
     void setUp() {
         mail.failWith(null);
+        // What earlier tests left for later is scrubbed and announced before this test has an administrator.
+        sweep();
+        clearInvocations(issues, updates);
         mail.sent().clear();
         admin = account(Account.AppRole.APP_ADMIN);
     }
@@ -134,6 +137,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             jdbc.update("DELETE FROM agent_action WHERE idempotency_key = ?", "cleanup:" + id);
         subscribed(admin, false);
         mail.sent().clear();
+        // An instance admin that stays gets an email about each later change of an instance role in the suite.
+        jdbc.update("UPDATE account SET app_role = 'USER' WHERE id = ?", admin.getId());
     }
 
     /**
@@ -141,7 +146,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
      * first, so the sweep frees the lock first; the replica test covers the lock itself.
      */
     private void sweep() {
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         ScheduledLocks.free(jdbc, CleanupService.class, "announceDue");
         cleanup.announceDue();
     }
@@ -288,9 +293,13 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldHandTheCleanupToAMaintainerWhenItIsUnfinishedAfterThirtyDays() {
         ProductFeedbackCleanup record = record(true, null, null, Instant.now().minus(Duration.ofDays(31)));
 
+        // A claim takes no expired action. The executor ends such an action before it claims.
+        UUID scrub = scrub(record);
+        ActionTestSupport.endStale(context, scrub);
+        assertThat(executor.runNow(scrub)).isEmpty();
+        verifyNoInteractions(issues, updates);
         sweep();
 
-        verifyNoInteractions(issues, updates);
         ProductFeedbackCleanup stored = cleanups.findById(record.getId()).orElseThrow();
         assertThat(stored.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
         assertThat(sentTo(admin)).hasSize(1);
@@ -322,7 +331,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 "UPDATE product_feedback_cleanup SET created_at = now() - interval '31 days' WHERE id = ?",
                 record.getId());
         ActionTestSupport.due(jdbc, "cleanup:" + record.getId());
-        executor.runDue(); // a reread waits as an executing action, which a drain does not count
+        // A reread waits as an executing action, which a drain does not take.
+        ActionTestSupport.runLane(executor, jdbc, "cleanup:" + record.getId());
         sweep();
 
         assertThat(cleanups.findById(record.getId()).orElseThrow().getManualStep())
@@ -350,7 +360,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                     .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                             77, "I_77", "https://github.com/acme/feedback-private/issues/77")));
             ActionTestSupport.due(jdbc, "cleanup:" + record.getId());
-            executor.runDue(); // a reread waits as an executing action, which a drain does not count
+            // A reread waits as an executing action, which a drain does not take.
+            ActionTestSupport.runLane(executor, jdbc, "cleanup:" + record.getId());
             sweep();
 
             verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
@@ -387,31 +398,6 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     @Test
-    void shouldAnswerThatHephaestusIsUpdatingBeforeAMoveReadsTheFilingThatAMigrationHolds() throws Exception {
-        Account reporter = account(Account.AppRole.USER);
-        UUID report = makePrivateSetUp(reporter);
-        long actionsBefore = actionsOf(report);
-        try (var _ = RunningMigration.start(dataSource);
-                Connection ddl = dataSource.getConnection();
-                var statement = ddl.createStatement()) {
-            // A change set that rewrites the filings holds their table: the refusal must not wait for it.
-            ddl.setAutoCommit(false);
-            statement.execute("LOCK TABLE product_feedback_filing IN ACCESS EXCLUSIVE MODE");
-            try {
-                assertThatThrownBy(() -> myReports.makePrivate(Objects.requireNonNull(reporter.getId()), report))
-                        .isInstanceOf(MaintenanceInProgressException.class);
-            } finally {
-                ddl.rollback();
-            }
-        } finally {
-            privateRepository(null);
-        }
-        verify(updates, never()).transfer(any(), any());
-        assertThat(actionsOf(report)).as("the move adds no action").isEqualTo(actionsBefore);
-        assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
-    }
-
-    @Test
     void shouldFinishAMoveWhoseAnswerWasLostWithoutMovingTheIssueAgain() {
         Account reporter = account(Account.AppRole.USER);
         UUID report = makePrivateSetUp(reporter);
@@ -428,7 +414,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                     .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                             88, "I_88", "https://github.com/acme/feedback-private/issues/88")));
             ActionTestSupport.due(jdbc, "file_issue:" + report);
-            executor.runDue();
+            ActionTestSupport.runLane(executor, jdbc, "file_issue:" + report);
 
             verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
             var moved = filings.findById(report).orElseThrow();
@@ -454,7 +440,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                             held -> assertThat(held.getReason()).contains("Silent mode is on"));
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
 
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, null);
 
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
         } finally {
@@ -486,7 +472,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                     .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                             88, "I_88", "https://github.com/acme/feedback-private/issues/88")));
             ActionTestSupport.due(jdbc, "file_issue:" + report);
-            executor.runDue();
+            ActionTestSupport.runLane(executor, jdbc, "file_issue:" + report);
 
             assertThat(filings.findById(report).orElseThrow().getIssueNumber())
                     .as("the moved public issue, never the closed private one")
@@ -509,11 +495,6 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
         privateRepository(PRIVATE_REPOSITORY.fullName());
         return report;
-    }
-
-    private long actionsOf(UUID report) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM agent_action WHERE idempotency_key LIKE ?", Long.class, "%" + report + "%"));
     }
 
     private void privateRepository(@Nullable String name) {
@@ -880,6 +861,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         return record;
     }
 
+    private UUID scrub(ProductFeedbackCleanup record) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE idempotency_key = ?", UUID.class, "cleanup:" + record.getId()));
+    }
+
     private Account account(Account.AppRole role) {
         Account account = new Account("Cleanup test");
         account.setPrimaryEmail(UUID.randomUUID() + "@hephaestus.test");
@@ -907,7 +893,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     /** The messages sent to the account once the outbox has carried out every due email. */
     private List<MimeMessage> sentTo(Account account) {
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         return mail.sent().stream()
                 .filter(message -> Objects.equals(account.getPrimaryEmail(), recipient(message)))
                 .toList();

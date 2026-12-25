@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.context;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.UserContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -38,7 +40,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -104,7 +105,6 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private TransactionTemplate transaction;
 
-    private final AtomicLong nativeIds = new AtomicLong(260_000);
     private final Instant yesterday = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
 
     private IdentityProvider provider = new IdentityProvider();
@@ -317,9 +317,10 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void connect(IdentityProviderType type) {
-        provider = type == IdentityProviderType.GITLAB ? ensureGitLabProvider() : ensureGitHubProvider();
-        developer = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "developer", provider));
-        teammate = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "teammate", provider));
+        provider = IdentityProviderFixtures.provider(
+                gitProviderRepository, type, "https://" + Unique.name("provider") + ".example.test");
+        developer = userRepository.save(TestUserFactory.createUser(Unique.id(), "developer", provider));
+        teammate = userRepository.save(TestUserFactory.createUser(Unique.id(), "teammate", provider));
         workspace = createWorkspace("readers-team", "Readers team", "readers-team", AccountType.ORG, developer);
         connectActivitySource(workspace, provider);
     }
@@ -381,7 +382,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
 
     private Repository monitored(String path, Repository.Visibility visibility) {
         Repository repository = new Repository();
-        repository.setNativeId(nativeIds.incrementAndGet());
+        repository.setNativeId(Unique.id());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -410,7 +411,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
 
     private void commented(PullRequest pullRequest) {
         IssueComment comment = new IssueComment();
-        comment.setNativeId(nativeIds.incrementAndGet());
+        comment.setNativeId(Unique.id());
         comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setIssue(pullRequest);
         comment.setAuthor(developer);
@@ -423,7 +424,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
 
     private void commentedInline(PullRequest pullRequest) {
         PullRequestReviewThread thread = new PullRequestReviewThread();
-        thread.setNativeId(nativeIds.incrementAndGet());
+        thread.setNativeId(Unique.id());
         thread.setProviderId(Objects.requireNonNull(provider.getId()));
         thread.setPullRequest(pullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
@@ -431,7 +432,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         thread.setLine(12);
         thread.setCreatedAt(yesterday);
         PullRequestReviewComment comment = new PullRequestReviewComment();
-        comment.setNativeId(nativeIds.incrementAndGet());
+        comment.setNativeId(Unique.id());
         comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setPullRequest(pullRequest);
         comment.setThread(threads.save(thread));
@@ -457,7 +458,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void fill(Issue work, Repository repository, User author, String path) {
-        long nativeId = nativeIds.incrementAndGet();
+        long nativeId = Unique.id();
         work.setNativeId(nativeId);
         work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setRepository(repository);
@@ -472,7 +473,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
 
     private void reviewed(PullRequest pullRequest, User reviewer) {
         PullRequestReview review = new PullRequestReview();
-        review.setNativeId(nativeIds.incrementAndGet());
+        review.setNativeId(Unique.id());
         review.setProviderId(Objects.requireNonNull(provider.getId()));
         review.setPullRequest(pullRequest);
         review.setAuthor(reviewer);

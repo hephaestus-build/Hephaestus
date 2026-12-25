@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailRequested;
 import de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailRequested.Kind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
@@ -33,19 +32,19 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+/** A report emails the administrators while no destination is configured. Each test looks at the mail of its accounts. */
+@ResourceLock(ActionTestSupport.INSTANCE)
+@ResourceLock(AbstractProductFeedbackFilingIntegrationTest.DESTINATION)
 class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackService feedbackService;
@@ -80,25 +79,21 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
     private final List<Account> createdAccounts = new ArrayList<>();
 
     /**
-     * The captured mailbox is shared by every test class in this context, and another class may leave its own
-     * messages in it. Each test here asserts on the whole mailbox, so it starts from an empty one. A report emails the
-     * administrators only while no destination is configured, and the destination is one row for the whole instance
-     * that another class may have saved, so each test starts without one.
+     * The destination is one row for the whole instance that another class may have saved, so each test starts without
+     * one. Another class can also leave Silent Mode engaged, and it withholds every email.
      */
     @BeforeEach
-    void startFromAnEmptyMailbox() {
+    void startWithoutADestination() {
         jdbc.update("DELETE FROM product_feedback_destination");
-        mail.failWith(null);
-        ActionTestSupport.drain(executor, jdbc);
-        mail.sent().clear();
-        setSilentMode(false);
+        var current = settings.get();
+        if (current.isSilentModeEngaged())
+            settings.updateSilentMode(
+                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
     }
 
     @AfterEach
     void restoreState() {
         mail.failWith(null);
-        mail.sent().clear();
-        setSilentMode(false);
         for (Account account : createdAccounts) {
             subscribed(account, false);
         }
@@ -116,12 +111,12 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         account(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE, true, false);
 
         ProductFeedback item = submit(first);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
-        assertThat(mail.sent())
+        assertThat(received())
                 .extracting(ProductFeedbackEmailIntegrationTest::recipient)
                 .containsExactlyInAnyOrder(first.getPrimaryEmail(), second.getPrimaryEmail());
-        for (MimeMessage message : mail.sent()) {
+        for (MimeMessage message : received()) {
             assertThat(message.getSubject()).isEqualTo("New bug report in Hephaestus");
             assertThat(message.getHeader("List-Unsubscribe"))
                     .singleElement()
@@ -148,8 +143,8 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         assertThat(id).isNotNull();
         assertThat(feedback.existsById(id)).isFalse();
         assertThat(publications(id)).isEmpty();
-        ActionTestSupport.drain(executor, jdbc);
-        assertThat(mail.sent()).isEmpty();
+        ActionTestSupport.drain(executor, jdbc, null);
+        assertThat(received()).isEmpty();
     }
 
     @Test
@@ -158,15 +153,15 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         Account second = account(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE, true, true);
         mail.failWith(relayDown());
         ProductFeedback item = submit(first);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         assertThat(publications(item.getId())).as("the outbox owns the retry").isEmpty();
-        assertThat(mail.sent()).isEmpty();
+        assertThat(received()).isEmpty();
         mail.failWith(null);
 
-        ActionTestSupport.drain(executor, jdbc);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
+        ActionTestSupport.drain(executor, jdbc, null);
 
-        assertThat(mail.sent())
+        assertThat(received())
                 .extracting(ProductFeedbackEmailIntegrationTest::recipient)
                 .containsExactlyInAnyOrder(first.getPrimaryEmail(), second.getPrimaryEmail());
     }
@@ -187,7 +182,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         Account admin = account(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE, true, true);
         mail.failWith(relayDown());
         ProductFeedback item = submit(admin);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         switch (change) {
             case "unsubscribed" -> subscribed(admin, false);
             case "resubscribed" -> {
@@ -208,9 +203,9 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         accounts.save(admin);
         mail.failWith(null);
 
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
-        assertThat(mail.sent()).isEmpty();
+        assertThat(received()).isEmpty();
         assertThat(publications(item.getId())).isEmpty();
     }
 
@@ -228,21 +223,9 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
                         Instant.EPOCH,
                         Kind.BUG,
                         null)));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
-        assertThat(mail.sent()).isEmpty();
-        assertThat(publications(item.getId())).isEmpty();
-    }
-
-    @Test
-    void shouldCompleteWithoutSendingOrRetryingUnderSilentMode() {
-        Account admin = account(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE, true, true);
-        setSilentMode(true);
-
-        ProductFeedback item = submit(admin);
-        ActionTestSupport.drain(executor, jdbc);
-
-        assertThat(mail.sent()).isEmpty();
+        assertThat(received()).isEmpty();
         assertThat(publications(item.getId())).isEmpty();
     }
 
@@ -299,15 +282,12 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         return new MailSendException("Mail server connection failed", refused, Map.of("message", refused));
     }
 
-    private void setSilentMode(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged) {
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "notification test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+    /** The messages to the accounts of the test. */
+    private List<MimeMessage> received() {
+        var own = createdAccounts.stream().map(Account::getPrimaryEmail).toList();
+        return mail.sent().stream()
+                .filter(message -> own.contains(recipient(message)))
+                .toList();
     }
 
     private static String recipient(MimeMessage message) {

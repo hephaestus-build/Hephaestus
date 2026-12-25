@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,7 +55,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private AgentRunReaper reaper;
+    private ApplicationContext context;
 
     @Autowired
     private AgentCapacityProperties capacity;
@@ -94,13 +97,15 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper objectMapper;
 
     private Workspace workspace;
+    private AgentRunReaper reaper;
     private LlmModel instanceModel;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        workspace = workspaceRepository.save(TestEntities.activeWorkspace("stale-reap-ws"));
-        LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("stale-reap"));
+        workspace = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("stale-reap-ws")));
+        reaper = AgentRunsFixtures.reaperOf(context, Objects.requireNonNull(workspace.getId()));
+        LlmConnection connection =
+                connectionRepository.save(LlmCatalogTestFixtures.connection(Unique.name("stale-reap")));
         instanceModel =
                 modelRepository.save(LlmCatalogTestFixtures.model(connection, "stale-reap-model", "test-model"));
     }
@@ -110,7 +115,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         // Every retry is spent, so losing this attempt ends the job and leaves it to settle.
         UUID id = staleRunningJob(readableSnapshot(), capacity.reviewRetries());
         var job = jobRepository.findById(id).orElseThrow();
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-runtime-ws"));
+        var other = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("other-runtime-ws")));
         var now = Instant.now();
         assertThat(runtime.queueCounts(workspace.getId(), now).running()).isEqualTo(1);
         assertThat(runtime.queueCounts(other.getId(), now).running()).isZero();
@@ -153,7 +158,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         UUID id = staleRunningJob(readableSnapshot());
         var job = jobRepository.findById(id).orElseThrow();
         var stamp = objectMapper.createObjectNode().put("inputsDigest", "a".repeat(64));
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-capture-ws"));
+        var other = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("other-capture-ws")));
         transactionTemplate.executeWithoutResult(status -> {
             assertThat(jobRepository.updateCapture(id, other.getId(), job.getRunId(), job.getAttempt(), stamp))
                     .isZero();
@@ -186,7 +191,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         transactionTemplate.executeWithoutResult(status -> assertThat(
                         jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt(), capture))
                 .isEqualTo(1));
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-attempt-ws"));
+        var other = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("other-attempt-ws")));
         var attempt = jobRepository.findCallByRun(job.getRunId(), workspace.getId());
         var claim = jobRepository.findCompositionClaimByRun(job.getRunId(), workspace.getId());
 
@@ -374,7 +379,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     private void publishDuringJobChange(ReviewJob job, Runnable change) throws Exception {
         // Discovery sees the running job. Cancellation waits for the concurrent change to commit.
         var changing = HeldTransaction.holdIn(transactionTemplate, jdbc, change);
-        var cancellation = CompletableFuture.runAsync(() -> publishCancellation(job));
+        var cancellation = CompletableFuture.runAsync(() -> publishCancellation(job), Thread::startVirtualThread);
         changing.commitAfter(cancellation, () -> assertThat(cancellation).isNotDone());
         cancellation.get(20, TimeUnit.SECONDS);
     }

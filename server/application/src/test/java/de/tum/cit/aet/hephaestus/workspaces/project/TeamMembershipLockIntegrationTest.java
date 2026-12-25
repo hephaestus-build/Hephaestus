@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -56,6 +57,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MembershipService memberships;
 
+    private final long rows = Unique.id();
     private Workspace course;
     private long practice;
     private long workspace;
@@ -65,7 +67,6 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
         course = scenario.workspace();
         practice = Objects.requireNonNull(scenario.practice().getId());
@@ -78,8 +79,8 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                 team,
                 workspace);
         // The row ids order the list: the classmate's comes first.
-        add(new UUID(0, 1), classmate, "2026-11-02T00:00:00Z");
-        add(new UUID(0, 2), student, "2026-11-01T00:00:00Z");
+        add(new UUID(rows, 1), classmate, "2026-11-02T00:00:00Z");
+        add(new UUID(rows, 2), student, "2026-11-01T00:00:00Z");
     }
 
     @Test
@@ -113,10 +114,12 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(status -> {
             assertThat(membership.isCurrentMember(workspace, team, student)).isFalse();
-            CompletableFuture.runAsync(() -> {
-                        memberships.createMembership(course, student, WorkspaceRole.MEMBER);
-                        add(new UUID(0, 3), student, "2026-11-03T00:00:00Z");
-                    })
+            CompletableFuture.runAsync(
+                            () -> {
+                                memberships.createMembership(course, student, WorkspaceRole.MEMBER);
+                                add(new UUID(rows, 3), student, "2026-11-03T00:00:00Z");
+                            },
+                            Thread::startVirtualThread)
                     .orTimeout(20, TimeUnit.SECONDS)
                     .join();
 
@@ -130,7 +133,8 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMakeALeaveWaitForTheTransactionThatHoldsTheList() throws Exception {
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> teams.lockCurrentMembers(workspace, team));
-        var leaving = CompletableFuture.runAsync(() -> memberships.leave(workspace, student));
+        var leaving =
+                CompletableFuture.runAsync(() -> memberships.leave(workspace, student), Thread::startVirtualThread);
 
         holding.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
         leaving.get(20, TimeUnit.SECONDS);
@@ -147,7 +151,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
             jdbc.queryForList(
                     "SELECT id FROM project_team WHERE id = ? AND workspace_id = ? FOR KEY SHARE", team, workspace);
             int holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            delete.set(CompletableFuture.runAsync(() -> deleteTeam()));
+            delete.set(CompletableFuture.runAsync(() -> deleteTeam(), Thread::startVirtualThread));
             awaitBlockedBy(holder);
 
             // The stronger lock on a row that the transaction already holds does not queue behind the delete.
@@ -195,7 +199,8 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.queryForList(
                         "SELECT id FROM project_team WHERE id = ? AND workspace_id = ? FOR UPDATE", team, workspace));
-        var running = CompletableFuture.runAsync(task).exceptionally(refused -> null);
+        var running =
+                CompletableFuture.runAsync(task, Thread::startVirtualThread).exceptionally(refused -> null);
 
         deleting.commitAfter(running, () -> {
             assertThat(running).as("the work waits for the team").isNotDone();

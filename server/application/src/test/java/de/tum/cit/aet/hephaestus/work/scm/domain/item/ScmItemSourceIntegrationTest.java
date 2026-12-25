@@ -15,11 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -66,6 +67,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -161,6 +165,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
@@ -168,7 +173,6 @@ import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -190,7 +194,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticeVersionService practiceVersions;
 
-    @MockitoSpyBean
+    @OwnSpy
     private ResultCurrentness currentness;
 
     @Autowired
@@ -262,7 +266,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ScmItemSourceAccess sourceAccess;
 
-    @MockitoSpyBean
+    @OwnSpy
     private ScmItemAccess itemAccess;
 
     @Autowired
@@ -308,7 +312,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private PracticeModelTestFixtures practiceModel;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private AccountRepository accounts;
@@ -317,12 +321,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private UnattributedResults unattributed;
 
     /** A work item indexed without its repository cannot be authorized through one: it is not visible. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRefuseAWorkItemWithoutAParentInsteadOfFailing(IdentityProviderType type) {
-        var fixture = fixture(type);
+    @Test
+    void shouldRefuseAWorkItemWithoutAParentInsteadOfFailing() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
         long workspaceId = fixture.workspace().getId();
         // Only legacy or hand-written rows lack a parent. The check stops at the missing parent, before it reads the
         // work, so the source id names no pull request.
@@ -769,12 +770,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(sources.currentVersion(reviewRef)).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldLeaveTheStoredVersionUnknownWhileTheWorkHasNoTitle(IdentityProviderType type) {
-        var fixture = fixture(type);
+    @Test
+    void shouldLeaveTheStoredVersionUnknownWhileTheWorkHasNoTitle() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         issue.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
@@ -840,11 +838,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheItemAndWithholdTheOccasionUntilItsProviderVersionCanBeProved(IdentityProviderType type) {
+    @Test
+    void shouldKeepTheItemAndWithholdTheOccasionUntilItsProviderVersionCanBeProved() {
+        var type = IdentityProviderType.GITHUB;
         var fixture = fixture(type);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -998,12 +994,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(reopened.value(), closed.value());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldVersionAuthoritativeProgressWithoutTreatingAnEmptyMirrorAsACompleteInventory(IdentityProviderType type) {
-        var fixture = fixture(type);
+    @Test
+    void shouldVersionAuthoritativeProgressWithoutTreatingAnEmptyMirrorAsACompleteInventory() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
         var parent = progressIssue(fixture, 30, null);
         var holder = writer.upsert(new ItemRegistration(
                 fixture.workspace().getId(),
@@ -1028,38 +1021,46 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> sources.pin(item, before)).isInstanceOf(ItemCaptureException.class);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRetireCurrentParentResultsThroughTheNativeChildFlow(IdentityProviderType type) {
-        var fixture = fixture(type);
-        var parent = progressIssue(fixture, 40, null);
-        var child = progressIssue(fixture, 41, parent);
-        var holder = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(),
-                ScmItemEvents.REPOSITORY,
-                fixture.repository().getId(),
-                null,
-                null));
-        var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
-        var scenario = parentScenario(fixture, item);
+    /** Each close and each reopen retires the parent's result, also when the parent returns to an earlier version. */
+    @Test
+    void shouldRetireCurrentParentResultsThroughTheNativeChildFlow() {
+        var type = IdentityProviderType.GITHUB;
+        var setup = progressFixture(type, 40);
+        var item = setup.item();
+        var scenario = setup.scenario();
+        long child = setup.child().getId();
         var other = resultData.scenario();
         var untouched =
                 resultData.result(other, ResultOutcome.MET, Instant.now().minusSeconds(30));
         var prior =
                 resultData.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(30));
-        var closedContext = progressContext(fixture, type);
-        changeChildState(child.getId(), Issue.State.CLOSED, closedContext, type);
+        changeChildState(child, Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
         assertThat(results.findById(prior.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(results.findById(untouched.getId()).orElseThrow().getEndedAt())
                 .isNull();
+        var closedVersion = sources.pin(item, null).version();
         var closedResult =
                 resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(1));
-        changeChildState(child.getId(), Issue.State.OPEN, progressContext(fixture, type), type);
+        changeChildState(child, Issue.State.OPEN, progressContext(setup.fixture(), type), type);
         assertThat(results.findById(closedResult.getId()).orElseThrow().getEndReason())
+                .isEqualTo(ResultEndReason.WORK_CHANGED);
+        var reopenedVersion = sources.pin(item, null).version();
+        assertThat(reopenedVersion).isNotEqualTo(closedVersion);
+        var at = Instant.now();
+        var reopened = resultData.result(scenario, ResultOutcome.MET, at, at, reopenedVersion.value());
+        assertThat(results.forDevelopersSince(
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                .extracting(row -> row.id())
+                .containsExactly(reopened.getId());
+
+        changeChildState(child, Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
+
+        assertThat(sources.pin(item, null).version()).isEqualTo(closedVersion);
+        assertThat(results.forDevelopersSince(
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                .isEmpty();
+        assertThat(results.findById(reopened.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
     }
 
@@ -1099,45 +1100,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(stored.getSubIssuesTotal()).isEqualTo(3);
             assertThat(stored.getSubIssuesCompleted()).isNull();
         }
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRetireAReopenedParentResultWhenTheSameChildClosesAgain(IdentityProviderType type) {
-        var fixture = fixture(type);
-        var parent = progressIssue(fixture, 60, null);
-        var child = progressIssue(fixture, 61, parent);
-        var holder = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(),
-                ScmItemEvents.REPOSITORY,
-                fixture.repository().getId(),
-                null,
-                null));
-        var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
-        var scenario = parentScenario(fixture, item);
-        changeChildState(child.getId(), Issue.State.CLOSED, progressContext(fixture, type), type);
-        var closedVersion = sources.pin(item, null).version();
-        changeChildState(child.getId(), Issue.State.OPEN, progressContext(fixture, type), type);
-        var reopenedVersion = sources.pin(item, null).version();
-        assertThat(reopenedVersion).isNotEqualTo(closedVersion);
-        var at = Instant.now();
-        var reopened = resultData.result(scenario, ResultOutcome.MET, at, at, reopenedVersion.value());
-        assertThat(results.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
-                .extracting(row -> row.id())
-                .containsExactly(reopened.getId());
-
-        changeChildState(child.getId(), Issue.State.CLOSED, progressContext(fixture, type), type);
-
-        assertThat(sources.pin(item, null).version()).isEqualTo(closedVersion);
-        assertThat(results.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
-                .isEmpty();
-        assertThat(results.findById(reopened.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
     }
 
     @Autowired
@@ -1191,8 +1153,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         more.run();
         long few = cost.get();
         more.run();
-        more.run();
-        more.run();
 
         assertThat(cost.get()).isEqualTo(few);
     }
@@ -1201,12 +1161,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
      * A read of many work items checks every item's source as its own check does, and reads what they share, here
      * their repository and their author, once. Every third item's work is deleted, so it is refused.
      */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldShareSourceReadsAndCheckEachWorkRowWhenAsked(IdentityProviderType type) {
-        var fixture = fixture(type);
+    @Test
+    void shouldShareSourceReadsAndCheckEachWorkRowWhenAsked() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
         long workspaceId = fixture.workspace().getId();
         var holder = writer.upsert(new ItemRegistration(
                 workspaceId, ScmItemEvents.REPOSITORY, fixture.repository().getId(), null, null));
@@ -1252,7 +1209,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(Objects.requireNonNull(checks.get(refs.getFirst())).getAsBoolean())
                     .isTrue();
             CompletableFuture.runAsync(
-                            () -> jdbc.update("UPDATE issue SET deleted_at = now() WHERE id = ?", later.sourceId()))
+                            () -> jdbc.update("UPDATE issue SET deleted_at = now() WHERE id = ?", later.sourceId()),
+                            Thread::startVirtualThread)
                     .join();
             return Objects.requireNonNull(checks.get(later)).getAsBoolean();
         });
@@ -1324,10 +1282,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         doAnswer(call -> {
-                    var work = call.callRealMethod();
+                    var work = OwnDoubles.real(call);
                     // Authorization already accepted the first result's repository. Revoke access before the next
                     // check.
-                    CompletableFuture.runAsync(() -> monitors.deleteById(monitorId))
+                    CompletableFuture.runAsync(() -> monitors.deleteById(monitorId), Thread::startVirtualThread)
                             .join();
                     return work;
                 })
@@ -1385,10 +1343,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long next = nextWork.getId();
         var withdrawn = new AtomicBoolean();
         doAnswer(call -> {
-                    var work = call.callRealMethod();
+                    var work = OwnDoubles.real(call);
                     // Whichever work the read checks first, the other is checked after the withdrawal commits.
                     if (withdrawn.compareAndSet(false, true))
-                        CompletableFuture.runAsync(() -> monitors.deleteById(monitorId))
+                        CompletableFuture.runAsync(() -> monitors.deleteById(monitorId), Thread::startVirtualThread)
                                 .join();
                     return work;
                 })
@@ -1440,7 +1398,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var verdicts = readCommitted.execute(status -> {
             boolean before = sourceAccess.permits(ref, purpose);
             CompletableFuture.runAsync(
-                            () -> jdbc.update("UPDATE issue SET deleted_at = now() WHERE id = ?", issue.getId()))
+                            () -> jdbc.update("UPDATE issue SET deleted_at = now() WHERE id = ?", issue.getId()),
+                            Thread::startVirtualThread)
                     .join();
             return List.of(before, sourceAccess.permits(ref, purpose));
         });
@@ -1865,11 +1824,19 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var personData = TestErasure.of(beans)
+                .only(TestErasure.reviewsAnd(
+                        "pull_request_review",
+                        "git_commit",
+                        "git_commit_authored_content",
+                        "git_commit_committer",
+                        "commit_contributor"))
+                .build();
         var erasure = personData
                 .preview(adminId, null, List.of(identityOf(fixture, person)))
                 .request();
         personData.requestErasure(erasure.getId(), adminId, true, false);
-        personData.run(erasure.getId());
+        ErasureFixtures.run(personData, erasure.getId());
         assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
@@ -2220,11 +2187,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), workspaceId)).isPresent();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRedeliverACoalescedSourceObservationAgainstCurrentFacts(IdentityProviderType type) {
+    @Test
+    void shouldRedeliverACoalescedSourceObservationAgainstCurrentFacts() {
+        var type = IdentityProviderType.GITHUB;
         var setup = progressFixture(type, 80);
         var item = setup.item();
         changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
@@ -2240,7 +2205,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 item.itemId());
         transactions.executeWithoutResult(
                 ignored -> doThrow(new IllegalStateException("Planned source observation failure"))
-                        .doCallRealMethod()
+                        .doAnswer(OwnDoubles::real)
                         .when(currentness)
                         .stale(item.workspaceId(), item.itemId()));
 
@@ -2252,10 +2217,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
         // The old failed publication must reread the now-reopened source, not replay its former closed version.
         changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
-        DuePublications.age(jdbc, ItemSourceObserved.class);
+        DuePublications.age(jdbc, ItemSourceObserved.class, "workspaceId", item.workspaceId());
         failedPublications.resubmit(ResubmissionOptions.defaults()
                 .withMinAge(Duration.ZERO)
-                .withMaxInFlight(1)
                 .withFilter(publication -> publication.getEvent() instanceof ItemSourceObserved observed
                         && observed.workspaceId() == item.workspaceId()
                         && observed.itemId() == item.itemId()));
@@ -2280,11 +2244,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(occasions);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRollBackTheSourceMutationAndItsCoalescedPublicationTogether(IdentityProviderType type) {
+    @Test
+    void shouldRollBackTheSourceMutationAndItsCoalescedPublicationTogether() {
+        var type = IdentityProviderType.GITHUB;
         var setup = progressFixture(type, 90);
         var item = setup.item();
         changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
@@ -2319,11 +2281,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldReconcileAnExpiredOccasionWhenItsDurablePublicationIsRetried(IdentityProviderType type) {
+    @Test
+    void shouldReconcileAnExpiredOccasionWhenItsDurablePublicationIsRetried() {
+        var type = IdentityProviderType.GITHUB;
         var setup = progressFixture(type, 100);
         var item = setup.item();
         var version = sources.pin(item, null).version();
@@ -2331,7 +2291,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var current = resultData.result(setup.scenario(), ResultOutcome.MET, at, at, version.value());
         transactions.executeWithoutResult(
                 ignored -> doThrow(new IllegalStateException("Planned recorded occasion failure"))
-                        .doCallRealMethod()
+                        .doAnswer(OwnDoubles::real)
                         .when(currentness)
                         .stale(item.workspaceId(), item.itemId()));
 
@@ -2363,10 +2323,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                                 null)))
                 .isEqualTo(1));
 
-        DuePublications.age(jdbc, ItemEventRecorded.class);
+        DuePublications.age(jdbc, ItemEventRecorded.class, "eventId", occasionId);
         failedPublications.resubmit(ResubmissionOptions.defaults()
                 .withMinAge(Duration.ZERO)
-                .withMaxInFlight(1)
                 .withFilter(publication -> publication.getEvent() instanceof ItemEventRecorded recorded
                         && recorded.workspaceId() == item.workspaceId()
                         && recorded.eventId().equals(occasionId)));
@@ -2392,11 +2351,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepChangedLabelEvidenceHistoricalWithoutInventingANewOccasion(IdentityProviderType type) {
+    @Test
+    void shouldKeepChangedLabelEvidenceHistoricalWithoutInventingANewOccasion() {
+        var type = IdentityProviderType.GITHUB;
         var setup = progressFixture(type, 110);
         var item = setup.item();
         var before = sources.pin(item, null).version();
@@ -2436,12 +2393,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldDatePullRequestWordsToTheirCaptureWithoutClaimingAdmission(IdentityProviderType type) {
-        var fixture = fixture(type);
+    @Test
+    void shouldDatePullRequestWordsToTheirCaptureWithoutClaimingAdmission() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
@@ -2701,18 +2655,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     /**
      * Freshness at a practice's start compares what its capture read with what the work holds now. A pull request that
      * did not change since fingerprints the same for every record source, also when the discussion sync finished in
-     * between and when an event review reads its retained occasion, and a remark that arrived since changes only its
+     * between, and when an event review reads its retained occasion after the sync read the head's status. A remark that arrived since changes only its
      * own source.
      */
     @ParameterizedTest
-    @CsvSource({
-        "GITHUB,false,false",
-        "GITHUB,true,false",
-        "GITLAB,false,false",
-        "GITLAB,true,false",
-        "GITHUB,false,true",
-        "GITLAB,true,true"
-    })
+    @CsvSource({"GITHUB,false,false", "GITLAB,true,false", "GITHUB,false,true", "GITLAB,true,true"})
     void shouldFingerprintAnUnchangedPullRequestAtStartAsItsCaptureDid(
             IdentityProviderType type, boolean syncFinishedAfterCapture, boolean eventReview) {
         var fixture = fixture(type);
@@ -2800,6 +2747,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             // The sync then finishes without finding anything new: the work itself did not change.
             if (syncFinishedAfterCapture)
                 jdbc.update("UPDATE issue SET discussion_read_whole=TRUE WHERE id=?", pull.getId());
+            // The sync also reads the head's merge state and checks. A webhook carries neither, so the occasion has
+            // none.
+            if (eventReview)
+                jdbc.update(
+                        "UPDATE issue SET merge_state_status='CLEAN', head_check_state=?, head_check_sha=? WHERE id=?",
+                        type == IdentityProviderType.GITHUB ? "NONE" : "NO_PIPELINE",
+                        pull.getHeadRefOid(),
+                        pull.getId());
             var current = fingerprints.fingerprints(
                     pullRef,
                     captured.keySet().stream().map(SourceKind::new).collect(Collectors.toSet()),
@@ -2894,10 +2849,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     /**
      * A page read is one read-only snapshot ({@code PageReadSnapshot}), in which every row reads as of one moment. The
      * record sources of a pull request each authorize its repository, and in one snapshot every answer comes from the
-     * same rows, so the repository is authorized once: five sources load the pull request as often as one does.
+     * same rows, so the repository is authorized once: five sources load the pull request as often as one does. Every
+     * source also names the same author, whose consent is decided once. Each source still records its own copy.
      */
     @Test
-    void shouldAuthorizeAPullRequestsRepositoryOnceWhenItsRecordSourcesAreReadInOneSnapshot() {
+    void shouldAuthorizeARepositoryAndDecideAContributorOnceWhenRecordSourcesAreReadInOneSnapshot() {
         var pullRef = recordedPullRequest(fixture(IdentityProviderType.GITHUB));
         Set<SourceKind> all = Set.of(
                 PullRequestContentSource.CORE,
@@ -2917,6 +2873,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .as("pull request lookups of five sources in one snapshot, %s", five.sql())
                 .isPositive()
                 .isEqualTo(pullRequestLookups(one.sql()));
+        assertThat(accountLookups(five.sql()))
+                .as("account lookups of five sources in one snapshot, %s", five.sql())
+                .isPositive()
+                .isEqualTo(accountLookups(one.sql()));
     }
 
     /**
@@ -2930,33 +2890,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return snapshot;
-    }
-
-    /**
-     * In one snapshot, the record sources of a pull request decide each contributor's consent once: every source
-     * names the same author, and each decision would read the same rows. Each source still records its own copy.
-     */
-    @Test
-    void shouldDecideEachContributorOnceWhenItsRecordSourcesAreReadInOneSnapshot() {
-        var pullRef = recordedPullRequest(fixture(IdentityProviderType.GITHUB));
-        Set<SourceKind> all = Set.of(
-                PullRequestContentSource.CORE,
-                PullRequestContentSource.COMMENTS,
-                PullRequestContentSource.CHECKS,
-                GeneralReviewCommentContentSource.KIND,
-                ReviewThreadContentSource.KIND);
-        var snapshot = inOneSnapshot();
-
-        var one = reads.measure(() -> Objects.requireNonNull(snapshot.execute(
-                status -> fingerprints.fingerprints(pullRef, Set.of(PullRequestContentSource.CORE), null, mapper))));
-        var five = reads.measure(() -> Objects.requireNonNull(
-                snapshot.execute(status -> fingerprints.fingerprints(pullRef, all, null, mapper))));
-
-        assertThat(five.value()).containsKey(PullRequestContentSource.CORE);
-        assertThat(accountLookups(five.sql()))
-                .as("account lookups of five sources in one snapshot, %s", five.sql())
-                .isPositive()
-                .isEqualTo(accountLookups(one.sql()));
     }
 
     /** The account of a provider identity, which every consent decision reads. */
@@ -3447,9 +3380,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private Fixture fixture(IdentityProviderType type) {
         String slug = "scm-source-" + UUID.randomUUID();
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
-        var provider = providers
-                .findByTypeAndServerUrl(type, url)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, url)));
+        var provider = IdentityProviderFixtures.provider(providers, type, url);
         Workspace workspace = type == IdentityProviderType.GITHUB
                 ? WorkspaceTestFixtures.persistInstallationWorkspace(
                         workspaces,

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import java.time.Instant;
@@ -34,7 +35,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -50,7 +50,6 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>The fix is an ordinary fresh erasure by an administrator. The detection query of the admin runbook lists the
  * restriction, a fresh instance-only preview of that identity selects the leftover rows, and the erasure deletes them.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     /** The detection query of the admin runbook (the Revision section of the #5225 design). */
     private static final String DETECTION = """
@@ -186,7 +185,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         // The admission reuses the restriction and makes this request its owner.
         assertThat(restriction(provider, subject)).isEqualTo(new Restriction(restrictionId, "ERASED", id));
 
-        service.run(id);
+        ErasureFixtures.run(service, id);
 
         var done = service.get(id).request();
         assertThat(done.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -240,7 +239,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                         .map(Map.Entry::getKey)
                         .toList())
                 .as("Stores the new preview still lists: %s", again)
-                .isSubsetOf(AccountErasureIntegrationTest.RETAINED_AFTER_ERASURE);
+                .isSubsetOf(EveryStoreErasureIntegrationTest.RETAINED_AFTER_ERASURE);
     }
 
     /**

@@ -112,7 +112,7 @@ import tools.jackson.databind.ObjectMapper;
  * the run fence, persisted claim, gateway authentication and terminal writes are real.
  */
 class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTest {
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
     private final AttemptTokenIssuer issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));
     private final HttpClient http = HttpClient.newHttpClient();
 

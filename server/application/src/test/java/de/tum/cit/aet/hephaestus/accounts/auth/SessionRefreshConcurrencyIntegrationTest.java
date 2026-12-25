@@ -180,12 +180,21 @@ class SessionRefreshConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = tokens.findById(held.jti()).orElseThrow().getAccountId();
 
         inOrder(() -> refresh(accountId, held.jti()), () -> {
+            // The statements of contain-an-incident.mdx, for one account: the tests beside this one keep their
+            // sessions.
             jdbc.execute("LOCK TABLE account IN EXCLUSIVE MODE");
-            jdbc.update("UPDATE client_sign_in_handoff SET consumed_at = now() WHERE consumed_at IS NULL");
-            jdbc.update("UPDATE client_session SET revoked_at = now(), revoked_reason = 'ADMIN_REVOKE'"
-                    + " WHERE revoked_at IS NULL");
-            jdbc.update("UPDATE issued_jwt SET revoked_at = now(), revoked_reason = 'ADMIN_REVOKE'"
-                    + " WHERE revoked_at IS NULL");
+            jdbc.update(
+                    "UPDATE client_sign_in_handoff SET consumed_at = now()"
+                            + " WHERE consumed_at IS NULL AND account_id = ?",
+                    accountId);
+            jdbc.update(
+                    "UPDATE client_session SET revoked_at = now(), revoked_reason = 'ADMIN_REVOKE'"
+                            + " WHERE revoked_at IS NULL AND account_id = ?",
+                    accountId);
+            jdbc.update(
+                    "UPDATE issued_jwt SET revoked_at = now(), revoked_reason = 'ADMIN_REVOKE'"
+                            + " WHERE revoked_at IS NULL AND account_id = ?",
+                    accountId);
             return true;
         });
 

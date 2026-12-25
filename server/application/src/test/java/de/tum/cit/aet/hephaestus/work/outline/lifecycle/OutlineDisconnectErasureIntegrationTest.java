@@ -45,14 +45,14 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 
 /** An Outline disconnect ends the access first. Its erasure takes the rows of every owner, or none of them. */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@ResourceLock(ConnectionFixtures.DUE_ERASURES)
 class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private static final String BLOCK = "test_block_outline_disconnect";
     private static final String COLLECTION = "handbook-collection";
@@ -105,7 +105,6 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         pullRequest = data.scenario(new ItemKind("scm.pull_request"), DefinitionTestFixtures.definition());
         workspaceId = pullRequest.workspace().getId();
         var outline = new Connection(
@@ -216,7 +215,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                             document.setTitle("Late");
                             document.setBodyMarkdown("Read before the disconnect.");
                             try {
-                                CompletableFuture.runAsync(this::disconnect).get(30, TimeUnit.SECONDS);
+                                CompletableFuture.runAsync(this::disconnect, Thread::startVirtualThread)
+                                        .get(30, TimeUnit.SECONDS);
                             } catch (Exception failure) {
                                 throw new IllegalStateException(failure);
                             }

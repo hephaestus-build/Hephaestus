@@ -10,7 +10,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -42,10 +42,12 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -55,15 +57,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** The admin's disconnect removes the group webhook at GitLab, with GitLab's webhook API faked in memory. */
+@ResourceLock(Resources.SYSTEM_OUT)
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
     private static final String TOKEN = "disconnect-test-token";
     private static final Duration PATIENCE = Duration.ofSeconds(20);
 
-    @Autowired
+    @OwnMock
     private GitLabWebhookClient provider;
 
-    @Autowired
+    @OwnMock
     private GitLabTokenRotationClient tokens;
 
     @Autowired
@@ -102,17 +108,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PublicApiUrls publicApiUrls;
 
-    private boolean silentModeBefore;
-
-    @BeforeEach
-    void rememberSilentMode() {
-        PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        silentModeBefore = Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class));
-    }
-
     @BeforeEach
     void fakeGitLab() {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), anyLong()))
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
@@ -125,13 +123,6 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(provider)
                 .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
-    }
-
-    @AfterEach
-    void forgetGitLab() {
-        reset(provider, tokens);
-        // It is a setting of the whole instance, and this class leaves its rows to the next one.
-        setSilentMode(silentModeBefore);
     }
 
     @Test
@@ -158,7 +149,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
         // Silent mode holds the revocation, and a row that a test adds has it on.
-        setSilentMode(false);
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
         long group = id();
         // Its own server: a token of another test that nobody can read would count as a second holder.
         var config = new GitLabConfig(
@@ -256,10 +247,6 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                         .as("the removal is closed once GitLab confirmed it")
                         .isEmpty());
         assertThat(gitlab.get(otherGroup)).containsKey(32L);
-    }
-
-    private void setSilentMode(boolean engaged) {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = ? WHERE id = 1", engaged);
     }
 
     private void disconnect(Connection connection) {

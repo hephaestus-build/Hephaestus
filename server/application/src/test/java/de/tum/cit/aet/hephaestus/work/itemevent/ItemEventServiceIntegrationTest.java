@@ -364,11 +364,12 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long rows(ItemEventInput base, String name) {
-        return events.findAll().stream()
-                .filter(event -> event.getWorkspaceId() == base.workspaceId()
-                        && event.getItemId() == base.itemId()
-                        && name.equals(event.getName()))
-                .count();
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM item_event WHERE workspace_id = ? AND item_id = ? AND name = ?",
+                Long.class,
+                base.workspaceId(),
+                base.itemId(),
+                name));
     }
 
     private ItemEventInput input() {

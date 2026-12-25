@@ -49,6 +49,7 @@ import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -63,6 +64,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The release, removal and closure paths against the real schema and SQL: tenancy, consent identity,
  * legacy history, sentinel text and the protected mapping's lifecycle.
  */
+@ResourceLock(ResearchConsentTestSupport.REMOVAL_CHECK)
 class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     /**
@@ -142,7 +144,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
@@ -154,6 +155,14 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     private <T> T write(Supplier<T> work) {
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> work.get()));
+    }
+
+    /** What the check says about this dataset. It also lists the open datasets of earlier tests. */
+    private List<ResearchDisclosureRecorder.OpenDisclosure> removalCheck(
+            ResearchDisclosureRecorder recorder, UUID dataset, Instant now) {
+        return write(() -> recorder.detectRemovals(now)).stream()
+                .filter(open -> open.datasetId().equals(dataset))
+                .toList();
     }
 
     private ResearchSnapshot snapshot(long workspaceId) {
@@ -542,7 +551,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
         var first = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions), jdbc, () -> authorize(snapshot, useUntil));
-        var second = CompletableFuture.supplyAsync(() -> authorize(snapshot, useUntil));
+        var second = CompletableFuture.supplyAsync(() -> authorize(snapshot, useUntil), Thread::startVirtualThread);
         first.commitAfter(second);
         assertThatThrownBy(second::join)
                 .hasCauseInstanceOf(ResponseStatusException.class)
@@ -566,7 +575,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 () -> recorder.reserveDays(workspace, new Days(day, day), administrator));
 
         var release = CompletableFuture.supplyAsync(
-                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)));
+                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)), Thread::startVirtualThread);
         reservation.commitAfter(release);
 
         assertThatThrownBy(release::join)
@@ -593,7 +602,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 () -> recorder.narrowReservedDays(workspace, reserved, List.of(), administrator));
 
         var release = CompletableFuture.supplyAsync(
-                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)));
+                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)), Thread::startVirtualThread);
         narrowing.commitAfter(release);
 
         assertThat(disclosures.findById(release.join().disclosure().getId())).isPresent();
@@ -728,9 +737,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(new String(released.bytes(), StandardCharsets.UTF_8))
                 .doesNotContain("subjectScope", "subjectParticipants", "usage", "assignments", "itemsListed");
         decide(b, false, Instant.now());
-        assertThat(write(() -> recorder.detectRemovals(Instant.now())))
-                .filteredOn(
-                        open -> open.datasetId().equals(released.disclosure().getId()))
+        assertThat(removalCheck(recorder, released.disclosure().getId(), Instant.now()))
                 .singleElement()
                 .satisfies(open -> assertThat(open.removals()).isEmpty());
     }
@@ -933,7 +940,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(snapshot(workspace).grants()).doesNotContainKey(erased);
 
-        var manifest = write(() -> recorder.detectRemovals(Instant.now()));
+        var manifest = removalCheck(recorder, dataset, Instant.now());
         assertThat(manifest).singleElement().satisfies(open -> {
             assertThat(open.datasetId()).isEqualTo(dataset);
             assertThat(open.useExpired()).isFalse();
@@ -1012,7 +1019,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(disclosures.findById(dataset).orElseThrow().getClosure())
                 .isEqualTo(ResearchDisclosure.Closure.DESTROYED);
         purge.verifyQuiescent(workspace);
-        assertThat(write(() -> recorder.detectRemovals(Instant.now()))).isEmpty();
+        assertThat(removalCheck(recorder, dataset, Instant.now())).isEmpty();
     }
 
     @Test
@@ -1027,8 +1034,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var newest = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         UUID firstDataset = oldest.disclosure().getId();
         UUID secondDataset = newest.disclosure().getId();
-        var first = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
-        var second = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        var first = UUID.fromString("ffffffff" + UUID.randomUUID().toString().substring(8));
+        var second = UUID.fromString("00000000" + UUID.randomUUID().toString().substring(8));
         jdbc.update("UPDATE research_disclosure SET created_at=? WHERE id=?", Timestamp.from(at), firstDataset);
         jdbc.update(
                 "UPDATE research_disclosure SET created_at=? WHERE id=?",
@@ -1054,7 +1061,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                             "reason",
                             "CONSENT_WITHDRAWN"));
         });
-        var erasure = CompletableFuture.runAsync(() -> committed(() -> erase(participant)));
+        var erasure = CompletableFuture.runAsync(() -> committed(() -> erase(participant)), Thread::startVirtualThread);
 
         check.commitAfter(
                 erasure,
@@ -1086,14 +1093,14 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // The check reads a withdrawal; the account is erased before the check writes.
         decide(participant, false, Instant.now());
         AtomicReference<String> erased = new AtomicReference<>();
-        var ledger = new CommitAfterStandingRead(consent, () -> {
+        var ledger = new CommitAfterStandingRead(consent, participant, () -> {
             committed(() -> erase(participant));
             erased.set(subjectRow(dataset));
         });
         var checking = new ResearchDisclosureRecorder(
                 disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR, periods);
 
-        var manifest = write(() -> checking.detectRemovals(Instant.now()));
+        var manifest = removalCheck(checking, dataset, Instant.now());
 
         assertThat(erased.get()).as("the erasure committed while the check ran").isNotNull();
         assertThat(subjectRow(dataset))
@@ -1129,7 +1136,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         Instant removedAt = owedAt.plusSeconds(1);
         // Before this check writes, another check records the withdrawal and the operator records the key as removed.
         AtomicReference<String> receipted = new AtomicReference<>();
-        var ledger = new CommitAfterStandingRead(consent, () -> {
+        var ledger = new CommitAfterStandingRead(consent, participant, () -> {
             committed(() -> recorder.detectRemovals(owedAt));
             committed(() -> recorder.recordRemoved(dataset, List.of(key), participant, removedAt));
             receipted.set(subjectRow(dataset));
@@ -1137,7 +1144,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var checking = new ResearchDisclosureRecorder(
                 disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR, periods);
 
-        var manifest = write(() -> checking.detectRemovals(removedAt.plusSeconds(1)));
+        var manifest = removalCheck(checking, dataset, removedAt.plusSeconds(1));
 
         assertThat(receipted.get())
                 .as("the receipt committed while the check ran")
@@ -1185,21 +1192,24 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The real consent ledger. Right after the first standing read, so between the removal check's read of the
-     * subject rows and its write, one concurrent writer runs and commits.
+     * The real consent ledger. Right after the first standing read of this account, so between the removal check's read
+     * of the subject rows and its write, one concurrent writer runs and commits.
      */
     private static final class CommitAfterStandingRead implements ResearchParticipationQuery {
         private final ResearchParticipationQuery ledger;
+        private final long accountId;
         private @Nullable Runnable concurrent;
 
-        private CommitAfterStandingRead(ResearchParticipationQuery ledger, Runnable concurrent) {
+        private CommitAfterStandingRead(ResearchParticipationQuery ledger, long accountId, Runnable concurrent) {
             this.ledger = ledger;
+            this.accountId = accountId;
             this.concurrent = concurrent;
         }
 
         @Override
         public Map<Long, GrantStanding> grantStandings(Map<Long, Long> grantDecisionIds) {
             Map<Long, GrantStanding> standings = ledger.grantStandings(grantDecisionIds);
+            if (!grantDecisionIds.containsKey(accountId)) return standings;
             Runnable writer = concurrent;
             concurrent = null;
             if (writer != null) writer.run();
@@ -1241,19 +1251,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         Instant useUntil = Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(30, ChronoUnit.DAYS);
         UUID dataset = release(workspace, useUntil).disclosure().getId();
 
-        assertThat(write(() -> recorder.detectRemovals(useUntil.minusSeconds(1))))
+        assertThat(removalCheck(recorder, dataset, useUntil.minusSeconds(1)))
                 .singleElement()
                 .satisfies(open -> {
                     assertThat(open.datasetId()).isEqualTo(dataset);
                     assertThat(open.useExpired()).isFalse();
                     assertThat(open.removals()).isEmpty();
                 });
-        assertThat(write(() -> recorder.detectRemovals(useUntil)))
-                .singleElement()
-                .satisfies(open -> {
-                    assertThat(open.useExpired()).isTrue();
-                    assertThat(open.removals()).isEmpty();
-                });
+        assertThat(removalCheck(recorder, dataset, useUntil)).singleElement().satisfies(open -> {
+            assertThat(open.useExpired()).isTrue();
+            assertThat(open.removals()).isEmpty();
+        });
         assertThat(subjects.findForDisclosure(workspace, dataset)).hasSize(1);
     }
 
@@ -1266,7 +1274,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         Instant useUntil = Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(30, ChronoUnit.DAYS);
         UUID dataset = release(workspace, useUntil).disclosure().getId();
 
-        assertThat(write(() -> recorder.detectRemovals(Instant.now())))
+        assertThat(removalCheck(recorder, dataset, Instant.now()))
                 .singleElement()
                 .satisfies(open -> {
                     assertThat(open.datasetId()).isEqualTo(dataset);
@@ -1286,7 +1294,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now());
             return true;
         });
-        assertThat(write(() -> recorder.detectRemovals(Instant.now()))).isEmpty();
+        assertThat(removalCheck(recorder, dataset, Instant.now())).isEmpty();
         assertThat(disclosures.findById(dataset).orElseThrow().getClosure())
                 .isEqualTo(ResearchDisclosure.Closure.DESTROYED);
         assertThat(subjects.findForDisclosure(workspace, dataset)).isEmpty();
@@ -1306,7 +1314,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var remaining = new ResearchDisclosureRecorder(
                 disclosures, subjects, noProgram, audit, mock(PrivacyJournal.class), ANY_FLOOR, periods);
 
-        assertThat(write(() -> remaining.detectRemovals(Instant.now())))
+        assertThat(removalCheck(remaining, dataset, Instant.now()))
                 .singleElement()
                 .satisfies(open -> assertThat(open.removals())
                         .extracting(
@@ -1315,7 +1323,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         .containsExactly(Tuple.tuple(key, ResearchDisclosureSubject.RemovalReason.QUESTION_CHANGED)));
         assertThat(write(() -> remaining.recordRemoved(dataset, List.of(key), participant, Instant.now())))
                 .isOne();
-        assertThat(write(() -> remaining.detectRemovals(Instant.now())))
+        assertThat(removalCheck(remaining, dataset, Instant.now()))
                 .singleElement()
                 .satisfies(open -> {
                     assertThat(open.datasetId()).isEqualTo(dataset);
@@ -1325,7 +1333,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             remaining.close(dataset, ResearchDisclosure.Closure.ANONYMIZED, participant, Instant.now());
             return true;
         });
-        assertThat(write(() -> remaining.detectRemovals(Instant.now()))).isEmpty();
+        assertThat(removalCheck(remaining, dataset, Instant.now())).isEmpty();
         assertThat(subjects.findForDisclosure(workspace, dataset)).isEmpty();
     }
 

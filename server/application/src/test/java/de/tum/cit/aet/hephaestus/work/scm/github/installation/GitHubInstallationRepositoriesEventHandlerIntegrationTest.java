@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -14,6 +16,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -38,13 +42,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseIntegrationTest {
 
@@ -59,6 +63,9 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
+
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -84,21 +91,16 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     @Autowired
     private ObjectMapper objectMapper;
 
-    @BeforeEach
-    void setUp() {
-        databaseTestUtils.cleanDatabase();
-    }
+    // The events remove monitors, and an item event of a test with the same repository name would fail on their locks.
+    private final String login = Unique.name("HephaestusTest");
 
-    private Workspace setupTestWorkspace(Long installationId, String login) {
-        // Create GitHub provider
-        IdentityProvider gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+    private Workspace setupTestWorkspace(Long installationId) {
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        IdentityProvider gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(Unique.id());
         org.setLogin(login);
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -108,29 +110,20 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
-        // Create workspace + matching ACTIVE GitHub App Connection in one shot.
-        // Provider classification + installation id come from the Connection registry,
-        // not from legacy Workspace columns.
-        WorkspaceTestFixtures.WorkspaceBuilder builder = WorkspaceTestFixtures.installationWorkspace(
-                        installationId, login)
-                .withSlug(login.toLowerCase(Locale.ROOT))
-                .withAccountType(AccountType.ORG);
-        Workspace saved = WorkspaceTestFixtures.persistInstallationWorkspace(
-                workspaceRepository, connectionRepository, builder, installationId);
+        Workspace saved = workspaceRepository.save(WorkspaceTestFixtures.installationWorkspace(installationId, login)
+                .withSlug(Unique.slug(login.toLowerCase(Locale.ROOT)))
+                .withAccountType(AccountType.ORG)
+                .build());
+        WorkspaceTestFixtures.connectGitHubApp(connectionRepository, saved, installationId, gitProvider.getServerUrl());
         saved.setPublicActivityEnabled(true);
         saved.setOrganizationId(org.getId());
         return workspaceRepository.save(saved);
     }
 
     @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("installation.installation_repositories");
-    }
-
-    @Test
     void shouldHandleAddedEvent() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.added");
-        setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        setupTestWorkspace(required(event.installation()).id());
 
         handle(handler, event);
 
@@ -141,7 +134,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     @Test
     void shouldStopMonitoringTheRepositoriesThatGitHubRemovedFromTheConnectedInstallation() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");
-        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id());
         monitorRemovedRepositories(workspace, event);
 
         handle(handler, event);
@@ -153,7 +146,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     @Test
     void shouldStopMonitoringTheRemovedRepositoriesAlsoWhileTheWorkspaceIsSuspended() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");
-        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id());
         monitorRemovedRepositories(workspace, event);
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
@@ -166,7 +159,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     @Test
     void shouldMonitorTheAddedRepositoriesAlsoWhileTheWorkspaceIsSuspended() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.added");
-        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id());
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
 
@@ -188,7 +181,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     void shouldKeepTheMonitorsOfTheConnectedInstallationWhenARemovalOfTheEarlierOneArrivesLate() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");
         long earlier = required(event.installation()).id();
-        Workspace workspace = setupTestWorkspace(earlier + 1, "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(Unique.id());
         Connection ended =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(earlier, null));
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
@@ -207,7 +200,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     void shouldNotHoldAnAddedRepositoryWhileARemovedOneWaitsForAnotherRemoval() throws Exception {
         var installation =
                 required(loadPayload("installation_repositories.added").installation());
-        Workspace workspace = setupTestWorkspace(installation.id(), "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(installation.id());
         Repository added = mirrored("added", 910_001L);
         Repository removed = mirrored("removed", 910_002L);
         monitorRepository.save(WorkspaceTestFixtures.repositoryMonitor(
@@ -258,7 +251,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
                 null, // repositoriesAdded null
                 null, // repositoriesRemoved null
                 baseEvent.sender());
-        setupTestWorkspace(required(baseEvent.installation()).id(), "HephaestusTest");
+        setupTestWorkspace(required(baseEvent.installation()).id());
 
         // When - should not throw
         handle(handler, event);
@@ -277,14 +270,13 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
 
     private Repository mirrored(String name, long nativeId) {
         Repository repository = new Repository();
-        repository.setProviderId(required(gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow()
-                .getId()));
+        repository.setProviderId(identityProviders
+                .findId(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow());
         repository.setNativeId(nativeId);
         repository.setName(name);
-        repository.setNameWithOwner("HephaestusTest/" + name);
-        repository.setHtmlUrl("https://github.com/HephaestusTest/" + name);
+        repository.setNameWithOwner(login + "/" + name);
+        repository.setHtmlUrl("https://github.com/" + login + "/" + name);
         repository.setVisibility(Repository.Visibility.PRIVATE);
         return repositoryRepository.saveAndFlush(repository);
     }
@@ -302,8 +294,11 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
 
     private GitHubInstallationRepositoriesEventDTO loadPayload(String filename) throws IOException {
         ClassPathResource resource = new ClassPathResource("github/" + filename + ".json");
-        String json = resource.getContentAsString(StandardCharsets.UTF_8);
-        return objectMapper.readValue(json, GitHubInstallationRepositoriesEventDTO.class);
+        ObjectNode payload = (ObjectNode) objectMapper.readTree(
+                resource.getContentAsString(StandardCharsets.UTF_8).replace("HephaestusTest", login));
+        // One connection of the server holds an installation.
+        payload.withObject("installation").put("id", Unique.id());
+        return objectMapper.treeToValue(payload, GitHubInstallationRepositoriesEventDTO.class);
     }
 
     private static <T> T required(@Nullable T value) {

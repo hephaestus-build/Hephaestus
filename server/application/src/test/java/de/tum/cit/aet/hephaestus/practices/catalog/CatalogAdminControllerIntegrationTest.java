@@ -30,16 +30,23 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+@ResourceLock(InstanceCatalog.LOCK)
 class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Autowired
     AuthProperties authProperties;
 
@@ -60,6 +67,11 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     CatalogEntryRepository entries;
+
+    @AfterEach
+    void resetTheCatalog() {
+        InstanceCatalog.reset(jdbc);
+    }
 
     @Test
     @WithAdminUser

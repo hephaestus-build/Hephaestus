@@ -1,13 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
@@ -23,23 +25,32 @@ import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
+import de.tum.cit.aet.hephaestus.testconfig.EarlyApplication;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -61,12 +72,11 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.fabric8.kubernetes.client.KubernetesClient;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -78,19 +88,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import org.awaitility.core.ConditionTimeoutException;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -103,31 +109,17 @@ import tools.jackson.databind.node.ObjectNode;
  * Git upstream: the mirror fetches from it instead of the provider's URL, with a stub credential. Everything between
  * them is the server's own path: the request, the pin, the planner, the scan driver, admission and the report.
  */
-// The agent runtime without a cluster, as AgentRuntimeWithoutCluster builds it; the sandbox is the runner stub.
+// The agent runtime without a cluster. Every class with these three annotations shares one application, and the lock on
+// the replaced client keeps such classes apart, so one class at a time has the sandbox and the model provider.
 @MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
-// Its worker claims every queued review job of the shared database, so its context must not outlive the class.
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
+@ContextConfiguration(initializers = AgentRuntimeTestSupport.Settings.class, loader = EarlyApplication.class)
 abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
-    private static final int GATEWAY_PORT = FixedGatewayPort.pick();
-    private static final Path ROOT = temporaryRoot();
     private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
 
-    /** The local upstream of each repository that a test created, by its id. */
-    private final Map<Long, String> upstreams = new ConcurrentHashMap<>();
-
-    @DynamicPropertySource
-    static void agentJobs(DynamicPropertyRegistry registry) {
-        registry.add("hephaestus.agent.enabled", () -> "true");
-        registry.add("hephaestus.sandbox.gateway.port", () -> GATEWAY_PORT);
-        registry.add("hephaestus.agent.sandbox.gateway-url", () -> "http://127.0.0.1:" + GATEWAY_PORT);
-        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "scan-end-to-end");
-        registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
-        // A scan pins and captures the repository from its mirror.
-        registry.add("hephaestus.git.enabled", () -> "true");
-        registry.add("hephaestus.fabric.root", () -> ROOT.resolve("fabric").toString());
-    }
+    /** The local upstream of each repository that a test created, by its id. A later test may scan it again. */
+    private static final Map<Long, String> upstreams = new ConcurrentHashMap<>();
 
     /** A repository that a workspace monitors, on a local upstream at {@code source}, and the admin who scans it. */
     protected record Upstream(Workspace workspace, User admin, ItemRef repository, Path source, String commit) {}
@@ -144,10 +136,10 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     @Autowired
     protected ObjectMapper mapper;
 
-    @MockitoSpyBean
+    @OwnSpy
     private GitRepositoryManager mirrors;
 
-    @MockitoSpyBean
+    @OwnSpy
     private GitCredentials credentials;
 
     @Autowired
@@ -166,13 +158,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
-    private ScanDriver driver;
-
-    @Autowired
-    private SandboxDispatcher dispatcher;
-
-    @Autowired
-    private ReviewJobCompletionService completion;
+    protected ApplicationContext beans;
 
     @Autowired
     private AgentRuntimeTestSupport runtime;
@@ -201,31 +187,15 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private PracticeRepository practices;
 
-    private static Path temporaryRoot() {
-        try {
-            return Files.createTempDirectory("scan-end-to-end");
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
-    @AfterAll
-    static void removeUpstreams() throws IOException {
-        FileUtils.delete(ROOT.toFile(), FileUtils.RECURSIVE | FileUtils.SKIP_MISSING);
-    }
-
-    /**
-     * The mirror of a repository that a test created fetches from its local upstream, with a stub credential. The stub
-     * model reports its default usage again.
-     */
+    /** The mirror of a repository that a test created fetches from its local upstream, with a stub credential. */
     @BeforeEach
     void fetchFromTheLocalUpstream() {
-        runtime.reportPromptTokens(AgentRuntimeTestSupport.PROMPT_TOKENS);
+        runtime.reset();
         GitCredential nothing = GitCredentialFixtures.NOTHING;
         doReturn(Optional.of(nothing)).when(credentials).find(anyLong(), any(), anyString());
         doAnswer(call -> {
                     String upstream = upstream(call.getArgument(0), call.getArgument(1));
-                    if (upstream == null) return call.callRealMethod();
+                    if (upstream == null) return OwnDoubles.real(call);
                     mirrors.ensureRepository(call.getArgument(0), upstream, call.getArgument(2));
                     return null;
                 })
@@ -233,7 +203,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .ensureRepository(any(), anyString(), any());
         doAnswer(call -> {
                     String upstream = upstream(call.getArgument(0), call.getArgument(1));
-                    if (upstream == null) return call.callRealMethod();
+                    if (upstream == null) return OwnDoubles.real(call);
                     mirrors.ensureRepository(call.getArgument(0), upstream, call.getArgument(2), call.getArgument(3));
                     return null;
                 })
@@ -285,7 +255,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 repository.getNameWithOwner());
 
-        Path source = Files.createDirectories(ROOT.resolve("upstream-" + repository.getId()));
+        Path source = Files.createDirectories(AgentRuntimeTestSupport.ROOT.resolve("upstream-" + repository.getId()));
         String commit;
         try (var git = Git.init()
                 .setInitialBranch("main")
@@ -458,26 +428,58 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
      * @return the closed review's status and stop reason
      */
     protected Map<String, @Nullable Object> awaitClosed(Scan scan) {
+        var driver = driverOf(scan);
         try {
-            await().atMost(Duration.ofMinutes(2))
-                    .pollInterval(Duration.ofMillis(250))
-                    .until(() -> {
-                        ScheduledLocks.free(jdbc, ScanDriver.class, "tick");
-                        driver.tick();
-                        // A sandbox whose scan just closed would wait out its pull of a next run (AgentNextWaits).
-                        if (closed(scan)) return true;
-                        dispatcher.dispatch();
-                        runtime.composeQueued(scan.id());
-                        sandbox.drive(scan.id());
-                        runtime.composeQueued(scan.id());
-                        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-                        completion.tick();
-                        return closed(scan);
-                    });
+            await().atMost(Duration.ofMinutes(2)).until(() -> {
+                driver.tick();
+                // A sandbox whose scan just closed would wait out its pull of a next run (AgentNextWaits).
+                if (closed(scan)) return true;
+                runtime.dispatch(scan.workspaceId());
+                runtime.composeQueued(scan.id());
+                // A sandbox that asks while no file is due waits out its pull too.
+                if (due(scan)) sandbox.drive(scan.id());
+                runtime.composeQueued(scan.id());
+                runtime.complete(scan.workspaceId());
+                return closed(scan);
+            });
         } catch (ConditionTimeoutException timeout) {
             throw new AssertionError("The scan did not close: " + state(scan) + " " + sandbox.calls, timeout);
         }
         return status(scan);
+    }
+
+    /**
+     * The scan driver of this scan. A pass of the server's driver stops at an open scan that it cannot close, and other
+     * tests leave scans that no request made.
+     */
+    private ScanDriver driverOf(Scan scan) {
+        var scans = beans.getBean(ReviewScanStore.class);
+        var own = mock(ReviewScanStore.class, delegatesTo(scans));
+        var template = new TransactionTemplate(transactions);
+        doAnswer(_ -> closed(scan) ? List.of() : List.of(new ReviewScanStore.ActiveScan(scan.workspaceId(), scan.id())))
+                .when(own)
+                .active(anyInt());
+        return new ScanDriver(
+                own,
+                beans.getBean(ReviewScanReuse.class),
+                reviewService,
+                beans.getBean(ReviewStart.class),
+                beans.getBean(ScanService.class),
+                budget,
+                beans.getBean(ReviewQueue.class),
+                beans.getBean(ReviewJobRepository.class),
+                beans.getBean(ReviewJobLifecycleService.class),
+                template,
+                beans.getBean(ScanProperties.class),
+                beans.getBean(Clock.class));
+    }
+
+    private boolean due(Scan scan) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM agent_run r JOIN review_job j ON j.run_id = r.id WHERE j.review_id = ?"
+                        + " AND r.kind = 'REVIEW' AND r.state = 'QUEUED' AND r.available_at <= clock_timestamp())",
+                Boolean.class,
+                scan.id()));
     }
 
     private boolean closed(Scan scan) {

@@ -471,7 +471,14 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_run SET leased_until = now() - interval '1 second' WHERE id = ?", run.id());
         handler.events.clear();
 
-        new AgentRunReaper(repository, transactions, List.of(handler), new SimpleMeterRegistry(), timing).reap();
+        new AgentRunReaper(
+                        AgentRunsFixtures.rowsOf(
+                                repository, jdbc, row -> row.id().equals(run.id())),
+                        transactions,
+                        List.of(handler),
+                        new SimpleMeterRegistry(),
+                        timing)
+                .reap();
 
         assertThat(handler.events).containsExactly("lock:LEASED", "lost:LEASED");
         assertThat(column(run.id(), "state")).isEqualTo("QUEUED");

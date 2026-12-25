@@ -30,7 +30,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -138,17 +137,13 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreNoNoteWhenTheMemberWritesNone() {
-        UUID id = recorded(author, problem, "DISMISSED", null, null);
-
-        assertThat(row(id)).containsEntry("note", null).containsEntry("state", "DISMISSED");
-    }
-
-    @Test
-    void shouldSupersedeTheCurrentDecisionAndListOnlyTheNewOne() {
+    void shouldSupersedeOnlyTheCurrentDecisionAndListOnlyTheNewOne() {
         UUID first = recorded(author, problem, "OPEN", NOTE, null);
+        refusesAsChangedSinceShown(record(classmate, problem, "DISMISSED", "A parallel first", null));
         UUID second = recorded(classmate, problem, "ACTED_ON", "We moved it to Friday.", first);
+        refusesAsChangedSinceShown(record(author, problem, "DISMISSED", "Shown before the change", first));
 
+        assertThat(notesOfTeam()).containsExactlyInAnyOrder(NOTE, "We moved it to Friday.");
         assertThat(row(second))
                 .containsEntry("root_id", first)
                 .containsEntry("supersedes_id", first)
@@ -162,34 +157,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAStaleSupersedeAsChangedSinceShown() {
-        UUID first = recorded(author, problem, "OPEN", NOTE, null);
-        recorded(classmate, problem, "ACTED_ON", null, first);
-
-        record(author, problem, "DISMISSED", "Shown before the change", first)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(CHANGED_SINCE_SHOWN);
-        assertThat(notesOfTeam()).doesNotContain("Shown before the change");
-    }
-
-    @Test
-    void shouldRefuseASecondFirstDecisionAboutTheSameProblem() {
-        recorded(author, problem, "OPEN", NOTE, null);
-
-        record(classmate, problem, "DISMISSED", "A parallel first", null)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(CHANGED_SINCE_SHOWN);
-        assertThat(notesOfTeam()).doesNotContain("A parallel first");
-    }
-
-    @Test
-    void shouldRefuseToSupersedeTheDecisionOfAnotherProblemAsForAnUnknownChain() {
+    void shouldKeepTheDecisionsOfTwoProblemsApartAndAnswerTheOthersAsAnUnknownChain() {
         UUID other = problem(team, item, version, "key:problem-2");
         UUID aboutOther = recorded(author, other, "OPEN", NOTE, null);
         String unknown = notFound(record(author, problem, "OPEN", "Not about that one", UUID.randomUUID()));
@@ -198,26 +166,10 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(notFound(record(author, problem, "OPEN", "Not about that one", aboutOther)))
                 .isEqualTo(unknown);
         // Reading again never turns the other problem's decision into this problem's.
-        recorded(author, problem, "OPEN", NOTE, null);
+        UUID about = recorded(author, problem, "OPEN", NOTE, null);
         assertThat(notFound(record(author, problem, "DISMISSED", "Not about that one", aboutOther)))
                 .isEqualTo(unknown);
-        assertThat(notesOfTeam()).containsExactlyInAnyOrder(NOTE, NOTE).doesNotContain("Not about that one");
-    }
-
-    @Test
-    void shouldAnswerAnUnknownChainAsNotFound() {
-        record(author, problem, "OPEN", "No such chain", UUID.randomUUID())
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(notesOfTeam()).doesNotContain("No such chain");
-    }
-
-    @Test
-    void shouldListOnlyTheDecisionAboutTheNamedProblem() {
-        UUID other = problem(team, item, version, "key:problem-2");
-        recorded(author, other, "OPEN", "About the other one", null);
-        UUID about = recorded(author, problem, "OPEN", NOTE, null);
+        assertThat(notesOfTeam()).containsExactlyInAnyOrder(NOTE, NOTE);
 
         var body = list(author, problem).expectStatus().isOk().expectBody();
         body.jsonPath("$.length()").isEqualTo(1);
@@ -225,33 +177,43 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         list(author, UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = WorkspaceRole.class,
-            names = {"MEMBER", "ADMIN", "OWNER"})
-    void shouldAnswerEveryoneOutsideTheTeamAsForAnUnknownTeam(WorkspaceRole role) {
+    @Test
+    void shouldAnswerEveryoneOutsideTheTeamAsForAnUnknownTeam() {
         recorded(author, problem, "OPEN", NOTE, null);
-        long outsider = account(course, role);
         String unknown = notFound(list(author, UUID.randomUUID(), null));
+        String unwritten = notFound(record(author, UUID.randomUUID(), problem, "OPEN", "From outside", null));
 
-        assertThat(notFound(list(outsider, team, null))).isEqualTo(unknown);
-        assertThat(notFound(record(outsider, team, problem, "OPEN", "From outside", null)))
-                .isEqualTo(notFound(record(author, UUID.randomUUID(), problem, "OPEN", "From outside", null)));
-        assertThat(notesOfTeam()).doesNotContain("From outside");
+        for (var role : WorkspaceRole.values()) {
+            long outsider = account(course, role);
+            assertThat(notFound(list(outsider, team, null)))
+                    .as("read by %s", role)
+                    .isEqualTo(unknown);
+            assertThat(notFound(record(outsider, team, problem, "OPEN", "From outside", null)))
+                    .as("write by %s", role)
+                    .isEqualTo(unwritten);
+        }
+        assertThat(notesOfTeam()).containsExactly(NOTE);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = WorkspaceRole.class,
-            names = {"ADMIN", "OWNER"})
-    void shouldReadAndWriteForAnAdminOrOwnerWhoIsAMember(WorkspaceRole role) {
-        UUID first = recorded(author, problem, "OPEN", NOTE, null);
-        long staff = account(course, role);
-        teams.join(course, team, staff, Instant.now());
+    @Test
+    void shouldReadAndWriteForAnAdminOrOwnerWhoIsAMember() {
+        UUID current = recorded(author, problem, "OPEN", NOTE, null);
+        for (var role : List.of(WorkspaceRole.ADMIN, WorkspaceRole.OWNER)) {
+            long staff = account(course, role);
+            teams.join(course, team, staff, Instant.now());
 
-        list(staff, null).expectStatus().isOk().expectBody().jsonPath("$[0].id").isEqualTo(first.toString());
-        UUID second = recorded(staff, problem, "DISMISSED", null, first);
-        assertThat(row(second)).containsEntry("decided_by", staff);
+            list(staff, null)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$[0].id")
+                    .isEqualTo(current.toString());
+            current = recorded(staff, problem, "DISMISSED", null, current);
+            assertThat(row(current))
+                    .containsEntry("decided_by", staff)
+                    .containsEntry("state", "DISMISSED")
+                    .containsEntry("note", null);
+        }
     }
 
     @Test
@@ -360,7 +322,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         // The withdrawal holds the version, as the withdrawal route does, until the request waits for it.
         var withdrawal = HeldTransaction.holdIn(transactions, jdbc, () -> end(version, "WITHDRAWN"));
         var superseding = CompletableFuture.supplyAsync(
-                () -> statusOf(record(author, problem, "ACTED_ON", "After the withdrawal", first)));
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the withdrawal", first)),
+                Thread::startVirtualThread);
 
         withdrawal.commitAfter(superseding);
 
@@ -380,7 +343,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                         version,
                         ws()));
         var superseding = CompletableFuture.supplyAsync(
-                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry", first)));
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry", first)),
+                Thread::startVirtualThread);
 
         expiry.commitAfter(superseding);
 
@@ -393,7 +357,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         UUID first = recorded(author, problem, "OPEN", NOTE, null);
         // The version is available when the citation is read. Nothing writes it when its expiry date passes.
         jdbc.update(
-                "UPDATE team_item_version SET expires_at = clock_timestamp() + interval '3 seconds'"
+                "UPDATE team_item_version SET expires_at = clock_timestamp() + interval '1 second'"
                         + " WHERE id = ? AND workspace_id = ?",
                 version,
                 ws());
@@ -406,7 +370,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                         version,
                         ws()));
         var superseding = CompletableFuture.supplyAsync(
-                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry date", first)));
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry date", first)),
+                Thread::startVirtualThread);
 
         holder.commitAfter(
                 superseding,
@@ -448,114 +413,44 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowNoAuthorOnceAnErasureRemovedThem() {
+    void shouldMarkAnAuthorWhoLeftTheTeamAsFormerAndShowNoneOnceAnErasureRemovedThem() {
         UUID id = recorded(author, problem, "OPEN", NOTE, null);
+        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, author);
+
+        var former = list(classmate, null).expectStatus().isOk().expectBody();
+        former.jsonPath("$[0].author.displayName").isEqualTo("Student");
+        former.jsonPath("$[0].author.former").isEqualTo(true);
+
         // An erasure removes only the author: the guard lets no other column change.
         jdbc.update("UPDATE team_decision SET decided_by = NULL WHERE id = ?", id);
 
-        var body = list(classmate, null).expectStatus().isOk().expectBody();
-        body.jsonPath("$[0].id").isEqualTo(id.toString());
-        body.jsonPath("$[0].author").doesNotExist();
-        body.jsonPath("$[0].note").isEqualTo(NOTE);
+        var erased = list(classmate, null).expectStatus().isOk().expectBody();
+        erased.jsonPath("$[0].id").isEqualTo(id.toString());
+        erased.jsonPath("$[0].author").doesNotExist();
+        erased.jsonPath("$[0].note").isEqualTo(NOTE);
         assertThat(row(id)).containsEntry("decided_by", null);
     }
 
+    /** The rules of a body are in {@code RecordTeamDecisionRequestDTOTest}; here the route applies them. */
     @Test
-    void shouldMarkAnAuthorWhoLeftTheTeamAsFormer() {
-        recorded(author, problem, "OPEN", NOTE, null);
-        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, author);
+    void shouldRefuseABodyThatIsNotValidAndStoreAValidNoteAsSent() {
+        for (var state : List.<Object>of("MAYBE", 1, "1"))
+            refusesWithNoRecord(body(state, null)).expectBody(Void.class);
+        refusesWithNoRecord(Map.of("state", "OPEN")).expectBody(Void.class);
+        refusesWithNoRecord(body("OPEN", "x".repeat(2001))).expectBody(Void.class);
+        for (var note : List.of("  ", "a\0b", "\u2003\u2003"))
+            refusesWithNoRecord(body("OPEN", note))
+                    .expectBody()
+                    .jsonPath("$.errors.note")
+                    .isNotEmpty();
 
-        var body = list(classmate, null).expectStatus().isOk().expectBody();
-        body.jsonPath("$[0].author.displayName").isEqualTo("Student");
-        body.jsonPath("$[0].author.former").isEqualTo(true);
-    }
-
-    @Test
-    void shouldRefuseABodyThatIsNotValid() {
-        var unknownState = new LinkedHashMap<String, Object>(Map.of("problemId", problem, "state", "MAYBE"));
-        var noProblem = new LinkedHashMap<String, Object>(Map.of("state", "OPEN"));
-        var longNote = new LinkedHashMap<String, Object>(
-                Map.of("problemId", problem, "state", "OPEN", "note", "x".repeat(2001)));
-        var blankNote = new LinkedHashMap<String, Object>(Map.of("problemId", problem, "state", "OPEN", "note", "  "));
-
-        for (var body : List.of(unknownState, noProblem, longNote, blankNote))
-            post(author, team, body).expectStatus().isBadRequest().expectBody(Void.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_decision WHERE team_id = ?", Long.class, team))
-                .isZero();
         // The cap counts characters: a note of exactly 2000 is the member's to write.
-        recorded(author, problem, "OPEN", "x".repeat(2000), null);
-    }
-
-    @Test
-    void shouldRefuseAStateThatIsANumber() {
-        refusesWithNoRecord(body(1, null)).expectBody(Void.class);
-    }
-
-    @Test
-    void shouldRefuseAStateThatIsANumberInAString() {
-        refusesWithNoRecord(body("1", null)).expectBody(Void.class);
-    }
-
-    @Test
-    void shouldRefuseANoteWithANullCharacter() {
-        refusesWithNoRecord(body("OPEN", "a\0b"))
-                .expectBody()
-                .jsonPath("$.errors.note")
-                .isNotEmpty();
-    }
-
-    @Test
-    void shouldRefuseANoteOfUnicodeSpacesOnly() {
-        refusesWithNoRecord(body("OPEN", "\u2003\u2003"))
-                .expectBody()
-                .jsonPath("$.errors.note")
-                .isNotEmpty();
-    }
-
-    // The JSON escapes reach the server as sent: a client library might refuse to write a lone surrogate.
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\\u200B",
-                "\\u200D\\u200D",
-                "\\uFEFF",
-                "\\u001C",
-                "\\uD800",
-                "a\\uD800b",
-                "\\u2800",
-                "\\u115F",
-                "\\u1160",
-                "\\u3164",
-                "\\uFFA0",
-                "\\uFE0F",
-                "\\uFE0E\\uFE0F",
-                "\\uDB40\\uDD00",
-                "\\u180B",
-                "\\u180C",
-                "\\u180D",
-                "\\u180F",
-                "\\u034F"
-            })
-    void shouldRefuseANoteThatShowsNothingOrThatStorageWouldChange(String escapedNote) {
-        refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":\"" + escapedNote + "\"}")
-                .expectBody()
-                .jsonPath("$.errors.note")
-                .isNotEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"true", "123", "{}", "[\"a\"]"})
-    void shouldRefuseANoteThatIsNotAJsonString(String note) {
-        refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":" + note + "}")
-                .expectBody(Void.class);
-    }
-
-    // A heart with its emoji variation selector, a thumbs-up with a joiner, and a person and a laptop joined as one.
-    @ParameterizedTest
-    @ValueSource(strings = {"\u2764\uFE0F", "\uD83D\uDC4D\u200D ok", "\uD83D\uDC69\u200D\uD83D\uDCBB"})
-    void shouldStoreANoteWithAVisibleCharacterBesideAnIgnorableOneAsSent(String note) {
-        post(author, team, body("OPEN", note)).expectStatus().isCreated();
-        assertThat(notesOfTeam()).containsExactly(note);
+        String longest = "x".repeat(2000);
+        UUID first = recorded(author, problem, "OPEN", longest, null);
+        // A person and a laptop joined as one: the joiner shows nothing alone.
+        String joined = "\uD83D\uDC69\u200D\uD83D\uDCBB";
+        recorded(author, problem, "OPEN", joined, first);
+        assertThat(notesOfTeam()).containsExactlyInAnyOrder(longest, joined);
     }
 
     // --- Fixtures -----------------------------------------------------------------------------------------------
@@ -604,6 +499,10 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_decision WHERE team_id = ?", Long.class, team))
                 .isZero();
         return response;
+    }
+
+    private static void refusesAsChangedSinceShown(WebTestClient.ResponseSpec response) {
+        response.expectStatus().isEqualTo(409).expectBody().jsonPath("$.type").isEqualTo(CHANGED_SINCE_SHOWN);
     }
 
     // The current decision of the team is still the first one, and it no longer reads through its problem.

@@ -30,14 +30,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
+@Isolated("Silent Mode is one setting of the instance")
 class InstanceSettingsAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -54,6 +57,9 @@ class InstanceSettingsAdminControllerIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private AuthEventRepository authEventRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private AccountRepository accounts;
@@ -125,12 +131,12 @@ class InstanceSettingsAdminControllerIntegrationTest extends AbstractWorkspaceIn
         InstanceSettingsDTO engaged = patchSilentMode(Map.of("engaged", true, "reason", reason), null);
         assertThat(engaged.silentModeEngaged()).isTrue();
         assertThat(engaged.silentModeReason()).isEqualTo(reason);
-        assertThat(authEventRepository.findAll())
-                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.SILENT_MODE_CHANGED
-                        && event.getDetails() != null
-                        && event.getDetails().contains(reason))
-                .singleElement()
-                .satisfies(event -> assertThat(event.getResult()).isEqualTo(AuthEvent.Result.SUCCESS));
+        assertThat(jdbc.queryForList(
+                        "SELECT result FROM auth_event WHERE event_type = ? AND strpos(details, ?) > 0",
+                        String.class,
+                        AuthEvent.EventType.SILENT_MODE_CHANGED.name(),
+                        reason))
+                .containsExactly(AuthEvent.Result.SUCCESS.name());
         assertThat(engaged.silentModeChangedAt()).isNotNull();
         assertThat(engaged.silentModeChangedByAccountId()).isNotNull();
 

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -16,10 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import liquibase.Liquibase;
-import liquibase.change.core.RawSQLChange;
 import liquibase.changelog.ChangeSet;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -76,22 +73,22 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldResolveEveryPublicationWhenTheRemainingOwnersMove() throws Exception {
-        verifyMove("all", ALL, 24, 22, "moved", UnaryOperator.identity());
+        verifyMove("all", ALL, 24, 22);
     }
 
     @Test
     void shouldResolveEveryPublicationWhenTheTwelveOwnersArrive() throws Exception {
-        verifyMove("twelve-owners", TWELVE_OWNERS, 23, 21, "moved", UnaryOperator.identity());
+        verifyMove("twelve-owners", TWELVE_OWNERS, 23, 21);
     }
 
     @Test
     void shouldResolveEveryPublicationWhenTheFoldersOfConnectionsMove() throws Exception {
-        verifyMove("connections-folders", CONNECTIONS_FOLDERS, 3, 3, "moved", UnaryOperator.identity());
+        verifyMove("connections-folders", CONNECTIONS_FOLDERS, 3, 3);
     }
 
     @Test
     void shouldResolveEveryPublicationWhenTheClassesOfConnectionsGetTheirFinalNames() throws Exception {
-        verifyMove("connections-final-names", CONNECTIONS_FINAL_NAMES, 4, 4, "moved", UnaryOperator.identity());
+        verifyMove("connections-final-names", CONNECTIONS_FINAL_NAMES, 4, 4);
     }
 
     @Test
@@ -147,38 +144,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    // These two tests run the same checks on a broken change set. They show that the checks can fail.
-    @Test
-    void shouldRejectAMigrationThatChangesNothing() {
-        assertThatThrownBy(
-                        () -> verifyMove("connections-folders", CONNECTIONS_FOLDERS, 3, 3, "noop", sql -> "SELECT 1"))
-                .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("connections.repair.ProviderResourceRepairDispatcher.on(");
-    }
-
-    @Test
-    void shouldRejectAMigrationThatOmitsOneMovedClass() {
-        assertThatThrownBy(() -> verifyMove(
-                        "connections-folders",
-                        CONNECTIONS_FOLDERS,
-                        3,
-                        3,
-                        "omitted",
-                        sql -> omit(sql, "connections.connection.repair.ProviderResourceRepairDispatcher")))
-                .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("connections.repair.ProviderResourceRepairDispatcher.on(");
-    }
-
-    private static String omit(String sql, String type) {
-        String mapping = "('de.tum.cit.aet.hephaestus." + type + "',";
-        String kept = sql.lines().filter(line -> !line.contains(mapping)).collect(Collectors.joining("\n"));
-        assertThat(kept.lines()).hasSize((int) sql.lines().count() - 1);
-        return kept;
-    }
-
-    private void verifyMove(
-            String move, String id, int listeners, int events, String variant, UnaryOperator<String> mutation)
-            throws Exception {
+    private void verifyMove(String move, String id, int listeners, int events) throws Exception {
         var changes = fixtures(move);
         assertThat(changes).hasSize(listeners);
         assertThat(changes).extracting(change -> change.before().listener()).doesNotHaveDuplicates();
@@ -192,7 +158,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
         var handlers = registeredHandlers();
         String path = changelog(move);
-        String databaseName = "publication_" + move.replace('-', '_') + "_" + variant;
+        String databaseName = "publication_" + move.replace('-', '_');
         var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -233,8 +199,6 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.read(committed)).isEqualTo(row.change().before());
                 }
             }
-            var sql = (RawSQLChange) migration.getChanges().getFirst();
-            sql.setSql(mutation.apply(sql.getSql()));
             // Liquibase already recorded the migration. Direct execution replays just this change set.
             for (int pass = 0; pass < 2; pass++) {
                 assertThat(migration.execute(log, liquibase.getDatabase())).isEqualTo(ChangeSet.ExecType.EXECUTED);

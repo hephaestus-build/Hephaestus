@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judged;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -33,31 +34,105 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
     private static final String REPOSITORY = "scm.repository";
     private static final BigDecimal BUDGET = new BigDecimal("7.5");
 
+    /** The reviews of one repository, which the first test makes and no test changes. */
+    private static @Nullable History history;
+
+    /** The repository of the refusals. */
+    private static @Nullable Refusing refusing;
+
     @Autowired
     private ReviewSummaryQueryService summaries;
 
     @Autowired
     private ReviewRepository reviewRows;
 
+    /** A review as it read when it closed. */
+    private record Closed(
+            Scan scan, List<Judged> judged, List<ScanReportProblemDTO> problems, List<ReviewCoverageDTO> coverage) {}
+
+    /**
+     * The reviews of one commit in the order in which they ran: two of the setup of a practice of the files and one of
+     * the repository, and one that no setup starts, with a practice of the repository that its capture cannot settle and
+     * one that cites a rule that it did not read.
+     *
+     * @param repeated what a repeat of the first request returned while its review ran
+     * @param unselected a practice of the files that no setup selects
+     * @param open the practice of the repository that its capture cannot settle
+     * @param unread the practice of the repository that cites a rule that it did not read
+     */
+    private record History(
+            Upstream upstream,
+            Practice files,
+            Practice unselected,
+            Practice merge,
+            Practice open,
+            Practice unread,
+            UUID setup,
+            UUID key,
+            Closed first,
+            Scan repeated,
+            Closed again,
+            Closed all) {}
+
+    private History history() throws Exception {
+        History made = history;
+        if (made != null) return made;
+        var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
+        var files = filePractice(upstream, "clear-files");
+        var unselected = filePractice(upstream, "not-selected");
+        var merge = repositoryPractice(upstream.workspace(), "merge-rule");
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, files, merge);
+        UUID key = UUID.randomUUID();
+
+        judgeTheHelperNotMet();
+        var requested = review(request(upstream, setup, key, null));
+        var repeated = review(request(upstream, setup, key, null));
+        var first = closed(requested, "COMPLETE");
+        judgeTheHelperNotMet();
+        var again = closed(review(request(upstream, setup, UUID.randomUUID(), null)), "COMPLETE");
+
+        var open = repositoryPractice(upstream.workspace(), "open-rule");
+        var unread = repositoryPractice(upstream.workspace(), "unread-rule");
+        judgeTheHelperNotMet();
+        sandbox.judgeRepository(slug -> switch (slug) {
+            case "open-rule" -> Judgement.couldNotDetermine("Which checks must pass before a merge?");
+            case "unread-rule" ->
+                Judgement.notMetCiting("A change merges without its checks", "scm.repository.merge-rule");
+            default -> Judgement.met();
+        });
+        var all = closed(scan(upstream, false), "PARTIAL");
+
+        made = new History(upstream, files, unselected, merge, open, unread, setup, key, first, repeated, again, all);
+        history = made;
+        return made;
+    }
+
+    private void judgeTheHelperNotMet() {
+        sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the helper is for"));
+    }
+
+    private Closed closed(Scan scan, String status) {
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", status);
+        return new Closed(scan, List.copyOf(sandbox.judged), problems(scan), coverage(scan));
+    }
+
     @Test
-    void shouldRecordTheSetupOnARequestedReviewWhenItClosesWithItsReport() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
-        var selected = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
-        practice(upstream.workspace(), "not-selected", List.of("src/**"), List.of());
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, selected);
-        sandbox.judgeFiles((slug, path) ->
-                path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
+    void shouldRecordTheSetupOnOneReviewForEachKeyWhenItClosesWithItsReport() throws Exception {
+        var made = history();
+        var upstream = made.upstream();
+        var scan = made.first().scan();
 
-        var scan = review(request(upstream, setup, UUID.randomUUID(), null));
-
-        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        assertThat(made.repeated()).as("a repeated key").isEqualTo(scan);
+        assertRefused(
+                () -> review(request(upstream, made.setup(), made.key(), upstream.commit())),
+                ReviewRequestRejected.Reason.REQUEST_CONFLICT);
         assertThat(jdbc.queryForMap(
                         "SELECT kind, setup_id, audience, version_kind, origin, requested_by_id, batch_id, item_version"
                                 + " FROM review WHERE id = ? AND workspace_id = ?",
                         scan.id(),
                         scan.workspaceId()))
                 .containsEntry("kind", "SCAN")
-                .containsEntry("setup_id", setup)
+                .containsEntry("setup_id", made.setup())
                 .containsEntry("audience", "OPERATIONAL")
                 .containsEntry("version_kind", "REPOSITORY_COMMIT")
                 .containsEntry("origin", "REQUEST")
@@ -66,72 +141,58 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 .containsEntry("item_version", upstream.commit());
         assertThat(jdbc.queryForObject("SELECT budget_usd FROM review WHERE id = ?", BigDecimal.class, scan.id()))
                 .isEqualByComparingTo(BUDGET);
-        assertThat(jdbc.queryForList(
-                        "SELECT practice_id || ' ' || level FROM review_practice"
-                                + " WHERE review_id = ? AND workspace_id = ?",
-                        String.class,
-                        scan.id(),
-                        scan.workspaceId()))
-                .as("a scan reviews each listed file with a practice that names its files")
-                .containsExactly(selected.getId() + " MEMBER");
-        assertThat(sandbox.judged)
-                .containsExactlyInAnyOrder(
-                        new Judged("clear-files", "src/Main.java"), new Judged("clear-files", "src/Util.java"));
-        assertThat(problems(scan))
+        assertThat(made.first().problems())
                 .singleElement()
                 .satisfies(problem -> assertThat(problem.item().path()).isEqualTo("src/Util.java"));
+        assertThat(reviews(upstream.workspace(), made.setup()))
+                .as("one review for each key")
+                .containsExactlyInAnyOrder(scan.id(), made.again().scan().id());
     }
 
     /**
      * Rows 1 and 5 of the parity proof: a setup that names a practice of the repository reviews it once, on the
      * repository at the commit, beside the files, and the review counts the two levels apart (ADR 0167 decision 5). A
-     * second review of the same commit reuses the repository's result as it reuses the files'.
+     * second review of the same commit reuses the repository's result as it reuses the files'. A review that no setup
+     * starts uses both levels too.
      */
     @Test
     void shouldReviewTheRepositoryOnceBesideItsFilesWhenTheSetupNamesAPracticeOfTheRepository() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
-        var files = filePractice(upstream);
-        var merge = repositoryPractice(upstream.workspace(), "merge-rule");
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, files, merge);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var made = history();
+        var scan = made.first().scan();
+        var files = made.files();
+        var merge = made.merge();
+        long repository = made.upstream().repository().itemId();
 
-        var scan = review(request(upstream, setup, UUID.randomUUID(), null));
-
-        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(levels(scan)).containsExactlyInAnyOrder(files.getId() + " MEMBER", merge.getId() + " ITEM");
+        assertThat(levels(scan))
+                .as("only the practices that the setup selects")
+                .containsExactlyInAnyOrder(files.getId() + " MEMBER", merge.getId() + " ITEM");
         assertThat(pairs(scan, merge))
                 .as("one pair, on the repository itself")
                 .singleElement()
                 .satisfies(pair -> assertThat(pair)
-                        .containsEntry("item_id", upstream.repository().itemId())
-                        .containsEntry("item_version", upstream.commit())
+                        .containsEntry("item_id", repository)
+                        .containsEntry("item_version", made.upstream().commit())
                         .containsEntry("state", "JUDGED")
                         .containsEntry("outcome", "MET"));
         assertThat(pairs(scan, files))
                 .extracting(pair -> pair.get("item_id"))
-                .doesNotContain(upstream.repository().itemId())
-                .hasSize(2);
-        assertThat(sandbox.judged)
-                .containsExactlyInAnyOrder(
-                        new Judged("clear-files", "src/Main.java"),
-                        new Judged("clear-files", "src/Util.java"),
-                        new Judged("merge-rule", ""));
-        assertThat(coverage(scan))
+                .doesNotContain(repository)
+                .hasSize(1);
+        assertThat(made.first().judged())
+                .containsExactlyInAnyOrder(new Judged("clear-files", "src/Util.java"), new Judged("merge-rule", ""));
+        assertThat(made.first().coverage())
                 .containsExactlyInAnyOrder(
                         new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0, 0)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)));
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(1, 1, 0, 0, 0)));
 
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        var again = review(request(upstream, setup, UUID.randomUUID(), null));
-
-        assertThat(awaitClosed(again)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var again = made.again().scan();
         assertThat(pairs(again, merge))
                 .singleElement()
                 .satisfies(pair -> assertThat(pair)
-                        .containsEntry("item_id", upstream.repository().itemId())
+                        .containsEntry("item_id", repository)
                         .containsEntry("state", "REUSED")
                         .containsEntry("outcome", "MET"));
-        assertThat(sandbox.judged).as("nothing is judged again").isEmpty();
+        assertThat(made.again().judged()).as("nothing is judged again").isEmpty();
         assertThat(baseline(again)).isEqualTo(scan.id());
         assertThat(jdbc.queryForList(
                         "SELECT p ->> 'practiceId' || ' ' || (p ->> 'comparison') FROM review r,"
@@ -141,6 +202,16 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                         again.workspaceId()))
                 .as("the repository practice's standard is the same in both reviews, as the files' is")
                 .containsExactlyInAnyOrder(files.getId() + " COMPARABLE", merge.getId() + " COMPARABLE");
+
+        assertThat(levels(made.all().scan()))
+                .as("a review without a setup")
+                .containsExactlyInAnyOrder(
+                        files.getId() + " MEMBER",
+                        made.unselected().getId() + " MEMBER",
+                        merge.getId() + " ITEM",
+                        made.open().getId() + " ITEM",
+                        made.unread().getId() + " ITEM");
+        assertThat(made.all().judged()).extracting(Judged::practiceSlug).contains("clear-files", "merge-rule");
     }
 
     /**
@@ -151,33 +222,16 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
      */
     @Test
     void shouldAnswerCouldNotDetermineForTheRepositoryAndRefuseANotMetOnARuleItDidNotRead() throws Exception {
-        var open = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var openMerge = repositoryPractice(open.workspace(), "merge-rule");
-        UUID openSetup = setup(open.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(open), openMerge);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        sandbox.judgeRepository(slug -> Judgement.couldNotDetermine("Which checks must pass before a merge?"));
+        var made = history();
 
-        var undetermined = review(request(open, openSetup, UUID.randomUUID(), null));
-
-        assertThat(awaitClosed(undetermined)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(pairs(undetermined, openMerge))
+        assertThat(pairs(made.all().scan(), made.open()))
                 .singleElement()
                 .satisfies(pair -> assertThat(pair)
                         .containsEntry("state", "JUDGED")
                         .containsEntry("outcome", "COULD_NOT_DETERMINE"));
 
-        var refused = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
-        var refusedFiles = filePractice(refused);
-        var refusedMerge = repositoryPractice(refused.workspace(), "merge-rule");
-        UUID refusedSetup = setup(refused.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, refusedFiles, refusedMerge);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        sandbox.judgeRepository(
-                slug -> Judgement.notMetCiting("A change merges without its checks", "scm.repository.merge-rule"));
-
-        var withheld = review(request(refused, refusedSetup, UUID.randomUUID(), null));
-
-        assertThat(awaitClosed(withheld)).as("%s", sandbox.calls).containsEntry("status", "PARTIAL");
-        assertThat(pairs(withheld, refusedMerge))
+        var scan = made.all().scan();
+        assertThat(pairs(scan, made.unread()))
                 .as("the cited rule is no source that the capture holds")
                 .singleElement()
                 .satisfies(pair -> assertThat(pair)
@@ -187,15 +241,15 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM result WHERE workspace_id = ? AND practice_id = ?",
                         Long.class,
-                        refused.workspace().getId(),
-                        refusedMerge.getId()))
+                        scan.workspaceId(),
+                        made.unread().getId()))
                 .as("no result of the repository practice exists, Not met or other")
                 .isZero();
-        assertThat(coverage(withheld))
+        assertThat(made.all().coverage())
                 .containsExactlyInAnyOrder(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 1, 0)),
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(3, 2, 0, 1, 0)),
                         new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)));
-        var run = mapper.readTree(rawSarif(withheld)).path("runs").path(0);
+        var run = mapper.readTree(rawSarif(scan)).path("runs").path(0);
         assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
                 .as("every file pair was reviewed")
                 .isTrue();
@@ -204,41 +258,11 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
     }
 
     /**
-     * A budget that one file spends leaves the next file and the repository's pair not reviewed. The review is
-     * partial, each level counts its own gap, and the files' SARIF run is incomplete, as it is without a practice of
-     * the repository.
+     * With practices of the repository only, a review would list no file, so it is refused and records no review. A
+     * recurring check counts the skipped repository under the reason of the refusal, so the admin looks at the practices.
      */
     @Test
-    void shouldLeaveTheRepositoryNotReviewedAndTheFilesRunIncompleteWhenTheBudgetEndsFirst() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
-        var merge = repositoryPractice(upstream.workspace(), "merge-rule");
-        UUID setup =
-                setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", oneFileBudget(), filePractice(upstream), merge);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-
-        var scan = review(request(upstream, setup, UUID.randomUUID(), null));
-
-        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "PARTIAL");
-        assertThat(pairs(scan, merge))
-                .singleElement()
-                .satisfies(pair -> assertThat(pair)
-                        .containsEntry("item_id", upstream.repository().itemId())
-                        .containsEntry("outcome", null));
-        assertThat(sandbox.judged).singleElement().isEqualTo(new Judged("clear-files", "src/Main.java"));
-        assertThat(coverage(scan))
-                .containsExactlyInAnyOrder(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 1)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 0, 1)));
-        var run = mapper.readTree(rawSarif(scan)).path("runs").path(0);
-        assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
-                .isFalse();
-        assertThat(run.path("properties").path("hephaestus").path("complete").asBoolean())
-                .isFalse();
-    }
-
-    /** A setup only of practices of the repository would list no file, so it is refused and records no review. */
-    @Test
-    void shouldRefuseASetupWhosePracticesAreAllOfTheRepository() throws Exception {
+    void shouldRefuseWhenEveryPracticeIsOfTheRepositoryItself() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         UUID setup = setup(
                 upstream.workspace(),
@@ -251,57 +275,34 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 () -> review(request(upstream, setup, UUID.randomUUID(), null)),
                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
         assertThat(reviews(upstream.workspace(), setup)).isEmpty();
-    }
-
-    /** A review that no setup starts uses both levels: the practices of the files, and those of the repository itself. */
-    @Test
-    void shouldReviewTheRepositoryItselfBesideItsFilesWhenNoSetupStartsTheReview() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var files = filePractice(upstream);
-        var merge = repositoryPractice(upstream.workspace(), "merge-rule");
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-
-        var all = scan(upstream, false);
-
-        assertThat(awaitClosed(all)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(levels(all)).containsExactlyInAnyOrder(files.getId() + " MEMBER", merge.getId() + " ITEM");
-        assertThat(sandbox.judged).extracting(Judged::practiceSlug).contains("clear-files", "merge-rule");
-    }
-
-    /** A recurring check counts the skipped repository under this reason, so the admin looks at the practices. */
-    @Test
-    void shouldNameThePracticesAsTheReasonWhenOnlyTheRepositoryItselfHasAPractice() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        repositoryPractice(upstream.workspace(), "merge-rule");
-
         assertThatThrownBy(() -> scan(upstream, false)).isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
             assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
             assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
         });
     }
 
-    @Test
-    void shouldReturnTheSameReviewWhenTheKeyRepeatsAndRefuseTheKeyWhenTheInputDiffers() throws Exception {
+    /** A repository whose head is a later commit than the one that {@code upstream} names, and a practice of its files. */
+    private record Refusing(Upstream upstream, Practice practice) {}
+
+    private Refusing refusing() throws Exception {
+        Refusing made = refusing;
+        if (made != null) return made;
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        UUID key = UUID.randomUUID();
-
-        var scan = review(request(upstream, setup, key, null));
-
-        assertThat(review(request(upstream, setup, key, null))).isEqualTo(scan);
-        assertRefused(
-                () -> review(request(upstream, setup, key, upstream.commit())),
-                ReviewRequestRejected.Reason.REQUEST_CONFLICT);
-        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(reviews(upstream.workspace(), setup)).containsExactly(scan.id());
+        push(upstream, Map.of("src/Util.java", "class Util {}\n"));
+        made = new Refusing(upstream, filePractice(upstream, "clear-files"));
+        refusing = made;
+        return made;
     }
 
     @Test
     void shouldRefuseTheRequestWhenItNamesAnotherBranchOrACommitThatIsNotTheHead() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        push(upstream, Map.of("src/Util.java", "class Util {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
+        var upstream = refusing().upstream();
+        UUID setup = setup(
+                upstream.workspace(),
+                REPOSITORY,
+                "OPERATIONAL",
+                BUDGET,
+                refusing().practice());
 
         assertRefused(
                 () -> review(request(upstream, setup, UUID.randomUUID(), upstream.commit())),
@@ -319,14 +320,15 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
 
     @Test
     void shouldRefuseEverySetupAlikeWhenItIsMissingElsewhereRemovedOrTurnedOff() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var practice = filePractice(upstream);
-        var elsewhere = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        var upstream = refusing().upstream();
+        var practice = refusing().practice();
+        var elsewhere = history();
         UUID removed = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         jdbc.update("UPDATE review_setup SET removed_at = now() WHERE id = ?", removed);
         UUID turnedOff = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         jdbc.update("UPDATE review_setup SET enabled = false WHERE id = ?", turnedOff);
-        UUID otherWorkspace = setup(elsewhere.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(elsewhere));
+        var otherOwner = elsewhere.upstream().workspace();
+        UUID otherWorkspace = setup(otherOwner, REPOSITORY, "OPERATIONAL", BUDGET, elsewhere.files());
 
         for (UUID setup : List.of(UUID.randomUUID(), otherWorkspace, removed, turnedOff)) {
             assertThatThrownBy(() -> review(request(upstream, setup, UUID.randomUUID(), null)))
@@ -337,14 +339,14 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                     });
             assertThat(reviews(upstream.workspace(), setup)).isEmpty();
         }
-        assertThat(reviews(elsewhere.workspace(), otherWorkspace)).isEmpty();
+        assertThat(reviews(otherOwner, otherWorkspace)).isEmpty();
     }
 
     @Test
     void shouldRefuseTheSetupWhenItCannotReviewARepository() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        var upstream = refusing().upstream();
         var workspace = upstream.workspace();
-        var practice = filePractice(upstream);
+        var practice = refusing().practice();
         var refusals = Map.of(
                 setup(workspace, "team.board", "OPERATIONAL", BUDGET, practice),
                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
@@ -365,8 +367,13 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
 
     @Test
     void shouldRefuseASubmittedVersionOfASetupThatIsNotATeamsSetup() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), "team.board", "OPERATIONAL", null, filePractice(upstream));
+        var upstream = refusing().upstream();
+        UUID setup = setup(
+                upstream.workspace(),
+                "team.board",
+                "OPERATIONAL",
+                null,
+                refusing().practice());
 
         assertRefused(
                 () -> review(new SetupReviewRequest(
@@ -406,8 +413,8 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 .coverage();
     }
 
-    private Practice filePractice(Upstream upstream) {
-        return practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+    private Practice filePractice(Upstream upstream, String slug) {
+        return practice(upstream.workspace(), slug, List.of("src/**"), List.of());
     }
 
     private SetupReviewRequest request(Upstream upstream, UUID setup, UUID key, @Nullable String commit) {

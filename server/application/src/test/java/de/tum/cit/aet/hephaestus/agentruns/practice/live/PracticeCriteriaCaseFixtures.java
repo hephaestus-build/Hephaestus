@@ -18,7 +18,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -31,7 +34,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -100,6 +109,12 @@ final class PracticeCriteriaCaseFixtures {
     }
 
     static Map<String, JsonNode> stage(Path workspace, JsonNode scenario) throws IOException, InterruptedException {
+        return stage(workspace, scenario, PracticeCriteriaCaseFixtures::deriveChangeView);
+    }
+
+    /** As {@link #stage(Path, JsonNode)}, with the change view derived by {@code changeView}. */
+    static Map<String, JsonNode> stage(Path workspace, JsonNode scenario, ChangeView changeView)
+            throws IOException, InterruptedException {
         Path repo = workspace.resolve(SandboxLayout.REPO_MOUNT_RELATIVE);
         Files.deleteIfExists(repo);
         Files.createDirectories(repo);
@@ -108,10 +123,6 @@ final class PracticeCriteriaCaseFixtures {
         Files.createDirectories(workspace.resolve(SandboxLayout.PRACTICES_PREFIX));
         Files.createDirectories(workspace.resolve("context/docs"));
         Files.writeString(workspace.resolve("context/description.md"), "");
-        fixtureCommand(workspace, "git", "init", repo.toString());
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "config", "user.name", "Example Developer");
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "config", "user.email", "developer@example.org");
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "config", "commit.gpgsign", "false");
         // A case may start from earlier work: its base files are the base commit, and its files are the whole tree
         // at head, so a base file that the files leave out is removed by the change.
         JsonNode baseFiles = scenario.path("baseFiles");
@@ -119,10 +130,7 @@ final class PracticeCriteriaCaseFixtures {
             Files.writeString(
                     repositoryFile(workspace, entry.getKey()), entry.getValue().asString());
         }
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "add", "--all");
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "commit", "--allow-empty", "-m", "Start the fixture");
-        String base = fixtureCommand(workspace, "git", "-C", repo.toString(), "rev-parse", "HEAD")
-                .trim();
+        String base = commit(repo, "Start the fixture");
         for (var entry : baseFiles.properties()) {
             if (!scenario.path("files").has(entry.getKey())) {
                 Files.delete(repositoryFile(workspace, entry.getKey()));
@@ -151,12 +159,9 @@ final class PracticeCriteriaCaseFixtures {
         if (!scenario.path("files").has(COMMENTS)) {
             Files.writeString(workspace.resolve(COMMENTS), "[]\n");
         }
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "add", "--all");
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "commit", "--allow-empty", "-m", "Add captured files");
-        String head = fixtureCommand(workspace, "git", "-C", repo.toString(), "rev-parse", "HEAD")
-                .trim();
+        String head = commit(repo, "Add captured files");
         // As the capture stages a checkout: the head detached, and the refs the container may see, none here.
-        fixtureCommand(workspace, "git", "-C", repo.toString(), "checkout", "-q", "--detach", head);
+        detach(repo, head);
         Files.writeString(repo.resolve(".git/" + GitRepositoryManager.CAPTURED_REFS), "");
         Files.write(
                 workspace.resolve("context/change.json"),
@@ -223,7 +228,7 @@ final class PracticeCriteriaCaseFixtures {
                         + "Submit one justified result for each listed practice. "
                         + "Follow " + SandboxLayout.ORCHESTRATOR_PATH + "."));
         Files.write(workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME), MAPPER.writeValueAsBytes(envelope));
-        deriveChangeView(workspace);
+        changeView.derive(workspace);
         JsonNode changedFiles = MAPPER.readTree(
                         workspace.resolve(CHANGE_VIEW_PREFIX + "files.json").toFile())
                 .path("files");
@@ -275,6 +280,49 @@ final class PracticeCriteriaCaseFixtures {
         return definitions;
     }
 
+    /** Commits the whole tree of {@code repo}, which it makes when there is none, and returns the commit's id. */
+    private static String commit(Path repo, String message) throws IOException {
+        try (var git = Git.init().setDirectory(repo.toFile()).call()) {
+            // The first add stages what is gone, the second one what is new.
+            git.add().addFilepattern(".").setUpdate(true).call();
+            git.add().addFilepattern(".").call();
+            return git.commit()
+                    .setAllowEmpty(true)
+                    .setSign(false)
+                    .setAuthor("Example Developer", "developer@example.org")
+                    .setCommitter("Example Developer", "developer@example.org")
+                    .setMessage(message)
+                    .call()
+                    .name();
+        } catch (GitAPIException failure) {
+            throw new IOException("Could not commit the fixture's tree", failure);
+        }
+    }
+
+    private static void detach(Path repo, String commit) throws IOException {
+        try (var git = Git.open(repo.toFile())) {
+            git.checkout().setName(commit).call();
+        } catch (GitAPIException failure) {
+            throw new IOException("Could not check out the fixture's head", failure);
+        }
+    }
+
+    /** Derives {@link #CHANGE_VIEW_PREFIX} of a staged workspace. */
+    @FunctionalInterface
+    interface ChangeView {
+        void derive(Path workspace) throws IOException, InterruptedException;
+    }
+
+    /** Derives the change view of the workspace that is the current directory. */
+    private static final String WRITE_CHANGE_VIEW = "const change = readChange('"
+            + SandboxLayout.CONTEXT_PREFIX.replaceFirst("/$", "") + "');"
+            + " if (change !== null) writeChangeView('.', '"
+            + SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "") + "', change,"
+            + " readDescription('" + SandboxLayout.CONTEXT_PREFIX.replaceFirst("/$", "") + "'));";
+
+    private static final String IMPORT_CHANGE_VIEW =
+            "import { readChange, readDescription, writeChangeView } from './pi-change.js';";
+
     /**
      * The change view that the runner derives at its start ({@code writeChangeView} in {@code pi-change.js}), derived
      * here as well, because the staged sources are checked against it before any runner starts. The runner's modules
@@ -282,17 +330,63 @@ final class PracticeCriteriaCaseFixtures {
      */
     static void deriveChangeView(Path workspace) throws IOException, InterruptedException {
         stageRunnerModules(workspace);
-        String context = SandboxLayout.CONTEXT_PREFIX.replaceFirst("/$", "");
-        String repository = SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "");
-        fixtureCommand(
-                workspace,
-                "node",
-                "--input-type=module",
-                "-e",
-                "import { readChange, readDescription, writeChangeView } from './pi-change.js';"
-                        + " const change = readChange('" + context + "');"
-                        + " if (change !== null) writeChangeView('.', '" + repository + "', change,"
-                        + " readDescription('" + context + "'));");
+        fixtureCommand(workspace, "node", "--input-type=module", "-e", IMPORT_CHANGE_VIEW + WRITE_CHANGE_VIEW);
+    }
+
+    /**
+     * As {@link #deriveChangeView}, for many workspaces with one Node process, which reads the runner's modules once. It
+     * reads one workspace a line and answers one line for each.
+     */
+    static final class SharedChangeView implements ChangeView, AutoCloseable {
+        private static final String DONE = "done";
+
+        private final Process process;
+        private final BufferedWriter asks;
+        private final BufferedReader answers;
+
+        /** @param modules the empty directory to stage the runner's modules in */
+        SharedChangeView(Path modules) throws IOException {
+            stageRunnerModules(modules);
+            Files.writeString(modules.resolve(SandboxLayout.NODE_PACKAGE_JSON_FILENAME), "{\"type\":\"module\"}\n");
+            process = command(
+                            modules,
+                            "node",
+                            "--input-type=module",
+                            "-e",
+                            "import { createInterface } from 'node:readline';" + IMPORT_CHANGE_VIEW
+                                    + " for await (const workspace of createInterface({ input: process.stdin })) {"
+                                    + " try { process.chdir(workspace); " + WRITE_CHANGE_VIEW
+                                    + " console.log('" + DONE + "'); }"
+                                    + " catch (failure) { console.log(JSON.stringify(String(failure.stack))); } }")
+                    .start();
+            asks = process.outputWriter(StandardCharsets.UTF_8);
+            answers = process.inputReader(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public void derive(Path workspace) throws IOException, InterruptedException {
+            asks.write(workspace + "\n");
+            asks.flush();
+            var answer = new CompletableFuture<@Nullable String>();
+            Thread.startVirtualThread(() -> {
+                try {
+                    answer.complete(answers.readLine());
+                } catch (IOException failure) {
+                    answer.completeExceptionally(failure);
+                }
+            });
+            try {
+                String line = answer.get(30, TimeUnit.SECONDS);
+                if (!DONE.equals(line)) throw new IOException("No change view of " + workspace + ": " + line);
+            } catch (ExecutionException | TimeoutException failure) {
+                throw new IOException("No change view of " + workspace, failure);
+            }
+        }
+
+        @Override
+        public void close() {
+            process.destroyForcibly();
+        }
     }
 
     /**
@@ -311,18 +405,22 @@ final class PracticeCriteriaCaseFixtures {
         }
     }
 
+    /** A process in {@code workspace}, which only the path and an empty home reach. */
+    private static ProcessBuilder command(Path workspace, String... command) {
+        ProcessBuilder builder =
+                new ProcessBuilder(command).directory(workspace.toFile()).redirectErrorStream(true);
+        String path = builder.environment().getOrDefault("PATH", "/usr/local/bin:/usr/bin:/bin");
+        builder.environment().clear();
+        builder.environment().put("PATH", path);
+        builder.environment().put("HOME", workspace.resolve(".home").toString());
+        return builder;
+    }
+
     static String fixtureCommand(Path workspace, String... command) throws IOException, InterruptedException {
         Path log = Files.createTempFile(workspace, "fixture-command-", ".log");
         try {
-            ProcessBuilder builder = new ProcessBuilder(command)
-                    .directory(workspace.toFile())
-                    .redirectErrorStream(true)
-                    .redirectOutput(log.toFile());
-            String path = builder.environment().getOrDefault("PATH", "/usr/local/bin:/usr/bin:/bin");
-            builder.environment().clear();
-            builder.environment().put("PATH", path);
-            builder.environment().put("HOME", workspace.resolve(".home").toString());
-            Process process = builder.start();
+            Process process =
+                    command(workspace, command).redirectOutput(log.toFile()).start();
             try {
                 process.getOutputStream().close();
                 if (!process.waitFor(30, TimeUnit.SECONDS)) {

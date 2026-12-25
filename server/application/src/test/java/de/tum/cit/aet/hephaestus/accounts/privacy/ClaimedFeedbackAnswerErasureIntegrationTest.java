@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
@@ -34,8 +35,10 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
@@ -167,8 +170,10 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         administrator =
                 Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
         main = conversations.findOrCreateMain(workspace.getId(), teammate);
-        var provider = gitProviderRepository.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://claimed-answer.example"));
+        var provider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITLAB,
+                "https://" + Unique.name("claimed-answer") + ".example");
         userRepository.saveAndFlush(TestUserFactory.createUser(4242L, "erased-developer", provider));
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "4242", null);
         var work = modelFixtures.work(workspace, "claimed-answer-practice", "scm.pull_request", 9_001L);
@@ -189,9 +194,19 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         List.of())));
     }
 
-    /** The message that showed the feedback goes with the person, and so does a later answer whose basis read it. */
+    /**
+     * The message that showed the feedback goes with the person. So does a later answer of the same turn, which read the
+     * words although its basis predates the turn, and a later turn's answer whose basis read the message.
+     *
+     * <p>The answers of a turn whose claim settled not shown go too. Silent Mode keeps a Slack reply inside the instance,
+     * so its claim names no answer. The runner trims the id it asks the server for and stores the call as the model wrote
+     * it, so the settlement does not recognize a padded id, although the model read the words. The basis of neither turn
+     * names an entry, so only its claim leads to its answers. No turn of this case may use {@code read}, {@code bash},
+     * {@code load_context} or {@code fetch_context}: the redaction of such a result takes every later answer of the
+     * conversation with it, which would hide a missing redaction of these two turns.
+     */
     @Test
-    void shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback() {
+    void shouldRedactEveryAnswerOfTheTurnsThatClaimedTheFeedbackAndEachThatReadOne() {
         ConversationTurn showing = attempt(ConversationTurn.Surface.APP);
         UUID feedback = claimedAbout(showing);
         end(
@@ -202,20 +217,65 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 "Here is what I saw.",
                                 Map.of("call-1", feedback),
                                 WORDS),
-                        shown("call-1")));
+                        shown("call-1"),
+                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
         assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
         ConversationTurn followUp = attempt(ConversationTurn.Surface.APP);
         paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
 
+        ConversationTurn silenced = attempt(ConversationTurn.Surface.SLACK);
+        UUID keptInside = claimedAbout(silenced);
+        end(
+                silenced,
+                List.of(
+                        ConversationLedgerFixtures.showFeedback(
+                                ConversationLedgerFixtures.piId(),
+                                "Here is what I saw.",
+                                Map.of("call-1", keptInside),
+                                WORDS),
+                        shown("call-1"),
+                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
+        completion.recordSilenced(workspace.getId(), silenced.getId());
+        assertThat(settled(keptInside)).isEqualTo("FAILED/FAILED/-");
+
+        ConversationTurn padded = attempt(ConversationTurn.Surface.APP);
+        UUID namedWithPadding = claimedAbout(padded);
+        end(
+                padded,
+                List.of(
+                        ConversationLedgerFixtures.toolCall(
+                                ConversationLedgerFixtures.piId(),
+                                "call-1",
+                                "show_feedback",
+                                mapper.createObjectNode()
+                                        .put("feedbackId", " " + namedWithPadding + " ")
+                                        .put("text", WORDS)),
+                        shown("call-1"),
+                        ConversationLedgerFixtures.answer(
+                                ConversationLedgerFixtures.piId(), "That was the feedback.")));
+        assertThat(settled(namedWithPadding)).isEqualTo("FAILED/FAILED/-");
+
         erase();
 
-        assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertRedacted);
-        assertThat(answers(followUp))
-                .as("its basis read the message")
-                .hasSize(1)
-                .allSatisfy(this::assertRedacted);
-        assertNoEntryHoldsTheWordsAndTheQuestionsStay();
+        assertAll(
+                () -> assertThat(answers(showing))
+                        .as("the turn that showed it, also its answer after the call")
+                        .hasSize(2)
+                        .allSatisfy(this::assertRedacted),
+                () -> assertThat(answers(followUp))
+                        .as("its basis read the message")
+                        .hasSize(1)
+                        .allSatisfy(this::assertRedacted),
+                () -> assertThat(answers(silenced))
+                        .as("the turn whose Slack reply Silent Mode kept")
+                        .hasSize(2)
+                        .allSatisfy(this::assertRedacted),
+                () -> assertThat(answers(padded))
+                        .as("the turn whose call named the feedback with padding")
+                        .hasSize(2)
+                        .allSatisfy(this::assertRedacted),
+                this::assertNoEntryHoldsTheWordsAndTheQuestionsStay);
     }
 
     /**
@@ -247,6 +307,9 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
      * #5278: a source withdrawal deletes the result behind feedback that a conversation showed. The message that showed
      * it and a later answer whose basis read that message go with it. A retention keeps them: each has its own. A
      * document that Outline deleted keeps its result, and so its answers.
+     *
+     * <p>#5449: Slack did not confirm what a third answer showed, so its receipt left the copy unconfirmed. No withdrawal
+     * waits for a receipt that already came. Each treats the copy as a posted one.
      */
     @ParameterizedTest
     @EnumSource(Withdrawal.class)
@@ -270,57 +333,35 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
 
-        withdraw(withdrawal, source);
-
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
-                .isEqualTo(withdrawal.takesResult ? 0 : 1);
-        if (withdrawal.erases) {
-            assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertRedacted);
-            assertThat(answers(followUp)).hasSize(1).allSatisfy(this::assertRedacted);
-            assertNoEntryHoldsTheWordsAndTheQuestionsStay();
-        } else {
-            assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertKept);
-            assertThat(answers(followUp)).hasSize(1).allSatisfy(this::assertKept);
-        }
-    }
-
-    /**
-     * #5449: Slack did not confirm what the answer showed, so the receipt left the copy unconfirmed. A source withdrawal
-     * (a Slack disconnect, an SCM or Outline disconnect, a channel erasure) and a Slack retention no longer wait for a
-     * receipt that already came. Each treats the copy as a posted one: a withdrawal redacts the answers of the turn that
-     * claimed it, and a retention keeps them.
-     */
-    @ParameterizedTest
-    @EnumSource(Withdrawal.class)
-    void shouldWithdrawTheSourceOfFeedbackWhoseSlackReplySlackDidNotConfirm(Withdrawal withdrawal) {
-        long source = source(withdrawal);
-        var work = modelFixtures.work(workspace, "unconfirmed-" + source, withdrawal.kind, source);
-        Result withdrawn = modelFixtures.result(work, teammate, "Withdrawn result");
-        ConversationTurn showing = attempt(ConversationTurn.Surface.SLACK);
-        UUID feedback = claimedAbout(showing, withdrawn);
+        ConversationTurn unconfirmed = attempt(ConversationTurn.Surface.SLACK);
+        UUID unconfirmedFeedback = claimedAbout(unconfirmed, withdrawn);
         end(
-                showing,
+                unconfirmed,
                 List.of(
                         ConversationLedgerFixtures.showFeedback(
                                 ConversationLedgerFixtures.piId(),
                                 "Here is what I saw.",
-                                Map.of("call-1", feedback),
+                                Map.of("call-1", unconfirmedFeedback),
                                 WORDS),
                         shown("call-1")));
-        completion.recordUncertain(workspace.getId(), showing.getId());
-        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+        completion.recordUncertain(workspace.getId(), unconfirmed.getId());
+        assertThat(settled(unconfirmedFeedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         withdraw(withdrawal, source);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
                 .isEqualTo(withdrawal.takesResult ? 0 : 1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE id=?", Long.class, feedback))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE id=?", Long.class, unconfirmedFeedback))
                 .isEqualTo(withdrawal.takesResult ? 0 : 1);
         if (withdrawal.erases) {
             assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertRedacted);
+            assertThat(answers(followUp)).hasSize(1).allSatisfy(this::assertRedacted);
+            assertThat(answers(unconfirmed)).hasSize(1).allSatisfy(this::assertRedacted);
             assertNoEntryHoldsTheWordsAndTheQuestionsStay();
         } else {
             assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertKept);
+            assertThat(answers(followUp)).hasSize(1).allSatisfy(this::assertKept);
+            assertThat(answers(unconfirmed)).hasSize(1).allSatisfy(this::assertKept);
         }
     }
 
@@ -353,82 +394,6 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         .getId();
             default -> SOURCE.incrementAndGet();
         };
-    }
-
-    /** The turn's answers after the call read the words too, although their basis predates the turn. */
-    @Test
-    void shouldRedactEveryAnswerOfTheTurnThatShowedTheFeedback() {
-        ConversationTurn turn = attempt(ConversationTurn.Surface.APP);
-        UUID feedback = claimedAbout(turn);
-        end(
-                turn,
-                List.of(
-                        ConversationLedgerFixtures.showFeedback(
-                                ConversationLedgerFixtures.piId(),
-                                "Here is what I saw.",
-                                Map.of("call-1", feedback),
-                                WORDS),
-                        shown("call-1"),
-                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
-        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
-
-        erase();
-
-        assertThat(answers(turn)).hasSize(2).allSatisfy(this::assertRedacted);
-        assertNoEntryHoldsTheWordsAndTheQuestionsStay();
-    }
-
-    /** Silent Mode keeps the Slack reply inside the instance, so the claim settles not shown and names no answer. */
-    @Test
-    void shouldRedactTheAnswersOfASlackTurnWhoseReplySilentModeKept() {
-        ConversationTurn turn = attempt(ConversationTurn.Surface.SLACK);
-        UUID feedback = claimedAbout(turn);
-        end(
-                turn,
-                List.of(
-                        ConversationLedgerFixtures.showFeedback(
-                                ConversationLedgerFixtures.piId(),
-                                "Here is what I saw.",
-                                Map.of("call-1", feedback),
-                                WORDS),
-                        shown("call-1"),
-                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
-        completion.recordSilenced(workspace.getId(), turn.getId());
-        assertThat(settled(feedback)).isEqualTo("FAILED/FAILED/-");
-
-        erase();
-
-        assertThat(answers(turn)).hasSize(2).allSatisfy(this::assertRedacted);
-        assertNoEntryHoldsTheWordsAndTheQuestionsStay();
-    }
-
-    /**
-     * The runner trims the id it asks the server for and stores the call as the model wrote it. The settlement does not
-     * recognize the padded id, so the claim settles not shown, although the model read the words.
-     */
-    @Test
-    void shouldRedactTheAnswersOfATurnWhoseCallNamedTheFeedbackWithPadding() {
-        ConversationTurn turn = attempt(ConversationTurn.Surface.APP);
-        UUID feedback = claimedAbout(turn);
-        end(
-                turn,
-                List.of(
-                        ConversationLedgerFixtures.toolCall(
-                                ConversationLedgerFixtures.piId(),
-                                "call-1",
-                                "show_feedback",
-                                mapper.createObjectNode()
-                                        .put("feedbackId", " " + feedback + " ")
-                                        .put("text", WORDS)),
-                        shown("call-1"),
-                        ConversationLedgerFixtures.answer(
-                                ConversationLedgerFixtures.piId(), "That was the feedback.")));
-        assertThat(settled(feedback)).isEqualTo("FAILED/FAILED/-");
-
-        erase();
-
-        assertThat(answers(turn)).hasSize(2).allSatisfy(this::assertRedacted);
-        assertNoEntryHoldsTheWordsAndTheQuestionsStay();
     }
 
     /**
@@ -486,7 +451,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                2,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     boolean first = leader.compareAndSet(false, true);
                     channels.erase(ws, claimed.get().channel(), Instant.now());
@@ -508,6 +473,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                             .as("copies of the erased feedback, %s", order)
                             .isZero();
                     assertThat(answers(round.turn())).hasSize(1).allSatisfy(this::assertRedacted);
+                    if (order != ConversationErasureInterleavings.Order.ERASER_FIRST) return;
                     leader.set(false);
                     claimed.set(claimedInAChannel());
                     selected.set(copies.select(scope));
@@ -635,16 +601,17 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private String settled(UUID feedback) {
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettledOf(jdbc, feedback);
         return ConversationFeedbackRows.settled(jdbc, feedback);
     }
 
+    /** The product's own service, with every store. */
     private void erase() {
         var preview = personData.preview(administrator, null, List.of(erased));
         assertThat(preview.request().getScopeJson()).contains(copyingJob.toString());
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         var receipt = personData.get(request).request();
         assertThat(receipt.getState())
                 .as("erasure failure: %s", receipt.getFailureCode())

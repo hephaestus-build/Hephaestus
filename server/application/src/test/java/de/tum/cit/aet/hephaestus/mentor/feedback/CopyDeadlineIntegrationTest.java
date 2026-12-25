@@ -68,6 +68,13 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
             assertThat(copy.getLastError()).isNull();
         });
+
+        provider.head = LiveHead.CURRENT;
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(provider.noteCreates).isOne();
     }
 
     @Test

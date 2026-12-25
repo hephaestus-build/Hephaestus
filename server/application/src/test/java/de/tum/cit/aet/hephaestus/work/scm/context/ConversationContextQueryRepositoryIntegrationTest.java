@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -104,25 +106,24 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         workspace = new Workspace();
-        workspace.setWorkspaceSlug("conversation-context-q");
+        workspace.setWorkspaceSlug(Unique.name("conversation-context-q"));
         workspace.setDisplayName("Conversation Context Query Workspace");
         workspace.setAccountLogin("conversation-context-org");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
 
-        IdentityProvider gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        IdentityProvider gitProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITLAB,
+                "https://" + Unique.name("gitlab") + ".example.test");
 
         user = new User();
         user.setNativeId(8_001L);
         user.setLogin("context-tester");
         user.setName("Context Tester");
         user.setAvatarUrl("https://example.com/a.png");
-        user.setHtmlUrl("https://gitlab.com/context-tester");
+        user.setHtmlUrl(gitProvider.getServerUrl() + "/context-tester");
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
@@ -148,28 +149,21 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
 
         @BeforeEach
         void seedRepositories() {
-            gitLab = side(
-                    gitProviderRepository.findById(user.getProviderId()).orElseThrow(), "https://gitlab.com", user);
-            IdentityProvider gitHubProvider = gitProviderRepository
-                    .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                    .orElseGet(() -> gitProviderRepository.save(
-                            new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-            gitHub = side(gitHubProvider, "https://github.com", person(gitHubProvider, "https://github.com", "reader"));
+            IdentityProvider gitLabProvider =
+                    gitProviderRepository.findById(user.getProviderId()).orElseThrow();
+            gitLab = side(gitLabProvider, user);
+            IdentityProvider gitHubProvider = IdentityProviderFixtures.provider(
+                    gitProviderRepository,
+                    IdentityProviderType.GITHUB,
+                    "https://" + Unique.name("github") + ".example.test");
+            gitHub = side(gitHubProvider, person(gitHubProvider, "reader"));
             connectSource(
-                    gitLab.scope(),
-                    IntegrationKind.GITLAB,
-                    new GitLabConfig(
-                            gitProviderRepository
-                                    .findById(user.getProviderId())
-                                    .orElseThrow()
-                                    .getServerUrl(),
-                            42L,
-                            null));
+                    gitLab.scope(), IntegrationKind.GITLAB, new GitLabConfig(gitLabProvider.getServerUrl(), 42L, null));
 
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
-                    new GitHubAppConfig(880_000L, gitHubProvider.getServerUrl()));
+                    new GitHubAppConfig(Unique.id(), gitHubProvider.getServerUrl()));
             listReader(gitLab);
             listReader(gitHub);
         }
@@ -329,27 +323,28 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                     .isEqualTo(listed.size());
         }
 
-        private Side side(IdentityProvider provider, String serverUrl, User reader) {
+        private Side side(IdentityProvider provider, User reader) {
             Repository repository = new Repository();
             repository.setNativeId(nativeIds.incrementAndGet());
             repository.setProviderId(Objects.requireNonNull(provider.getId()));
             repository.setName("widgets");
             repository.setNameWithOwner("conversation-context-org/widgets-"
                     + provider.getType().name().toLowerCase(Locale.ROOT));
-            repository.setHtmlUrl(serverUrl + "/" + repository.getNameWithOwner());
+            repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
             repository.setVisibility(Repository.Visibility.PRIVATE);
             repository.setPrivate(true);
             repository.setDefaultBranch("main");
             repository = repositoryRepository.save(repository);
             Workspace scope = provider.getType() == IdentityProviderType.GITLAB
                     ? workspace
-                    : workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conversation-github-context"));
+                    : workspaceRepository.save(
+                            WorkspaceTestFixtures.activeWorkspace(Unique.name("conversation-github-context")));
             RepositoryToMonitor monitor = new RepositoryToMonitor();
             monitor.setWorkspace(scope);
             monitor.setNameWithOwner(repository.getNameWithOwner());
             monitor.setNativeId(repository.getNativeId());
             repositoryToMonitorRepository.save(monitor);
-            return new Side(scope, repository, reader, person(provider, serverUrl, "author"));
+            return new Side(scope, repository, reader, person(provider, "author"));
         }
 
         /** After the connection: a new connection ends every listing that came before it. */
@@ -361,13 +356,13 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                     Map.of(side.reader().getId(), RepositoryCollaborator.Permission.WRITE));
         }
 
-        private User person(IdentityProvider provider, String serverUrl, String login) {
+        private User person(IdentityProvider provider, String login) {
             User person = new User();
             person.setNativeId(nativeIds.incrementAndGet());
             person.setLogin(login);
             person.setName(login);
             person.setAvatarUrl("https://example.com/" + login + ".png");
-            person.setHtmlUrl(serverUrl + "/" + login);
+            person.setHtmlUrl(provider.getServerUrl() + "/" + login);
             person.setType(User.Type.USER);
             person.setProviderId(Objects.requireNonNull(provider.getId()));
             return userRepository.save(person);

@@ -15,6 +15,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The notice that a restore leaves for the people who existed before it (#4968 case table rows 48, 49 and 51). The
  * rows are the instance's {@code restored_at} and the account's {@code restore_notice_dismissed_at}.
  */
+@Isolated("the instance has one restore date")
 class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     private static final String NOTICE = "/user/restore-notice";
 

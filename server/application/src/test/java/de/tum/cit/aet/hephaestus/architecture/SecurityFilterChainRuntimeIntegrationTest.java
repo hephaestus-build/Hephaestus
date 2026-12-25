@@ -242,12 +242,11 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(filters.stream()
                         .filter(filter -> filter instanceof AuthRateLimitFilter
                                 || filter instanceof OAuth2AuthorizationRequestRedirectFilter
-                                || filter instanceof OAuth2LoginAuthenticationFilter)
-                        .map(Object::getClass))
-                .containsExactly(
-                        AuthRateLimitFilter.class,
-                        OAuth2AuthorizationRequestRedirectFilter.class,
-                        OAuth2LoginAuthenticationFilter.class);
+                                || filter instanceof OAuth2LoginAuthenticationFilter))
+                .satisfiesExactly(
+                        limit -> assertThat(limit).isInstanceOf(AuthRateLimitFilter.class),
+                        redirect -> assertThat(redirect).isInstanceOf(OAuth2AuthorizationRequestRedirectFilter.class),
+                        login -> assertThat(login).isInstanceOf(OAuth2LoginAuthenticationFilter.class));
     }
 
     private static MockHttpServletRequest request(RequestMethod method, String path) {
@@ -294,7 +293,7 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Whether the chain's bearer authentication acts on a request that carries only a session cookie: it either
-     * rejects the request or authenticates it. The test decoder accepts any token, so both count.
+     * rejects the request or authenticates it.
      */
     private boolean readsTheSessionCookie(SecurityFilterChain chain) throws Exception {
         var bearer = chain.getFilters().stream()

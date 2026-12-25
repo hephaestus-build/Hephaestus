@@ -18,7 +18,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -90,6 +93,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.data.domain.Pageable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ConcurrentTaskExecutor;
@@ -97,6 +101,10 @@ import reactor.core.publisher.Mono;
 
 /** Runs the lifecycle trigger over the one GitLab sync body and real job transactions; provider responses are controlled. */
 class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
     @Autowired
     private SourceConnections sources;
 
@@ -195,7 +203,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 "initial-group",
                 AccountType.ORG,
                 persistUser("initial-owner"));
-        gitLabConfig = new GitLabConfig("https://gitlab.com", 42L, null);
+        gitLabConfig = new GitLabConfig(gitLabUrl, 42L, null);
         connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, gitLabConfig);
 
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -244,8 +252,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         verifyNoInteractions(discoveryConfig, projects, issues, mergeRequests, teams);
         assertRepositoryUnchanged(first);
         assertRepositoryUnchanged(second);
-        assertThat(jobRepository.findAll())
-                .filteredOn(job -> job.getConnectionId() == connection.getId())
+        assertThat(jobRepository
+                        .findByConnectionIdAndWorkspaceId(connection.getId(), workspace.getId(), Pageable.unpaged())
+                        .getContent())
                 .singleElement()
                 .extracting(SyncJob::getType)
                 .isEqualTo(SyncJobType.RECONCILIATION);
@@ -298,6 +307,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertRepositoryCompleted(second);
         assertThat(lastJob().getType()).isEqualTo(SyncJobType.INITIAL);
         assertSuccessfulJob();
+        assertThat(lastJob().isCancelRequested()).isFalse();
     }
 
     @Test
@@ -323,17 +333,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         .getStatus(workspace.getId(), connection.getId())
                         .lastSuccessfulSyncAt())
                 .isEqualTo(priorSuccessfulAt);
-    }
-
-    @Test
-    void shouldKeepSuccessfulCompletionWhenNoCancellationIsRequested() {
-        trigger.syncAllRepositories(workspace.getId());
-
-        assertThat(processedRepositories).containsExactly(first.getId(), second.getId());
-        assertRepositoryCompleted(first);
-        assertRepositoryCompleted(second);
-        assertSuccessfulJob();
-        assertThat(lastJob().isCancelRequested()).isFalse();
     }
 
     @Test
@@ -854,10 +853,12 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private Repository monitoredRepository(String name, long nativeId) {
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        repository.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl)
+                        .getId()));
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
         repository.setNameWithOwner(name);
-        repository.setHtmlUrl("https://gitlab.com/" + name);
+        repository.setHtmlUrl(gitLabUrl + "/" + name);
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());

@@ -21,21 +21,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The REST API refuses an MCP client token in every configuration (ADR 0110 update of 2026-11-25). Here the web
- * app's audience is the MCP resource of one workspace, so the audience check alone would let that workspace's MCP
+ * The REST API refuses an MCP client token in every configuration (ADR 0110 update of 2026-11-25). In this application
+ * the web app's audience is the MCP resource of one workspace, so the audience check alone would let that workspace's MCP
  * token through.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.auth.dev-login-enabled=true",
-            "hephaestus.auth.audience=https://hephaestus.build/api/workspaces/mcp-audience-overlap/mcp"
-        })
 class McpTokenRestRefusalIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String SLUG = "mcp-audience-overlap";

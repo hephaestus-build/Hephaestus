@@ -204,10 +204,10 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
-        // Spring sets such a field, as it sets the @MockitoBean fields that NullAway knows.
+        // Spring sets these fields through the @Autowired that both annotations carry, which NullAway does not follow.
         option(
             "NullAway:ExcludedFieldAnnotations",
-            "org.springframework.test.context.bean.override.convention.TestBean",
+            "de.tum.cit.aet.hephaestus.testconfig.OwnMock,de.tum.cit.aet.hephaestus.testconfig.OwnSpy",
         )
         excludedPaths.set(".*/build/generated/.*")
     }
@@ -295,6 +295,9 @@ val affectedIntegrationTests =
             require(Regex("[A-Za-z_][\\w.]*").matches(it)) { "Not a class name: '$it'" }
         }
     }
+// How many integration test classes run beside each other in one JVM.
+val testParallelism = providers.environmentVariable("HEPHAESTUS_TEST_PARALLELISM").orElse("6")
+val testOrderSeed = providers.environmentVariable("HEPHAESTUS_TEST_ORDER_SEED")
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
 // Stable catalogue case IDs for live checks and their credential-free staging proof.
@@ -454,7 +457,8 @@ tasks.withType<Test>().configureEach {
         reports.html.outputLocation.set(selectionDirectory.map { it.dir("html") })
         binaryResultsDirectory.set(selectionDirectory.map { it.dir("binary") })
     }
-    maxHeapSize = "4g"
+    // Every application of the suite stays until the end, because a start stops all other tests.
+    maxHeapSize = "6g"
     maxParallelForks = 1
     timeout.set(testTaskTimeout)
     systemProperty("spring.profiles.active", "test")
@@ -468,6 +472,11 @@ tasks.withType<Test>().configureEach {
     // removed PostgreSQL, when CI runs without Ryuk, and each close then waits 10 s for a
     // connection.
     systemProperty("spring.main.register-shutdown-hook", "false")
+    // An application that closes leaves the log of the others as it is.
+    systemProperty(
+        "org.springframework.boot.logging.LoggingSystem",
+        "de.tum.cit.aet.hephaestus.testconfig.OneLoggingSystem",
+    )
     releaseVersion.orNull?.let { systemProperty("hephaestus.releaseVersion", it) }
     // PersonalDataLogScan: a record with personal data or a credential fails the run.
     systemProperty("hephaestus.test.personal-data-scan", "fail")
@@ -511,6 +520,12 @@ fun Test.selectTestTier(tag: String) {
     }
 }
 
+/** Runs only the selected catalogue cases of a test method in the live practice package. */
+fun Test.selectCriteriaCases(method: String) {
+    systemProperty("hephaestus.live.criteriaCases", criteriaCases.get())
+    filter { includeTestsMatching("de.tum.cit.aet.hephaestus.agentruns.practice.live.$method") }
+}
+
 tasks.test {
     selectTestTier(testTiers.getValue("test"))
     // The unit tier is the longest chain after packaging. Unit tests share no container or port, so
@@ -521,6 +536,11 @@ tasks.test {
     // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
     if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
+    if (criteriaCases.isPresent) {
+        selectCriteriaCases(
+            "PracticeCriteriaCaseStagingTest.shouldStageCompleteSourcesAndShippedCriteriaWithoutReferenceAnswers"
+        )
+    }
 }
 
 fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
@@ -544,6 +564,12 @@ fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
             include(IntegrationShardSpec(index, shards))
         }
     }
+}
+
+tasks.register("integrationTestProcessorTime") {
+    val report = layout.buildDirectory.file("integrationTest-processor-time.txt").get().asFile
+    onlyIf { report.isFile }
+    doLast { logger.lifecycle("Processor time of the integration tests: ${report.readText()}") }
 }
 
 for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
@@ -592,6 +618,44 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // still ends the test as failed when it returns. The separate-thread mode would end it
             // sooner, but Spring binds a test's transaction and context to the test thread.
             systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
+            // Test classes run beside each other in one process and one database, in another order each
+            // time (IsolatedTests names those that do not yet). Classes with the same configuration
+            // share an application. The seed repeats an order.
+            systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+            systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+            systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+            systemProperty(
+                "junit.jupiter.execution.parallel.config.fixed.parallelism",
+                testParallelism.get(),
+            )
+            // A fork-join worker that waits in a test would start another test on the same thread.
+            systemProperty(
+                "junit.jupiter.execution.parallel.config.executor-service",
+                "worker_thread_pool",
+            )
+            systemProperty(
+                "junit.jupiter.testclass.order.default",
+                "org.junit.jupiter.api.ClassOrderer\$Random",
+            )
+            systemProperty(
+                "junit.jupiter.testmethod.order.default",
+                "org.junit.jupiter.api.MethodOrderer\$Random",
+            )
+            // Four classes beside each other leave G1 no idle core for its concurrent work, and no
+            // test needs its short pauses.
+            jvmArgs("-XX:+UseParallelGC", "-XX:+UseCompactObjectHeaders")
+            val processorTime =
+                layout.buildDirectory.file("$name-processor-time.txt").get().asFile
+            systemProperty("hephaestus.test.processor-time", processorTime.path)
+            doFirst { processorTime.delete() }
+            // A failed test ends the task before a doLast, so the finalizer reports.
+            finalizedBy("${name}ProcessorTime")
+            val seed = testOrderSeed
+            doFirst {
+                val order = seed.orNull ?: System.currentTimeMillis().toString()
+                logger.lifecycle("Test order seed: $order (HEPHAESTUS_TEST_ORDER_SEED repeats it)")
+                (this as Test).systemProperty("junit.jupiter.execution.order.random.seed", order)
+            }
             // A virtual thread that parks in a native frame or a class initializer keeps its
             // carrier (since JDK 24 a monitor no longer pins, JEP 491). A few of them stall every
             // virtual thread, a pool's waiters among them. The JDK records each such park of 20 ms
@@ -680,9 +744,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                     )
                 }
             }
-            require(!criteriaCases.isPresent || integrationShard.get().isEmpty()) {
-                "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
-            }
             selectIntegrationShard(integrationShard.get(), integrationPartition)
             // The slowest shard on a slow runner needs more than another test task.
             // Its CI job stops after 30 minutes.
@@ -695,21 +756,12 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 }
             )
         }
-        if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
+        if (tag == "live" && criteriaCases.isPresent) {
             // Validate the selected inputs before live credentials or model setup are reached.
-            if (tag == "live") dependsOn("integrationTest")
-            systemProperty("hephaestus.live.criteriaCases", criteriaCases.get())
-            val criteriaMethod =
-                if (tag == "live") {
-                    "PracticeRunnerLiveLlmTest.shouldApplyCatalogueBoundaryWhenEvidenceMatchesCase"
-                } else {
-                    "PracticeCriteriaCaseStagingIntegrationTest.shouldStageCompleteSourcesAndShippedCriteriaWithoutReferenceAnswers"
-                }
-            filter {
-                includeTestsMatching(
-                    "de.tum.cit.aet.hephaestus.agentruns.practice.live.$criteriaMethod"
-                )
-            }
+            dependsOn(tasks.test)
+            selectCriteriaCases(
+                "PracticeRunnerLiveLlmTest.shouldApplyCatalogueBoundaryWhenEvidenceMatchesCase"
+            )
         }
         if (tag == "live" && criteriaRequestLimit.isPresent) {
             val limit = criteriaRequestLimit.get()
@@ -1076,8 +1128,9 @@ if (packagedServer.get()) {
 }
 
 // Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
-// included, and each rewrite stops all threads. So the mocks of this tier are subclasses
-// (src/integrationTest). Without an agent, a test that selects the inline maker fails.
+// included, and each rewrite stops all threads. The tests of this tier run beside each other, so
+// their mocks are subclasses (src/integrationTest). Without an agent, a test that selects the
+// inline maker fails.
 tasks.named<Test>("integrationTest") {
     classpath += files("src/integrationTest/resources")
     jvmArgs("-XX:-EnableDynamicAgentLoading")

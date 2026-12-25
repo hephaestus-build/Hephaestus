@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
@@ -66,17 +67,12 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     void shouldRejectAnUnlinkedCreatorInsteadOfUsingTheirNamesake() {
         var account = accounts.saveAndFlush(new Account("Unlinked creator"));
         var accountId = Objects.requireNonNull(account.getId());
-        persistUser("account-" + accountId);
+        // The account must not be taken for the user of the provider that has this login.
+        userRepository.saveAndFlush(
+                TestUserFactory.createUser(Unique.id(), "account-" + accountId, ensureGitHubProvider()));
+        String slug = Unique.slug("unlinked-creation");
         var request = new CreateWorkspaceRequestDTO(
-                "unlinked-creation",
-                "Unlinked",
-                "unlinked",
-                null,
-                IntegrationKind.GITHUB,
-                "test-token",
-                null,
-                null,
-                null);
+                slug, "Unlinked", "unlinked", null, IntegrationKind.GITHUB, "test-token", null, null, null);
 
         client.post()
                 .uri("/workspaces")
@@ -87,15 +83,16 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .isForbidden()
                 .expectBody(Void.class);
 
-        assertThat(workspaces.findByWorkspaceSlug("unlinked-creation")).isEmpty();
+        assertThat(workspaces.findByWorkspaceSlug(slug)).isEmpty();
     }
 
     @Test
     void shouldOwnAGitHubWorkspaceThroughTheGitHubActorWhenTheAccountLinkedGitLabFirst() {
         var account = accounts.saveAndFlush(new Account("Linked twice"));
-        var gitLabActor =
-                userRepository.saveAndFlush(TestUserFactory.createUser(990L, "linked-twice", ensureGitLabProvider()));
         var gitHubActor = persistUser("linked-twice");
+        var gitLabActor = userRepository.saveAndFlush(
+                TestUserFactory.createUser(Unique.id(), gitHubActor.getLogin(), ensureGitLabProvider()));
+        String slug = Unique.slug("github-owner");
         for (var actor : List.of(gitLabActor, gitHubActor)) {
             var link = new Identity();
             link.setAccount(account);
@@ -104,7 +101,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
             identities.saveAndFlush(link);
         }
         var request = new CreateWorkspaceRequestDTO(
-                "github-owner", "GitHub owner", "github-owner", null, IntegrationKind.GITHUB, "t", null, null, null);
+                slug, "GitHub owner", slug, null, IntegrationKind.GITHUB, "t", null, null, null);
 
         client.post()
                 .uri("/workspaces")
@@ -115,7 +112,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .isCreated()
                 .expectBody(Void.class);
 
-        var workspace = workspaces.findByWorkspaceSlug("github-owner").orElseThrow();
+        var workspace = workspaces.findByWorkspaceSlug(slug).orElseThrow();
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
                 .singleElement()
                 .satisfies(membership ->
@@ -126,7 +123,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     void shouldHideAnActiveLinkedProfileInAWorkspaceWithoutItsSource() {
         var owner = persistUser("linked-owner");
         var connected = createWorkspace("identity-source", "Source", "source", AccountType.ORG, owner);
-        createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
+        var hidden = createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
         connectActivitySource(
                 connected, gitProviderRepository.findById(owner.getProviderId()).orElseThrow());
         long providerId = owner.getProviderId();
@@ -135,7 +132,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         String token = "mock-jwt-user-sub-" + accountId;
 
         client.get()
-                .uri("/workspaces/identity-source/members/me")
+                .uri("/workspaces/{slug}/members/me", connected.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -149,7 +146,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(Objects.requireNonNull(owner.getAvatarUrl()));
 
         client.get()
-                .uri("/workspaces/identity-hidden/members/me")
+                .uri("/workspaces/{slug}/members/me", hidden.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -166,11 +163,11 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
 
     @Test
     void shouldKeepTheAccountMembershipWhenLoginsCollideOrItsProviderLinkIsDisabled() {
-        persistUser("shared-login");
+        String login = persistUser("shared-login").getLogin();
         var provider = ensureGitLabProvider();
         var providerId = provider.getId();
         assertNotNull(providerId);
-        var owner = userRepository.saveAndFlush(TestUserFactory.createUser(987L, "shared-login", provider));
+        var owner = userRepository.saveAndFlush(TestUserFactory.createUser(Unique.id(), login, provider));
         var workspace = createWorkspace("identity-http", "Identity", "identity", AccountType.ORG, owner);
         workspace.setPublicActivityEnabled(false);
         workspaces.saveAndFlush(workspace);
@@ -183,7 +180,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .findActiveByProviderSubject(providerId, owner.getNativeId().toString(), null)
                 .orElseThrow();
         String token = "mock-jwt-user-sub-" + accountId;
-        String path = "/workspaces/identity-http/members/me";
+        String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/members/me";
 
         client.get()
                 .uri(path)
@@ -195,9 +192,10 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .jsonPath("$.account.id")
                 .isEqualTo(Long.toString(accountId));
 
-        owner.setLogin("renamed-login");
+        String renamed = Unique.name("renamed-login");
+        owner.setLogin(renamed);
         userRepository.saveAndFlush(owner);
-        userRepository.saveAndFlush(TestUserFactory.createUser(988L, "shared-login", provider));
+        userRepository.saveAndFlush(TestUserFactory.createUser(Unique.id(), login, provider));
         client.get()
                 .uri(path)
                 .headers(headers -> headers.setBearerAuth(token))
@@ -208,7 +206,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .jsonPath("$.account.id")
                 .isEqualTo(Long.toString(accountId))
                 .jsonPath("$.account.identities[0].login")
-                .isEqualTo("renamed-login");
+                .isEqualTo(renamed);
 
         link.setDisabledAt(Instant.now());
         identities.saveAndFlush(link);
@@ -231,7 +229,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     void shouldReadTheSignedInActorsOwnActivityWhenAnEarlierMemberSharesItsLogin() {
         var namesake = persistUser("shared-profile");
         var provider = ensureGitLabProvider();
-        var actor = userRepository.saveAndFlush(TestUserFactory.createUser(989L, "shared-profile", provider));
+        var actor = userRepository.saveAndFlush(TestUserFactory.createUser(Unique.id(), namesake.getLogin(), provider));
         var workspace = createWorkspace("identity-profile", "Profile", "profile", AccountType.ORG, namesake);
         ensureMembership(workspace, actor, Membership.WorkspaceRole.MEMBER);
         people.claim(new PersonIdentity(
@@ -242,7 +240,10 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         recordIssueOpened(workspace, actor);
 
         client.get()
-                .uri("/workspaces/identity-profile/activity/work?login=shared-profile")
+                .uri(
+                        "/workspaces/{slug}/activity/work?login={login}",
+                        workspace.getWorkspaceSlug(),
+                        namesake.getLogin())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account.getId()))
                 .exchange()
                 .expectStatus()
@@ -258,7 +259,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     void shouldUseOneAccountMembershipWithoutChangingTheFirstLinkedActor() {
         var olderActor = persistUser("older-http-actor");
         var firstActor = userRepository.saveAndFlush(
-                TestUserFactory.createUser(991L, "first-http-actor", ensureGitLabProvider()));
+                TestUserFactory.createUser(Unique.id(), Unique.name("first-http-actor"), ensureGitLabProvider()));
         var account = accounts.saveAndFlush(new Account("Multi-identity member"));
         var accountId = account.getId();
         assertNotNull(accountId);
@@ -274,7 +275,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 workspace,
                 gitProviderRepository.findById(firstActor.getProviderId()).orElseThrow());
         client.get()
-                .uri("/workspaces/identity-http-roles/members/me")
+                .uri("/workspaces/{slug}/members/me", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId))
                 .exchange()
                 .expectStatus()
@@ -297,22 +298,25 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         account = accounts.saveAndFlush(account);
         var accountId = account.getId();
         assertNotNull(accountId);
+        String subject = Long.toString(Unique.id());
         var link = new Identity();
         link.setAccount(account);
         link.setProviderId(providerId);
-        link.setProviderUserKey("789");
+        link.setProviderUserKey(subject);
         identities.saveAndFlush(link);
 
         // Account lifecycle gates new interactions, not attribution of existing work or account
         // exports.
-        assertThat(identityQuery.resolveAccountId(providerId, "789", null)).contains(accountId);
-        assertThat(identityQuery.resolveActiveAccountId(providerId, "789", null).isPresent())
+        assertThat(identityQuery.resolveAccountId(providerId, subject, null)).contains(accountId);
+        assertThat(identityQuery
+                        .resolveActiveAccountId(providerId, subject, null)
+                        .isPresent())
                 .isEqualTo(status == Account.Status.ACTIVE);
     }
 
     private void recordIssueOpened(Workspace workspace, User actor) {
         UUID id = UUID.randomUUID();
-        long nativeId = Integer.toUnsignedLong(id.hashCode()) + 1;
+        long nativeId = Unique.id();
         Repository repository = new Repository();
         repository.setProviderId(actor.getProviderId());
         repository.setNativeId(nativeId);
