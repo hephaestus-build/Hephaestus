@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityPersonDataCatalog;
@@ -331,7 +331,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     private CommitIdentityResolutionJob job() {
         RepositoryScopeProvider scopes =
                 (_, nativeIds) -> nativeIds.stream().collect(Collectors.toMap(Function.identity(), _ -> List.of(1L)));
-        var connections = mock(SourceConnections.class);
+        var connections = mock(ActiveConnections.class);
         when(connections.findForRequests(1L)).thenReturn(Optional.of(gitHubToken(1L, serverUrl)));
         when(connections.hasToken(1L, IntegrationKind.GITHUB)).thenReturn(true);
         CommitIdentityProvider provider = new CommitIdentityProvider() {
@@ -342,7 +342,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
             @Override
             public Batch answer(
-                    String name, long provider, long scope, SourceConnection connection, Set<Question> questions) {
+                    String name, long provider, long scope, ActiveConnection connection, Set<Question> questions) {
                 Map<Question, Answer> answers = new HashMap<>();
                 questions.forEach(question -> answers.put(question, new Answer.Account(correct, 2)));
                 return new Batch(answers, null);

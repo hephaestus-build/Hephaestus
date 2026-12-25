@@ -21,12 +21,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -120,7 +119,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -160,9 +159,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private ClosedWorkspaceErasure closedWorkspaces;
-
-    @Autowired
-    private ConnectionQueries connectionQueries;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -469,7 +465,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         long replacementId = newInstallationId();
         when(appTokens.isInstallationSuspended(replacementId)).thenReturn(false);
         handle(installations, installationEvent("installation.created", replacementId, originalId));
-        assertThat(installationConnections.findWorkspaceId(replacementId).flatMap(workspaceRepository::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(replacementId)
+                        .flatMap(workspaceRepository::findById))
                 .hasValueSatisfying(reopened -> assertThat(reopened.getId()).isEqualTo(workspace.getId()));
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         disconnectGitHub(workspace, replacementId);
@@ -591,8 +589,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         ((ObjectNode) created.get("installation")).put("target_type", "User");
         ((ObjectNode) created.get("installation").get("account")).put("type", "User");
         handle(installations, objectMapper.treeToValue(created, GitHubInstallationEventDTO.class));
-        Workspace workspace = installationConnections
-                .findWorkspaceId(installationId)
+        Workspace workspace = recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         assertThat(workspace.getOrganizationId()).isNull();
@@ -698,7 +696,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         var asked = new GitHubAppInstallations(
                 appTokens, GitHubAppCallsFixture.over((request, next) -> next.exchange(request)), gitHubInstallations);
         return new GitHubClosedWorkspaceErasure(
-                closedWorkspaces, connectionQueries, appTokens, asked, organizationService);
+                closedWorkspaces, recordedConnections, appTokens, asked, organizationService);
     }
 
     /** GitHub answers that the installation is deleted, and that the account has no installation. */
@@ -747,8 +745,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private Workspace installedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         handle(installations, installationEvent("installation.created", installationId));
-        return installationConnections
-                .findWorkspaceId(installationId)
+        return recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
     }

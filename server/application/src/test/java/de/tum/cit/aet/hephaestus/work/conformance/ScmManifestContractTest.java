@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withProviderAccountId;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
@@ -65,7 +65,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Override
     public abstract IntegrationManifest manifest();
 
-    private final SourceConnections connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
+    private final ActiveConnections connections = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
@@ -81,7 +81,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     abstract Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client);
 
-    private static SourceConnection source(Connection connection, String serverUrl) {
+    private static ActiveConnection source(Connection connection, String serverUrl) {
         return withProviderAccountId(
                 token(connection.getKind(), connection.getId(), serverUrl), connection.getProviderAccountId());
     }

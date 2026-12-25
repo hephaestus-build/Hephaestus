@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
@@ -34,7 +34,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final IdentityProviderLookup providers;
 
     @Transactional(readOnly = true)

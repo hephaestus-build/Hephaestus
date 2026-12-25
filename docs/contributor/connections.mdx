@@ -59,6 +59,7 @@ Each part has its own package in the server:
 Some interfaces need more than their name:
 
 - **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
+- **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives one value: the tool, the account, the address, since when, the problems, and the numbers that a write compares. It never holds a credential. `RecordedConnections` is a separate question. It also finds ended connections, for example for an export or an erasure.
 - **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app.
 - **Connection Events.** Connection publishes an event and the other modules listen. When GitHub, GitLab or Outline is connected, Work starts the first sync.
