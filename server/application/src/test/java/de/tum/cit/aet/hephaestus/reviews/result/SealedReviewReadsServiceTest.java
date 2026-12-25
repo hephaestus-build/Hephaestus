@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
@@ -41,6 +43,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final SourceSuppressions sources = mock(SourceSuppressions.class);
     private final SealedReviewReadsService reads = new SealedReviewReadsService(
             results,
             proof,
@@ -48,6 +51,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
             versions,
             mock(SubmittedSnapshots.class),
             suppression,
+            sources,
             mock(ProblemRepository.class));
 
     @BeforeEach
@@ -86,6 +90,14 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         assertThat(reads.forTeam(WORKSPACE, team, review))
                 .extracting(found -> found.result().id())
                 .containsExactly(row);
+    }
+
+    @Test
+    void shouldReturnNothingToTheTeamWhileTheSourceOfItsWorkIsSuppressed() {
+        lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of(row));
+        when(sources.suppressed(WORKSPACE, "team.board", Set.of(TEAM_ITEM))).thenReturn(Set.of(TEAM_ITEM));
+
+        assertThat(reads.forTeam(WORKSPACE, team, review)).isEmpty();
     }
 
     @Test

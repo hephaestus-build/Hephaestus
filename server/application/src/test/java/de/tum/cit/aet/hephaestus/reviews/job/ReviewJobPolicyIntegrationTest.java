@@ -33,8 +33,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
@@ -125,6 +123,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
@@ -1285,14 +1285,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(routing.routeForPeople(anyLong(), any(), any())).thenReturn(Optional.of(route(binding)));
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(1L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
-        var suppression = mock(SourceSuppressionCause.class);
+        var sources = mock(SourceSuppressions.class);
         var sourceReads = new AtomicInteger();
-        when(suppression.sourceSuppression(anyLong(), any(), anyLong()))
+        when(sources.cause(anyLong(), any(), anyLong()))
                 .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding
                         ? SourceSuppression.PERSON_RESTRICTED
                         : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
-                routing, runModels, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+                routing,
+                runModels,
+                preferences,
+                mock(PersonProcessingSuppression.class),
+                sources,
+                assignments,
+                (workspaceId, reviewId) -> true);
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -3064,13 +3070,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        var suppression = mock(SourceSuppressionCause.class);
-        when(suppression.sourceSuppression(anyLong(), any(), anyLong())).thenReturn(cause);
+        var sources = mock(SourceSuppressions.class);
+        when(sources.cause(anyLong(), any(), anyLong())).thenReturn(cause);
         var realPolicy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 runModels,
                 mock(MemberAiPreferences.class),
-                suppression,
+                mock(PersonProcessingSuppression.class),
+                sources,
                 assignments,
                 (workspaceId, reviewId) -> true);
         var claims = new ReviewJobClaimService(
@@ -3230,7 +3237,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(assignments.load(any())).thenReturn(assigned);
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         var preferences = context.getBean(MemberAiPreferences.class);
-        var suppression = context.getBean(SourceSuppressionCause.class);
+        var suppression = context.getBean(PersonProcessingSuppression.class);
         var routing = new MemberAiRoutingAdapter(
                 bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), suppression);
         var realPolicy = new ReviewMemberAiPolicy(
@@ -3238,6 +3245,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 runModels,
                 preferences,
                 suppression,
+                context.getBean(SourceSuppressions.class),
                 assignments,
                 (workspaceId, reviewId) -> true);
         var budgets = mock(RunModelBudgets.class);

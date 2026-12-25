@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -100,7 +100,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @MockitoSpyBean
-    private PersonProcessingSuppression suppression;
+    private SourceSuppressions suppressions;
 
     private Scenario scm;
     private TeamReviewRows rows;
@@ -327,8 +327,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     separate.executeWithoutResult(status -> end(version));
                     return call.callRealMethod();
                 })
-                .when(suppression)
-                .suppressedSources(eq(ws), anyString(), anyCollection());
+                .when(suppressions)
+                .suppressed(eq(ws), anyString(), anyCollection());
 
         var withheld = body(path);
 

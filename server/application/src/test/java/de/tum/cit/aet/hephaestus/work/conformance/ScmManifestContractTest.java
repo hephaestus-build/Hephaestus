@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -108,6 +109,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 access,
                 mock(ScmPersonSourceIdentityContributor.class),
                 mock(PersonProcessingSuppression.class),
+                mock(SourceSuppressions.class),
                 mock(PersonIdentityResolver.class),
                 mock(AccountDirectory.class));
         return new Read(

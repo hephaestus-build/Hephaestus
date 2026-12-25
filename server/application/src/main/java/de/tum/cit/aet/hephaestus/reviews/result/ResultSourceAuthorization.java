@@ -41,7 +41,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -498,13 +497,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         boolean sourceSuppressed(ItemRef item) {
-            var source = item.sourceId();
-            if (source == null) return false;
+            if (item.sourceId() == null) return false;
             if (!suppressedSources.containsKey(item.itemId())) readSuppressedSources(item.workspaceId(), item.kind());
             return suppressedSources.computeIfAbsent(
                     item.itemId(),
-                    ignored -> suppression.isSourceSuppressed(
-                            item.workspaceId(), item.kind().value(), source));
+                    ignored -> !refusals.suppressedItems(item.workspaceId(), item.kind(), List.of(item))
+                            .isEmpty());
         }
 
         /**
@@ -517,14 +515,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .filter(ref -> suppressionOffered.add(ref.itemId()))
                     .toList();
             if (known.isEmpty()) return;
-            var suppressed = suppression.suppressedSources(
-                    workspaceId,
-                    kind.value(),
-                    known.stream()
-                            .map(ref -> Objects.requireNonNull(ref.sourceId()))
-                            .collect(Collectors.toSet()));
-            known.forEach(ref ->
-                    suppressedSources.put(ref.itemId(), suppressed.contains(Objects.requireNonNull(ref.sourceId()))));
+            var suppressed = refusals.suppressedItems(workspaceId, kind, known);
+            known.forEach(ref -> suppressedSources.put(ref.itemId(), suppressed.contains(ref.itemId())));
         }
 
         /** Prepare the owner's checks together and run only the one this result reaches. */

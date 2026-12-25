@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
@@ -3160,13 +3159,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 registry,
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(
-                        new IdentityRestrictionService(
-                                jdbc,
-                                beans.getBeanProvider(PersonSourceIdentityContributor.class)
-                                        .orderedStream()
-                                        .toList(),
-                                beans.getBean(PersonDataCopyFence.class),
-                                journal),
+                        new IdentityRestrictionService(jdbc, beans.getBean(PersonDataCopyFence.class), journal),
                         beans.getBean(PersonDataWriteFence.class),
                         beans.getBean(PersonDataCopyFence.class),
                         beans.getBean(AdministratorWorkspaceHold.class)),

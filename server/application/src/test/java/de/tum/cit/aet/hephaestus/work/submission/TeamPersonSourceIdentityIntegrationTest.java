@@ -10,12 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -34,6 +31,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.CaptureRoute;
@@ -72,13 +72,13 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     private static final String PROVIDER_TEAM_ID = "T-TEAM-1";
 
     @Autowired
-    private IdentityRestrictionService suppression;
+    private SourceSuppressions sources;
 
     @Autowired
     private TeamPersonSourceIdentityContributor contributor;
 
     @Autowired
-    private List<PersonSourceIdentityContributor> owners;
+    private List<SourcePeople> holders;
 
     @Autowired
     private List<SnapshotIndexer> indexers;
@@ -146,12 +146,12 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         UUID restriction = restrict(identity);
 
         assertThat(contributor.identitiesForSource(id(course), BOARD, item)).containsExactly(identity);
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, item)).isTrue();
 
         lift(restriction);
 
         assertThat(contributor.identitiesForSource(id(course), BOARD, item)).containsExactly(identity);
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, item)).isFalse();
     }
 
     @Test
@@ -161,11 +161,11 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         UUID restriction = restrict(linkSlackSubmitter());
 
         assertThat(second.itemId()).isEqualTo(first.itemId());
-        assertThat(suppression.suppressedSources(id(course), BOARD, List.of(second.itemId())))
+        assertThat(sources.suppressed(id(course), BOARD, List.of(second.itemId())))
                 .containsExactly(second.itemId());
 
         lift(restriction);
-        assertThat(suppression.suppressedSources(id(course), BOARD, List.of(second.itemId())))
+        assertThat(sources.suppressed(id(course), BOARD, List.of(second.itemId())))
                 .isEmpty();
     }
 
@@ -175,7 +175,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         var item = submit(null, "figma-v1.json", submitter, true).itemId();
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", submitter);
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, item)).isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, item)).isFalse();
     }
 
     /** The erasure deletes the note first and then removes the submitter. */
@@ -183,16 +183,14 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     void shouldNotSuppressTheItemOfAnErasedSubmitter() {
         var submitted = submit(null, "figma-v1.json", submitter, true);
         restrict(linkSlackSubmitter());
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, submitted.itemId()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, submitted.itemId())).isTrue();
 
         jdbc.update("DELETE FROM team_context WHERE version_id = ?", submitted.versionId());
         jdbc.update("UPDATE team_item_version SET submitted_by = NULL WHERE id = ?", submitted.versionId());
 
         assertThat(contributor.identitiesForSource(id(course), BOARD, submitted.itemId()))
                 .isEmpty();
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, submitted.itemId()))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, submitted.itemId())).isFalse();
     }
 
     @Test
@@ -201,9 +199,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         var otherCourse = data.scenario().workspace();
         restrict(linkSlackSubmitter());
 
-        assertThat(suppression.isSourceSuppressed(id(otherCourse), BOARD, item)).isFalse();
-        assertThat(suppression.isSourceSuppressed(id(course), "team.model", item))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(otherCourse), BOARD, item)).isFalse();
+        assertThat(sources.isSuppressed(id(course), "team.model", item)).isFalse();
     }
 
     @Test
@@ -221,10 +218,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> contributor.identitiesForSource(id(course), "team.unlisted", 1L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Unsupported team item kind");
-        assertThat(suppression.sourceSuppression(id(course), "team.unlisted", 1L))
-                .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThat(suppression.suppressedSources(id(course), "team.unlisted", List.of(1L)))
-                .containsExactly(1L);
+        assertThat(sources.cause(id(course), "team.unlisted", 1L)).isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        assertThat(sources.suppressed(id(course), "team.unlisted", List.of(1L))).containsExactly(1L);
     }
 
     @Test
@@ -237,7 +232,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         for (String kind : read) {
             if (new ItemKind(kind).isTeamWork())
                 assertThat(contributor.itemKinds()).contains(kind);
-            assertThat(owners.stream().filter(owner -> owner.itemKinds().contains(kind)))
+            assertThat(holders.stream().filter(holder -> holder.itemKinds().contains(kind)))
                     .as(kind)
                     .hasSize(1);
         }
@@ -271,8 +266,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         var proof = boardProof();
         restrict(link(submitter, false));
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isTrue();
         assertThat(authorization.permitsItem(id(course), proof.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(authorization.permitsItem(id(course), proof.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
@@ -305,12 +299,10 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         long model = teams.teamItem(course, modelTeam, "team.model");
         teams.version(course, model, submitter);
 
-        assertThat(suppression.isSourceSuppressed(id(course), "team.model", model))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), "team.model", model)).isFalse();
         restrict(link(submitter, false));
 
-        assertThat(suppression.isSourceSuppressed(id(course), "team.model", model))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), "team.model", model)).isTrue();
     }
 
     /** T2: an ended version names its submitter as a current one does. */
@@ -323,8 +315,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         restrict(link(submitter, false));
         link(classmate, false);
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isTrue();
         assertThat(authorization.permitsItem(id(course), proof.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }
@@ -334,13 +325,11 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     void shouldShowTheResultsAgainWhenTheRestrictionIsLifted() {
         var proof = boardProof();
         UUID restriction = restrict(link(submitter, false));
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isTrue();
 
         lift(restriction);
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isFalse();
         assertThat(authorization.permitsItem(id(course), proof.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         assertThat(assignmentSuppressionReason(proof)).isNull();
@@ -369,8 +358,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
 
         jdbc.update("UPDATE team_item_version SET submitted_by = NULL WHERE id = ?", proof.first());
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isFalse();
     }
 
     /** T5: a version in another workspace counts only for that workspace's item. */
@@ -383,11 +371,11 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         teams.version(other, elsewhere, classmate);
         restrict(link(classmate, false));
 
-        assertThat(suppression.isSourceSuppressed(id(other), BOARD, elsewhere)).isTrue();
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, elsewhere))
+        assertThat(sources.isSuppressed(id(other), BOARD, elsewhere)).isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, elsewhere))
                 .as("another workspace's item, asked in this one")
                 .isFalse();
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board()))
                 .as("the classmate submitted no version of this workspace's board")
                 .isFalse();
     }
@@ -398,8 +386,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         var proof = boardProof();
         restrict(link(submitter, true));
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isTrue();
     }
 
     /**
@@ -409,20 +396,18 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWithholdTheItemWhileTheErasureOfASubmitterWithoutAnIdentityLinkRuns() {
         var proof = boardProof();
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isFalse();
 
         jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", submitter);
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isTrue();
         assertThat(authorization.permitsItem(id(course), proof.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
         assertThat(assignmentSuppressionReason(proof)).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
 
         jdbc.update("UPDATE team_item_version SET submitted_by = NULL WHERE id = ?", proof.first());
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board()))
                 .as("the finished erasure leaves the work with the team")
                 .isFalse();
     }
@@ -438,13 +423,11 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey("oidc-" + UUID.randomUUID());
         identity.setProviderTeamId("");
         identities.saveAndFlush(identity);
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isFalse();
 
         databaseTestUtils.erase(issuer, identity.getProviderUserKey(), "");
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isTrue();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isTrue();
         assertThat(assignmentSuppressionReason(proof)).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
@@ -454,8 +437,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         var proof = boardProof();
         link(submitter, false);
 
-        assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
-                .isFalse();
+        assertThat(sources.isSuppressed(id(course), BOARD, proof.board())).isFalse();
         assertThat(authorization.permitsItem(id(course), proof.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         long staff = account(course, WorkspaceRole.ADMIN);

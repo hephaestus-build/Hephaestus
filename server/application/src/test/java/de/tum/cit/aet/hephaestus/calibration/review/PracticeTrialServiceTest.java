@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -74,6 +75,7 @@ class PracticeTrialServiceTest {
     private final PracticeVersions versions = mock(PracticeVersions.class);
     private final TrialReviews trials = mock(TrialReviews.class);
     private final TrialSuppression suppression = mock(TrialSuppression.class);
+    private final SourceSuppressions sources = mock(SourceSuppressions.class);
     private final PracticeTrialService service = serviceWith(targets);
 
     private PracticeTrialService serviceWith(TrialTargets trialTargets) {
@@ -85,6 +87,7 @@ class PracticeTrialServiceTest {
                 mock(WorkspaceAdminAssurance.class),
                 trialTargets,
                 suppression,
+                sources,
                 JsonMapper.builder().build());
     }
 
@@ -146,8 +149,14 @@ class PracticeTrialServiceTest {
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
 
-        // An erasure of a person whom only the report still names.
+        // An erasure of a person whom only the source of the work names.
         when(suppression.isAccountSuppressed(person)).thenReturn(false);
+        when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(true);
+        assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
+                .isFalse();
+
+        // An erasure of a person whom only the report still names.
+        when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(false);
         when(suppression.isTrialSuppressed(TRIAL)).thenReturn(true);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();

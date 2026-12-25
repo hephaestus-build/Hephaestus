@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -104,6 +105,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             itemRows,
             new ResultWorkRefusals(
                     List.of(source),
+                    mock(SourceSuppressions.class),
                     mock(ReviewPracticeQueries.class),
                     JsonMapper.builder().build()));
 

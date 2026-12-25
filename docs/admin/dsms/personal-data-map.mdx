@@ -46,6 +46,8 @@ Provider-owned source attribution is shared by scope selection and processing su
 `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/outline/OutlinePersonSourceIdentityContributor.java`
 and `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/submission/adapter/TeamPersonSourceIdentityContributor.java`.
 Each guard checks the requesting workspace in SQL. Mirror sync cannot bypass a native-identity control.
+`server/application/src/main/java/de/tum/cit/aet/hephaestus/work/registry/RegisteredSourceSuppressions.java`
+asks the owner of the item kind whom a source names, and then asks Accounts which of these people are restricted.
 
 A team item names each person who submitted a version of it, in any state, for processing suppression only.
 It names the person's account and every identity link of that account, so an account under erasure also suppresses it.
