@@ -37,8 +37,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
@@ -1105,11 +1103,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(false);
         provider.summaryFailure = Failure.AFTER_CREATE;
         sender.send(workspace.getId(), feedbackId);
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        withdraw();
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
         due();
         newSender().send(workspace.getId(), feedbackId);
@@ -1455,11 +1449,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         withdraw();
         due();
         newSender().send(workspace.getId(), feedbackId);
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Put this guidance back."));
+        restore();
         provider.updateFailure = Failure.AFTER_CREATE;
         due();
         newSender().send(workspace.getId(), feedbackId);

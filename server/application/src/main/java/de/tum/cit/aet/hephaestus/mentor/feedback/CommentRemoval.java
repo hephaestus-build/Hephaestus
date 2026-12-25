@@ -80,6 +80,8 @@ public class CommentRemoval {
                 .current(workspaceId, id)
                 .filter(send -> send.getState() != FeedbackSendState.DONE)
                 .isEmpty();
+        // Its end gives only a copy without an error another try.
+        if (!idle) copies.askCorrectionAgain(workspaceId, id, asked);
         if (has(children, asked, Set.of(FeedbackCopyState.WRITE_STARTED))) {
             // Only a read of the provider finds a comment whose write lost its answer. The removal of each copy follows
             // it, because a removal waits for that proof.

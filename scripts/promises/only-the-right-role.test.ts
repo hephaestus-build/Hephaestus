@@ -22,7 +22,6 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/team-projects/{teamProjectId}/versions/{versionId}`,
 	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
 	`POST ${HERE}/conversation/turns`,
-	`POST ${HERE}/practices/feedback/{feedbackId}/card/commands`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
 	`POST ${HERE}/reviews/{reviewId}/discussion/questions`,
@@ -46,7 +45,7 @@ const ONLY_THE_OWNER = [
 ];
 
 /** Features that the server of this suite runs without: it answers these like an address that does not exist. */
-const NOT_HERE = /\/(?:slack|outline|mcp-grants)(?:\/|$)/u;
+const NOT_HERE = /\/(?:slack|outline)(?:\/|$)/u;
 
 /** The editor's own API takes no session of a browser, whatever the role. A member hands in the work of a team there. */
 const FOR_THE_EDITOR = `${HERE}/host/`;

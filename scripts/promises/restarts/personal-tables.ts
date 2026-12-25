@@ -83,7 +83,6 @@ export const WITHOUT_A_ROW: Reasons = {
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",
 		"account_public_activity_hidden_by_default",
-		"card_command",
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
@@ -101,6 +100,10 @@ export const WITHOUT_A_ROW: Reasons = {
 		"support_share",
 		"team_join_block",
 		"workspace_onboarding_settings",
+	],
+	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
+		"card_command",
+		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
 	"The mentor removes its own posts in Slack: MentorRetractWaitIntegrationTest.": [

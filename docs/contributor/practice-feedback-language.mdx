@@ -243,7 +243,8 @@ This table records only their retired names.
 | **Practice version** | One fixed definition of a practice. A definition change creates a new version. | revision |
 | **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
 | **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no observation and sends no feedback. | dry run, test run, preview |
-| **Tried version** | A version of a practice in use that is saved beside its current version to be tried. It never becomes current, and the version history leaves it out. | candidate version, shadow version |
+| **Proposed version** | A version of a practice in use that is saved beside its current version. Its trial state says if it was tried. It never becomes current, and the version history leaves it out. | tried version, candidate version, shadow version |
+| **Trial state** | What the trials of a practice gave for one question. The question is what the review digest covers. The states are **Not tried**, **Trial running**, **Tried, no answer** and **Tried, with an answer**. | tried (as a yes or no) |
 | **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
 | **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
 | **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
@@ -373,10 +374,10 @@ Hephaestus never sends an open question as feedback.
 | **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
 | **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
-| **Decision** | An admin action on feedback: withdraw or restore. |  |
+| **Decision** | An admin action on feedback in an earlier release: withdraw or restore. Nothing records a new one. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
 | **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
-| **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
+| **Withdrawn** | Feedback that an admin removed in an earlier release because its words were wrong. It stays withdrawn. The words that replace a comment after an incorrect mark also say that the feedback was withdrawn. | deleted, retracted, invalidated |
 
 ### Destinations
 
@@ -398,8 +399,7 @@ Unconfirmed means a write began and its visibility is unknown.
 A confirmed copy can retain its delivery time while another copy stays unknown.
 Unknown visibility never permits an automatic repeat write.
 
-A decision to withdraw feedback does not change its observations.
-Restore reverses the withdrawal if the feedback remains eligible.
+A decision to withdraw feedback did not change its observations.
 
 A disagreement does not change an observation or a standing by itself.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
@@ -534,7 +534,6 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Item card** | The projection of rows about one item, for its owner. It shows the problems with their cited lines, the delivery state of each copy, the task status and "Could not check". No model writes it. | live card, result card, PR card | ADR 0150 |
 | **Mark card done** | The person's action that closes an item card. Its reverse opens it again. A review of a newer version that finds a new or changed problem also opens it. A duplicate seal does not. | Done (alone), dismiss | ADR 0150 |
 | **Mute card notifications** | The person's action that stops messages and notifications about one item card | Mute (alone) | ADR 0150 |
-| **Request a new copy** | The item card's action after the copy on the work was withheld. It starts a new composition with a new deadline. | retry, fallback | ADR 0122 |
 | **Task status card** | The state of one task, with its estimate and **Cancel** | progress line, job line | ADR 0120, superseded by ADR 0158 |
 | **Mentoring Plan** | What people of a workspace work toward, with milestones and moments. An admin publishes it, or a person makes one for themself. UI: **Plan** on a page about plans. | course plan, curriculum, program, workflow | ADR 0196 |
 | **Milestone** (plan) | Something to reach in a Mentoring Plan, on a date or some days after a person joined. A person can mark it as done, leave it out or move it later for themself. | checkpoint, deadline, task | ADR 0196 |

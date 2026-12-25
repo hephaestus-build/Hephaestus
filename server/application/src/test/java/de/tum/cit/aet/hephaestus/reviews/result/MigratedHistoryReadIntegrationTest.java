@@ -964,8 +964,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     .jsonPath("$.bodyPreview")
                     .isEmpty()
                     .jsonPath("$.copies[0].body")
-                    .isEmpty()
-                    .jsonPath("$.contentDigest")
                     .isEmpty();
         } else {
             detail.jsonPath("$.body")

@@ -331,10 +331,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
-                AND created_at < :before
+                AND right(idempotency_key, length(:suffix)) <> :suffix
+                AND (CAST(:before AS timestamptz) IS NULL OR created_at < CAST(:before AS timestamptz))
              ORDER BY created_at DESC, id DESC LIMIT 1
             """, nativeQuery = true)
-    Optional<LaneRow> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before);
+    Optional<LaneRow> newestWithKeyPrefixExcept(
+            long workspaceId, String prefix, String suffix, @Nullable Instant before);
 
     /**
      * The newest action under each prefix that has one. Each prefix is a range of {@code idx_agent_action_key_prefix},

@@ -162,12 +162,12 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var currentId =
                 Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
 
-        var tried = save(slug, folder("A stricter criterion to try first."));
+        var proposed = save(slug, folder("A stricter criterion to try first."));
         var again = save(slug, folder("A stricter criterion to try first."));
 
-        assertThat(tried.state()).isEqualTo(PracticeState.ACTIVE);
-        assertThat(tried.current()).isFalse();
-        assertThat(again.versionId()).isEqualTo(tried.versionId());
+        assertThat(proposed.state()).isEqualTo(PracticeState.ACTIVE);
+        assertThat(proposed.current()).isFalse();
+        assertThat(again.versionId()).isEqualTo(proposed.versionId());
         assertThat(practices
                         .findByWorkspaceIdAndSlug(scenario.workspace().getId(), slug)
                         .orElseThrow()
@@ -183,7 +183,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(new ParameterizedTypeReference<List<PracticeVersionDTO>>() {})
                 .returnResult()
                 .getResponseBody();
-        assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(tried.versionId());
+        assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(proposed.versionId());
     }
 
     @Test
@@ -209,8 +209,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$[*].versionId")
                 .value(ids -> assertThat(ids.toString()).contains(draft.versionId(), proposed.versionId()))
-                .jsonPath("$[0].tried")
-                .isEqualTo(false);
+                .jsonPath("$[*].trialState")
+                .isEqualTo(List.of("NOT_TRIED", "NOT_TRIED"));
         save(draft.slug(), folder("Describe the alternative."));
         http.patch()
                 .uri(root() + "/practice-drafts/" + draft.slug() + "/state")
@@ -301,10 +301,10 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
         practices.saveAndFlush(practice);
 
-        var tried = versions.tryOut(practice, definition, null);
+        var proposed = versions.propose(practice, definition, null);
 
         assertThat(proposalIds())
-                .containsExactly(Objects.requireNonNull(tried.getId()).toString());
+                .containsExactly(Objects.requireNonNull(proposed.getId()).toString());
     }
 
     /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */

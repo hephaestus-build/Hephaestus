@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -25,14 +26,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class CredentialFormTest {
 
-    private static final int LENGTH = 3 * 1024 * 1024;
-
-    /** Far above the linear time on a busy runner, and far below the quadratic time, which is hours. */
-    private static final Duration LIMIT = Duration.ofSeconds(30);
+    private static final int LENGTH = 4 * 1024;
 
     /**
-     * Every pattern must take time linear in the text. One that rescans a run of its own characters from every start
-     * position takes quadratic time and cannot finish these inputs within the limit.
+     * Every pattern must take time linear in the text. In a text four times as long, such a pattern reads about four
+     * times as many characters. One that rescans a run of its own characters from every start position reads about
+     * sixteen times as many. The test counts the reads, because a time depends on the runner.
      */
     @ParameterizedTest
     @CsvSource(
@@ -67,12 +66,52 @@ class CredentialFormTest {
                 "-----BEGIN PRIVATE KEY-----|a1"
             })
     void shouldReadAVeryLongTextInLinearTimeWhenItRepeatsOneRulesCharacters(@Nullable String prefix, String unit) {
-        String text = (prefix == null ? "" : prefix) + unit.repeat(LENGTH / unit.length()) + ".";
-        assertTimeoutPreemptively(LIMIT, () -> {
-            CredentialForm.mask(text);
-            CredentialForm.in(text);
-            CredentialForm.withoutValues(text);
-        });
+        String start = prefix == null ? "" : prefix;
+        String text = start + unit.repeat(LENGTH / unit.length()) + ".";
+        String longer = start + unit.repeat(4 * LENGTH / unit.length()) + ".";
+
+        for (CredentialForm form : CredentialForm.values()) {
+            for (Pattern pattern : List.of(form.candidate(), form.value())) {
+                assertThat(reads(pattern, longer)).as("%s: %s", form, pattern).isLessThan(5 * reads(pattern, text));
+            }
+        }
+    }
+
+    /** How many characters the pattern reads to find all its matches in the text. */
+    private static long reads(Pattern pattern, String text) {
+        var counted = new CountedText(text);
+        pattern.matcher(counted).results().forEach(_ -> {});
+        return counted.reads;
+    }
+
+    private static final class CountedText implements CharSequence {
+        private final String text;
+        private long reads;
+
+        CountedText(String text) {
+            this.text = text;
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            reads++;
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return text.subSequence(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
     }
 
     /** The anchored JWT and URL rules start at the beginning of a run but mask the same text as before. */

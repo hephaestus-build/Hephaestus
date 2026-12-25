@@ -65,8 +65,9 @@ export async function reviewed(place: string, person: Person, itemId: string, te
 /**
  * A developer, a colleague, an owner and an admin work in a new workspace. The developer has asked a question, written a
  * goal and got a review with feedback in each place. Each of `secrets` stands for one of those private texts.
+ * `gitlab` is the address of its GitLab. Only the stand-in answers.
  */
-export async function reviewedWorkspace() {
+export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 	const [developer, colleague, owner, admin, instanceAdmin] = await Promise.all([
 		Person.signIn("developer"),
 		Person.signIn("colleague"),
@@ -74,7 +75,7 @@ export async function reviewedWorkspace() {
 		Person.signIn("admin"),
 		Person.signIn("instance-admin", { instanceAdmin: true }),
 	]);
-	const workspace = await teamWorkspace(STAND_IN, [
+	const workspace = await teamWorkspace(gitlab, [
 		{ person: developer, role: "MEMBER" },
 		{ person: colleague, role: "MEMBER" },
 		{ person: owner, role: "OWNER" },
@@ -158,7 +159,7 @@ export async function reviewedWorkspace() {
 	});
 
 	const accountId = await accountOf(developer);
-	// No `url`: its routes take an HTTPS address only, and the stand-in has none.
+	// No `url`: the server finds work by its address only at an HTTPS server, which the stand-in is not.
 	const ids = {
 		accountId,
 		connectionId: workspace.connectionId,

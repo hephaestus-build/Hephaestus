@@ -1,8 +1,9 @@
 /** A reviewed workspace with one thing of each kind that a request can name. */
 import { strict as assert } from "node:assert";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 
 import { asArray, asRecord, asString, parseJson } from "../lib/json.ts";
+import { AiClient } from "./ai-client.ts";
 import { BOARD } from "./api-description.ts";
 import {
 	boardTexts,
@@ -12,9 +13,9 @@ import {
 	reviewedWorkspace,
 } from "./reviewed-workspace.ts";
 import type { Values } from "./routes.ts";
-import { eventually } from "./server.ts";
+import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
-import { accountOf, finishTeamReview, teamAtProvider } from "./state.ts";
+import { accountOf, finishTeamReview, teamAtProvider, type TeamWorkspace } from "./state.ts";
 
 const BOARD_SOURCE = "team.work.elements";
 const DAY = 86_400_000;
@@ -46,9 +47,40 @@ const PLAN = {
 	moments: [],
 };
 
-export async function everyRecord() {
-	const base = await reviewedWorkspace();
-	const { place, ids, workspace, review } = base;
+/** The server finds work by its address only at an HTTPS server, which the stand-in is not. No request gets an answer there. */
+const GITLAB = "https://gitlab.invalid";
+
+/**
+ * Starts a sync of the workspace's connection and returns its job. The server runs few syncs at a time, and the other
+ * tests start some too. A person may ask for 10 in an hour, and each try counts, so few tries leave enough for the
+ * requests that follow.
+ */
+export async function startSync(
+	person: Person,
+	{ slug, connectionId }: Pick<TeamWorkspace, "slug" | "connectionId">,
+) {
+	return eventually(
+		"the start of the sync",
+		async () => {
+			const { status, text } = await person.request(
+				"POST",
+				`/workspaces/${slug}/connections/${connectionId}/sync/jobs`,
+				{ type: "RECONCILIATION" },
+			);
+			assert.ok(
+				[200, 202, 503].includes(status),
+				`the start of the sync answered ${status}: ${text}`,
+			);
+			return status === 503 ? undefined : asRecord(parseJson(text), "sync");
+		},
+		{ pause: 8000 },
+	);
+}
+
+/** `gitlab` is the address of the workspace's GitLab. Only the stand-in answers. */
+export async function everyRecord({ gitlab = STAND_IN } = {}) {
+	const base = await reviewedWorkspace({ gitlab });
+	const { place, ids, workspace, review, mergeRequest } = base;
 	const { owner, developer } = base.people;
 	const made = async (path: string, body: unknown, who = owner, headers = {}) =>
 		asRecord(await who.json("POST", `${place}${path}`, body, headers), path);
@@ -103,21 +135,7 @@ export async function everyRecord() {
 		practiceSlug: ids.practiceSlug,
 		itemId: ids.itemId,
 	});
-	const syncs = `${place}/connections/${workspace.connectionId}/sync/jobs`;
-	// The server runs few syncs at a time, and the other tests start some too. A person may ask for 10 in an hour, and
-	// each try counts, so few tries leave enough for the requests that follow.
-	const job = await eventually(
-		"the start of the sync",
-		async () => {
-			const { status, text } = await owner.request("POST", syncs, { type: "RECONCILIATION" });
-			assert.ok(
-				[200, 202, 503].includes(status),
-				`the start of the sync answered ${status}: ${text}`,
-			);
-			return status === 503 ? undefined : asRecord(parseJson(text), "sync");
-		},
-		{ pause: 8000 },
-	);
+	const job = await startSync(owner, workspace);
 	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
 	const [turn] = asArray(conversation.activeTurns, "turns");
 
@@ -199,6 +217,7 @@ export async function everyRecord() {
 		entry: ids.entryId,
 		feedback: review.onWorkId,
 		feedbackOnPage: review.privateIds[0] ?? "",
+		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
 		item: ids.itemId,
 		job: idOf(job),
@@ -244,4 +263,28 @@ export async function everyRecord() {
 		workspace: workspace.slug,
 	};
 	return { ...base, secrets: { ...base.secrets, ...texts }, values, editor };
+}
+
+/** The same with an AI client of the owner, on a server that has the tools for one. An address finds the work here. */
+export async function everyRecordWithClient() {
+	const base = await everyRecord({ gitlab: GITLAB });
+	const { owner } = base.people;
+	const client = await AiClient.of(owner, base.workspace);
+	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
+	const values: Values = { ...base.values, grant: idOf(asRecord(grant, "grant")) };
+	return { ...base, values, client };
+}
+
+/** A value of the same shape that nothing has. */
+export function unknownLike(value: string): string {
+	if (/^\d+$/u.test(value)) {
+		return String(randomInt(1e12, 1e13));
+	}
+	if (value.startsWith("https:")) {
+		return value.replace(/(?<=\/\/[^/]+\/)[^/]+/u, `none-${randomUUID().slice(0, 12)}`);
+	}
+	if (/^[\w-]{43}$/u.test(value)) {
+		return randomBytes(32).toString("base64url");
+	}
+	return /^[\da-f-]{36}$/u.test(value) ? randomUUID() : `none-${randomUUID().slice(0, 12)}`;
 }

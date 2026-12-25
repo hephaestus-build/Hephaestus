@@ -78,7 +78,7 @@ class FeedbackStopReasonSidesTest {
 
     @Test
     void shouldShowThePersonOnlyTheReasonsTheyCanActOn() {
-        assertThat(FeedbackStopReason.PERSON_ACTIONABLE).containsExactlyInAnyOrderElementsOf(SHOWN);
+        assertThat(FeedbackStopReason.SHOWN_TO_PERSON).containsExactlyInAnyOrderElementsOf(SHOWN);
     }
 
     /** A new reason fails here until it is listed here or in {@link FeedbackStopReason#READ_AS_NOT_SENT_AGAIN}. */

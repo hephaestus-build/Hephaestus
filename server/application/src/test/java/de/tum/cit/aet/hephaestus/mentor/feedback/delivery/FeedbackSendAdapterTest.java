@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -31,7 +30,6 @@ class FeedbackSendAdapterTest {
                 FeedbackSendQueue.kindOf(action),
                 mock(FeedbackSendService.class),
                 mock(FeedbackSendTransactions.class),
-                mock(CardCommandSettlement.class),
                 null);
         var payload = new JsonMapper().createObjectNode();
         if (writesCopy) payload.put(FeedbackSendQueue.COPY_LANE, "lane");

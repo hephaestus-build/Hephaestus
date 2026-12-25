@@ -167,6 +167,11 @@ Cache restores and the image pulls of the setup actions have a time limit too.
 A slow one ends as a cache miss or a failed pull.
 `scripts/ci-download-artifact-retry.test.ts` checks these limits and the permission.
 
+Git also ends a transfer that stays below 1000 bytes per second for 60 seconds.
+When the fetch of `actions/checkout` ends in this way, the action tries it up to three times.
+`cicd.yml` and each workflow that it calls set this limit in their own `env`, because a called workflow does not get the `env` of its caller.
+`scripts/ci-contract-supply-chain.test.ts` checks this limit.
+
 Do not publish Chromatic debug logs or diagnostic files.
 These files can contain signed URLs with credentials.
 
@@ -232,8 +237,20 @@ The runs that select every leg also run it.
 
 ### Alert rule cases
 
-`test:alerts` runs the `promtool` cases of the alert rules. Each case evaluates every rule, so the cases take minutes on every core.
-Only the rules, their cases and `scripts/check-alert-rules.ts`, which also pins the Prometheus image, can change their verdict.
+`test:alerts` runs the `promtool` cases of the alert rules.
+Prometheus evaluates every rule of a file for each minute of a case.
+Thus the script gives each case only the rules that can change its verdict:
+
+- every recording rule
+- the alerts that it asserts
+- each alert that reads one of its series or a recording rule
+- each alert that makes two vectors from nothing, because these can collide without any series
+
+Some expressions do not name what they read, such as a selector without a metric name.
+One in a rule gives each case every rule. One in a case gives that case every rule.
+
+The rules, their cases and `scripts/check-alert-rules.ts`, which also pins the Prometheus image, decide their verdict.
+The script reads the rules and the cases with the `yaml` package, so the lockfile can change it too.
 Thus, on a pull request and in a merge group, the `Tooling and docs` leg runs them for a change of these files or of the quality configuration.
 A run that does not select by path also runs them, such as a version bump on `main` or a manual run.
 So does a missing selection output.
@@ -1041,6 +1058,10 @@ identity and predicate policy.
 The merge job attests each image once more, 30 seconds after a failed attempt.
 The attestation client retries 408, 429 and 5xx responses, but GHCR can also refuse an upload with a transient 403.
 A failed second attempt fails the job.
+
+The registry can serve the signature index of an image from before the new signature.
+Thus, the merge job verifies each signature and attestation up to four times, with at most one minute of waits for each check.
+A signature that is missing or wrong fails each attempt and fails the job.
 
 `scripts/ci-provenance.test.ts` executes all three shell paths and pins
 the same repository/workflow signature identity, GitHub OIDC issuer and owner-constrained

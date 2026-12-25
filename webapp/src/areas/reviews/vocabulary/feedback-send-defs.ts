@@ -247,7 +247,7 @@ function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 			if (kept > 0) {
 				const them = kept === 1 ? "it" : "them";
 				const which = kept === remaining ? them : `${String(kept)} of them`;
-				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.`;
+				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.`;
 			}
 			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The observations behind it are unchanged.`;
 		}
@@ -261,8 +261,32 @@ function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 	}
 }
 
-/** What the current state means, in one sentence, in place of an alert. */
+/**
+ * What staff read of the comments that rest on an observation marked as incorrect. The server does not
+ * say how a removal went: a developer can ask for the same removal, and staff must not learn that.
+ */
+export const MARKED_COMMENT_NOW: Record<
+	NonNullable<ReviewFeedbackDetail["markedComment"]>,
+	string
+> = {
+	ON_WORK:
+		"A comment that rests on an observation marked as incorrect can still be on the work. Hephaestus tries for a few minutes after the mark to take it back. If the comment is still there after that, select Retry removal. If another account than the one Hephaestus uses now wrote it, connect that account again first, or ask someone who can delete other people’s comments there.",
+	TAKEN_BACK: "Hephaestus took back each comment that rests on an observation marked as incorrect.",
+};
+
+/** What the current state means, in place of an alert. */
 export function feedbackNow(feedback: ReviewFeedbackDetail): string | undefined {
+	const { markedComment } = feedback;
+	const lines = [
+		stateNow(feedback),
+		markedComment === null
+			? undefined
+			: definitionFor(MARKED_COMMENT_NOW, markedComment, undefined),
+	].filter(hasText);
+	return lines.length === 0 ? undefined : lines.join(" ");
+}
+
+function stateNow(feedback: ReviewFeedbackDetail): string | undefined {
 	if (feedback.withdrawn) {
 		return feedback.destination === "ON_WORK"
 			? withdrawnOnWorkNow(feedback)
@@ -355,55 +379,12 @@ function readyLine(feedback: ReviewFeedbackDetail): string {
 	}
 }
 
-function canChangeWithdrawal(feedback: ReviewFeedbackDetail): boolean {
-	return (
-		feedback.withdrawn ||
-		feedback.state === "READY" ||
-		feedback.state === "DELIVERED" ||
-		feedback.state === "UNCONFIRMED" ||
-		isPartialDelivery(feedback)
-	);
-}
-
-/**
- * What an admin can do about the feedback now, besides withdrawing or restoring it. Undefined for
- * feedback that can be neither withdrawn nor restored.
- */
+/** What an admin can do about the feedback now. Undefined when nothing can help. */
 export function feedbackActions(
 	feedback: ReviewFeedbackDetail,
-): { checkDelivery: boolean; retryWithdrawal: boolean } | undefined {
-	return canChangeWithdrawal(feedback)
-		? {
-				checkDelivery: deliveryCheck(feedback) === "available",
-				retryWithdrawal: withdrawalCorrection(feedback) === "retryable",
-			}
-		: undefined;
-}
-
-export const WITHDRAW_DESCRIPTIONS = {
-	ON_WORK:
-		"Copies already posted on the work are retracted there, and nothing more is posted. Their receipts stay on this sheet, and the observations behind it are unchanged.",
-	PRACTICE_PAGE:
-		"It comes off the developer’s practice pages and out of the feedback given to later reviews and conversations. The observations behind it are unchanged. A developer who already saw it sees that it was withdrawn, not your reason.",
-	CONVERSATION:
-		"Hephaestus does not raise it in a conversation, and it leaves the feedback given to later reviews. The observations behind it are unchanged.",
-} satisfies Record<string, string>;
-
-// No removal can reach a comment whose write is unknown: it has no provider reference until found.
-const UNKNOWN_WRITE_WITHDRAW_DESCRIPTION =
-	"An unconfirmed comment may still be on the work. Hephaestus can retract that comment only if a check finds it. Receipts and observations are kept.";
-
-/** What withdrawing the feedback does, before the admin confirms it. */
-export function withdrawDescription(feedback: ReviewFeedbackDetail): string {
-	if (deliveryCheck(feedback) === undefined) {
-		return definitionFor(
-			WITHDRAW_DESCRIPTIONS,
-			feedback.destination,
-			"It is withdrawn wherever it went. The observations behind it are unchanged.",
-		);
-	}
-	// Posted copies beside the unknown one are still retracted the usual way.
-	return feedback.copies.some((copy) => copy.state === "POSTED")
-		? `Copies already posted on the work are retracted there. ${UNKNOWN_WRITE_WITHDRAW_DESCRIPTION}`
-		: UNKNOWN_WRITE_WITHDRAW_DESCRIPTION;
+): { checkDelivery: boolean; retryRemoval: boolean } | undefined {
+	const checkDelivery = deliveryCheck(feedback) === "available";
+	const retryRemoval =
+		withdrawalCorrection(feedback) === "retryable" || feedback.markedComment === "ON_WORK";
+	return checkDelivery || retryRemoval ? { checkDelivery, retryRemoval } : undefined;
 }

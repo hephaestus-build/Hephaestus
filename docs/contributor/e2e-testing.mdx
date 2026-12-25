@@ -168,6 +168,7 @@ Thus, a test stays valid when a module of the server is written again.
 | `api-description.ts` | Reads the operations and their inputs from `server/openapi.yaml`, and makes a well-formed request for each.                             |
 | `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. It also makes a board with its private review. Each private text in it has a marker. |
 | `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
+| `ai-client.ts` | Is an AI client that a person let into one workspace. It reads the list of tools from the server and calls them (MCP). |
 | `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
 | `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
 | `gitlab-events.ts` | Sends events as GitLab does, to the webhook that the server registered. |
@@ -199,6 +200,21 @@ If the test does not know the name of a new input, `vp run gate:promise-inputs` 
 - `KIND` or `AT`, if the input names a record. For a new kind of record, also make one in `every-record.ts`.
 - `NAMES_NOTHING`, if it names no record, below its reason.
 - `NOT_COVERED`, if this server cannot make the record, below its reason. The test does not ask such an input, so an entry there is work that is left.
+
+`An AI client stays in its workspace` does the same with each argument of an MCP tool that names a thing, for reads and for changes.
+The tools come from the running server.
+The test also looks for the names of the other workspace in each read that needs no argument.
+It prints the tools that have no argument which names a thing.
+
+The person of the client also works in the other workspace, as an admin or as a member.
+The test also shows that each of these calls finds the thing in its own workspace.
+
+The test asks a new tool without a change, unless the tool needs more than names. Add what it needs to `prepared`.
+If the test does not know the name of a new text argument, it fails and names the argument.
+Add the argument to `NAMES` or `NAMES_NOTHING` in that test. `NOT_COVERED` lists what is left to prove.
+
+`The sync stream of a workspace says nothing about another one` starts a sync in one workspace, and then in the watched one.
+The watching people hear only the second one.
 
 `Signed out means out` ends all other sessions of a person, and then uses each of them again: in the browser, the extension and the editor.
 
@@ -271,6 +287,7 @@ This server runs no agent, so the test does not show what happens to an answer t
 That no later model request holds the question needs a model. The `turn-removal` drill in `scripts/kubernetes-cluster.ts` shows it.
 
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
+Set `HEPHAESTUS_MCP_ENABLED` to `true`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`.
 

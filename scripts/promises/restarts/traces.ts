@@ -16,13 +16,12 @@ type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 export type Traces = Record<string, string>;
 
 interface Reviewed {
-	onWorkId: string;
 	privateIds: string[];
 }
 
 /** What both people do. Each text has a marker of its own. */
 async function sameSteps(
-	{ place, people, workspace, values }: Workspace,
+	{ place, workspace, values }: Workspace,
 	person: Person,
 	review: Reviewed,
 	decision: string,
@@ -32,7 +31,6 @@ async function sameSteps(
 		answer: marker("answer"),
 		note: marker("note"),
 		teamQuestion: marker("teamquestion"),
-		decision: marker("decision"),
 	};
 	const [onPage = ""] = review.privateIds;
 	await person.json("PUT", "/product-feedback/sharing", { allowPublic: true, mention: true });
@@ -67,15 +65,6 @@ async function sameSteps(
 		weekday: "MONDAY",
 	});
 	await person.json("POST", "/user/passkeys/registration-options");
-	await people.owner.json(
-		"POST",
-		`${place}/practices/reviews/feedback/${review.onWorkId}/decisions`,
-		{
-			action: "WITHDRAW",
-			note: texts.decision,
-			reasonCode: "UNHELPFUL",
-		},
-	);
 	const known = workspace.people.find(({ username }) => username === person.name);
 	return {
 		traces: {

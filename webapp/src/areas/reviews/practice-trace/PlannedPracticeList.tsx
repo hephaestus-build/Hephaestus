@@ -5,7 +5,7 @@ import type { ReviewPractice } from "@/api/types.gen";
 import { PERSONAL_OUTCOMES } from "@/areas/reviews/vocabulary/review-content-state";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor } from "@/components/common/status-def";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	REVIEW_PRACTICE_STATUS_DEFS,
 	type ReviewPracticeStatus,
@@ -36,6 +36,8 @@ export interface PlannedPractice extends Pick<
 	startedMs: number | null;
 	/** How long it took. `null` until it ends, and when no length is stored. */
 	durationMs: number | null;
+	/** What else a reader can do or read about this practice: how to repair it, or the error of its run. */
+	detail?: ReactNode;
 }
 
 /** Work that the review does once for all practices, so no practice may count it as its own. */
@@ -52,9 +54,17 @@ export interface PlannedPracticeListProps {
 	sharedSteps?: SharedStep[];
 	/** From the request for the review to its end, or to now while it runs. */
 	elapsedMs: number;
+	/** What an empty cell of a practice means, where it can mean more than a value that is not stored. */
+	emptyCells?: string;
 	/** The link that opens a practice. Without it, its name is plain text. */
 	practiceLink?: (practiceSlug: string) => ReactElement;
+	/** The link that opens the observations behind one count. Without it, the counts are plain text. */
+	outcomeLink?: (practiceSlug: string, outcome: Outcome) => ReactElement;
+	/** The link that opens the problems of a practice, shown where it has an observation that is not met. */
+	problemsLink?: (practiceSlug: string) => ReactElement;
 }
+
+type ListLinks = Pick<PlannedPracticeListProps, "practiceLink" | "outcomeLink" | "problemsLink">;
 
 /** What needs an explanation comes first, and what went to plan comes last. */
 const STATUS_ORDER: readonly ReviewPracticeStatus[] = [
@@ -85,7 +95,8 @@ export function PlannedPracticeList({
 	practices,
 	sharedSteps = NO_STEPS,
 	elapsedMs,
-	practiceLink,
+	emptyCells = "An empty cell means that the practice has not run, or that the value is not stored.",
+	...links
 }: PlannedPracticeListProps) {
 	if (practices.length === 0) {
 		return <p className="text-sm text-muted-foreground">This review planned no practice.</p>;
@@ -119,7 +130,9 @@ export function PlannedPracticeList({
 							<TableHead scope="col" className="sticky left-0 z-20 min-w-32 bg-card">
 								Practice
 							</TableHead>
-							<TableHead scope="col">Observation</TableHead>
+							<TableHead scope="col" className="min-w-36">
+								Observation
+							</TableHead>
 							{columns.calls && (
 								<TableHead scope="col" numeric className="text-right">
 									Model calls
@@ -144,7 +157,7 @@ export function PlannedPracticeList({
 							columns={columns}
 							columnCount={columnCount}
 							elapsedMs={elapsedMs}
-							practiceLink={practiceLink}
+							links={links}
 						/>
 					))}
 					{sharedSteps.length > 0 && (
@@ -176,9 +189,13 @@ export function PlannedPracticeList({
 			<p className="text-xs text-pretty text-muted-foreground">
 				{columns.times &&
 					`The When column covers ${durationText(elapsedMs / 1000)} from the request for this review. `}
-				{columns.times &&
-					practices.some((practice) => practice.startedMs === null) &&
-					"A practice without a time has not run, or its time is not stored. "}
+				{practices.some(
+					(practice) =>
+						(columns.times && practice.startedMs === null) ||
+						(columns.calls && practice.calls === null),
+				) && `${emptyCells} `}
+				{practices.some((practice) => practice.status === "WITHHELD") &&
+					"Withheld here means that Hephaestus did not review the practice. It says nothing about feedback. "}
 				{practices.some((practice) => practice.results === null) && PERSONAL_OUTCOMES}
 			</p>
 		</div>
@@ -206,12 +223,14 @@ function StatusGroup({
 	columns,
 	columnCount,
 	elapsedMs,
-	practiceLink,
+	links,
 }: {
 	practices: PlannedPractice[];
 	columns: Columns;
 	columnCount: number;
-} & Pick<PlannedPracticeListProps, "elapsedMs" | "practiceLink">) {
+	elapsedMs: number;
+	links: ListLinks;
+}) {
 	const [first] = practices;
 	if (first === undefined) {
 		return null;
@@ -232,19 +251,20 @@ function StatusGroup({
 			{practices.map((practice) => (
 				<TableRow key={practice.practiceSlug} variant="static">
 					<TableHead scope="row" variant="body" className={PRACTICE_CELL}>
-						{practiceLink === undefined ? (
+						{links.practiceLink === undefined ? (
 							practice.practiceName
 						) : (
-							<InlineLink render={practiceLink(practice.practiceSlug)}>
+							<InlineLink render={links.practiceLink(practice.practiceSlug)}>
 								{practice.practiceName}
 							</InlineLink>
 						)}
 					</TableHead>
 					<TableCell className="align-top whitespace-normal">
-						<Observations practice={practice} />
+						<Observations practice={practice} links={links} />
 						{sharedReason === null && practice.reason !== null && (
 							<span className="block text-pretty text-muted-foreground">{practice.reason}</span>
 						)}
+						{practice.detail}
 					</TableCell>
 					{columns.calls && (
 						<TableCell numeric className="text-right align-top">
@@ -266,11 +286,21 @@ function StatusGroup({
 }
 
 /** One observation says its outcome. A practice that read several files says how many had each. */
-function Observations({ practice: { status, results, reason } }: { practice: PlannedPractice }) {
+function Observations({
+	practice: { practiceSlug, practiceName, status, results, reason },
+	links: { outcomeLink, problemsLink },
+}: {
+	practice: PlannedPractice;
+	links: ListLinks;
+}) {
 	const counts = results === null ? [] : outcomeCounts({ results });
 	if (counts.length === 0) {
 		if (status === "DONE") {
-			return results === null ? "Private" : "No observation";
+			if (results === null) {
+				return "Private";
+			}
+			// The reason says why there is none, or that nobody knows whether there was one.
+			return reason === null ? "No observation" : null;
 		}
 		const stopped = status === "FAILED" || status === "WITHHELD";
 		return stopped && reason === null ? "No reason is given." : null;
@@ -280,8 +310,29 @@ function Observations({ practice: { status, results, reason } }: { practice: Pla
 		<span className="flex flex-wrap gap-x-3 gap-y-1">
 			{counts.map(({ outcome, text }) => {
 				const def = definitionFor(OUTCOME_DEFS, outcome);
-				return <StatusLabel key={outcome} def={single ? def : { ...def, label: text }} />;
+				const label = single ? def.label : text;
+				return outcomeLink === undefined ? (
+					<StatusLabel key={outcome} def={{ ...def, label }} />
+				) : (
+					<InlineLink
+						key={outcome}
+						tone="count"
+						// The same count can stand on several rows, so a link also names its practice.
+						aria-label={`${label}, ${practiceName}`}
+						render={outcomeLink(practiceSlug, outcome)}
+					>
+						<StatusLabel def={{ ...def, label }} />
+					</InlineLink>
+				);
 			})}
+			{problemsLink !== undefined && counts.some(({ outcome }) => outcome === "NOT_MET") && (
+				<InlineLink
+					aria-label={`View problems, ${practiceName}`}
+					render={problemsLink(practiceSlug)}
+				>
+					View problems
+				</InlineLink>
+			)}
 		</span>
 	);
 }

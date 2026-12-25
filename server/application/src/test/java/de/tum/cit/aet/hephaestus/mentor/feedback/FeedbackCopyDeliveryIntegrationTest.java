@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -218,12 +216,12 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(gate.stoppedSinceReview(any())).thenReturn(true);
 
         assertThatThrownBy(() -> store.retry(workspace.getId(), feedbackId, developerId))
-                .hasMessageContaining("does not permit this retry");
+                .hasMessageContaining("cannot be retried");
         withdraw();
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        endWithdrawal();
+        restore();
         due();
         newSender().send(workspace.getId(), feedbackId);
 
@@ -250,11 +248,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(provider.noteCreates).isZero();
         var first = current().getDeliveredAt();
         provider.beforeNotes = null;
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
+        restore();
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);

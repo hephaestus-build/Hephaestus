@@ -240,7 +240,7 @@ class McpListToolSizeTest {
                         Integer.MAX_VALUE,
                         Long.toString(Long.MAX_VALUE),
                         Long.toString(Long.MAX_VALUE),
-                        true,
+                        "NOT_TRIED",
                         UUID.randomUUID().toString()))
                 .toList();
 

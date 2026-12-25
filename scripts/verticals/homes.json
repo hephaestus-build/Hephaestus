@@ -1047,7 +1047,6 @@
 		"integration.scm.gitlab": "work.scm.gitlab",
 		"integration.scm.sync": "work.scm.sync",
 		"mentor": "mentor",
-		"performance": "performance",
 		"practices.catalog.adoption": "practices.catalog.adoption",
 		"reviews.practices.review.teamwork": "reviews.review.teamwork",
 		"testconfig": "testconfig",

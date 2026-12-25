@@ -83,9 +83,8 @@ public class FeedbackMarkListener {
     }
 
     /**
-     * Restores what no mark withholds any more. A mark that is removed while a send runs, or while the feedback is
-     * withdrawn, restores nothing at that time. So the end of the send and the end of the withdrawal call this, in
-     * their transaction.
+     * Restores what no mark withholds any more. A mark that is removed while a send runs restores nothing at that
+     * time. So the end of the send calls this, in its transaction.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restoreUnmarked(long workspaceId, UUID id) {
@@ -116,7 +115,7 @@ public class FeedbackMarkListener {
             return;
         }
         if (visibility.withdrawn(workspaceId, id)) {
-            // The end of the withdrawal restores the copies, which still name the removed mark.
+            // Withdrawn feedback stays withdrawn, so its copies keep the reason of the removed mark.
             if (!waiting) return;
             recordWaiting(row, false);
             if (row.getState() == FeedbackState.WITHHELD)

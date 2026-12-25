@@ -210,20 +210,6 @@ export function inventory(files: Sources, move: Move) {
 		fixedLiteral(file, key);
 		record("MCP request attribute", file, key, false);
 	}
-	// The catalog reads the publication discriminator. Prove the exact SQL
-	// comparison and its migration pair independently of the JSON predicates.
-	function publicationReader(file: string, code: string, index: number, target: string) {
-		return (
-			file === `${main}activity/adapter/ActivityPersonDataCatalog.java` &&
-			target === `${root}.activity.ActivityFact` &&
-			/new JdbcPersonDataStore\(\s*jdbc,\s*mapper,\s*"activity_publication",\s*"event_publication",\s*"t\.event_type='" \+ $/u.test(
-				code.slice(0, index),
-			) &&
-			code.slice(index).startsWith(`ActivityFact.class.getName() + "' AND (" + """`) &&
-			registry.change !== undefined &&
-			registry.changes.includes(`event_type\t${target}\t${move.types.get(target) ?? ""}`)
-		);
-	}
 	function classNames(file: string, code: string) {
 		const type = typeName(file);
 		grantKeys(file, code);
@@ -240,10 +226,6 @@ export function inventory(files: Sources, move: Move) {
 			const target = resolve(file, code, name.groups?.type ?? "");
 			if (target === type && requestKey(file, code, name.index)) {
 				record("request attribute", file, target, false);
-				continue;
-			}
-			if (publicationReader(file, code, name.index, target)) {
-				record("event_publication reader", file, target, false);
 				continue;
 			}
 			record(json ? "jsonb class name" : "class name", file, target, moved(target));

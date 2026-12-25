@@ -12,7 +12,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -47,6 +50,39 @@ public class PracticeVersionService {
     /** The definition that an edit of the practice's current version saves, with the pins that it keeps. */
     public PracticeDefinition asEdit(Practice practice, PracticeDefinition definition) {
         return pins.forEdit(definitionOf(practice.getCurrentVersion()), definition);
+    }
+
+    /**
+     * For each version, the versions of its practice that ask the same question, proposed ones and itself included. A
+     * proposed version can be stored with another accepted pin than the version that is put in use, and it asked the same.
+     * A version that the workspace lacks is absent.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        var asked = versions.findQuestions(workspaceId, versionIds);
+        var forms = asked.stream()
+                .collect(Collectors.toMap(
+                        PracticeVersionRepository.Question::versionId,
+                        version -> pins.acceptedForms(
+                                mapper.treeToValue(version.definition(), PracticeDefinition.class))));
+        var digestOf =
+                digests.ofEach(forms.values().stream().flatMap(List::stream).collect(Collectors.toSet()));
+        var all = versions.findReviewDigests(
+                workspaceId,
+                asked.stream()
+                        .map(PracticeVersionRepository.Question::practiceId)
+                        .collect(Collectors.toSet()));
+        return asked.stream().collect(Collectors.toMap(PracticeVersionRepository.Question::versionId, version -> {
+            var same = Objects.requireNonNull(forms.get(version.versionId())).stream()
+                    .map(digestOf::get)
+                    .collect(Collectors.toSet());
+            return all.stream()
+                    .filter(other -> other.practiceId() == version.practiceId())
+                    .filter(other -> other.versionId() == version.versionId() || same.contains(other.reviewDigest()))
+                    .map(PracticeVersionRepository.ReviewDigestRow::versionId)
+                    .collect(Collectors.toSet());
+        }));
     }
 
     /**
@@ -88,12 +124,12 @@ public class PracticeVersionService {
     }
 
     /**
-     * A version of the practice with this definition to try, beside its current one (ADR 0118 decision 7): the current
-     * version or a tried one when either has the same definition, whatever accepted pin it was stored with, which
-     * brings a dismissed one back; otherwise a new tried version that never becomes current.
+     * A version of the practice with this definition, saved beside its current one (ADR 0118 decision 7): the current
+     * version or a proposed one when either has the same definition, whatever accepted pin it was stored with, which
+     * brings a dismissed one back; otherwise a new proposed version that never becomes current.
      */
     @Transactional
-    public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
+    public PracticeVersion propose(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
@@ -103,7 +139,7 @@ public class PracticeVersionService {
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
         pins.validateKeepingPin(locked.getKind(), definition);
         var known = versions
-                .findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(
+                .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
                 .filter(version -> pins.same(definitionOf(version), definition))

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.MarkRemovalScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -501,7 +502,9 @@ public class FeedbackSendTransactions {
         if (sendQueue.overtaken(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
         boolean unresolved = children.stream()
+                .filter(c -> !untouched.contains(c.getId()))
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         // Another attempt meets the same account, so only a new request tries that copy again.
                         || (retract
@@ -650,15 +653,16 @@ public class FeedbackSendTransactions {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void error(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        store.lock(workspaceId, feedbackId);
+        var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
         if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
             boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             var children = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);
             boolean removalAsked = children.stream().anyMatch(c -> c.getRemovalAskedAt() != null);
+            var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
             for (var copy : children) {
-                if (CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+                if (untouched.contains(copy.getId()) || CopyCorrectionTransactions.restoreBlocked(copy)) continue;
                 // A removal that a developer asked says nothing about the comments that stay. Without one, the edit of
                 // a withdrawal or mark that was undone meanwhile can have reached any comment, so each keeps the error.
                 if (copy.getState() == FeedbackCopyState.POSTED

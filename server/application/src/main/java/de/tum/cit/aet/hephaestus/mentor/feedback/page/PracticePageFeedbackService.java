@@ -53,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class PracticePageFeedbackService {
 
-    /** How long the page shows a closed card, and any card after the newest command on its copy was refused. */
+    /** How long the page shows a closed card. */
     public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
 
     /** Newest first, as {@link FeedbackRepository#findReadablePracticePage} orders the feedback. */
@@ -82,8 +82,8 @@ public class PracticePageFeedbackService {
      * The person's cards, newest first. A card whose words the page shows is {@code FEEDBACK}, or {@code REPLACED} when
      * the page keeps replaced feedback for its answer. A card whose words it cannot show ({@link PracticePageWords}),
      * but whose copy on the work stays ({@link FeedbackCardService.CardCopy#stays}), shows only that copy
-     * ({@code COPY_ONLY}): no card leaves the page while its copy offers a command, or while the page still shows why
-     * its newest command was refused. Only a card that shows its words records a first read.
+     * ({@code COPY_ONLY}): no card leaves the page while its copy is on the work or a send of it runs. Only a card
+     * that shows its words records a first read.
      */
     @Transactional
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
@@ -132,7 +132,14 @@ public class PracticePageFeedbackService {
                     shown.put(
                             piece.getId(),
                             new PracticePageCopyOnlyDTO(
-                                    piece.getId(), copy.item(), piece.getCreatedAt(), copy.summary()));
+                                    piece.getId(),
+                                    copy.item(),
+                                    piece.getCreatedAt(),
+                                    new FeedbackCopySummaryDTO(
+                                            copy.summary().state(),
+                                            copy.summary().deadline(),
+                                            copy.disagreeWith() != null),
+                                    copy.disagreeWith()));
                 });
         return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }

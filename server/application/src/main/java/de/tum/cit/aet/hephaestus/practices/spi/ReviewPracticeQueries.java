@@ -86,7 +86,7 @@ public interface ReviewPracticeQueries {
     /** A trial can name a draft before anyone puts it in use. */
     Optional<PracticeFacts> forTrial(long workspaceId, long practiceId);
 
-    /** Review pins can refer to an older or tried version, including one owned by a draft. */
+    /** Review pins can refer to an older or proposed version, including one owned by a draft. */
     Map<Long, PracticeVersionFacts> versions(long workspaceId, Set<Long> versionIds);
 
     /** Earlier standings compare against the last standard in effect by that time, excluding trials. */

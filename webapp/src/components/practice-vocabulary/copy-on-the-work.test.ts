@@ -33,7 +33,7 @@ describe("the copy on the work's open codes", () => {
 		[{ copyState: "WITHHELD" }, "The copy was not posted on the work."],
 		[
 			{ copyState: "UPDATED_LATER" },
-			"A later review of this work updated the copy. Use the newer card for this work to manage it.",
+			"A later review of this work updated the copy. The newer card for this work shows it.",
 		],
 		[
 			{ copyState: "REMOVAL_ASKED" },

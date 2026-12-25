@@ -22,7 +22,7 @@ export interface Answer {
 const EXTENSION = "ijkajblcbajjpjbknfgdiiiljipafiko";
 
 /** The proof that the app that started a sign-in is the one that ends it (RFC 7636). */
-function codePair(): { verifier: string; challenge: string } {
+export function codePair(): { verifier: string; challenge: string } {
 	const verifier = randomBytes(48).toString("base64url");
 	return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
 }
@@ -162,6 +162,35 @@ export class Person {
 		const { status, text } = await this.request(method, path, body, headers);
 		assert.ok(status >= 200 && status < 300, `${method} ${path} answered ${status}: ${text}`);
 		return text === "" ? undefined : parseJson(text);
+	}
+
+	/** Opens an event stream. `heard` is what came so far, until `stop` ends it. */
+	async listen(path: string): Promise<{ heard: () => string; stop: () => void }> {
+		const stopped = new AbortController();
+		const response = await fetch(`${SERVER_URL}/api${path}`, {
+			signal: stopped.signal,
+			headers: { accept: "text/event-stream", authorization: `Bearer ${this.#token}` },
+		});
+		assert.equal(response.status, 200, `the stream ${path} did not open`);
+		let text = "";
+		const { body } = response;
+		void (async () => {
+			try {
+				for await (const part of body?.pipeThrough(new TextDecoderStream()) ?? []) {
+					text += part;
+				}
+			} catch (error) {
+				if (!stopped.signal.aborted) {
+					throw error;
+				}
+			}
+		})();
+		return {
+			heard: () => text,
+			stop: () => {
+				stopped.abort();
+			},
+		};
 	}
 }
 

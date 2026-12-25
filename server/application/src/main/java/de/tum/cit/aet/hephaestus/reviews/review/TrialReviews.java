@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
@@ -30,15 +31,21 @@ public interface TrialReviews {
     /** In practice id order, then item id order. */
     List<TrialItem> items(long workspaceId, UUID reviewId);
 
-    /** Of these versions, the ones that a trial completed, also after the trial's report expired. */
-    List<TriedVersion> finished(long workspaceId, Set<Long> versionIds, long requesterId);
+    /** The trials of these versions, also after a trial's report expired. */
+    List<TrialRun> runs(long workspaceId, Set<Long> versionIds);
 
     /** Deletes the trials of a practice with everything that they hold, in the caller's transaction. */
     void deleteAll(long workspaceId, long practiceId);
 
-    /** @param requesterTrialId the requester's latest completed trial of the version; null when only others tried it */
+    /** How far a trial of one version got. Only its requester may learn its ID. */
     @NamedInterface(name = "review", propagate = false)
-    record TriedVersion(long versionId, @Nullable UUID requesterTrialId) {}
+    record TrialRun(
+            long versionId,
+            UUID reviewId,
+            @Nullable Long requestedById,
+            ReviewStatus status,
+            ReviewPracticeStatus practiceStatus,
+            Instant createdAt) {}
 
     @NamedInterface(name = "review", propagate = false)
     @RawObservationAccess

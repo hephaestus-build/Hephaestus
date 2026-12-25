@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -29,7 +27,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -62,7 +59,6 @@ public class FeedbackSendQueue {
     private final WorkDeliveryTarget deliveryTargets;
     private final FeedbackBasisRepository basis;
     private final WorkCopyGenerationRepository generations;
-    private final ObjectProvider<CardCommandSettlement> commands;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
@@ -71,10 +67,15 @@ public class FeedbackSendQueue {
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
-    /** The newest send that was queued before this time of the database's clock. */
+    /**
+     * The newest send that is no retraction, among those that were queued before this time of the database's clock, or
+     * among all of them without a time.
+     */
     @Transactional
-    public Optional<FeedbackSend> currentBefore(long workspaceId, UUID feedbackId, Instant before) {
-        return actions.newestWithKeyPrefixBefore(workspaceId, ownerPrefix(feedbackId), before)
+    public Optional<FeedbackSend> currentWithoutRetraction(
+            long workspaceId, UUID feedbackId, @Nullable Instant before) {
+        return actions.newestWithKeyPrefixExcept(
+                        workspaceId, ownerPrefix(feedbackId), ":" + FeedbackSendAction.RETRACT.name(), before)
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
@@ -96,10 +97,7 @@ public class FeedbackSendQueue {
     @Transactional
     public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
         if (state == FeedbackSendState.DONE) {
-            // A cancelled send ends without its adapter, so the open command of the copy settles here.
-            if (actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId())) > 0)
-                commands.ifAvailable(
-                        settlement -> settlement.ended(row.getWorkspaceId(), row.getId(), ActionStopReason.WITHDRAWN));
+            actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
             return;
         }
         enqueue(row, posting(row, action), null);
@@ -112,6 +110,15 @@ public class FeedbackSendQueue {
     @Transactional
     public void queueBySeal(Feedback row, Instant deadline) {
         enqueue(row, posting(row, FeedbackSendAction.POST), deadline);
+    }
+
+    /**
+     * Queues another try to take back the comments that rest on a result marked as incorrect. It leaves the other
+     * comments alone. The caller holds the lock of the feedback and found no send that waits or runs.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void queueMarkRemoval(Feedback row) {
+        next(row, FeedbackSendAction.RETRACT, null, Optional.empty(), true);
     }
 
     private static FeedbackSendAction posting(Feedback row, FeedbackSendAction action) {
@@ -185,25 +192,26 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, deadline, target);
+        next(row, action, deadline, target, false);
     }
 
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
-        next(row, posting(row, action), null);
+        next(row, posting(row, action), null, workTarget(row), false);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void adopt(Feedback row) {
-        next(row, FeedbackSendAction.EDIT, null);
+        next(row, FeedbackSendAction.EDIT, null, workTarget(row), false);
     }
 
-    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
-        next(row, action, deadline, workTarget(row));
-    }
-
-    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
+    private void next(
+            Feedback row,
+            FeedbackSendAction action,
+            @Nullable Instant deadline,
+            Optional<String> target,
+            boolean onlyMarked) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         String ownerPrefix = ownerPrefix(feedbackId);
@@ -212,6 +220,7 @@ public class FeedbackSendQueue {
                 : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
         actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
+        if (onlyMarked) MarkRemovalScope.write(payload);
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
                 && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);

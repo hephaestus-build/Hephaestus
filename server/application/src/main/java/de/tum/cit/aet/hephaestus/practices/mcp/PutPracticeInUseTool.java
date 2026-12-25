@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftController;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -38,16 +39,16 @@ class PutPracticeInUseTool implements McpTool {
             """;
 
     private static final String OUTPUT_SCHEMA = """
-            {"type": "object", "required": ["slug", "state", "feedbackMode", "tried", "warning"], "additionalProperties": false,
+            {"type": "object", "required": ["slug", "state", "feedbackMode", "trialState", "warning"], "additionalProperties": false,
              "properties": {"slug": {"type": "string"}, "state": {"type": "string"},
                             "feedbackMode": {"type": "string", "description": "The practice's own feedback mode"},
-                            "tried": {"type": "boolean", "description": "true when a trial of this version finished, whoever ran it"},
-                            "warning": {"type": ["string", "null"], "description": "Tell it to the admin. Null when a trial finished"}}}
+                            "trialState": {"type": "string", "enum": ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"],
+                              "description": "What trials of this practice gave for what Hephaestus is asked to check, whoever ran them. ANSWERED: a trial completed with an accepted answer. NO_ANSWER: each trial that ended was refused, stopped or failed"},
+                            "warning": {"type": ["string", "null"], "description": "Tell it to the admin. Null when trialState is ANSWERED"}}}
             """;
 
-    private static final String UNTRIED = "No finished trial for this version. Its feedback mode is Off. If"
-            + " try_practice accepts this kind of work, run it and read what it finds before you choose another"
-            + " mode.";
+    private static final String NEXT_STEP = " Its feedback mode is Off. If try_practice accepts this kind of work, run"
+            + " it and read what it finds before you choose another mode.";
 
     private final PracticeDraftService drafts;
     private final McpSchema.Tool definition;
@@ -60,7 +61,7 @@ class PutPracticeInUseTool implements McpTool {
                         "put_practice_in_use",
                         "Put a draft practice in use",
                         "Puts a draft practice in use, so that reviews can select it. If try_practice"
-                                + " accepts this kind of work, run it on the current version first: without a finished trial the practice still goes in"
+                                + " accepts this kind of work, run it on the current version first: without an answer from a trial the practice still goes in"
                                 + " use, and the answer has a warning. The practice starts in feedback mode Off: nobody receives"
                                 + " feedback from it until you choose a mode with set_practice_feedback_mode. Reviews"
                                 + " still run it, and each run counts against the workspace's AI budget. A practice in"
@@ -84,17 +85,28 @@ class PutPracticeInUseTool implements McpTool {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         String slug = McpTools.requiredString(arguments, "slug");
-        boolean tried = drafts.activate(
+        var trialState = drafts.activate(
                 WorkspaceContextHolder.getContext(),
                 slug,
                 McpTools.optionalString(arguments, "expectedVersionId").orElse(null));
-        return McpTools.result(new Result(slug, "ACTIVE", "OFF", tried, tried ? null : UNTRIED));
+        return McpTools.result(new Result(slug, "ACTIVE", "OFF", trialState.name(), warning(trialState)));
+    }
+
+    private static @Nullable String warning(PracticeTrialState state) {
+        return switch (state) {
+            case NOT_TRIED -> "Nobody tried this practice as it is now." + NEXT_STEP;
+            case RUNNING ->
+                "A trial of this practice still runs. Its feedback mode is Off. Read what the trial finds before you"
+                        + " choose another mode.";
+            case NO_ANSWER -> "This practice was tried, but no trial gave an answer." + NEXT_STEP;
+            case ANSWERED -> null;
+        };
     }
 
     record Result(
             String slug,
             String state,
             String feedbackMode,
-            boolean tried,
+            String trialState,
             @Nullable String warning) {}
 }

@@ -4,7 +4,7 @@
  */
 import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-description.ts";
 
-/** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecord`. */
+/** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecordWithClient`. */
 const KIND: Readonly<Record<string, string>> = {
 	accountId: "account",
 	accountIds: "account",
@@ -15,9 +15,11 @@ const KIND: Readonly<Record<string, string>> = {
 	entryId: "entry",
 	expectedVersionId: "practiceVersion",
 	feedbackId: "feedback",
+	grantId: "grant",
 	generatedPaths: "repositoryItem",
 	groupSlug: "group",
 	itemId: "item",
+	itemUrl: "address",
 	jobId: "job",
 	labelId: "label",
 	login: "login",
@@ -46,6 +48,7 @@ const KIND: Readonly<Record<string, string>> = {
 	teamProjectId: "team",
 	trialId: "trial",
 	turnId: "turn",
+	url: "address",
 	userId: "user",
 	versionId: "version",
 	workspaceModelId: "model",
@@ -133,12 +136,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"status",
 	],
 	"A place in a list or a period.": ["cursor", "month"],
-	"The caller's own key for the request.": [
-		"Idempotency-Key",
-		"POST /practices/feedback/{feedbackId}/card/commands operationId",
-		"requestId",
-		"requestKey",
-	],
+	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
 	"The version of the thing that the request names.": [
 		"If-Match",
 		"If-None-Match",
@@ -150,7 +148,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /admin/mentoring-plans/{planId}/contact revision",
 		"PUT /admin/mentoring-plans/{planId}/draft revision",
 		"PUT /onboarding/settings revision",
-		"POST /practices/feedback/{feedbackId}/card/commands revision",
 	],
 	"A secret or an address of a provider, or its name for a model.": [
 		"accessToken",
@@ -182,11 +179,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
-	"The server of this suite runs without Slack, Outline and the grants for AI clients.": [
-		"collectionId",
-		"grantId",
-		"slackChannelId",
-	],
+	"The server of this suite runs without Slack and Outline.": ["collectionId", "slackChannelId"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -199,12 +192,8 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"POST /members/owner accountId",
 	],
 	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
-	"It takes an HTTPS address only, and the stand-in has none.": ["itemUrl", "url"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
-	"Only a command on a comment that is on the work leaves one behind, and no comment is there.": [
-		"operationId",
-	],
 };
 
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
@@ -216,8 +205,8 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/activity\/people\/\{userId\}\S* (?:query team|path userId)$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
 		/\/practices\/reviews\/(?:(?:results|problems) query (?:item|practice|group|result)|tab-counts query resultId|feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
-	"The workspace has no review of a repository, no command and no removal at the provider.":
-		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/card\/commands\/\S* path feedbackId|\/provider-resource-cleanup path connectionId/u,
+	"The workspace has no review of a repository and no removal at the provider.":
+		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
 };
 
 const HERE = "/workspaces/{workspaceSlug}";

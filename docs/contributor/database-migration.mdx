@@ -424,7 +424,8 @@ A live store (`selectionMustStayUnchanged()` is false) then takes an empty selec
 A store whose selection must stay unchanged needs the frozen keys of each request, so a new store must be live.
 
 A store leaves the inventory only when erasure no longer needs to remove its rows.
-Its migration removes the store's key from the selections, counts and receipts of every request, so that an open request continues without it.
+Its migration removes the store's key from the selections, counts and receipts of every open request (`PREVIEW`, `ERASING` or `FAILED`), so that the request continues without it.
+It disables the trigger `trg_person_data_request_reselected_exports` while it changes the selections, because the trigger expires finished data exports.
 
 The changelog compatibility guard checks each changelog that the latest release tag does not have.
 That tag is the latest published release merged into the head, a release candidate such as `v1.0.0-rc.1` included, but not a tag on the head itself.

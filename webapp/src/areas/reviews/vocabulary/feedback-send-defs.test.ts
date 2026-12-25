@@ -11,9 +11,8 @@ import {
 	withdrawnFromWork,
 } from "@/areas/reviews/admin/practice-reviews/feedback-delivery-fixtures";
 import {
-	awaitingApprovalFeedbackDetail,
 	deliveredFeedbackDetail,
-	rejectedFeedbackDetail,
+	withdrawnFeedbackDetail,
 	uncertainWriteFeedbackDetail,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 
@@ -22,10 +21,9 @@ import {
 	deliveryCheck,
 	feedbackActions,
 	feedbackNow,
+	MARKED_COMMENT_NOW,
 	sendWords,
-	WITHDRAW_DESCRIPTIONS,
 	withdrawalCorrection,
-	withdrawDescription,
 	WITHDRAWN_NOW,
 } from "./feedback-send-defs";
 
@@ -197,14 +195,14 @@ const ON_WORK_RECORDS: {
 		name: "a write that nobody confirmed",
 		feedback: unknownWriteOnWork("DONE"),
 		now: "A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: undefined,
 	},
 	{
 		name: "a check of that write in progress",
 		feedback: unknownWriteOnWork("PENDING"),
 		now: "Hephaestus is confirming whether a comment it began writing appeared on the work. Until the provider confirms it, it does not count as delivered.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: {
 			title: "Waiting to check",
 			action: "Read the work for the unconfirmed comment",
@@ -216,28 +214,28 @@ const ON_WORK_RECORDS: {
 		name: "a posted summary and notes that nobody confirmed",
 		feedback: partlyUnknownOnWork({ action: "POST", state: "DONE", ...ENDED }),
 		now: "Part of this feedback appeared on the work. The rest is not confirmed. Check delivery to find out whether the remaining copies appeared. Until then, later reviews post no new feedback for this developer on this work.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: undefined,
 	},
 	{
 		name: "a comment that no read found",
 		feedback: notFoundOnWork(),
 		now: "Hephaestus began to write a comment on the work, and then did not find it there. It does not count as delivered. A person may have removed it, so Hephaestus does not post it again.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: { checkDelivery: false, retryRemoval: false },
 		send: { title: "Stopped trying", action: "Post the copies", nextAttempt: false },
 	},
 	{
 		name: "a posted summary and notes that no read found",
 		feedback: notFoundOnWork(partlyUnknownOnWork({ action: "POST", state: "DONE", ...ENDED })),
 		now: "Part of this feedback appeared on the work. The rest is not confirmed. Hephaestus does not post a comment again that it began to write and then did not find.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: { checkDelivery: false, retryRemoval: false },
 		send: { title: "Stopped trying", action: "Post the copies", nextAttempt: false },
 	},
 	{
 		name: "a check of those notes in progress",
 		feedback: partlyUnknownOnWork({ action: "POST", state: "PENDING", ...ENDED }),
 		now: "Part of this feedback appeared on the work. The rest is not confirmed. Hephaestus is checking whether the remaining copies appeared on the work.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: {
 			title: "Waiting to check",
 			action: "Read the work for the unconfirmed comment",
@@ -249,7 +247,7 @@ const ON_WORK_RECORDS: {
 		name: "a withdrawal while the write was unknown",
 		feedback: unknownWriteOnWork("DONE", { withdrawn: true }),
 		now: "It is withdrawn, but one copy may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: undefined,
 	},
 	{
@@ -257,7 +255,7 @@ const ON_WORK_RECORDS: {
 		name: "a withdrawal while the post is being sent",
 		feedback: unknownWriteOnWork("SENDING", { withdrawn: true }),
 		now: "It is withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: {
 			title: "Writing or checking",
 			action: "Write the comment, or read back the one already started",
@@ -274,7 +272,7 @@ const ON_WORK_RECORDS: {
 			awaitingWriteProof: true,
 		}),
 		now: "It is withdrawn, but 3 copies may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: {
 			title: "Waiting for delivery check",
 			action: "Retract the posted copies",
@@ -285,14 +283,14 @@ const ON_WORK_RECORDS: {
 		name: "a removal that still runs beside unknown writes",
 		feedback: partlyUnknownOnWork({ action: "RETRACT", state: "UNCERTAIN", ...ENDED }),
 		now: "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: { title: "Not confirmed", action: "Retract the posted copies", nextAttempt: true },
 	},
 	{
 		name: "a removal that ended beside unknown writes",
 		feedback: partlyUnknownOnWork({ action: "RETRACT", state: "DONE", ...ENDED }),
 		now: "It is withdrawn, but 2 copies may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -303,7 +301,7 @@ const ON_WORK_RECORDS: {
 		name: "an unacknowledged removal beside unknown writes",
 		feedback: RETRACTABLE_AND_UNKNOWN,
 		now: "It is withdrawn, but 3 copies may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: true },
+		actions: { checkDelivery: true, retryRemoval: true },
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -318,7 +316,7 @@ const ON_WORK_RECORDS: {
 			lastError: "Provider visibility is unknown.",
 		}),
 		now: "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: { title: "Not confirmed", action: "Retract the posted copies", nextAttempt: true },
 	},
 	{
@@ -332,7 +330,7 @@ const ON_WORK_RECORDS: {
 			{ state: "DONE", attemptCount: 2, lastError: null },
 		),
 		now: "It is withdrawn, but 2 copies may still be on the work, and Hephaestus cannot remove them. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -345,8 +343,8 @@ const ON_WORK_RECORDS: {
 			{ ...ANOTHER_ACCOUNT, state: "RETRACTED", readback: "TRANSIENT" },
 			{ state: "DONE", attemptCount: 1, lastError: null },
 		),
-		now: "It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: true },
+		now: "It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
+		actions: { checkDelivery: false, retryRemoval: true },
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -360,7 +358,7 @@ const ON_WORK_RECORDS: {
 			{ state: "DONE", attemptCount: 2, lastError: null },
 		),
 		now: "It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: false },
+		actions: undefined,
 		send: { title: "Retracted", action: "Retract the posted copies", nextAttempt: false },
 	},
 ];
@@ -389,30 +387,23 @@ describe("feedback on the work", () => {
 		expect(feedbackActions(absent)).toBeUndefined();
 	});
 
-	it("offers no withdrawal of feedback that nobody sent", () => {
-		expect(feedbackActions(awaitingApprovalFeedbackDetail)).toBeUndefined();
-		expect(feedbackActions(rejectedFeedbackDetail)).toBeUndefined();
+	it("offers neither a withdrawal nor a restore", () => {
+		expect(feedbackActions(deliveredFeedbackDetail)).toBeUndefined();
+		expect(feedbackActions(withdrawnFeedbackDetail)).toBeUndefined();
 	});
 });
 
-describe("withdrawDescription", () => {
-	const UNKNOWN_WRITE =
-		"An unconfirmed comment may still be on the work. Hephaestus can retract that comment only if a check finds it. Receipts and observations are kept.";
-
-	it("promises no removal of a comment whose write is unknown", () => {
-		expect(withdrawDescription(unknownWriteOnWork("DONE"))).toBe(UNKNOWN_WRITE);
+describe("a comment on an observation marked as incorrect", () => {
+	it("offers another removal while the comment can be on the work", () => {
+		const marked = { ...deliveredFeedbackDetail, markedComment: "ON_WORK" } as const;
+		expect(feedbackActions(marked)).toStrictEqual({ checkDelivery: false, retryRemoval: true });
+		expect(feedbackNow(marked)).toBe(MARKED_COMMENT_NOW.ON_WORK);
 	});
 
-	it("says what happens to each copy of a package with a posted summary and unknown notes", () => {
-		expect(
-			withdrawDescription(partlyUnknownOnWork({ action: "POST", state: "DONE", ...ENDED })),
-		).toBe(`Copies already posted on the work are retracted there. ${UNKNOWN_WRITE}`);
-	});
-
-	it("keeps the plain promise when every copy is accounted for", () => {
-		expect(withdrawDescription({ ...deliveredFeedbackDetail, destination: "ON_WORK" })).toBe(
-			"Copies already posted on the work are retracted there, and nothing more is posted. Their receipts stay on this sheet, and the observations behind it are unchanged.",
-		);
+	it("offers none once Hephaestus took the comment back", () => {
+		const marked = { ...deliveredFeedbackDetail, markedComment: "TAKEN_BACK" } as const;
+		expect(feedbackActions(marked)).toBeUndefined();
+		expect(feedbackNow(marked)).toBe(MARKED_COMMENT_NOW.TAKEN_BACK);
 	});
 });
 
@@ -439,12 +430,11 @@ describe("anotherAccountLine", () => {
 	});
 });
 
-// The API types the destination as an open enum, so the compiler no longer holds these maps to every value.
+// The API types the destination as an open enum, so the compiler no longer holds this map to every value.
 describe("the words of a withdrawal", () => {
-	it.each([
-		["what is withdrawn", WITHDRAWN_NOW],
-		["what a withdrawal does", WITHDRAW_DESCRIPTIONS],
-	])("name every destination that the API lists: %s", (_words, map) => {
-		expect(Object.keys(map).sort()).toStrictEqual([...FeedbackDestinationSchema.examples].sort());
+	it("name every destination that the API lists", () => {
+		expect(Object.keys(WITHDRAWN_NOW).sort()).toStrictEqual(
+			[...FeedbackDestinationSchema.examples].sort(),
+		);
 	});
 });

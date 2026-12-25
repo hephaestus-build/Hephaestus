@@ -705,41 +705,6 @@ export type BrowserFaultsReport = {
 
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
-export type CardCommand =
-	| ({
-			state: "PENDING";
-	  } & PendingCardCommand)
-	| ({
-			state: "DONE";
-	  } & DoneCardCommand)
-	| ({
-			state: "REFUSED";
-	  } & RefusedCardCommand);
-
-/**
- * An open code: accept a value that the client does not know.
- */
-export type CardCommandKind =
-	| "WITHDRAW"
-	| "POST_EXACT"
-	| "REQUEST_NEW_COPY"
-	| "EXCLUDE_PROBLEM"
-	| "INCLUDE_PROBLEM";
-
-/**
- * A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.
- * <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.
- */
-export type CardCommandRequest = {
-	command: CardCommandKind;
-	/**
-	 * The client's ID of this confirmation. The same ID again returns the stored command.
-	 */
-	operationId: string;
-	problemId?: string;
-	revision: string;
-};
-
 /**
  * A problem that the copy states. <code>label</code> is the problem's own summary.
  */
@@ -1919,12 +1884,6 @@ export type CreateConnectionResult = {
 	nextAction?: ConnectionNextAction;
 };
 
-export type CreateFeedbackDecisionRequest = {
-	action: FeedbackDecisionAction;
-	note?: string;
-	reasonCode?: FeedbackDecisionReason;
-};
-
 /**
  * An editor host's request to pair with a member's account
  */
@@ -2455,14 +2414,8 @@ export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
  * A composed copy whose first write did not start by its deadline; its words are kept.
  */
 export type DeadlinePassedCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "DEADLINE_PASSED";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 	words: CopyWords;
 };
 
@@ -2546,14 +2499,6 @@ export type DispatchHoldEvidence = {
 	full: number;
 	spacing: number;
 	starting: number;
-};
-
-export type DoneCardCommand = {
-	command: CardCommandKind;
-	confirmedAt: Date;
-	operationId: string;
-	settledAt: Date;
-	state: "DONE";
 };
 
 export type DutyBasis = Omit<ClaimBasis, "type"> & {
@@ -4870,6 +4815,8 @@ export type LoginProviderView = {
 	updatedAt: Date;
 };
 
+export type MarkedCommentState = "ON_WORK" | "TAKEN_BACK";
+
 /**
  * One active MCP client grant of a workspace, as its admins see it (ADR 0110).
  */
@@ -5246,14 +5193,8 @@ export type NewWorkspaceBudget = {
  * The review put no copy on the work.
  */
 export type NoCopyCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "NONE";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 };
 
 export type NotReviewedScanReportItem = {
@@ -5942,13 +5883,6 @@ export type PasskeyStatus = {
 	workspaceAdminRequired: boolean;
 };
 
-export type PendingCardCommand = {
-	command: CardCommandKind;
-	confirmedAt: Date;
-	operationId: string;
-	state: "PENDING";
-};
-
 export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
 
 export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
@@ -6130,7 +6064,6 @@ export type PlanSilence =
  * The copy is on the work.
  */
 export type PostedCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copies: Array<OwnFeedbackCopyRef>;
 	copyState: "POSTED";
 	/**
@@ -6138,13 +6071,8 @@ export type PostedCard = {
 	 */
 	edit?: CopyEditState;
 	item: ItemRef;
-	pendingCommand?: CardCommand;
 	postedAt: Date;
 	problems: Array<CardProblem>;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 };
 
 export type Practice = {
@@ -6229,7 +6157,7 @@ export type PracticeDeliveryStatus = "ACTIVE" | "PAUSED";
  */
 export type PracticeDraft = {
 	/**
-	 * whether the version is the practice's current one. A version tried beside a practice in use is not
+	 * whether the version is the practice's current one. A version proposed for a practice in use is not
 	 */
 	current: boolean;
 	groupSlug?: string;
@@ -6428,12 +6356,17 @@ export type PracticePageCleanWork = {
 };
 
 /**
- * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * A card whose words the page cannot show, while its copy is on the work or a send of it runs:
  * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
- * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
+ * never new and records no answer of its own: a disagreement answers the feedback on the work.
  */
 export type PracticePageCopyOnly = {
 	copy: FeedbackCopySummary;
+	/**
+	 * The feedback on the work that a disagreement with this card answers, to remove its comments. Null when Hephaestus can remove none of them now, and while it still tries to remove them
+	 */
+	disagreeWith: string | null;
 	id: string;
 	item: ItemRef;
 	kind: "COPY_ONLY";
@@ -6497,17 +6430,24 @@ export type PracticeProfileOverview = {
 };
 
 /**
- * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ * A draft or a definition saved beside a practice in use.
  */
 export type PracticeProposal = {
 	definition: PracticeDefinition;
 	expectedVersionId: string;
 	groupSlug?: string;
 	kind: string;
+	/**
+	 * the caller's newest trial in that state; absent when only other admins started one
+	 */
 	ownTrialId?: string;
 	slug: string;
 	state: PracticeState;
-	tried: boolean;
+	/**
+	 * whether the question of this definition was tried in this practice, whoever tried it, and whether
+	 * a trial gave an answer. A change that leaves the question the same keeps it
+	 */
+	trialState: PracticeTrialState;
 	versionId: string;
 	versionNumber: number;
 };
@@ -6679,6 +6619,10 @@ export type PracticeScriptRun = {
 	 */
 	reviewModelCalls: null | number;
 	scriptKind: ScriptKind;
+	/**
+	 * When the practice started. Absent when it was cut off before it ended, when no start was recorded, and in the review of a person's own work.
+	 */
+	startedAt: Date | null;
 	status: ScriptRunStatus;
 	stopReason: ScriptStopReason | null;
 };
@@ -6726,6 +6670,8 @@ export type PracticeTraceEntry = {
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
 };
+
+export type PracticeTrialState = "NOT_TRIED" | "RUNNING" | "NO_ANSWER" | "ANSWERED";
 
 export type PracticeVersion = {
 	changed: Array<PracticeDefinitionField>;
@@ -7554,21 +7500,6 @@ export type ReflectionSchedule = {
 };
 
 /**
- * <code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.
- */
-export type RefusedCardCommand = {
-	command: CardCommandKind;
-	confirmedAt: Date;
-	operationId: string;
-	/**
-	 * An open code: attempt-limit, deadline, work-moved-on or restored
-	 */
-	reason: string;
-	settledAt: Date;
-	state: "REFUSED";
-};
-
-/**
  * Register an Outline collection for mirroring (lands ENABLED + PENDING)
  */
 export type RegisterOutlineCollectionRequest = {
@@ -7698,17 +7629,11 @@ export type ReleaseStatus = {
 };
 
 /**
- * The person asked to remove the comment with a Disagree. It never comes back, so no command is left.
+ * The person asked to remove the comment with a Disagree. It never comes back.
  */
 export type RemovalCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "REMOVAL_ASKED" | "REMOVED";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 };
 
 export type RemovalGuard = {
@@ -8414,7 +8339,6 @@ export type ReviewFeedbackDetail = {
 	bodyPreview: string | null;
 	bodyTruncated: boolean;
 	checks: Array<FeedbackCheck>;
-	contentDigest: string | null;
 	copies: Array<FeedbackCopy>;
 	copyCounts: FeedbackCopyCounts;
 	createdAt: Date;
@@ -8424,6 +8348,10 @@ export type ReviewFeedbackDetail = {
 	id: string;
 	item: ItemRef | null;
 	location: FeedbackLocation;
+	/**
+	 * Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback
+	 */
+	markedComment: MarkedCommentState | null;
 	/**
 	 * The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)
 	 */
@@ -9779,16 +9707,10 @@ export type SlackUserPreferences = {
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
 export type StagedCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "STAGED";
 	deadlineAt?: Date;
 	item: ItemRef;
-	pendingCommand?: CardCommand;
 	problems: Array<CardProblem>;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 	words: CopyWords;
 };
 
@@ -10700,7 +10622,7 @@ export type Trial = {
 	completedAt?: Date;
 	createdAt: Date;
 	/**
-	 * whether the tried version is the practice's current one; a tried version beside it is not
+	 * whether the version is the practice's current one; a proposed version is not
 	 */
 	currentVersion: boolean;
 	id: string;
@@ -11364,18 +11286,12 @@ export type UpdateWorkspaceStatusRequest = {
 };
 
 /**
- * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
- * offers no command: one copy has one set of controls.
+ * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
+ * copy has one card.
  */
 export type UpdatedLaterCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "UPDATED_LATER";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 };
 
 /**
@@ -11588,17 +11504,11 @@ export type WithdrawPublicUsage = {
 };
 
 /**
- * The person took the copy off the work, or withdrew it before it posted.
+ * The person took the copy off the work, or withdrew it before it posted, in an earlier release.
  */
 export type WithdrawnCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "WITHDRAWN";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 	withdrawnAt: Date;
 	/**
 	 * An open code
@@ -11611,18 +11521,12 @@ export type WithdrawnCard = {
  * The copy was not posted on the work.
  */
 export type WithheldCard = {
-	allowedCommands: Array<CardCommandKind>;
 	copyState: "WITHHELD";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
 	/**
 	 * An open code: a stop reason that the person can act on, or DELIVERY_FAILED
 	 */
 	reason: string;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 };
 
 export type WithheldScanReportItem = {
@@ -12475,18 +12379,12 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export type WriteStartedCard = {
-	allowedCommands: Array<CardCommandKind>;
 	/**
 	 * Whether a workspace admin can check now if the copy is on the work.
 	 */
 	checkable: boolean;
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
 	startedAt: Date;
 };
 
@@ -27113,89 +27011,6 @@ export type GetFeedbackCardResponses = {
 
 export type GetFeedbackCardResponse = GetFeedbackCardResponses[keyof GetFeedbackCardResponses];
 
-export type SendCardCommandData = {
-	body: CardCommandRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands";
-};
-
-export type SendCardCommandErrors = {
-	/**
-	 * No practice feedback of yours with a copy on the work has this ID, or the card has no such problem
-	 */
-	404: ProblemDetail;
-	/**
-	 * The card refused the command, and nothing changed. The label names why
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SendCardCommandError = SendCardCommandErrors[keyof SendCardCommandErrors];
-
-export type SendCardCommandResponses = {
-	/**
-	 * The command, open until its effect is done or refused
-	 */
-	202: CardCommand;
-};
-
-export type SendCardCommandResponse = SendCardCommandResponses[keyof SendCardCommandResponses];
-
-export type GetCardCommandData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-		operationId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}";
-};
-
-export type GetCardCommandErrors = {
-	/**
-	 * No practice feedback of yours with a copy on the work has this ID, or it has no such command
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetCardCommandError = GetCardCommandErrors[keyof GetCardCommandErrors];
-
-export type GetCardCommandResponses = {
-	/**
-	 * The command
-	 */
-	200: CardCommand;
-};
-
-export type GetCardCommandResponse = GetCardCommandResponses[keyof GetCardCommandResponses];
-
 export type ClearOwnFeedbackResponseData = {
 	body?: never;
 	path: {
@@ -28626,43 +28441,6 @@ export type ListFeedbackDecisionsResponses = {
 
 export type ListFeedbackDecisionsResponse =
 	ListFeedbackDecisionsResponses[keyof ListFeedbackDecisionsResponses];
-
-export type CreateFeedbackDecisionData = {
-	body: CreateFeedbackDecisionRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions";
-};
-
-export type CreateFeedbackDecisionErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateFeedbackDecisionError =
-	CreateFeedbackDecisionErrors[keyof CreateFeedbackDecisionErrors];
-
-export type CreateFeedbackDecisionResponses = {
-	/**
-	 * Feedback decision recorded
-	 */
-	201: FeedbackDecision;
-};
-
-export type CreateFeedbackDecisionResponse =
-	CreateFeedbackDecisionResponses[keyof CreateFeedbackDecisionResponses];
 
 export type RecheckFeedbackDeliveryData = {
 	body?: never;

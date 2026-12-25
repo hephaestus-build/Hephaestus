@@ -4,26 +4,14 @@
  * here.
  */
 import { strict as assert } from "node:assert";
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
-import { everyRecord } from "./every-record.ts";
+import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
-
-/** A value of the same shape that nothing has. */
-function unknownLike(value: string): string {
-	if (/^\d+$/u.test(value)) {
-		return String(randomInt(1e12, 1e13));
-	}
-	if (/^[\w-]{43}$/u.test(value)) {
-		return randomBytes(32).toString("base64url");
-	}
-	return /^[\da-f-]{36}$/u.test(value) ? randomUUID() : `none-${randomUUID().slice(0, 12)}`;
-}
 
 /** Refusals that look like one of the form, and still say that the workspace does not have the thing. */
 const REFUSED_BY_THE_THING = [
@@ -32,6 +20,7 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/practices/review-settings body generatedPaths",
 	"PATCH /workspaces/{workspaceSlug}/practices/review-settings body reviewScope",
 	"POST /workspaces/{workspaceSlug}/conversation/turns body anchors",
+	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
 	"PATCH /workspaces/{workspaceSlug}/practice-groups/reorder body slugs",
@@ -60,7 +49,7 @@ const valueOf = (values: Values, operation: Operation, input: Input) => {
 
 /** Who of the workspace may use the operation at all. A refusal of the person would hide the answer. */
 const actorOf =
-	(one: Awaited<ReturnType<typeof everyRecord>>) =>
+	(one: Awaited<ReturnType<typeof everyRecordWithClient>>) =>
 	({ route }: Operation) => {
 		if (route.startsWith(`${HERE}/host/`)) {
 			return one.editor;
@@ -78,7 +67,7 @@ const actorOf =
 void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
-	const [other, own] = await Promise.all([everyRecord(), everyRecord()]);
+	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	const theirs = other.values;
 	const unknown = Object.fromEntries(
 		Object.entries(theirs).map(([kind, value]) => [kind, unknownLike(value)]),

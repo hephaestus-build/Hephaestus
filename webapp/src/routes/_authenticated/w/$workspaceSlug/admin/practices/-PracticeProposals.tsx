@@ -57,7 +57,7 @@ export default function PracticeProposals({
 	const versions = Object.fromEntries(
 		(practices.data ?? []).map(({ currentVersion }) => [currentVersion.id, currentVersion]),
 	);
-	const trialId = selected?.ownTrialId;
+	const trialId = selected?.trialState === "ANSWERED" ? selected.ownTrialId : undefined;
 	const [result] = useQueries({
 		queries: (trialId === undefined ? [] : [trialId]).map((id) => ({
 			...getPracticeTrialOptions({ path: { workspaceSlug, trialId: id } }),
