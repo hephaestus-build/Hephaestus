@@ -214,7 +214,7 @@ class ModulithVerificationTest {
     }
 
     /** Each module's declared dependencies, as {@code module} or {@code module::interface}. */
-    static Map<String, List<String>> declaredDependencies() {
+    private static Map<String, List<String>> declaredDependencies() {
         Map<String, List<String>> declared = new TreeMap<>();
         for (var module : MODULES) {
             declared.put(
@@ -228,7 +228,7 @@ class ModulithVerificationTest {
     }
 
     /** The module that a declared dependency names: {@code mentor::spi} names {@code mentor}. */
-    static String moduleOf(String dependency) {
+    private static String moduleOf(String dependency) {
         int named = dependency.indexOf("::");
         return named < 0 ? dependency : dependency.substring(0, named);
     }
