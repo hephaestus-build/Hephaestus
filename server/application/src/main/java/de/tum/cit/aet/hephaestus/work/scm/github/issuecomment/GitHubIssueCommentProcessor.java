@@ -153,6 +153,11 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     @Transactional
     public @Nullable IssueComment processWithParentCreation(
             GitHubCommentDTO dto, GitHubIssueDTO issueDto, ProcessingContext context) {
+        return storeWithParent(dto, issueDto, context);
+    }
+
+    private @Nullable IssueComment storeWithParent(
+            GitHubCommentDTO dto, GitHubIssueDTO issueDto, ProcessingContext context) {
         if (dto == null || dto.id() == null) {
             log.warn("Skipped comment processing: reason=nullOrMissingId");
             return null;
@@ -220,7 +225,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      */
     @Transactional
     public @Nullable String storeDelivery(GitHubCommentDTO dto, GitHubIssueDTO issueDto, ProcessingContext context) {
-        var comment = processWithParentCreation(dto, issueDto, context);
+        var comment = storeWithParent(dto, issueDto, context);
         return comment == null ? null : comment.getBody();
     }
 
