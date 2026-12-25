@@ -338,8 +338,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         workspace.getId()))
                 .isOne();
         assertThat(jdbc.update(
-                        "UPDATE agent_action SET state = ?, stop_reason = ?, payload = NULL, leased_until = NULL, ended_at = now()"
-                                + notice,
+                        "UPDATE agent_action SET state = ?, seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
+                                + " stop_reason = ?, payload = NULL, leased_until = NULL, ended_at = now()" + notice,
+                        state.name(),
                         state.name(),
                         switch (state) {
                             case DONE -> "COMPLETED";

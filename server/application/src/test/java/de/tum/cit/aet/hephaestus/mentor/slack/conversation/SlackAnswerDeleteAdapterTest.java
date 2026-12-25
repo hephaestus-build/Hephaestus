@@ -59,6 +59,7 @@ class SlackAnswerDeleteAdapterTest extends BaseUnitTest {
                         1,
                         1L,
                         false,
+                        false,
                         null,
                         proof -> true,
                         null));

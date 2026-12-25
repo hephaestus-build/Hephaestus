@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798182000000-1" author="hephaestus">
+        <comment>Each action records what it wants at the provider, the revision of that wish and what was seen there. A started write becomes unknown, so the new release reads before it writes and never sends a started email again. No row is added, deleted or reopened.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.agent_action IN ACCESS EXCLUSIVE MODE;
+DO $convert$
+DECLARE
+ counted CONSTANT jsonb := (SELECT jsonb_object_agg(c.name, c.actions)
+   FROM (SELECT kind || ' ' || state AS name, count(*) AS actions FROM public.agent_action GROUP BY kind, state) c);
+BEGIN
+ IF EXISTS (SELECT FROM public.agent_action WHERE state = 'PROPOSED') THEN
+  RAISE EXCEPTION 'agent_action holds a proposed action, which no release writes. Nothing was changed.';
+ END IF;
+ ALTER TABLE public.agent_action ADD COLUMN wanted varchar(16), ADD COLUMN seen varchar(16),
+  ADD COLUMN wanted_revision integer NOT NULL DEFAULT 1;
+ -- The lifecycle guard refuses a change of an ended action.
+ ALTER TABLE public.agent_action DISABLE TRIGGER agent_action_lifecycle;
+ UPDATE public.agent_action a SET wanted = w.wanted,
+   seen = CASE WHEN a.state = 'DONE' THEN w.wanted
+               WHEN a.state = 'UNCERTAIN' OR a.write_started_at IS NOT NULL THEN 'UNKNOWN' ELSE 'NOTHING' END
+  FROM (SELECT id, CASE WHEN kind IN ('SLACK_REPLY_DELETE','SLACK_ANSWER_DELETE','CLEANUP_ISSUE')
+                          OR (kind = 'MENTOR_EFFECT' AND starts_with(idempotency_key, 'retract:'))
+                        THEN 'GONE' ELSE 'PRESENT' END AS wanted FROM public.agent_action) w
+  WHERE w.id = a.id;
+ ALTER TABLE public.agent_action ENABLE TRIGGER agent_action_lifecycle;
+ IF counted IS DISTINCT FROM (SELECT jsonb_object_agg(c.name, c.actions)
+   FROM (SELECT kind || ' ' || state AS name, count(*) AS actions FROM public.agent_action
+          WHERE wanted IS NOT NULL AND seen IS NOT NULL GROUP BY kind, state) c) THEN
+  RAISE EXCEPTION 'The number of actions of a kind changed during the conversion. Nothing was changed.';
+ END IF;
+END $convert$;
+ALTER TABLE public.agent_action ALTER COLUMN wanted SET NOT NULL, ALTER COLUMN seen SET NOT NULL,
+ DROP CONSTRAINT ck_agent_action_state,
+ ADD CONSTRAINT ck_agent_action_state CHECK (state IN ('ADMITTED','EXECUTING','DONE','UNCERTAIN','FAILED','CANCELLED')),
+ DROP CONSTRAINT ck_agent_action_write,
+ ADD CONSTRAINT ck_agent_action_write CHECK (write_started_at IS NULL OR state <> 'ADMITTED'),
+ ADD CONSTRAINT ck_agent_action_wanted CHECK (wanted IN ('PRESENT','GONE') AND wanted_revision >= 1),
+ ADD CONSTRAINT ck_agent_action_seen CHECK (seen IN ('NOTHING','PRESENT','GONE','UNKNOWN')
+  AND CASE WHEN state = 'UNCERTAIN' OR (state = 'EXECUTING' AND write_started_at IS NOT NULL) THEN seen = 'UNKNOWN'
+           WHEN state = 'DONE' THEN seen = wanted ELSE true END);
+DROP INDEX public.idx_agent_action_expiring;
+CREATE INDEX idx_agent_action_expiring ON public.agent_action (expires_at)
+ WHERE state = 'ADMITTED' AND expires_at IS NOT NULL;
+CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
+BEGIN
+ IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
+    AND (to_jsonb(OLD) - 'subject_account_id') = (to_jsonb(NEW) - 'subject_account_id')
+    AND EXISTS (SELECT 1 FROM public.account unclaimed, public.account claimed
+                 WHERE unclaimed.id = OLD.subject_account_id AND unclaimed.status = 'UNCLAIMED'
+                   AND claimed.id = NEW.subject_account_id AND claimed.status IN ('ACTIVE','BLOCKED')) THEN
+  RETURN NEW;
+ END IF;
+ IF NEW.uncertainty_resolution IS DISTINCT FROM OLD.uncertainty_resolution THEN
+  IF OLD.state = 'UNCERTAIN' AND OLD.write_started_at IS NOT NULL
+     AND OLD.kind IN ('DELIVER_FEEDBACK','EDIT_FEEDBACK') AND starts_with(OLD.lane_key,'work-target:')
+     AND OLD.uncertainty_resolution IS NULL AND NEW.uncertainty_resolution IS NOT NULL
+     AND (to_jsonb(OLD) - 'uncertainty_resolution') = (to_jsonb(NEW) - 'uncertainty_resolution') THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'only an unresolved work copy accepts a resolution' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
+  IF NEW.state = 'ADMITTED' AND NEW.attempts = 0 AND NEW.readback_ref IS NULL
+     AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.lease_epoch,NEW.seen)
+         IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.lease_epoch,OLD.seen)
+     AND OLD.kind NOT IN ('DELIVER_FEEDBACK','EDIT_FEEDBACK','RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD')
+     AND NOT (OLD.kind = 'EMAIL' AND OLD.seen = 'UNKNOWN') THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'this ended action takes no new revision' USING ERRCODE='55000';
+ END IF;
+ IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.delivery_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at,NEW.wanted,NEW.wanted_revision)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.lane_key,OLD.idempotency_key,OLD.delivery_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at,OLD.wanted,OLD.wanted_revision) THEN
+  RAISE EXCEPTION 'an action identity is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') THEN
+  RAISE EXCEPTION 'an ended action is immutable' USING ERRCODE='55000';
+ END IF;
+ IF NEW.state <> OLD.state AND NOT (
+    (OLD.state = 'ADMITTED' AND NEW.state IN ('EXECUTING','CANCELLED')) OR
+    (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
+    (OLD.state = 'ADMITTED' AND NEW.state = 'DONE') OR
+    (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false))) THEN
+  RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
+ END IF;
+ IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()
+    AND OLD.check_token IS NOT NULL
+    AND COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'a restore check cannot end an action under a live lease' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state = 'ADMITTED' AND NEW.state = 'DONE'
+    AND NOT COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'only a restore check ends an action that has not started' USING ERRCODE='23514';
+ END IF;
+ IF NEW.lease_epoch <> OLD.lease_epoch THEN
+  IF NEW.state <> 'EXECUTING' OR NEW.lease_epoch <> OLD.lease_epoch + 1 OR NEW.attempts <> OLD.attempts + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch and the next attempt' USING ERRCODE='23514';
+  END IF;
+  IF COALESCE(OLD.restore_outcome = 'PENDING', false) THEN
+   RAISE EXCEPTION 'a claim never takes an action that waits for its restore check' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp() THEN
+   RAISE EXCEPTION 'a live lease cannot be taken' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND OLD.kind IN ('EMAIL') THEN
+   RAISE EXCEPTION 'an at-most-once action whose write started is never taken again' USING ERRCODE='55000';
+  END IF;
+ ELSIF NEW.state = 'EXECUTING' AND OLD.state <> 'EXECUTING' THEN
+  RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE='23514';
+ END IF;
+ IF NEW.payload IS DISTINCT FROM OLD.payload AND NEW.payload IS NOT NULL AND NOT COALESCE((
+    OLD.kind = 'EMAIL' AND OLD.payload ->> 'kind' = 'ROLE_CHANGED' AND (
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
+  RAISE EXCEPTION 'an action payload changes only to erase role-notice identities' USING ERRCODE='55000';
+ END IF;
+ IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at AND NOT (
+    (OLD.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'EXECUTING' AND NEW.lease_epoch = OLD.lease_epoch) OR
+    (NEW.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'ADMITTED')) THEN
+  RAISE EXCEPTION 'a write fence is set under the lease and cleared only by a proven retry' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $_$;
+        ]]></sql>
+        <rollback><stop>The previous release posts a reopened message again without a look for the earlier one. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -212,6 +212,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                         1,
                         7L,
                         writeStarted,
+                        writeStarted ? Seen.UNKNOWN : Seen.NOTHING,
                         null,
                         null),
                 adapter);

@@ -74,6 +74,7 @@ class FeedbackOwnCopyEditorTest {
             1,
             1,
             false,
+            false,
             null,
             proof -> proof.getAsBoolean(),
             null);

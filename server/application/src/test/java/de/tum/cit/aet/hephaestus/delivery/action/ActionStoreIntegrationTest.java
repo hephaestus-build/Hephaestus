@@ -217,9 +217,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     .hasMessageContaining("takes no new lease");
             assertThatThrownBy(() -> jdbc.update("""
                             INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                              next_attempt_at, created_at, updated_at, lease_epoch, attempts, leased_until)
+                              next_attempt_at, created_at, updated_at, lease_epoch, attempts, leased_until, wanted, seen)
                             VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, now(), now(), now(), 1, 1,
-                              now() + interval '1 minute')
+                              now() + interval '1 minute', 'PRESENT', 'NOTHING')
                             """, UUID.randomUUID(), lane + ":other", lane + ":inserted"))
                     .hasMessageContaining("takes no new lease");
         }
@@ -381,8 +381,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         try {
             inserted = jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts, attempts,
-                  lease_epoch, leased_until, write_started_at, next_attempt_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, 1, 1, now() - interval '1 second', now(), now(), now(), now())
+                  lease_epoch, leased_until, write_started_at, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, 1, 1, now() - interval '1 second', now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
                 """, id, kind.name(), key, key) == 1;
         } catch (DataAccessException refused) {
             assertThat(sqlState(refused)).isEqualTo("23514");
@@ -414,8 +414,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         UUID earlier = new UUID(later.getMostSignificantBits() - 1, later.getLeastSignificantBits());
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                  next_attempt_at, created_at, updated_at)
-                VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', 3, now(), now(), now())
+                  next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', 3, now(), now(), now(), 'PRESENT', 'NOTHING')
                 """, earlier, lane, lane + ":earlier");
 
         assertThat(claimOwn(List.of(earlier))).as("the lane is busy").isEmpty();
@@ -978,8 +978,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private static boolean restoreOnly(ActionState from, ActionState to) {
-        return (from == ActionState.PROPOSED || from == ActionState.ADMITTED)
-                && (to == ActionState.DONE || to == ActionState.UNCERTAIN);
+        return from == ActionState.ADMITTED && (to == ActionState.DONE || to == ActionState.UNCERTAIN);
     }
 
     @Test
@@ -1111,16 +1110,6 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** An action in the given state, reached the way the server reaches it. */
     private UUID inState(ActionState state, @Nullable Long subject) {
         String key = "walk:" + UUID.randomUUID();
-        if (state == ActionState.PROPOSED) {
-            // No server path proposes yet, so the walk inserts its own proposal.
-            UUID id = UUID.randomUUID();
-            jdbc.update("""
-                    INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                      subject_account_id, next_attempt_at, created_at, updated_at)
-                    VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'PROPOSED', '{}', 3, ?, now(), now(), now())
-                    """, id, key, key, subject);
-            return id;
-        }
         UUID id = actions.enqueue(request(key, key, subject, 3));
         if (state == ActionState.ADMITTED) return id;
         var claim = claimOwn(List.of(id)).getFirst();
@@ -1139,14 +1128,15 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** The write that moves an action to the state, with the columns the target state needs. */
     private static String transition(ActionState to) {
         return switch (to) {
-            case PROPOSED -> "UPDATE agent_action SET state = 'PROPOSED', readback_ref = ? WHERE id = ?";
             case ADMITTED ->
                 "UPDATE agent_action SET state = 'ADMITTED', leased_until = NULL, readback_ref = ? WHERE id = ?";
             case EXECUTING ->
                 "UPDATE agent_action SET state = 'EXECUTING', leased_until = now() + interval '1 minute',"
                         + " readback_ref = ? WHERE id = ?";
             case DONE, UNCERTAIN, FAILED, CANCELLED ->
-                "UPDATE agent_action SET state = '" + to + "', stop_reason = '"
+                "UPDATE agent_action SET state = '" + to + "', seen = '"
+                        + (to == ActionState.DONE ? "PRESENT" : to == ActionState.UNCERTAIN ? "UNKNOWN" : "NOTHING")
+                        + "', stop_reason = '"
                         + (to == ActionState.DONE ? "COMPLETED" : "REJECTED")
                         + "', ended_at = now(), payload = NULL, leased_until = NULL, readback_ref = ? WHERE id = ?";
         };

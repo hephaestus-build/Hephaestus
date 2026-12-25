@@ -71,6 +71,21 @@ public class AgentAction {
     @Column(name = "state", nullable = false, length = 16)
     private ActionState state;
 
+    /** What the action wants at the provider. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "wanted", nullable = false, length = 16)
+    private Wanted wanted;
+
+    /** Rises when the effect is enqueued again after it ended ({@link AgentActions#enqueueAgain}). */
+    @ColumnDefault("1")
+    @Column(name = "wanted_revision", nullable = false)
+    private int wantedRevision;
+
+    /** What Hephaestus knows about the effect at the provider, also from an earlier revision. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "seen", nullable = false, length = 16)
+    private Seen seen;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload", columnDefinition = "jsonb")
     private @Nullable JsonNode payload;

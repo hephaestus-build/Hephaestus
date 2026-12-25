@@ -87,7 +87,7 @@ class SlackNoticeAdapter implements ActionAdapter {
                 attempt,
                 new SlackPostAdapter.Post(
                         new SlackPostAdapter.Destination(
-                                notice.channelId(), notice.threadTs(), notice.messageTs(), null),
+                                notice.channelId(), notice.threadTs(), notice.postedAfter(), null),
                         blocks,
                         notice.text()),
                 Set.of(),

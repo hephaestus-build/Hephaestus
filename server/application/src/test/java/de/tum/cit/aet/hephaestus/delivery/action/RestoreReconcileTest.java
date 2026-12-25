@@ -800,9 +800,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID old = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after)
+                next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after, wanted, seen)
             SELECT ?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
-                   now(), held_since, 'PENDING', now() + interval '15 minutes'
+                   now(), held_since, 'PENDING', now() + interval '15 minutes', 'PRESENT', 'NOTHING'
               FROM restore_barrier WHERE id = 1
             """, old, "lane:" + old, "restore:" + old + ":KNOWN", "task:v1:" + old);
         UUID recent = enqueueScoped(
@@ -895,23 +895,26 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
 
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', payload = NULL,"
+                        "UPDATE agent_action SET state = 'DONE', seen = wanted, stop_reason = 'COMPLETED', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'WRITE_UNCONFIRMED', payload = NULL,"
+                        "UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN',"
+                                + " stop_reason = 'WRITE_UNCONFIRMED', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                        "UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN',"
+                                + " stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
         // A write that names the outcome itself is still not a check: only a pending action is suppressed.
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                        "UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN',"
+                                + " stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
                                 + " ended_at = now(), restore_barrier_at = now(), restore_outcome = 'SUPPRESSED'"
                                 + " WHERE id = ?",
                         id))
@@ -1156,7 +1159,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 id);
 
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', restore_outcome = 'FOUND',"
+                        "UPDATE agent_action SET state = 'DONE', seen = wanted, stop_reason = 'COMPLETED', restore_outcome = 'FOUND',"
                                 + " check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,"
                                 + " leased_until = NULL, ended_at = now() WHERE id = ?",
                         id))

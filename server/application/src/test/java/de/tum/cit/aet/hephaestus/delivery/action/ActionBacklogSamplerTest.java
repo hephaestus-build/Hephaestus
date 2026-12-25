@@ -26,7 +26,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     @Test
     void shouldStartWithAnEmptyBacklogForEveryKindAndOpenState() {
         for (ActionKind kind : ActionKind.values()) {
-            for (String state : List.of("PROPOSED", "ADMITTED", "EXECUTING"))
+            for (String state : List.of("ADMITTED", "EXECUTING"))
                 assertThat(backlog(kind, state)).isZero();
             assertThat(oldestDue(kind)).isZero();
         }

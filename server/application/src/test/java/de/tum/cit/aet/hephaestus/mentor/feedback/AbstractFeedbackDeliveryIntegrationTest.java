@@ -445,12 +445,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
+                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 SELECT uuidv7(), f.workspace_id, ?, 'feedback:' || f.id,
                        'feedback:' || f.id || ':' || (SELECT count(*) + 1 FROM agent_action a
                                                        WHERE a.lane_key = 'feedback:' || f.id) || ':' || ?,
                        'v0:' || gen_random_uuid(), 'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
-                       now() - interval '1 second', now(), now()
+                       now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING'
                   FROM feedback f WHERE f.id = ?
                 """,
                 switch (action) {

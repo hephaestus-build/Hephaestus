@@ -954,6 +954,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                             attempt.attempt(),
                             attempt.epoch(),
                             attempt.writeStarted(),
+                            attempt.lookFirst(),
                             attempt.readbackRef(),
                             proof -> {
                                 change.run();

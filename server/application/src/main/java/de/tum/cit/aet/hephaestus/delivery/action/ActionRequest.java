@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
  * @param expiresAt when an action that has not started is no longer worth sending; its first write clears it
  * @param nativeRecipient the addressed provider identity, retained for native-identity erasure
  * @param restoreScope the scope declared by the kind, used by all admission paths
+ * @param wanted whether the effect puts something at the provider or removes it
  */
 public record ActionRequest(
         ActionKind kind,
@@ -31,7 +32,36 @@ public record ActionRequest(
         int maxAttempts,
         @Nullable Instant expiresAt,
         @Nullable PersonIdentity nativeRecipient,
-        RestoreScope restoreScope) {
+        RestoreScope restoreScope,
+        Wanted wanted) {
+
+    /** An effect that wants what its kind wants. */
+    public ActionRequest(
+            ActionKind kind,
+            @Nullable Long workspaceId,
+            String laneKey,
+            String idempotencyKey,
+            String deliveryKey,
+            JsonNode payload,
+            @Nullable Long subjectAccountId,
+            int maxAttempts,
+            @Nullable Instant expiresAt,
+            @Nullable PersonIdentity nativeRecipient,
+            RestoreScope restoreScope) {
+        this(
+                kind,
+                workspaceId,
+                laneKey,
+                idempotencyKey,
+                deliveryKey,
+                payload,
+                subjectAccountId,
+                maxAttempts,
+                expiresAt,
+                nativeRecipient,
+                restoreScope,
+                kind.wanted());
+    }
 
     public ActionRequest {
         if (workspaceId == null && !kind.instanceLevel())
@@ -42,6 +72,23 @@ public record ActionRequest(
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
         if (!kind.restoreScopeRule().accepts(restoreScope))
             throw new IllegalArgumentException(kind + " actions require restore scope " + kind.restoreScopeRule());
+    }
+
+    /** The same request for an effect that removes what Hephaestus wrote, of a kind that also writes. */
+    public ActionRequest removing() {
+        return new ActionRequest(
+                kind,
+                workspaceId,
+                laneKey,
+                idempotencyKey,
+                deliveryKey,
+                payload,
+                subjectAccountId,
+                maxAttempts,
+                expiresAt,
+                nativeRecipient,
+                restoreScope,
+                Wanted.GONE);
     }
 
     @Nullable

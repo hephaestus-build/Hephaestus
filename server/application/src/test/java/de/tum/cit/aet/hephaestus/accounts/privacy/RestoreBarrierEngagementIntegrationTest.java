@@ -385,9 +385,9 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                    max_attempts, next_attempt_at, created_at, updated_at)
+                    max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, ?, 'SLACK_REPLY_DELETE', ?, ?, ?, 'ADMITTED', jsonb_build_object('reply', CAST(? AS uuid)),
-                    3, now(), now(), now())
+                    3, now(), now(), now(), 'GONE', 'NOTHING')
                 """,
                 second,
                 workspace.getId(),
@@ -484,9 +484,9 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     private void admit(UUID id) {
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                    max_attempts, next_attempt_at, created_at, updated_at)
+                    max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}'::jsonb, 3,
-                    '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z')
+                    '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', 'PRESENT', 'NOTHING')
                 """, id, "lane:" + id, "key:" + id, "delivery:" + id);
     }
 

@@ -30,7 +30,7 @@ public class ActionBacklogSampler {
 
     private static final Logger log = LoggerFactory.getLogger(ActionBacklogSampler.class);
     /** The states of an action that has not ended. */
-    private static final ActionState[] OPEN = {ActionState.PROPOSED, ActionState.ADMITTED, ActionState.EXECUTING};
+    private static final ActionState[] OPEN = {ActionState.ADMITTED, ActionState.EXECUTING};
 
     private final AgentActionRepository actions;
     private final ActionUncertainty uncertainty;

@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -60,8 +61,26 @@ public class AgentActions {
     }
 
     /**
-     * Removes terminal outcomes after their domain source has been erased, or before the same effect is enqueued again.
-     * Live actions still settle.
+     * Enqueues an effect whose key may already have an action that ended: that action starts a new revision, due after
+     * {@code delay}. The new revision keeps what was seen at the provider, so it looks for an earlier write before it
+     * writes. A live action, and one that ended in another state than {@code ended}, stays as it is.
+     *
+     * @param ended the ends after which the effect is wanted again
+     * @return the action, or empty when the key keeps the action that it has
+     */
+    @Transactional
+    public Optional<UUID> enqueueAgain(ActionRequest request, Duration delay, Set<ActionState> ended) {
+        return store.insertOrReopen(request, delay, ended);
+    }
+
+    /** Locks the actions under these keys, so a caller that enqueues them again takes them before its other locks. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockByKeys(long workspaceId, Collection<String> keys) {
+        store.lockByKeys(workspaceId, keys);
+    }
+
+    /**
+     * Removes terminal outcomes after their domain source has been erased. Live actions still settle.
      *
      * @return the provider's name for each removed effect that the provider confirmed, by key
      */

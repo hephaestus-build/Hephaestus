@@ -2332,10 +2332,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var job = work.job();
         jdbc.update("""
             INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
-              max_attempts,next_attempt_at,created_at,updated_at)
+              max_attempts,next_attempt_at,created_at,updated_at, wanted, seen)
             SELECT uuidv7(),f.workspace_id,'DELIVER_FEEDBACK','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
               'v0:' || gen_random_uuid(), 'ADMITTED',jsonb_build_object('feedbackId',f.id),f.person_account_id,8,CURRENT_TIMESTAMP + INTERVAL '1 day',
-              CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+              CURRENT_TIMESTAMP,CURRENT_TIMESTAMP, 'PRESENT', 'NOTHING'
               FROM feedback f WHERE f.workspace_id=? AND f.id=?
             """, workspace.getId(), feedback.getId());
         var copyId = FeedbackIds.copy(feedback.getId(), FeedbackCopyKind.SUMMARY, 0);
@@ -2647,8 +2647,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             String key = "email:erasure-test:" + UUID.randomUUID();
             jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, subject_account_id,
-                  max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now())
+                  max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING')
                 """, UUID.randomUUID(), key, key, addressed.getId());
         }
         // A copy generation lane for each person: the erasure deletes only the target's.

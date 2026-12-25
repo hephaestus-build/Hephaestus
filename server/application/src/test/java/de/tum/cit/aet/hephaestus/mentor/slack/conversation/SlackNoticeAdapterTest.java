@@ -104,6 +104,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 started ? 2L : 1L,
                 started,
+                false,
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 new PersonIdentity(7L, "U1", "T1"));

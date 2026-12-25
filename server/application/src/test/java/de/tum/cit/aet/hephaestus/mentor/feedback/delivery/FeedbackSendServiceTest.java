@@ -88,6 +88,7 @@ class FeedbackSendServiceTest {
             1,
             1,
             false,
+            false,
             null,
             proof -> proof.getAsBoolean(),
             null);
@@ -190,6 +191,7 @@ class FeedbackSendServiceTest {
                 attempt,
                 2,
                 true,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);
@@ -671,6 +673,7 @@ class FeedbackSendServiceTest {
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 1,
+                false,
                 false,
                 null,
                 proof -> margin.getAndDecrement() > 0 && proof.getAsBoolean(),

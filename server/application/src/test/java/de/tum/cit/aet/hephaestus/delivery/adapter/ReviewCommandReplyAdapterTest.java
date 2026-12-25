@@ -335,6 +335,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1,
                 started,
+                false,
                 null,
                 fence,
                 null);
