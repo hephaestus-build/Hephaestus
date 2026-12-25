@@ -4,7 +4,8 @@
  * image there (docs/admin/sandboxes.mdx § Sandbox templates).
  *
  * It adds a node to the k3d cluster, waits for the DaemonSet's Pod on it, and claims one sandbox from a
- * copy of the review template that only waits and runs on that node. The kubelet's events must show
+ * copy of the review template that only waits and runs on that node. The node is cordoned from its
+ * registration on, so a release that rolls meanwhile puts no Pod on it. The kubelet's events must show
  * that it pulled the image for the DaemonSet and found it present for the sandbox. The step summary
  * records both times.
  *
@@ -140,7 +141,15 @@ async function main(): Promise<void> {
 	let failure: Error | undefined;
 	try {
 		// k3d's own wait deletes a node that fails to register, with its logs; this wait keeps them.
-		await run("k3d", ["node", "create", nodeName, "--cluster", CLUSTER, "--role", "agent"]);
+		// The kubelet registers the node before it is Ready, and the release's roles go only to a Ready node.
+		const cordon = async () => {
+			await run("kubectl", ["wait", "--for=create", `node/${node}`, "--timeout=180s"]);
+			await run("kubectl", ["cordon", node]);
+		};
+		await Promise.all([
+			run("k3d", ["node", "create", nodeName, "--cluster", CLUSTER, "--role", "agent"]),
+			cordon(),
+		]);
 		await nodeReady(node);
 		if (values.gvisor !== undefined) {
 			const { gvisor } = values;
@@ -224,6 +233,10 @@ async function main(): Promise<void> {
 			...asRecord(pod.nodeSelector ?? {}, "nodeSelector"),
 			"kubernetes.io/hostname": node,
 		};
+		pod.tolerations = [
+			...asArray(pod.tolerations ?? [], "tolerations"),
+			{ key: "node.kubernetes.io/unschedulable", operator: "Exists", effect: "NoSchedule" },
+		];
 		await kubectl(["apply", "-f", "-"], JSON.stringify(template));
 		await kubectl(
 			["apply", "-f", "-"],
