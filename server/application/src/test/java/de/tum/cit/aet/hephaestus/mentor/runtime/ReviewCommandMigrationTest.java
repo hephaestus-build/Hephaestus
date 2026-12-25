@@ -47,5 +47,10 @@ class ReviewCommandMigrationTest {
                         "SELECT review_id FROM review_feedback WHERE workspace_id = 981101 AND audience = 'WORK' AND state = 'OPEN'",
                         UUID.class))
                 .containsExactlyInAnyOrder(pending.review(), writing.review());
+        assertThat(jdbc.queryForList(
+                        "SELECT review_id FROM review_feedback WHERE workspace_id = 981101 AND audience = 'PERSON'"
+                                + " AND account_id = 981102 AND state = 'OPEN'",
+                        UUID.class))
+                .containsExactly(writing.review());
     }
 }
