@@ -93,8 +93,9 @@ public class FeedbackSendTransactions {
         }
 
         /**
-         * Whether an earlier attempt, also one of an earlier action, tried to write a copy. A copy that the provider
-         * did not take has no write fence, and only its readback still tells of the try.
+         * Whether an earlier attempt, also one of an earlier action, wrote a copy or ended without writing it. A copy
+         * that the provider did not take has no write fence, and only its readback tells of that end. A copy that ended
+         * before its first write has the same readback and counts too, so its edit fails and can be retried.
          */
         boolean triedBefore() {
             return copies.stream()
@@ -450,7 +451,7 @@ public class FeedbackSendTransactions {
                 .orElseThrow();
         var sent = copy.getWriteSentAt();
         if (sent != null && readAt.isBefore(sent.plus(WRITE_SETTLED))) return false;
-        copies.recordAbsent(workspaceId, feedbackId, copy.getId(), "Provider readback proved the copy is absent.");
+        copies.recordAbsent(workspaceId, feedbackId, copy.getId(), "The read of the work did not find the copy.");
         return true;
     }
 

@@ -13,7 +13,7 @@ const PARTIAL_DELIVERY_DEFS = {
 		label: PARTLY_DELIVERED,
 		icon: CircleHelpIcon,
 		badgeVariant: "outline",
-		description: "Part of this feedback appeared on the work. The rest is not confirmed yet.",
+		description: "Part of this feedback appeared on the work. The rest is not confirmed.",
 	},
 	FAILED: {
 		label: PARTLY_DELIVERED,
@@ -33,7 +33,7 @@ export const OWN_DELIVERY_STATE_DEFS = {
 	...PARTIAL_DELIVERY_DEFS,
 } satisfies StatusDefs<string>;
 
-/** Part of the feedback is on the work, while another copy failed or is not confirmed yet. */
+/** Part of the feedback is on the work, while another copy failed or is not confirmed. */
 export function isPartialDelivery(feedback: DeliveryFacts): boolean {
 	return (
 		feedback.destination === "ON_WORK" &&

@@ -175,7 +175,7 @@ record FeedbackCardFacts(
                 .filter(Objects::nonNull)
                 .min(Comparator.naturalOrder())
                 .orElse(null);
-        if (row.getState() == FeedbackState.UNCONFIRMED && started != null) {
+        if (row.getState() == FeedbackState.UNCONFIRMED && started != null && !onlyNotFoundBesidePosted(own)) {
             return Status.timed(
                     openSend(row).isPresent() ? FeedbackCardCopyState.POSTING : FeedbackCardCopyState.READBACK_FAILED,
                     started);
@@ -224,6 +224,19 @@ record FeedbackCardFacts(
             case FAILED -> new Status(FeedbackCardCopyState.WITHHELD, null, "DELIVERY_FAILED");
             case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> Status.of(FeedbackCardCopyState.NONE);
         };
+    }
+
+    /**
+     * Whether the package is unconfirmed only because no read found some of its comments, while the provider confirmed
+     * another one. The confirmed comments then decide the card, with their links and commands.
+     */
+    private static boolean onlyNotFoundBesidePosted(List<FeedbackCopy> own) {
+        return own.stream()
+                        .anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED
+                                || copy.getState() == FeedbackCopyState.RETRACTED)
+                && own.stream()
+                        .noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED
+                                || copy.getState() == FeedbackCopyState.PLANNED);
     }
 
     private static Optional<FeedbackDecision> last(List<FeedbackDecision> newestFirst, FeedbackDecisionAction action) {

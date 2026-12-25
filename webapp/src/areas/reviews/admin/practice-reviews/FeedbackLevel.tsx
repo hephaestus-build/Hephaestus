@@ -44,7 +44,7 @@ import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-s
 import {
 	copyCountsSentence,
 	FEEDBACK_COPY_KIND_DEFS,
-	FEEDBACK_COPY_STATE_DEFS,
+	copyStateDef,
 	isPartialPackage,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
 import { Button } from "@/components/ui/button";
@@ -511,7 +511,7 @@ function copyEvent(
 		}
 		case "WRITE_STARTED":
 		case "FAILED": {
-			const def = definitionFor(FEEDBACK_COPY_STATE_DEFS, copy.state);
+			const def = copyStateDef(copy);
 			return {
 				key: copy.id,
 				at: copy.writeStartedAt ?? undefined,

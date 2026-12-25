@@ -82,6 +82,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackRepair repairs;
 
     @Autowired
+    CommentRemoval removal;
+
+    @Autowired
     OnWorkFeedback onWork;
 
     @Autowired
@@ -1201,7 +1204,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .allSatisfy(copy -> {
                     assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
                     assertThat(copy.getWriteStartedAt()).isNull();
-                    assertThat(copy.getEditedRef()).isNull();
+                    assertThat(copy.getEditedRef()).isNotNull();
                 });
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
 
@@ -1213,6 +1216,36 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .extracting(FeedbackCopy::getState)
                 .containsOnly(FeedbackCopyState.POSTED);
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    /** The edit rests only on results of the later review, so only the comment that it names leads to the first copies. */
+    @Test
+    void shouldRemoveTheCommentWhenALimitRefusedTheChangeOfALaterReview() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID prior = feedbackId;
+        createReviewOn(itemId);
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        var edit = correctionOf(prior);
+        repairs.check(edit, prior, "checked");
+        seal("MENTOR");
+        UUID revision = submit(edit).pieces().getFirst().feedbackId();
+        provider.updateFailure = Failure.LIMITED;
+        transport.sender().send(workspace.getId(), revision);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            removal.lock(workspace.getId(), revision, developerId);
+            removal.ask(workspace.getId(), revision, developerId);
+        });
+        provider.updateFailure = Failure.NONE;
+        transport.sender().send(workspace.getId(), prior);
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
+                .extracting(FeedbackCopy::getState)
+                .containsOnly(FeedbackCopyState.RETRACTED);
     }
 
     private UUID editBothComments(String draftId) {

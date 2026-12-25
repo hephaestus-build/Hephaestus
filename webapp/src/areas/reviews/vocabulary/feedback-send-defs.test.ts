@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FeedbackDestinationSchema } from "@/api/schemas.gen";
 import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
 import {
+	notFoundOnWork,
 	partlyUnknownOnWork,
 	RETRACTABLE_AND_UNKNOWN,
 	UNACKNOWLEDGED_REMOVAL,
@@ -214,14 +215,28 @@ const ON_WORK_RECORDS: {
 	{
 		name: "a posted summary and notes that nobody confirmed",
 		feedback: partlyUnknownOnWork({ action: "POST", state: "DONE", ...ENDED }),
-		now: "Part of this feedback appeared on the work. The rest is not confirmed yet. Check delivery to find out whether the remaining copies appeared. Until then, later reviews post no new feedback for this developer on this work.",
+		now: "Part of this feedback appeared on the work. The rest is not confirmed. Check delivery to find out whether the remaining copies appeared. Until then, later reviews post no new feedback for this developer on this work.",
 		actions: { checkDelivery: true, retryWithdrawal: false },
 		send: undefined,
 	},
 	{
+		name: "a comment that no read found",
+		feedback: notFoundOnWork(),
+		now: "Hephaestus began to write a comment on the work, and then did not find it there. It does not count as delivered. A person may have removed it, so Hephaestus does not post it again.",
+		actions: { checkDelivery: false, retryWithdrawal: false },
+		send: { title: "Stopped trying", action: "Post the copies", nextAttempt: false },
+	},
+	{
+		name: "a posted summary and notes that no read found",
+		feedback: notFoundOnWork(partlyUnknownOnWork({ action: "POST", state: "DONE", ...ENDED })),
+		now: "Part of this feedback appeared on the work. The rest is not confirmed. Hephaestus does not post a comment again that it began to write and then did not find.",
+		actions: { checkDelivery: false, retryWithdrawal: false },
+		send: { title: "Stopped trying", action: "Post the copies", nextAttempt: false },
+	},
+	{
 		name: "a check of those notes in progress",
 		feedback: partlyUnknownOnWork({ action: "POST", state: "PENDING", ...ENDED }),
-		now: "Part of this feedback appeared on the work. The rest is not confirmed yet. Hephaestus is checking whether the remaining copies appeared on the work.",
+		now: "Part of this feedback appeared on the work. The rest is not confirmed. Hephaestus is checking whether the remaining copies appeared on the work.",
 		actions: { checkDelivery: false, retryWithdrawal: false },
 		send: {
 			title: "Waiting to check",

@@ -316,10 +316,10 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     /**
      * The set clause that takes the write fence off a copy. Only a proof that the provider never took its write does
      * this, and only a copy without a fence is written ({@link #beginWrite}). A read that did not find a copy keeps
-     * the fence: the copy can have been there, and a person can have removed it.
+     * the fence: the copy can have been there, and a person can have removed it. The copy still names the comment that
+     * it edits, because a removal of that comment finds every copy of it ({@link #copyIdsAbout}).
      */
-    String WITHOUT_FENCE =
-            " write_started_at=NULL,write_sent_at=NULL,edited_ref=NULL,edited_url=NULL,readback='ABSENT' ";
+    String WITHOUT_FENCE = " write_started_at=NULL,write_sent_at=NULL,readback='ABSENT' ";
 
     /**
      * Starts the write of a planned copy that has no write fence. An edit names the comment that it changes; a new

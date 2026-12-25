@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
@@ -97,6 +98,23 @@ class FeedbackCardFactsTest {
         send = send(FeedbackSendState.DONE, null);
 
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.timed(FeedbackCardCopyState.READBACK_FAILED, AT));
+    }
+
+    /** The summary is known, so it decides the card, also after a mark took it off the work. */
+    @ParameterizedTest
+    @CsvSource({"POSTED, POSTED", "RETRACTED, NONE"})
+    void shouldReadTheKnownCommentBesideOneThatNoReadFound(FeedbackCopyState known, FeedbackCardCopyState expected) {
+        var row = row(FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        copy(FeedbackCopyKind.SUMMARY, 0, known);
+        copy(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
+        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.timed(FeedbackCardCopyState.READBACK_FAILED, AT));
+
+        copies.removeLast();
+        copies.add(note(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED)
+                .readback(FeedbackCopyReadback.ABSENT)
+                .build());
+
+        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(expected));
     }
 
     /** The provider refused the write of an edit, and the send waits to try it again. */

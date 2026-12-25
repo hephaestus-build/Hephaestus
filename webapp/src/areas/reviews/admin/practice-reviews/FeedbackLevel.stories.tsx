@@ -19,6 +19,7 @@ import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
 import {
+	notFoundOnWork,
 	RETRACTABLE_AND_UNKNOWN,
 	UNACKNOWLEDGED_REMOVAL,
 	unknownWriteOnWork,
@@ -274,6 +275,22 @@ export const UncertainWrite = meta.story({
 		within(panelElement).getByText(
 			"A write was not confirmed. The provider is checked before anything is posted again.",
 		);
+	},
+});
+
+/** A complete read did not find the comment, so there is nothing to check and nothing is posted again. */
+export const CommentNotFound = meta.story({
+	args: { feedback: ready(notFoundOnWork()) },
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		await expectHeaderChip(panelElement, "Delivery unconfirmed");
+		const panel = within(panelElement);
+		panel.getByText(/did not find it there\. It does not count as delivered/u);
+		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
+		const events = history(panelElement);
+		events.getByText("Summary not found");
+		events.getByText(/A person may have removed it, so Hephaestus does not post it again/u);
+		await expect(events.queryByText(/failed before any text appeared/u)).toBeNull();
 	},
 });
 
