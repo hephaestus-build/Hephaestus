@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -40,6 +41,7 @@ class ReviewRecorder {
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
     private final ReviewSourceReads sourceReads;
+    private final FeedbackSending sending;
 
     UUID record(
             ReviewRequest request,
@@ -89,7 +91,7 @@ class ReviewRecorder {
                 .budgetUsd(request.budgetUsd())
                 .requestKey(request.requestKey())
                 .requestDigest(request.requestDigest())
-                .rolloutRevision(workspace.reviewSettings().rolloutRevision())
+                .rolloutRevision(sending.of(request.workspaceId()).pauses())
                 .orderedAt(ordered)
                 .createdAt(now)
                 .checks(plan.checks())

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.mcp;
+package de.tum.cit.aet.hephaestus.mentor.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -6,21 +6,26 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsController;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsService;
+import de.tum.cit.aet.hephaestus.mentor.settings.UpdateFeedbackSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsController;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.validation.Validator;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@code set_feedback_delivery}: pauses or resumes feedback delivery, as the review settings update saves it. */
+/** {@code set_feedback_delivery}: pauses or resumes feedback, as {@code FeedbackSettingsController} saves it. */
 @Component
 @McpToolFor(
-        controller = PracticeReviewSettingsController.class,
-        method = "updatePracticeReviewSettings",
+        controller = FeedbackSettingsController.class,
+        method = "updateFeedbackSettings",
         scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
@@ -29,15 +34,19 @@ class SetFeedbackDeliveryTool implements McpTool {
     private static final String INPUT_SCHEMA = """
             {"type": "object", "required": ["etag", "deliveryStatus"], "additionalProperties": false,
              "properties": {
-               %s,
+               "etag": {"type": "string", "description": "The etag that get_feedback_settings returned; nothing is saved if the settings changed since"},
                "deliveryStatus": {"enum": ["ACTIVE", "PAUSED"], "description": "PAUSED stops new feedback from leaving; ACTIVE resumes it"}}}
-            """.formatted(ReviewSettingsChanges.ETAG_PROPERTY);
+            """;
 
-    private final ReviewSettingsChanges changes;
+    private final FeedbackSettingsService settings;
+    private final JsonMapper jsonMapper;
+    private final Validator validator;
     private final McpSchema.Tool definition;
 
-    SetFeedbackDeliveryTool(ReviewSettingsChanges changes, JsonMapper jsonMapper) {
-        this.changes = changes;
+    SetFeedbackDeliveryTool(FeedbackSettingsService settings, JsonMapper jsonMapper, Validator validator) {
+        this.settings = settings;
+        this.jsonMapper = McpTools.withNulls(jsonMapper);
+        this.validator = validator;
         this.definition = McpTools.writeTool(
                 jsonMapper,
                 new McpTools.Text(
@@ -46,7 +55,7 @@ class SetFeedbackDeliveryTool implements McpTool {
                         "Pauses the delivery of new feedback in this workspace, or resumes it. Resuming never delivers"
                                 + " feedback from an older revision. PAUSED and ACTIVE undo each other."),
                 INPUT_SCHEMA,
-                ReviewSettingsProjection.SCHEMA,
+                FeedbackSettingsProjection.SCHEMA,
                 McpTools.Effect.CHANGES);
     }
 
@@ -61,6 +70,11 @@ class SetFeedbackDeliveryTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         Map<String, Object> request = new HashMap<>();
         request.put("deliveryStatus", arguments.get("deliveryStatus"));
-        return changes.apply(arguments, request);
+        var input = McpTools.input(jsonMapper, validator, request, UpdateFeedbackSettingsRequestDTO.class);
+        String etag = McpTools.requiredString(arguments, "etag");
+        // The If-Match header carries the validator quoted. A client may send it without the quotes.
+        String ifMatch = etag.startsWith("\"") || etag.startsWith("W/") ? etag : EntityTagPrecondition.format(etag);
+        return McpTools.result(FeedbackSettingsProjection.of(
+                settings.update(WorkspaceContextHolder.getContext(), input, EntityTagPrecondition.parse(ifMatch))));
     }
 }
