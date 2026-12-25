@@ -41,20 +41,19 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
     /**
-     * Of the connections of these kinds: the active ones of a workspace, or the named one in any state. The kinds are
-     * an array, because Hibernate keeps no plan of a query with a list parameter.
+     * The active connections of a workspace, or the named one in any state, of every kind. The caller chooses the kinds,
+     * because Hibernate keeps no plan of a query with a list parameter.
      */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
                 c.providerAccountId, c.problems)
             FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND array_contains(:kinds, c.kind) = true
+            WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
                 OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE))
             """)
-    List<SourceConnectionRow> findSourceConnections(
-            long workspaceId, @Nullable Long connectionId, IntegrationKind[] kinds);
+    List<SourceConnectionRow> findActiveOrNamed(long workspaceId, @Nullable Long connectionId);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(

@@ -1,4 +1,4 @@
 ---
 ---
 
-The read of a GitHub or GitLab connection gets the two kinds as an array and no longer as a list. It returns the same connections.
+The read of a GitHub or GitLab connection no longer gives the two kinds to the database as a list: the server chooses them. It returns the same connections.
