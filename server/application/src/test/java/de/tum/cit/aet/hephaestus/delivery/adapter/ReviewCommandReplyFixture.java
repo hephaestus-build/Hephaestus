@@ -1,0 +1,46 @@
+package de.tum.cit.aet.hephaestus.delivery.adapter;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
+import java.time.Clock;
+import java.util.List;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The production adapter of answers to review commands over a sink of the test, for a test of another package. */
+public final class ReviewCommandReplyFixture {
+    private ReviewCommandReplyFixture() {}
+
+    public static ActionAdapter adapter(ScmCommentReplySink sink) {
+        return adapter(mock(AgentActions.class), sink);
+    }
+
+    /** What the adapter queues for one command on GitHub. */
+    public static ActionRequest request(ScmCommentReplySink sink) {
+        var actions = mock(AgentActions.class);
+        adapter(actions, sink).reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", "Answer");
+        var request = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(actions).enqueue(request.capture());
+        return request.getValue();
+    }
+
+    private static ReviewCommandReplyAdapter adapter(AgentActions actions, ScmCommentReplySink sink) {
+        return new ReviewCommandReplyAdapter(
+                actions,
+                List.of(sink),
+                mock(ConnectionQueries.Activity.class),
+                mock(WorkDeliveryTarget.class),
+                ScmFeedbackFixtures.formatter(),
+                JsonMapper.shared(),
+                Clock.systemUTC());
+    }
+}

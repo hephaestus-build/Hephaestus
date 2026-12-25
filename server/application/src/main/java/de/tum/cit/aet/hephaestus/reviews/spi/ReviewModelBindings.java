@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public interface ReviewModelBindings {
@@ -17,4 +18,22 @@ public interface ReviewModelBindings {
      * workspace with none ready, allows none of the assigned ones. An empty slot of {@link #models} that this does not explain has no ready model behind it.
      */
     boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds);
+
+    /** The slots of a private review: the AI choice of the member who asks for it decides the model. */
+    List<BoundModelSlot> modelsForRequester(long workspaceId, long requesterId);
+
+    /**
+     * Why the requester's AI choice starts no private review. Empty when it allows a ready model. Also empty when it
+     * allows AI and the workspace has no ready review model at all: {@link #noModelReady} names that outage.
+     */
+    Optional<RequesterAiRefusal> requesterRefusal(long workspaceId, long requesterId);
+
+    enum RequesterAiRefusal {
+        /** The person has not chosen yet. */
+        NO_CHOICE,
+        /** The person chose No AI. */
+        NO_AI,
+        /** The person chose In-house or Cloud, and every ready review model of the workspace is outside that choice. */
+        NO_ALLOWED_MODEL
+    }
 }

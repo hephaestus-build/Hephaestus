@@ -19,6 +19,8 @@ export interface Received {
 	method: string;
 	path: string;
 	body: string;
+	/** The key or token that the server sent with it. */
+	authorization: string;
 }
 
 /** A project of its own group. The group has the project's ID and the first part of its path. */
@@ -61,13 +63,23 @@ export async function addProject(project: Project): Promise<void> {
 /** Every request that the server has sent so far, in order. */
 export async function received(): Promise<Received[]> {
 	return asArray(await control("received"), "received").map((entry) => {
-		const { method, path, body } = asRecord(entry, "received request");
+		const { method, path, body, authorization } = asRecord(entry, "received request");
 		return {
 			method: asString(method, "method"),
 			path: asString(path, "path"),
 			body: asString(body, "body"),
+			authorization: asString(authorization, "authorization"),
 		};
 	});
+}
+
+/** From now on, GitLab does not answer a request about `project` until `release`. */
+export async function hold(project: string): Promise<void> {
+	await control("hold", { project });
+}
+
+export async function release(project: string): Promise<void> {
+	await control("release", { project });
 }
 
 /** The comments on the merge request of `project`. */
@@ -378,6 +390,7 @@ function readProject(value: unknown): Project {
 function standIn() {
 	const gitlab = new GitLab();
 	const requests: Received[] = [];
+	const held = new Map<string, PromiseWithResolvers<undefined>>();
 	/** What the tests ask of the stand-in itself. */
 	const controls: Record<string, (body: string, url: URL) => unknown> = {
 		projects: (body) => {
@@ -386,6 +399,14 @@ function standIn() {
 		},
 		received: () => requests,
 		comments: (_, url) => gitlab.comments(url.searchParams.get("project") ?? ""),
+		hold: (body) => {
+			held.set(asString(parsed(body).project, "project"), Promise.withResolvers<undefined>());
+			return {};
+		},
+		release: (body) => {
+			held.get(asString(parsed(body).project, "project"))?.resolve(undefined);
+			return {};
+		},
 		webhooks: (_, url) => gitlab.webhooks(url.searchParams.get("project") ?? ""),
 	};
 	const handle = async (request: IncomingMessage, response: ServerResponse) => {
@@ -397,7 +418,15 @@ function standIn() {
 			answer(response, 200, asked(body, url));
 			return;
 		}
-		requests.push({ method, path: `${url.pathname}${url.search}`, body });
+		const authorization =
+			request.headers.authorization ?? String(request.headers["private-token"] ?? "");
+		requests.push({ method, path: `${url.pathname}${url.search}`, body, authorization });
+		const about = `${decodeURIComponent(url.pathname)} ${body}`;
+		for (const [project, { promise }] of held) {
+			if (about.includes(project)) {
+				await promise;
+			}
+		}
 		const known =
 			method === "GET" && url.pathname === "/model/v1/models"
 				? { status: 200, body: { object: "list", data: [{ id: "stand-in", object: "model" }] } }

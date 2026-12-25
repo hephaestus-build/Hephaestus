@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * The source contract 3.1.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
+ * The source contract 3.2.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
  * instance already runs is withheld, a practice keeps its pin until its sources change, and a newly authored
- * definition must pin 3.1.0.
+ * definition must pin 3.2.0.
  */
 class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -59,7 +59,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
             var definition = document.definition();
             assertThat(definition.reads().contract())
                     .as(entry.slug())
-                    .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+                    .isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
             assertThat(UncapturableReads.of(
                             sources, definition.reads(), document.kind().value()))
                     .as(entry.slug())
@@ -82,7 +82,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace, "unchanged", document.kind(), document.definition(), null, 0, null));
 
         assertThat(versions.definitionOf(practice.getCurrentVersion()).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+                .isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
     }
 
     @Test
@@ -163,7 +163,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "customized"));
 
         assertThat(versions.definitionOf(practice.getCurrentVersion()).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+                .isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
     }
 
     @Test
@@ -184,7 +184,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var edited = versions.append(practice, withCriteria(customized, "Edited after the current contract"), null);
 
         assertThat(versions.definitionOf(edited).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+                .isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
     }
 
     @Test

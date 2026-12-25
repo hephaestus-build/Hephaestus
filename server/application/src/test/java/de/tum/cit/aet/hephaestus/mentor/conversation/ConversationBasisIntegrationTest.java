@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -281,11 +282,15 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
      * #5278 S2: a Slack disconnect erases every tool result that could have copied a message, the answers after it, and
      * an answer that read one of those.
      */
-    @Test
-    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenSlackIsDisconnected() {
-        Answered before = answer(main, "Hello", "How can I help?");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenSlackIsDisconnected(boolean afterRetention) {
+        Copied before = answerAfterRead(main, "Open my notes", "my own notes say hello");
+        if (afterRetention) endRetentionOf(before);
+        collectedChannel("C" + marker);
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        if (afterRetention) endRetentionOf(copied);
 
         slackContent.eraseWorkspace(workspace.getId());
 
@@ -294,9 +299,21 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsOnly(false);
     }
 
+    /** Slack only for direct messages: no channel was ever read, so no answer can have used a message of one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheAnswersWhenSlackIsDisconnectedAndNoChannelWasEverRead(boolean afterRetention) {
+        Copied copied = answerAfterRead(main, "Open my notes", "my own notes say " + marker);
+        if (afterRetention) endRetentionOf(copied);
+
+        slackContent.eraseWorkspace(workspace.getId());
+
+        assertThat(redacted(copied.result(), copied.answer())).containsExactly(true, false);
+    }
+
     /**
-     * #5278 S6: a Slack turn's tool result that copies no one's data takes no later app answer with it: only a result that
-     * can copy a message ({@link ConversationEntryRepository#COPIES_PERSON_DATA}) reaches the answers after it.
+     * #5278 S6: a Slack turn's tool result takes no later app answer with it by itself. Only a result from after
+     * Hephaestus started to read a channel does.
      */
     @Test
     void shouldKeepALaterAppAnswerThatReadNothingOfSlackWhenSlackIsDisconnected() {
@@ -324,12 +341,12 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                                 ConversationLedgerFixtures.toolCall(
                                         ConversationLedgerFixtures.piId(),
                                         "call-search",
-                                        "search_conversation",
+                                        "read",
                                         JsonNodeFactory.instance.objectNode().put("query", marker)),
                                 ConversationLedgerFixtures.toolResult(
                                         ConversationLedgerFixtures.piId(),
                                         "call-search",
-                                        "search_conversation",
+                                        "read",
                                         "{\"hits\":[]}",
                                         false),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "No.")),
@@ -343,17 +360,35 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** #5278 S3: a Slack channel erasure erases the same. */
-    @Test
-    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased(boolean afterRetention) {
         Answered before = answer(main, "Hello", "How can I help?");
+        collectedChannel("C" + marker);
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
-        collectedChannel("C" + marker);
+        if (afterRetention) endRetentionOf(copied);
 
         slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
 
         assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
         assertThat(redacted(before.answer())).containsExactly(false);
+    }
+
+    /** Only a result from after the first activation can have copied the channel. A resume starts no new period. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepAnAnswerFromBeforeTheChannelWasReadWhenASlackChannelIsErased(boolean afterRetention) {
+        Copied earlier = answerAfterRead(main, "Open my notes", "my own notes say hello");
+        if (afterRetention) endRetentionOf(earlier);
+        collectedChannel("C" + marker);
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        if (afterRetention) endRetentionOf(copied);
+        collectedChannel("C" + marker);
+
+        slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
+
+        assertThat(redacted(earlier.answer(), copied.answer())).containsExactly(false, true);
     }
 
     @Test
@@ -364,8 +399,8 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         answer(thread, "How do I initialize it?", "Assign a value in the declaration.");
         answer(thread, "Can I change it later?", "Yes, if the variable is mutable.");
         Answered older = answer(thread, "Explain semicolons", "They separate statements.");
-        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         collectedChannel("C" + marker);
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
 
         slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
 
@@ -374,11 +409,13 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** #5278 S4: the recovery replay of a channel erasure erases the same, up to the recorded cutoff. */
-    @Test
-    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed(boolean afterRetention) {
+        collectedChannel("C" + marker);
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
-        collectedChannel("C" + marker);
+        if (afterRetention) endRetentionOf(copied);
         Instant erasedAt = Instant.now();
 
         slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60), null);
@@ -393,9 +430,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
      */
     @Test
     void shouldEraseTheAnswersWhenTheChannelActivatedAfterSlackDeletedItAndBeforeTheErasureRan() {
+        collectedChannel("C" + marker);
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
-        collectedChannel("C" + marker);
         Instant deletedInSlack = Instant.now().minus(Duration.ofHours(1));
 
         slackChannels.erase(workspace.getId(), "C" + marker, deletedInSlack);
@@ -412,11 +449,13 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** #5543: the replay repeats the decision of the erasure, also for an activation after Slack's deletion time. */
-    @Test
-    void shouldEraseTheAnswersWhenAChannelErasureThatRecordedTheCollectionIsReplayed() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswersWhenAChannelErasureThatRecordedTheCollectionIsReplayed(boolean afterRetention) {
+        collectedChannel("C" + marker);
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
-        collectedChannel("C" + marker);
+        if (afterRetention) endRetentionOf(copied);
         Instant deletedInSlack = Instant.now().minus(Duration.ofHours(1));
 
         slackChannels.replay(
@@ -425,12 +464,23 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
     }
 
+    /** The restored database is from before the activation, so nothing in it can have used the channel. */
+    @Test
+    void shouldKeepTheAnswersWhenAReplayedErasureFindsNoActivationInTheRestoredHistory() {
+        Copied copied = answerAfterRead(main, "Open my notes", "my own notes say " + marker);
+        Instant erasedAt = Instant.now();
+
+        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60), true);
+
+        assertThat(redacted(copied.result(), copied.answer())).containsExactly(true, false);
+    }
+
     /** An entry from before the erasure recorded its decision replays from the consent history up to its time. */
     @Test
     void shouldDecideFromTheHistoryUpToTheErasureWhenAReplayedEntryRecordedNoDecision() {
+        collectedChannel("C" + marker);
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
-        collectedChannel("C" + marker);
         Instant deletedInSlack = Instant.now().minus(Duration.ofHours(1));
 
         slackChannels.replay(
@@ -674,9 +724,16 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private void collectedChannel(String channelId) {
         jdbc.update(
                 "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
-                        + " VALUES (?, ?, 'ACTIVE', now())",
+                        + " VALUES (?, ?, 'ACTIVE', ?)",
                 workspace.getId(),
-                channelId);
+                channelId,
+                Timestamp.from(Instant.now()));
+    }
+
+    /** As the Slack retention does: the result is erased, and the answers after it stay. */
+    private void endRetentionOf(Copied copied) {
+        redaction.redact(List.of(copied.result()));
+        assertThat(redacted(copied.result(), copied.answer())).containsExactly(true, false);
     }
 
     /** One turn that reads its context, calls {@code read}, and stores the result and one answer. */

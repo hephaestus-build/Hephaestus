@@ -180,14 +180,6 @@ public class Commit {
     private Boolean signatureWasSignedByGitHub;
 
     /**
-     * The login of the user who signed the commit, if the signature has an
-     * associated GitHub user.
-     * Null when the commit has not been enriched yet or the signer is not a GitHub user.
-     */
-    @Column(name = "signature_signer_login", length = 255)
-    private String signatureSignerLogin;
-
-    /**
      * Comma-separated SHAs of parent commits (up to 3 parents fetched).
      * Enables merge commit analysis and history graph traversal without
      * additional API calls.

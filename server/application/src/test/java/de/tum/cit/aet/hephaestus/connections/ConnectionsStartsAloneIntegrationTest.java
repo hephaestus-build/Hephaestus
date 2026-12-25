@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
@@ -149,10 +151,12 @@ class ConnectionsStartsAloneIntegrationTest {
             WorkspaceAiAvailability.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS = List.of(
+            AccountCapturedWorkExport.class,
             AccountConversationExport.class,
             AccountFeedbackExport.class,
             AccountPersonalContextExport.class,
             AccountPersonalGoalExport.class,
+            AccountPrivateReviewExport.class,
             AccountTeamMessageExport.class,
             ErasureReplyQueue.class,
             NotificationPreferencesExportQuery.class,

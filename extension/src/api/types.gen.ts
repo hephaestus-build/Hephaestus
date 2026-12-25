@@ -703,6 +703,8 @@ export type BrowserFaultsReport = {
 	faults: Array<BrowserFault>;
 };
 
+export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
+
 export type CardCommand =
 	| ({
 			state: "PENDING";
@@ -3443,6 +3445,73 @@ export type HoldRestoreSendsRequest = {
 	liftedAt?: string;
 };
 
+/**
+ * Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.
+ */
+export type HostCaptureDraft = {
+	document: string;
+	/**
+	 * How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. The review states it, because the document cannot tell.
+	 */
+	extent: CapturedExtent;
+	/**
+	 * The kind of work: design.board for a board of the Figma plugin
+	 */
+	kind: string;
+	normalizer: string;
+	/**
+	 * A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.
+	 */
+	sourceKey: string;
+	title?: string;
+};
+
+/**
+ * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
+ */
+export type HostCapturePreview = {
+	elements: Array<HostSubmissionElement>;
+	limitations: Array<HostSubmissionLimitation>;
+	/**
+	 * What a host shows before the member sends the board: it can contain other people's notes, and they also go to the AI model of the workspace. A capture names no author, so the text is the same for every board.
+	 */
+	otherPeopleText: string;
+	title?: string;
+};
+
+/**
+ * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
+ * version that the first attempt stored; the same key with another draft is refused.
+ */
+export type HostCaptureRequest = {
+	document: string;
+	/**
+	 * How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. The review states it, because the document cannot tell.
+	 */
+	extent: CapturedExtent;
+	kind: string;
+	normalizer: string;
+	requestKey: string;
+	/**
+	 * A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.
+	 */
+	sourceKey: string;
+	title?: string;
+};
+
+/**
+ * The version that holds a member's capture: the new one, or the one that already held the same document.
+ */
+export type HostCapturedVersion = {
+	capturedAt: string;
+	created: boolean;
+	/**
+	 * When Hephaestus deletes the version and the reviews' observations of it
+	 */
+	expiresAt: string;
+	versionId: string;
+};
+
 export type HostCoverage = Omit<ResultCoverage, "source"> & {
 	complete?: boolean;
 	failedReads?: number;
@@ -3451,6 +3520,16 @@ export type HostCoverage = Omit<ResultCoverage, "source"> & {
 	receipts?: Array<ReadReceipt>;
 	truncatedReads?: number;
 	source: "HostCoverage";
+};
+
+/**
+ * The member's latest private review of the board that carries a source key.
+ */
+export type HostLatestPrivateReview = {
+	/**
+	 * Absent for a board without a review, an unknown key and another member's key: one answer.
+	 */
+	latest?: HostPrivateReviewSummary;
 };
 
 /**
@@ -3538,6 +3617,87 @@ export type HostPairingRequest = {
 	deviceLabel: string;
 	expiresAt: string;
 	pairingId: string;
+};
+
+/**
+ * A practice that a member can choose for a private review of a board.
+ */
+export type HostPracticeChoice = {
+	name: string;
+	practiceId: number;
+};
+
+/**
+ * An element of the captured board that the observation cites. A host names it by <code>label</code>.
+ */
+export type HostPrivateCitation = {
+	elementId: string;
+	/**
+	 * The element as the captured board named it.
+	 */
+	label?: string;
+};
+
+/**
+ * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ */
+export type HostPrivateObservation = {
+	citations: Array<HostPrivateCitation>;
+	observationId: string;
+	outcome: HostReviewOutcome;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostReviewProblem>;
+	recordedAt: string;
+	summary?: string;
+};
+
+/**
+ * A private review as an editor host shows it to the member who asked for it.
+ */
+export type HostPrivateReview = {
+	audienceText: string;
+	/**
+	 * When the member sent the board. A host says that the review read the board as the member captured it then, and never names a version of the editor's file. Absent once the captured board is gone.
+	 */
+	capturedAt?: string;
+	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
+	/**
+	 * False once the captured board is gone: the review shows no observation.
+	 */
+	evidenceAvailable: boolean;
+	observations: Array<HostPrivateObservation>;
+	/**
+	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
+	 */
+	observationsText?: string;
+	reviewId: string;
+	statusText: string;
+};
+
+/**
+ * An editor host asks for the private review of a version that its member captured, with the practices that the member
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
+ */
+export type HostPrivateReviewRequest = {
+	practiceIds: Array<number>;
+	versionId: string;
+};
+
+/**
+ * The member's private review of the version: the one this request started, or the one the version already had.
+ */
+export type HostPrivateReviewStarted = {
+	reviewId: string;
+};
+
+export type HostPrivateReviewSummary = {
+	requestedAt: string;
+	reviewId: string;
 };
 
 /**
@@ -3811,6 +3971,18 @@ export type HostTeamItem = {
 	newestSubmittedAt: string;
 	newestVersionId: string;
 	title?: string;
+};
+
+/**
+ * A workspace whose member the session's account is, for a private review without a team project
+ */
+export type HostWorkspace = {
+	name: string;
+	/**
+	 * Whether the workspace takes a board for a private review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.
+	 */
+	privateReviews: boolean;
+	slug: string;
 };
 
 export type Identity = {
@@ -8110,7 +8282,7 @@ export type ReviewComparison = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator sees a review of a team they are not in, or another member's private review, only by its setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export type ReviewContentState = string;
 
@@ -16651,6 +16823,53 @@ export type ClaimGitHubInstallationResponses = {
 export type ClaimGitHubInstallationResponse =
 	ClaimGitHubInstallationResponses[keyof ClaimGitHubInstallationResponses];
 
+export type DeleteHostCaptureData = {
+	body?: never;
+	path: {
+		/**
+		 * The key that the submission carried
+		 */
+		sourceKey: string;
+	};
+	query?: never;
+	url: "/host/captures/{sourceKey}";
+};
+
+export type DeleteHostCaptureErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * Another change is in progress, and nothing was deleted (submission-busy)
+	 */
+	409: ProblemDetail;
+	/**
+	 * This account sent too many requests. Retry-After says when to send again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeleteHostCaptureError = DeleteHostCaptureErrors[keyof DeleteHostCaptureErrors];
+
+export type DeleteHostCaptureResponses = {
+	/**
+	 * The account holds no board with this key
+	 */
+	204: void;
+};
+
+export type DeleteHostCaptureResponse =
+	DeleteHostCaptureResponses[keyof DeleteHostCaptureResponses];
+
 export type CreateHostPairingData = {
 	body: CreateHostPairingRequest;
 	path?: never;
@@ -16837,6 +17056,36 @@ export type ListHostTeamsResponses = {
 };
 
 export type ListHostTeamsResponse = ListHostTeamsResponses[keyof ListHostTeamsResponses];
+
+export type ListHostWorkspacesData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/host/workspaces";
+};
+
+export type ListHostWorkspacesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostWorkspacesError = ListHostWorkspacesErrors[keyof ListHostWorkspacesErrors];
+
+export type ListHostWorkspacesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<HostWorkspace>;
+};
+
+export type ListHostWorkspacesResponse =
+	ListHostWorkspacesResponses[keyof ListHostWorkspacesResponses];
 
 export type ListIdentityProvidersData = {
 	body?: never;
@@ -23215,6 +23464,337 @@ export type UpdateFeaturesResponses = {
 };
 
 export type UpdateFeaturesResponse = UpdateFeaturesResponses[keyof UpdateFeaturesResponses];
+
+export type GetHostLatestPrivateReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		/**
+		 * The key that the submission carried
+		 */
+		source: string;
+	};
+	url: "/workspaces/{workspaceSlug}/host/latest-review";
+};
+
+export type GetHostLatestPrivateReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostLatestPrivateReviewError =
+	GetHostLatestPrivateReviewErrors[keyof GetHostLatestPrivateReviewErrors];
+
+export type GetHostLatestPrivateReviewResponses = {
+	/**
+	 * The latest review, if any
+	 */
+	200: HostLatestPrivateReview;
+};
+
+export type GetHostLatestPrivateReviewResponse =
+	GetHostLatestPrivateReviewResponses[keyof GetHostLatestPrivateReviewResponses];
+
+export type ListHostPracticesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/practices";
+};
+
+export type ListHostPracticesErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostPracticesError = ListHostPracticesErrors[keyof ListHostPracticesErrors];
+
+export type ListHostPracticesResponses = {
+	/**
+	 * The practices
+	 */
+	200: Array<HostPracticeChoice>;
+};
+
+export type ListHostPracticesResponse =
+	ListHostPracticesResponses[keyof ListHostPracticesResponses];
+
+export type PreviewHostCaptureData = {
+	body: HostCaptureDraft;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/previews";
+};
+
+export type PreviewHostCaptureErrors = {
+	/**
+	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
+	 */
+	400: ProblemDetail;
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * Nothing would be stored: the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The session's editor does not capture this kind of work, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
+	 */
+	422: ProblemDetail;
+	/**
+	 * This account sent too many previews and submissions. Retry-After says when to send again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewHostCaptureError = PreviewHostCaptureErrors[keyof PreviewHostCaptureErrors];
+
+export type PreviewHostCaptureResponses = {
+	/**
+	 * What a submission of the draft would store
+	 */
+	200: HostCapturePreview;
+};
+
+export type PreviewHostCaptureResponse =
+	PreviewHostCaptureResponses[keyof PreviewHostCaptureResponses];
+
+export type RequestHostPrivateReviewData = {
+	body: HostPrivateReviewRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/reviews";
+};
+
+export type RequestHostPrivateReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * The version changed or the workspace was busy while the request ran, so no review was started
+	 */
+	409: ProblemDetail;
+	/**
+	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai when their choice allows none of the review models that are ready, review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted when the workspace lets no AI read shared work, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
+	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * No review model is available now, or Hephaestus could not read the version. Another attempt can pass, and no time is known
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RequestHostPrivateReviewError =
+	RequestHostPrivateReviewErrors[keyof RequestHostPrivateReviewErrors];
+
+export type RequestHostPrivateReviewResponses = {
+	/**
+	 * The review of the version
+	 */
+	200: HostPrivateReviewStarted;
+};
+
+export type RequestHostPrivateReviewResponse =
+	RequestHostPrivateReviewResponses[keyof RequestHostPrivateReviewResponses];
+
+export type GetHostPrivateReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/reviews/{reviewId}";
+};
+
+export type GetHostPrivateReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace), or no private review of this account
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostPrivateReviewError =
+	GetHostPrivateReviewErrors[keyof GetHostPrivateReviewErrors];
+
+export type GetHostPrivateReviewResponses = {
+	/**
+	 * The review and its observations
+	 */
+	200: HostPrivateReview;
+};
+
+export type GetHostPrivateReviewResponse =
+	GetHostPrivateReviewResponses[keyof GetHostPrivateReviewResponses];
+
+export type SubmitHostCaptureData = {
+	body: HostCaptureRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/submissions";
+};
+
+export type SubmitHostCaptureErrors = {
+	/**
+	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
+	 */
+	400: ProblemDetail;
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The session's editor does not capture this kind of work, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
+	 */
+	422: ProblemDetail;
+	/**
+	 * This account sent too many previews and submissions. Retry-After says when to send again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SubmitHostCaptureError = SubmitHostCaptureErrors[keyof SubmitHostCaptureErrors];
+
+export type SubmitHostCaptureResponses = {
+	/**
+	 * The existing version that holds this submission
+	 */
+	200: HostCapturedVersion;
+	/**
+	 * The new version
+	 */
+	201: HostCapturedVersion;
+};
+
+export type SubmitHostCaptureResponse =
+	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
 
 export type GetHostTeamData = {
 	body?: never;

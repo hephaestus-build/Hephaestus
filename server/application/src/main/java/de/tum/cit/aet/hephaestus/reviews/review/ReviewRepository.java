@@ -367,6 +367,71 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         Long getVersionId();
     }
 
+    /** The request of a private review ({@link PrivateReviews}); empty for any other review. */
+    @Query(
+            value = "SELECT v.requested_by_id AS \"requestedById\" FROM review v"
+                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    Optional<PrivateRequest> findPrivateRequest(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** See {@link #findPrivateRequest}. */
+    interface PrivateRequest {
+        /** Null once the person's data was removed. */
+        @Nullable
+        Long getRequestedById();
+    }
+
+    /** The private reviews that the account asked for. */
+    @WorkspaceAgnostic("A person's export and erasure span workspaces")
+    @Query(
+            value = "SELECT v.id FROM review v WHERE v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    List<UUID> findPrivateIdsOf(@Param("accountId") long accountId);
+
+    /** The member's own private review; empty for any other review, as for an unknown one. */
+    @Query(
+            value = "SELECT v.* FROM review v WHERE v.id = :reviewId AND v.workspace_id = :workspaceId"
+                    + " AND v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    Optional<Review> findPrivate(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("accountId") long accountId);
+
+    /** The member's private review of the item that they asked for last. */
+    @Query(
+            value = "SELECT v.* FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
+                    + " AND v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V
+                    + " ORDER BY v.created_at DESC, v.id DESC LIMIT 1",
+            nativeQuery = true)
+    Optional<Review> findNewestPrivate(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("accountId") long accountId);
+
+    /**
+     * How many of the member's private reviews of the version, made with exactly these practice versions, failed,
+     * stopped partway or were cancelled: each one lets the member ask again.
+     *
+     * @param practiceVersions {@code practiceId:versionId} in practice order, joined with commas
+     */
+    @Query(
+            value = "SELECT count(*) FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
+                    + " AND v.item_version = :version AND v.requested_by_id = :accountId AND "
+                    + PrivateReviews.REVIEW_V + """
+                     AND v.status IN ('FAILED', 'PARTIAL', 'CANCELLED')
+                     AND CAST(:practiceVersions AS text) = (
+                         SELECT string_agg(rp.practice_id || ':' || rp.practice_version_id, ',' ORDER BY rp.practice_id)
+                         FROM review_practice rp
+                         WHERE rp.review_id = v.id AND rp.workspace_id = v.workspace_id)
+                    """,
+            nativeQuery = true)
+    long countRetriablePrivate(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("version") String version,
+            @Param("accountId") long accountId,
+            @Param("practiceVersions") String practiceVersions);
+
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
     Optional<Review> findByWorkspaceIdAndRequestKey(long workspaceId, UUID requestKey);

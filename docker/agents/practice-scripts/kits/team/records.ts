@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { decimalIdSchema } from "../../lib/core/contract.ts";
 
+/** A board that a team submits, and one that a member captures for a private review: the server stages both alike. */
+export const boardKindSchema = z.enum(["team.board", "design.board"]);
+
 export const boardRecordSchema = z.strictObject({
 	id: decimalIdSchema,
 	sourceId: decimalIdSchema,
-	kind: z.literal("team.board"),
+	kind: boardKindSchema,
 	versionId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u),
 	sequence: z.int().min(1),
 });

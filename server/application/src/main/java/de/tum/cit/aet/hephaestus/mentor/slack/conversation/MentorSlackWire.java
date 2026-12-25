@@ -55,7 +55,7 @@ final class MentorSlackWire {
         try {
             checked = proofs.execute(status -> proof.check(ref, observed));
         } catch (PessimisticLockingFailureException contention) {
-            return contention(attempt);
+            return contention();
         }
         if (checked instanceof Proof.Refused refusal) return refused(attempt, refusal.reason(), wait);
         if (!(checked instanceof Proof.Allowed allowed)) return new ActionResult.Abandoned();
@@ -103,8 +103,9 @@ final class MentorSlackWire {
                 : RETRY_DELAY;
     }
 
-    static ActionResult contention(ActionAttempt attempt) {
-        return attempt.writeStarted() ? new ActionResult.Reread(RETRY_DELAY) : new ActionResult.Defer(RETRY_DELAY);
+    /** Another transaction holds a lock of the proof. The wait spends no attempt. */
+    static ActionResult contention() {
+        return new ActionResult.Defer(RETRY_DELAY);
     }
 
     static ActionResult refused(ActionAttempt attempt, ProofRefusal reason) {

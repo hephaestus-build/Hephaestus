@@ -429,7 +429,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
-            if (clearsSigner) clearSigner(selection);
+            if (clearsSigner) clearSigner(selection, frozenScope);
             return deletes
                     ? selection.rows().size()
                             - querySelected("'1'", table + " t", selection).size()
@@ -437,21 +437,42 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         }
 
         /**
-         * A corrected link moves the author or the committer, but not the signer, who can still be the erased person.
-         * Their profile can already be empty, so this keeps the login only of a person whom the commit still links. The
-         * receipt counts no commit that stays.
+         * Clears the person's login as the signer of every commit of their provider: no selection holds a commit that
+         * they only signed. The restriction can have emptied their profile by now, so the names of the request find the
+         * login. They also hold names that are no login, so a login that another stored person has now stays.
+         *
+         * <p>A corrected link moves the author or the committer of a selected commit, but not the signer, who can be the
+         * erased person under an earlier login. So a selected commit keeps only the login of a person whom it still
+         * links. The receipt counts neither.
          */
-        private void clearSigner(PersonDataSelection selection) {
+        private void clearSigner(PersonDataSelection selection, PersonScope scope) {
             var commits = selection.rows().stream()
                     .map(row ->
                             Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
                     .toArray();
             jdbc.update(
-                    "UPDATE git_commit c SET signature_signer_login=NULL"
-                            + " WHERE c.id = ANY(:commits) AND c.signature_signer_login IS NOT NULL"
-                            + " AND NOT EXISTS (SELECT 1 FROM \"user\" linked WHERE linked.id IN (c.author_id, c.committer_id)"
-                            + " AND lower(linked.login) = lower(c.signature_signer_login))",
-                    Map.of("commits", new SqlArrayValue("bigint", commits)));
+                    """
+                    UPDATE git_commit c SET signature_signer_login = NULL
+                    FROM repository r
+                    WHERE r.id = c.repository_id AND c.signature_signer_login IS NOT NULL
+                      AND ((lower(c.signature_signer_login) IN (SELECT lower(name) FROM unnest(:names) name)
+                            AND EXISTS (SELECT 1 FROM "user" person
+                                WHERE person.id = ANY(:users) AND person.provider_id = r.provider_id)
+                            AND NOT EXISTS (SELECT 1 FROM "user" other
+                                WHERE other.id <> ALL(:users) AND other.provider_id = r.provider_id
+                                  AND lower(other.login) = lower(c.signature_signer_login)))
+                        OR (c.id = ANY(:commits)
+                            AND NOT EXISTS (SELECT 1 FROM "user" linked
+                                WHERE linked.id IN (c.author_id, c.committer_id)
+                                  AND lower(linked.login) = lower(c.signature_signer_login))))
+                    """,
+                    Map.of(
+                            "commits",
+                            new SqlArrayValue("bigint", commits),
+                            "users",
+                            new SqlArrayValue("bigint", scope.userIds().toArray()),
+                            "names",
+                            new SqlArrayValue("text", scope.names().toArray())));
         }
     }
 }

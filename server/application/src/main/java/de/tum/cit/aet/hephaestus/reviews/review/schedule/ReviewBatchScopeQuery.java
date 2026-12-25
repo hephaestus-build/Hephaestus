@@ -29,7 +29,7 @@ public class ReviewBatchScopeQuery {
 
     public List<Long> select(long ws, String kind, @Nullable Instant from, @Nullable Instant to, int limit) {
         // A schedule saved before its kind was a team's selects nothing (ADR 0167 decision 1).
-        if (new ItemKind(kind).isTeamWork()) return List.of();
+        if (new ItemKind(kind).isSubmittedWork()) return List.of();
         if (scanScopes.contains(kind)) {
             var workspace = workspaces.findById(ws).orElseThrow();
             return monitored.repositories(ws).keySet().stream()

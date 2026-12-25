@@ -119,7 +119,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(claim.kind()).isEqualTo(ActionKind.MENTOR_EFFECT);
         assertThat(context.getBean(ObjectMapper.class).readTree(claim.payload()))
                 .isEqualTo(request.payload());
-        store.settle(id, claim.epoch(), new ActionResult.Done("1712345678.000001"), ActionStoreIntegrationTest::ignore);
+        store.settle(claim, new ActionResult.Done("1712345678.000001"), ActionStoreIntegrationTest::ignore);
     }
 
     @Test
@@ -134,11 +134,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .as("the edit waits for the create")
                 .isEmpty();
 
-        assertThat(store.settle(
-                        create,
-                        first.getFirst().epoch(),
-                        new ActionResult.Done("ref"),
-                        ActionStoreIntegrationTest::ignore))
+        assertThat(store.settle(first.getFirst(), new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore))
                 .isPresent();
 
         assertThat(claimOwn(List.of(create, edit)))
@@ -237,8 +233,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         try (var _ = RunningMigration.start(dataSource)) {
             assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
-            assertThat(store.settle(
-                            id, claim.epoch(), new ActionResult.Done("in-flight"), ActionStoreIntegrationTest::ignore))
+            assertThat(store.settle(claim, new ActionResult.Done("in-flight"), ActionStoreIntegrationTest::ignore))
                     .isPresent();
         }
     }
@@ -334,11 +329,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     throw new AssertionError("Additional proof ran for the stale lease");
                 }))
                 .isFalse();
-        assertThat(store.settle(id, stale.epoch(), new ActionResult.Done("stale"), ActionStoreIntegrationTest::ignore))
+        assertThat(store.settle(stale, new ActionResult.Done("stale"), ActionStoreIntegrationTest::ignore))
                 .isEmpty();
         assertThat(store.beginWrite(current, MARGIN, () -> true, () -> true)).isTrue();
-        assertThat(store.settle(
-                        id, current.epoch(), new ActionResult.Done("current"), ActionStoreIntegrationTest::ignore))
+        assertThat(store.settle(current, new ActionResult.Done("current"), ActionStoreIntegrationTest::ignore))
                 .as("the settled action names itself, so its events can")
                 .get()
                 .satisfies(settled -> {
@@ -371,7 +365,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("stop_reason", "LEASE_LOST_AFTER_WRITE")
                 .containsEntry("payload", null);
-        assertThat(store.settle(id, claim.epoch(), new ActionResult.Done("late"), ActionStoreIntegrationTest::ignore))
+        assertThat(store.settle(claim, new ActionResult.Done("late"), ActionStoreIntegrationTest::ignore))
                 .as("a result that arrives after the reaper ended the action changes nothing")
                 .isEmpty();
     }
@@ -438,8 +432,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var reclaimed = claimOwn(List.of(later, earlier));
         assertThat(reclaimed).extracting(ActionStore.Claim::id).containsExactly(later);
 
-        store.settle(
-                later, reclaimed.getFirst().epoch(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
+        store.settle(reclaimed.getFirst(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
         assertThat(claimOwn(List.of(earlier))).extracting(ActionStore.Claim::id).containsExactly(earlier);
     }
 
@@ -460,11 +453,11 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var first = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
 
-        store.settle(id, first.epoch(), new ActionResult.Retry(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(first, new ActionResult.Retry(Duration.ZERO), ActionStoreIntegrationTest::ignore);
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("write_started_at", null);
 
         var second = claimOwn(List.of(id)).getFirst();
-        store.settle(id, second.epoch(), new ActionResult.Retry(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(second, new ActionResult.Retry(Duration.ZERO), ActionStoreIntegrationTest::ignore);
         assertThat(row(id))
                 .containsEntry("state", "FAILED")
                 .containsEntry("stop_reason", "ATTEMPTS_EXHAUSTED")
@@ -476,7 +469,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), null, 1));
         var claim = claimOwn(List.of(id)).getFirst();
 
-        store.settle(id, claim.epoch(), new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(claim, new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
 
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("attempts", 0);
     }
@@ -523,7 +516,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         settledEmail(new ActionResult.Done("ref"));
         UUID failed = settledEmail(new ActionResult.Retry(Duration.ZERO));
         var again = claimOwn(List.of(failed)).getFirst();
-        store.settle(failed, again.epoch(), new ActionResult.Cancelled(reason), ActionStoreIntegrationTest::ignore);
+        store.settle(again, new ActionResult.Cancelled(reason), ActionStoreIntegrationTest::ignore);
 
         assertThat(actions.lastAttempt(ActionKind.EMAIL))
                 .map(LastAttempt::state)
@@ -540,7 +533,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private UUID settledEmail(ActionResult result) {
         UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), null, 3));
         var claim = claimOwn(List.of(id)).getFirst();
-        store.settle(id, claim.epoch(), result, ActionStoreIntegrationTest::ignore);
+        store.settle(claim, result, ActionStoreIntegrationTest::ignore);
         return id;
     }
 
@@ -557,8 +550,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The first write clears the expiry, so a started action settles however long that takes: a defer that clears its
-     * write fence does not let the expiry end it.
+     * The first write clears the expiry, so a started action settles however long that takes: a refusal that clears
+     * its write fence does not let the expiry end it.
      */
     @Test
     void shouldClearTheExpiryWhenTheFirstWriteStarts() {
@@ -569,8 +562,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
         assertThat(row(claim.id())).containsEntry("write_started_at", startedAt);
-        store.settle(
-                claim.id(), claim.epoch(), new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(claim, new ActionResult.NotWritten(Duration.ZERO), ActionStoreIntegrationTest::ignore);
 
         assertThat(row(claim.id()))
                 .containsEntry("state", "ADMITTED")
@@ -581,8 +573,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(claim.id());
         var again = claimOwn(List.of(claim.id()));
         assertThat(again).extracting(ActionStore.Claim::id).containsExactly(claim.id());
-        store.settle(
-                claim.id(), again.getFirst().epoch(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
+        store.settle(again.getFirst(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
     }
 
     /** What the proof wrote commits with the action's start or not at all. */
@@ -664,8 +655,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     assertThat(settled.reason()).isEqualTo(ActionStopReason.EXPIRED);
                 });
         assertThat(row(expired)).containsEntry("state", "CANCELLED").containsEntry("payload", null);
-        store.settle(
-                current, claimed.getFirst().epoch(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
+        store.settle(claimed.getFirst(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
     }
 
     /**
@@ -698,7 +688,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .satisfies(claim -> assertThat(claim.writeStarted())
                         .as("%s reads back first", kind)
                         .isTrue());
-        store.settle(id, claimed.getFirst().epoch(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
+        store.settle(claimed.getFirst(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
     }
 
     /** At its last attempt, an expired lost lease that wrote nothing ends EXPIRED, not ATTEMPTS_EXHAUSTED. */
@@ -878,7 +868,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var first = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
 
-        store.settle(id, first.epoch(), new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(first, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
 
         assertThat(row(id)).containsEntry("state", "EXECUTING");
         assertThat(claimOwn(List.of(id))).singleElement().satisfies(claim -> {
@@ -889,6 +879,26 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** A refusal proves only that the attempt that got it wrote nothing. */
+    @Test
+    void shouldKeepTheMarkOfAnEarlierAttemptWhenTheProviderRefusesALaterOne() {
+        UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 3));
+        var first = claimOwn(List.of(id)).getFirst();
+        assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
+        store.settle(first, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+
+        for (var refused : List.of(new ActionResult.NotWritten(Duration.ZERO), new ActionResult.Retry(Duration.ZERO))) {
+            var later = claimOwn(List.of(id)).getFirst();
+            assertThat(later.writeStarted()).as("the attempt after %s", refused).isTrue();
+            store.settle(later, refused, ActionStoreIntegrationTest::ignore);
+        }
+
+        assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("attempts", 2);
+        assertThat(claimOwn(List.of(id)))
+                .singleElement()
+                .satisfies(claim -> assertThat(claim.writeStarted()).isTrue());
+    }
+
     /** Also at the last attempt, and as often as the workspace stays inactive. */
     @Test
     void shouldKeepTheFenceAndTheAttemptOfAWriteThatNobodyCanReadBackNow() {
@@ -896,21 +906,17 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var first = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
 
-        store.settle(id, first.epoch(), new ActionResult.Unreadable(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(first, new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
         var second = claimOwn(List.of(id)).getFirst();
         assertThat(second.writeStarted()).isTrue();
-        store.settle(
-                id,
-                second.epoch(),
-                new ActionResult.Unreadable(Duration.ofHours(1)),
-                ActionStoreIntegrationTest::ignore);
+        store.settle(second, new ActionResult.Defer(Duration.ofHours(1)), ActionStoreIntegrationTest::ignore);
 
         assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("attempts", 0);
         assertThat(claimOwn(List.of(id))).as("the action waits").isEmpty();
         expireLease(id);
         var resumed = claimOwn(List.of(id)).getFirst();
         assertThat(resumed.writeStarted()).as("the resume reads back first").isTrue();
-        store.settle(id, resumed.epoch(), new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        store.settle(resumed, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
         assertThat(row(id)).containsEntry("state", "UNCERTAIN");
     }
 
@@ -921,7 +927,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var claims = claimOwn(List.of(done, lost));
         var ended = new ArrayList<ActionEnded>();
         for (var claim : claims) {
-            if (claim.id().equals(done)) store.settle(done, claim.epoch(), new ActionResult.Done("ref"), ended::add);
+            if (claim.id().equals(done)) store.settle(claim, new ActionResult.Done("ref"), ended::add);
             else
                 assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true))
                         .isTrue();
@@ -1056,7 +1062,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         join(claimed, unclaimed);
 
-        assertThat(store.settle(id, claim.epoch(), new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore))
+        assertThat(store.settle(claim, new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore))
                 .isPresent();
         assertThat(jdbc.queryForMap("SELECT state, subject_account_id FROM agent_action WHERE id = ?", id))
                 .containsEntry("state", "DONE")
@@ -1126,7 +1132,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             case CANCELLED -> new ActionResult.Cancelled(ActionStopReason.SILENCED);
             default -> null;
         };
-        if (result != null) store.settle(id, claim.epoch(), result, ActionStoreIntegrationTest::ignore);
+        if (result != null) store.settle(claim, result, ActionStoreIntegrationTest::ignore);
         return id;
     }
 
@@ -1153,8 +1159,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             if (ids.contains(claim.id())) claimed.add(claim);
             else
                 store.settle(
-                        claim.id(),
-                        claim.epoch(),
+                        claim,
                         new ActionResult.Cancelled(ActionStopReason.SILENCED),
                         ActionStoreIntegrationTest::ignore);
         }

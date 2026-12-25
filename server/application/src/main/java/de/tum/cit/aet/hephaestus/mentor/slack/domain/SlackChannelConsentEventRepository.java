@@ -56,6 +56,11 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
     @Nullable
     Instant findLatestReadRequestTime(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
+    /** When Hephaestus first started to read any channel of the workspace. Empty if it never read one. */
+    @Query(
+            "SELECT MIN(e.createdAt) FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.toState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE")
+    Optional<Instant> findFirstActiveTime(@Param("workspaceId") long workspaceId);
+
     boolean existsByWorkspaceIdAndSlackChannelIdAndToStateAndCreatedAtAfter(
             long workspaceId, String slackChannelId, SlackMonitoredChannel.ConsentState toState, Instant cutoff);
 

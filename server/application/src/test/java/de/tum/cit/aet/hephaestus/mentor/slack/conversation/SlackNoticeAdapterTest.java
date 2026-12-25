@@ -179,7 +179,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                     throw new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000);
                 }));
 
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
     }
 
     @Test

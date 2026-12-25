@@ -64,6 +64,17 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/practice-drafts\//u, { practiceSlug: "draft", expectedVersionId: "draftVersion" }],
 	[/^\/members$/u, { team: "teamAtProvider" }],
 	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
+	// Without a team in the path, the work is the member's own.
+	[
+		/^\/host\/(?!teams\/)/u,
+		{
+			practiceIds: "ownBoardPractice",
+			reviewId: "ownBoardReview",
+			source: "ownBoardSource",
+			sourceKey: "ownBoardSource",
+			versionId: "ownBoardVersion",
+		},
+	],
 	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
 	[/^\/team-projects\//u, { problemId: "teamProblem", reviewId: "teamReview" }],
 	[/^\/reviews\//u, { reviewId: "teamReview" }],

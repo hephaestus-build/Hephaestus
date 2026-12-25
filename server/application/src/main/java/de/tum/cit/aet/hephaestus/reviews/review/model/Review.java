@@ -179,6 +179,7 @@ public class Review {
     private @Nullable UUID lineageSetupId;
 
     /** What the review pinned, set once at creation. The database requires it ({@code ck_review_audience_required}). */
+    @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "version_kind", length = 24, updatable = false)
     private ReviewVersionKind versionKind;

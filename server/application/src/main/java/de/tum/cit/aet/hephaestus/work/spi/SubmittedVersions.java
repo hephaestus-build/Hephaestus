@@ -7,8 +7,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Whether the submitted versions that reviews of team work read still exist (ADR 0165). The module that stores
- * submitted work implements it. An end is permanent: a version that has ended never becomes available again.
+ * Whether the submitted versions that reviews read still exist (ADR 0165): the versions of a team's work, and the
+ * versions that one member captured. {@link #states}, {@link #numbers}, {@link #hold} and {@link #lockWorkspace} answer
+ * for both, and every other method for a team's work alone. The module that stores submitted work implements it. An end
+ * is permanent: a version that has ended never becomes available again.
  */
 public interface SubmittedVersions {
 
@@ -55,7 +57,7 @@ public interface SubmittedVersions {
      */
     void lockWorkspace(long workspaceId);
 
-    /** A version of one team item. */
+    /** A version of one team item, or of one captured work. The ids of both come from one sequence. */
     record Ref(long teamItemId, UUID versionId) {
         /** The version that a review's rows name, or null where they name none that a writer may record. */
         public static @Nullable Ref of(@Nullable Long teamItemId, @Nullable String versionId) {

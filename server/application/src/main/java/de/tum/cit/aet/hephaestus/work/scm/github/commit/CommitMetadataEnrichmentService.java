@@ -182,23 +182,14 @@ public class CommitMetadataEnrichmentService {
         }
     }
 
-    /** The headline, body and signer login of a commit, which can name an erased person (#6189). */
+    /** The headline and body of a commit, which can name an erased person (#6189). */
     private record AuthoredText(
-            @Nullable String headline,
-            @Nullable String body,
-            @Nullable String signerLogin) {
+            @Nullable String headline, @Nullable String body) {
 
         private static AuthoredText from(Map<String, Object> commitData) {
-            String signerLogin = null;
-            if (commitData.get("signature") instanceof Map<?, ?> signatureMap
-                    && signatureMap.get("signer") instanceof Map<?, ?> signerMap) {
-                signerLogin = normalizeString(signerMap.get("login"));
-            }
             // R1: Use dedicated messageBody field from GraphQL instead of extracting from full message
             return new AuthoredText(
-                    normalizeString(commitData.get("messageHeadline")),
-                    normalizeString(commitData.get("messageBody")),
-                    signerLogin);
+                    normalizeString(commitData.get("messageHeadline")), normalizeString(commitData.get("messageBody")));
         }
     }
 
@@ -637,7 +628,7 @@ public class CommitMetadataEnrichmentService {
     private void processCommitter(Map<String, Object> commitData, Long commitId, Actors actors) {
         Object committerObj = commitData.get("committer");
         if (!(committerObj instanceof Map<?, ?> committerMap)) {
-            // A committer GitHub could not return can be the erased person who signed the commit.
+            // A committer GitHub could not return can be an erased person.
             actors.keepStoredText = true;
             return;
         }
@@ -1111,7 +1102,7 @@ public class CommitMetadataEnrichmentService {
             onBehalfOfLogin = normalizeString(onBehalfOfMap.get("login"));
         }
 
-        // Without text, the update keeps the stored values: the text and signer stay as the erasure left them.
+        // Without text, the update keeps the stored values: the text stays as the erasure left it.
         commitRepository.updateEnrichmentMetadata(
                 commitId,
                 additions,
@@ -1128,7 +1119,6 @@ public class CommitMetadataEnrichmentService {
                 parentCount,
                 signatureState,
                 signatureWasSignedByGitHub,
-                text == null ? null : text.signerLogin(),
                 parentShas,
                 statusCheckRollupState,
                 onBehalfOfLogin);
@@ -1159,7 +1149,6 @@ public class CommitMetadataEnrichmentService {
                             null,
                             null,
                             null,
-                            text.signerLogin(),
                             null,
                             null,
                             null);

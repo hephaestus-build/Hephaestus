@@ -1010,7 +1010,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private static boolean candidateQuery(String sql) {
-        return sql.toLowerCase(Locale.ROOT).contains("q.version_kind = 'submitted_version'");
+        return sql.toLowerCase(Locale.ROOT).contains("q.audience = 'team' and q.version_kind = 'submitted_version'");
     }
 
     private static boolean submittedVersionQuery(String sql) {

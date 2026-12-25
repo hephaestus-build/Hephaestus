@@ -155,3 +155,30 @@ function without(values: readonly string[], text: string): string {
 	}
 	return told;
 }
+
+/**
+ * Tries each of `operations` as `person` in the workspace, and returns the names of those that the server did not
+ * refuse. The requests name no other thing that exists, so a server without a fault changes only what the person may.
+ */
+export async function notRefused(
+	person: Person,
+	workspaceSlug: string,
+	operations: readonly Operation[],
+): Promise<string[]> {
+	const names: string[] = [];
+	await each(operations, async (operation) => {
+		const { status, text } = await ask(
+			person,
+			operation.method,
+			requestFor(operation, ({ name }) => (name === "workspaceSlug" ? workspaceSlug : undefined)),
+		);
+		// A refusal of the form says nothing about the person.
+		assert.notEqual(status, 400, `${operation.name} was not well-formed: ${text}`);
+		// Nor does the refusal of a session.
+		assert.notEqual(status, 401, `${operation.name} did not take the session`);
+		if (status !== 403) {
+			names.push(operation.name);
+		}
+	});
+	return names.toSorted();
+}

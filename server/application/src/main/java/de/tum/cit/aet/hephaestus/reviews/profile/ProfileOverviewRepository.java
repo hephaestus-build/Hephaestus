@@ -31,7 +31,7 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
         """;
 
     String WITHOUT_RESULT = """
-        WHERE q.workspace_id=:ws AND q.kind='ITEM' AND q.origin<>'TRIAL' AND q.""" + TeamAudience.REVIEW + """
+        WHERE q.workspace_id=:ws AND q.kind='ITEM' AND q.origin<>'TRIAL' AND\s""" + TeamAudience.REVIEW_Q + """
           AND NOT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
             AND r.person_account_id=:account)
         """;

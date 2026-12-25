@@ -232,9 +232,7 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE + "shouldDeleteTheSummaryAndSearchResultOfTheErasedDevelopersConversation",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable"),
                     "The erasure redacts every copying tool result of the person's workspaces, with the summaries that"
-                            + " cover one, and deletes the person's own conversations. Gap, owned by #4979: a result"
-                            + " that the Slack copy retention erased earlier leaves its answer, and a later summary over"
-                            + " that answer stays."),
+                            + " cover one, and deletes the person's own conversations."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.CONVERSATION_COPY, Action.KEEP, List.of(), NARROWING_GAP),
             // ANSWERING_TURN
             new Cell(
@@ -322,6 +320,7 @@ class CascadeTableTest extends BaseUnitTest {
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenSlackIsDisconnected",
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased",
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed",
+                            BASIS + "shouldKeepAnAnswerFromBeforeTheChannelWasReadWhenASlackChannelIsErased",
                             CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItIsTombstoned",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItsCollectionIsRemoved",
@@ -346,6 +345,8 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             PERSON_ERASURE + "shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed",
                             PERSON_ERASURE + "shouldEraseAnAnswerThatUsesEarlierContextWithoutAnotherToolCall",
+                            PERSON_ERASURE + "shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased",
+                            PERSON_ERASURE + "shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
                             CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
@@ -647,6 +648,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",
+            "PostgreSQL captured work for a private review",
             "PostgreSQL commit link corrections",
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",
@@ -731,6 +733,8 @@ class CascadeTableTest extends BaseUnitTest {
             "config_audit_event",
             "config_audit_event_acting_account",
             "config_audit_event_membership_subject",
+            "captured_version",
+            "captured_work",
             "connection_audit",
             "consent_decision",
             "conversation",

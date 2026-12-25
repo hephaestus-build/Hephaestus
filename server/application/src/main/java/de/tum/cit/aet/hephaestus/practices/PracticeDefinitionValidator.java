@@ -27,8 +27,8 @@ public class PracticeDefinitionValidator {
 
     /**
      * Validates a definition that the catalog holds, or that a new version keeps from the version before it. It may
-     * keep the predecessor pin while every source it reads is identical in the current contract
-     * (item-source-contract.mdx, Compatible predecessor).
+     * keep an earlier pin while every source it reads is identical in the current contract
+     * (item-source-contract.mdx, Compatible earlier versions).
      */
     public void validateBundled(ItemKind kind, PracticeDefinition definition) {
         validate(kind, definition, true);
@@ -118,11 +118,11 @@ public class PracticeDefinitionValidator {
 
     private void validateReads(ItemKind kind, PracticeReads reads, boolean automated, boolean bundled) {
         boolean current = reads.contract().equals(sources.current().version().value());
-        boolean keptPredecessor = bundled
+        boolean keptEarlierPin = bundled
                 && sources.acceptsPin(
                         reads.contract(),
                         reads.sources().stream().map(PracticeReadSource::source).toList());
-        if (!current && !keptPredecessor) {
+        if (!current && !keptEarlierPin) {
             throw new InvalidInputException("Choose the current source contract for a new definition.");
         }
         var applicable = sources.current().sourcesFor(kind.value());

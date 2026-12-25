@@ -1,0 +1,268 @@
+import { type SubmitEvent, useId, useState } from "react";
+
+import type { MentoringPlan } from "@/api/types.gen";
+import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { RemovableToken } from "@/components/common/RemovableToken";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogForm,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import {
+	Field,
+	FieldContent,
+	FieldDescription,
+	FieldLabel,
+	FieldLegend,
+	FieldSet,
+	FieldTitle,
+} from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
+import { nameOrder } from "@/lib/text";
+
+type Audience = MentoringPlan["audience"];
+
+/** A current member of the workspace. */
+export interface PlanMember {
+	accountId: string;
+	name: string;
+	/** Tells two members with the same name apart. */
+	login?: string;
+}
+
+export interface PlanAudienceDialogProps {
+	/** The plan whose people are being chosen; `null` keeps the dialog closed. */
+	plan: Pick<MentoringPlan, "id" | "audience" | "people" | "status"> | null;
+	members: PanelState<{ members: readonly PlanMember[] }>;
+	pending: boolean;
+	/** Why the server refused the last try. */
+	error?: unknown;
+	/** The last try was refused because the plan had changed. `plan` holds its state now. */
+	changedElsewhere?: boolean;
+	onSave: (audience: Audience, accountIds: string[]) => void;
+	onClose: () => void;
+}
+
+/** The most people one plan names: `SetMentoringPlanAudienceRequestDTO`. */
+const MOST_PEOPLE = 500;
+
+/** Chooses who a plan is for. A change counts at once, because the people are not part of the draft. */
+export function PlanAudienceDialog({ plan, onClose, ...rest }: PlanAudienceDialogProps) {
+	return (
+		<Dialog
+			open={plan !== null}
+			onOpenChange={(open) => {
+				if (!open && !rest.pending) {
+					onClose();
+				}
+			}}
+		>
+			{plan !== null && <AudienceContent key={plan.id} plan={plan} {...rest} />}
+		</Dialog>
+	);
+}
+
+function audienceText({ audience, people }: Pick<MentoringPlan, "audience" | "people">): string {
+	if (audience === "WORKSPACE") {
+		return "The plan is for the whole workspace now.";
+	}
+	return people.length === 1
+		? "The plan is for 1 named person now."
+		: `The plan is for ${people.length} named people now.`;
+}
+
+function AudienceContent({
+	plan,
+	members,
+	pending,
+	error,
+	changedElsewhere = false,
+	onSave,
+}: Omit<PlanAudienceDialogProps, "plan" | "onClose"> & {
+	plan: NonNullable<PlanAudienceDialogProps["plan"]>;
+}) {
+	const id = useId();
+	const [audience, setAudience] = useState(plan.audience);
+	const [chosen, setChosen] = useState<readonly string[]>(() =>
+		plan.people.map((person) => person.accountId),
+	);
+	const known = members.status === "ready" ? members.members : [];
+	// Somebody whom the plan names can have left the member list, and must stay visible to be removed.
+	const names = new Map([
+		...plan.people.map((person): [string, string] => [person.accountId, person.name]),
+		...known.map((member): [string, string] => [member.accountId, member.name]),
+	]);
+	function labelOf(accountId: string): string {
+		const name = names.get(accountId) ?? "Unknown member";
+		const login = known.find((member) => member.accountId === accountId)?.login;
+		const shared = chosen.some((other) => other !== accountId && names.get(other) === name);
+		return shared && login !== undefined ? `${name} (${login})` : name;
+	}
+	const named = audience === "NAMED_PEOPLE";
+	const tooMany = named && chosen.length > MOST_PEOPLE;
+	const nobody = named && chosen.length === 0 && plan.status === "PUBLISHED";
+
+	function submit(event: SubmitEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!pending && !tooMany && !nobody) {
+			onSave(audience, named ? [...chosen] : []);
+		}
+	}
+
+	return (
+		<DialogContent data-agent-hidden showCloseButton={!pending} className="sm:max-w-lg">
+			<DialogForm onSubmit={submit}>
+				<DialogHeader>
+					<DialogTitle>Change who the plan is for</DialogTitle>
+					<DialogDescription>
+						{plan.status === "PUBLISHED"
+							? "The plan is published, so your change counts at once."
+							: "Your change is saved at once. It counts for people when the plan is published."}
+					</DialogDescription>
+				</DialogHeader>
+				<DialogBody className="space-y-4 py-1">
+					<FieldSet>
+						<FieldLegend variant="label">The plan is for</FieldLegend>
+						<RadioGroup value={audience} onValueChange={setAudience} disabled={pending}>
+							<AudienceOption
+								id={`${id}-workspace`}
+								value="WORKSPACE"
+								title="The whole workspace"
+								description="Every member, also those who join later."
+							/>
+							<AudienceOption
+								id={`${id}-named`}
+								value="NAMED_PEOPLE"
+								title="Named people"
+								description="Only the members that you choose."
+							/>
+						</RadioGroup>
+					</FieldSet>
+					{named && (
+						<>
+							{members.status === "loading" && (
+								<Skeleton role="status" aria-label="Loading members" className="h-8 w-full" />
+							)}
+							{members.status === "error" && (
+								<QueryErrorAlert
+									title="We could not load the members"
+									retrySubject="members"
+									error={members.error}
+									pending={members.pending}
+									onRetry={members.onRetry}
+								/>
+							)}
+							{members.status === "ready" && (
+								<FacetMultiSelect
+									variant="field"
+									title="Members"
+									options={[...known]
+										.sort((one, other) => nameOrder.compare(one.name, other.name))
+										.map((member) => ({
+											value: member.accountId,
+											label: member.name,
+											description: member.login,
+										}))}
+									// People who are not in the list keep their place beside a new choice.
+									selected={chosen}
+									onChange={(values) =>
+										setChosen((current) => [
+											...current.filter(
+												(accountId) => !known.some((member) => member.accountId === accountId),
+											),
+											...values.filter((accountId) =>
+												known.some((member) => member.accountId === accountId),
+											),
+										])
+									}
+									disabled={pending}
+									emptyLabel="This workspace has no members yet."
+								/>
+							)}
+							{chosen.length > 0 && (
+								<ul aria-label="Chosen people" className="flex flex-wrap gap-2">
+									{chosen.map((accountId) => {
+										const name = labelOf(accountId);
+										return (
+											<li key={accountId}>
+												<RemovableToken
+													label={name}
+													removeLabel={`Remove ${name}`}
+													disabled={pending}
+													onRemove={() =>
+														setChosen((current) => current.filter((other) => other !== accountId))
+													}
+												/>
+											</li>
+										);
+									})}
+								</ul>
+							)}
+							<p aria-live="polite" className="text-sm text-muted-foreground">
+								{tooMany &&
+									`One plan can name at most ${MOST_PEOPLE} people. You chose ${chosen.length}.`}
+								{nobody && "Choose at least one person, or withdraw the plan first."}
+							</p>
+						</>
+					)}
+					<AlertRegion>
+						{changedElsewhere && (
+							<Alert variant="warning">
+								<AlertTitle>Somebody changed this plan while you chose</AlertTitle>
+								<AlertDescription>
+									{audienceText(plan)} Your choice here is not saved yet. Check it, then save again.
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
+					{error != null && (
+						<QueryErrorAlert title="We could not save who the plan is for" error={error} />
+					)}
+				</DialogBody>
+				<DialogFooter>
+					<DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
+						Cancel
+					</DialogClose>
+					<Button type="submit" pending={pending} disabled={tooMany || nobody}>
+						{pending ? "Saving…" : "Save people"}
+					</Button>
+				</DialogFooter>
+			</DialogForm>
+		</DialogContent>
+	);
+}
+
+function AudienceOption({
+	id,
+	value,
+	title,
+	description,
+}: {
+	id: string;
+	value: Audience;
+	title: string;
+	description: string;
+}) {
+	return (
+		<FieldLabel htmlFor={id}>
+			<Field orientation="horizontal">
+				<RadioGroupItem id={id} value={value} aria-labelledby={`${id}-title`} />
+				<FieldContent>
+					<FieldTitle id={`${id}-title`}>{title}</FieldTitle>
+					<FieldDescription>{description}</FieldDescription>
+				</FieldContent>
+			</Field>
+		</FieldLabel>
+	);
+}

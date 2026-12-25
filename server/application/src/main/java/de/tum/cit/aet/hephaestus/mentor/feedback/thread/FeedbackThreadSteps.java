@@ -196,7 +196,7 @@ class FeedbackThreadSteps {
                 }
                 yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
             }
-            case DEFERRED -> new ActionResult.Defer(HELD);
+            case DEFERRED -> new ActionResult.NotWritten(HELD);
             case TRANSIENT -> new ActionResult.Reread(REREAD);
         };
     }

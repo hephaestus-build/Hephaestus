@@ -3,7 +3,12 @@ import {
 	readRecordJson,
 	type ScriptContext,
 } from "../../lib/core/practice-script.ts";
-import { boardRecordSchema, stagedBoardSchema, type StagedBoard } from "./records.ts";
+import {
+	boardKindSchema,
+	boardRecordSchema,
+	stagedBoardSchema,
+	type StagedBoard,
+} from "./records.ts";
 
 /** The record that the server stages beside the snapshot's text, for scripts only: a citation names the text. */
 const BOARD = "board.json";
@@ -255,18 +260,19 @@ async function readBoard(evidence: Pick<ScriptContext["evidence"], "record">): P
 }
 
 /**
- * The board view of a team's submitted version, as typed records. Another kind stops the script with an error: a
+ * The board view of a submitted or captured version, as typed records. Another kind stops the script with an error: a
  * script states what it can review. A citation names the lines of an element in the snapshot's text, never the
  * records.
  */
 export function team<C extends Pick<ScriptContext, "kind" | "item" | "evidence">>(ctx: C) {
-	if (ctx.kind !== "team.board") {
+	const kind = boardKindSchema.safeParse(ctx.kind);
+	if (!kind.success) {
 		throw new Error("the script uses the wrong domain kit");
 	}
 	const item = boardRecordSchema.safeParse(ctx.item);
 	if (!item.success) {
 		const at = item.error.issues[0]?.path.join(".") ?? "";
-		throw captureFailure("unavailable", `the record of this team.board is not valid at ${at}`);
+		throw captureFailure("unavailable", `the record of this ${kind.data} is not valid at ${at}`);
 	}
 	let board: Promise<Board> | undefined;
 	const read = async () => (board ??= readBoard(ctx.evidence));
@@ -276,7 +282,7 @@ export function team<C extends Pick<ScriptContext, "kind" | "item" | "evidence">
 	};
 	return {
 		...ctx,
-		kind: "team.board" as const,
+		kind: kind.data,
 		item: item.data,
 		/** Every element, in board order. */
 		elements: async (): Promise<readonly BoardElement[]> => field("elements"),

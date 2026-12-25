@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { TimeZoneCombobox } from "@/components/common/TimeZoneCombobox";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -34,8 +35,6 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatZonedDayTime } from "@/lib/dates";
-
-import { TimeZoneCombobox } from "@/areas/accounts/settings/TimeZoneCombobox";
 
 /** An agreed weekly check-in. `state` and `weekday` are open codes. */
 export interface CheckIn {

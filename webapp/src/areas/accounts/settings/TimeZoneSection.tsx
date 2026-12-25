@@ -1,12 +1,11 @@
 import { useId } from "react";
 
+import { TimeZoneCombobox } from "@/components/common/TimeZoneCombobox";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
-
-import { TimeZoneCombobox } from "./TimeZoneCombobox";
 
 export interface TimeZoneSectionProps {
 	/** The account's saved IANA time zone. Absent means none is saved, and Hephaestus uses UTC. */
