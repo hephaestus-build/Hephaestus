@@ -505,13 +505,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).delete(anyString(), any());
     }
 
-    @Test
-    void shouldSettleAbsentWhenSlackHoldsNoSuchMessage() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSettleAbsentWhenSlackHoldsNoSuchMessage(boolean afterStartedDelete) {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
         failsAfterAdmission(new SlackSendException(7L, "D1", "message_not_found"));
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
+        assertThat(adapter.execute(attempt(afterStartedDelete)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
     }
 
     @ParameterizedTest

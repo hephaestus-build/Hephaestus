@@ -195,8 +195,8 @@ final class MentorSlackRetraction {
     }
 
     /**
-     * Deletes the post. After a lost response the action tries again within its attempts: an erasure deletes at its
-     * receipt again, and a deleted question reads back first. The age limit is asked again after the write fence.
+     * Deletes the post. After a lost response the action tries again within its attempts: an erasure with a receipt
+     * deletes at it again, and any other retraction reads back first. The age limit is asked again after the write fence.
      */
     private ActionResult delete(
             Route route,
