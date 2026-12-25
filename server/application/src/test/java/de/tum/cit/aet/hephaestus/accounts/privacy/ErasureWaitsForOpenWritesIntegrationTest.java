@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -66,6 +67,9 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ErasedScmPeople erasedPeople;
+
+    @Autowired
+    private CommitContributorRepository contributors;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
@@ -123,6 +127,33 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         assertComplete(request, "milestone", 1);
         assertThat(erasedMilestone(milestone)).isTrue();
+    }
+
+    /** The sweep does not repair commits, so only this wait finds the link that such a sync stores. */
+    @Test
+    void shouldEraseTheCommitWhoseCoAuthorAnOpenSyncLinks() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long commit = nativeId();
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "git_commit",
+                        Map.of("id", commit, "repository_id", repository(), "message", "Words of the person"));
+        var sync = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> contributors.upsertContributorByNativeUserId(
+                        commit, nativeId, "CO_AUTHOR", "Late Writer", "late@example.com", 1));
+        UUID request = admit();
+        commit(sync);
+
+        personData.run(request);
+
+        assertComplete(request, "commit_contributor", 1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE commit_id=?", Long.class, commit))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT authored_text_erased AND message='' FROM git_commit WHERE id=?", Boolean.class, commit))
+                .isTrue();
     }
 
     /** A sync asks {@link ErasedScmPeople} before it writes, so its commit wakes the sweep, as in production. */

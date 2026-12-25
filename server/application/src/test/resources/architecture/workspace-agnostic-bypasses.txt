@@ -446,6 +446,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRe
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository.changeCommitters(long, java.lang.String, long, java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository.changeContributors(long, java.lang.String, long, java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository.deleteOlderThan(java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository.deleteUnlinkedInErasedRoles(long, java.lang.String)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRetentionJob
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.defer(java.util.List, long, long, java.time.Instant, boolean, int)

@@ -11,9 +11,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -307,7 +310,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         190,
-                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE " + stillTheirText("c") + ")"),
+                        // The step before this one decided whose text it is. A link that changed since then must not
+                        // take the list of a commit that keeps its message.
+                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE c.authored_text_erased)"),
                 new CommitPersonDataStore(
                         jdbc,
                         mapper,
@@ -395,8 +400,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
      * an earlier step deletes the contributor rows that it reads.
      */
     private static class CommitPersonDataStore extends JdbcPersonDataStore {
+        private final NamedParameterJdbcTemplate jdbc;
         private final String table;
         private final boolean deletes;
+        private final boolean clearsSigner;
         private final String stillTheirs;
 
         CommitPersonDataStore(
@@ -411,8 +418,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                 int order,
                 String stillTheirs) {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            this.jdbc = jdbc;
             this.table = table;
             this.deletes = redaction.isEmpty();
+            this.clearsSigner = redaction.contains("signature_signer_login=NULL");
             this.stillTheirs = stillTheirs;
         }
 
@@ -420,10 +429,29 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
+            if (clearsSigner) clearSigner(selection);
             return deletes
                     ? selection.rows().size()
                             - querySelected("'1'", table + " t", selection).size()
                     : erased;
+        }
+
+        /**
+         * A corrected link moves the author or the committer, but not the signer, who can still be the erased person.
+         * Their profile can already be empty, so this keeps the login only of a person whom the commit still links. The
+         * receipt counts no commit that stays.
+         */
+        private void clearSigner(PersonDataSelection selection) {
+            var commits = selection.rows().stream()
+                    .map(row ->
+                            Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
+                    .toArray();
+            jdbc.update(
+                    "UPDATE git_commit c SET signature_signer_login=NULL"
+                            + " WHERE c.id = ANY(:commits) AND c.signature_signer_login IS NOT NULL"
+                            + " AND NOT EXISTS (SELECT 1 FROM \"user\" linked WHERE linked.id IN (c.author_id, c.committer_id)"
+                            + " AND lower(linked.login) = lower(c.signature_signer_login))",
+                    Map.of("commits", new SqlArrayValue("bigint", commits)));
         }
     }
 }
