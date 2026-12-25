@@ -266,6 +266,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   So it can meet one of these writers in the opposite order, and PostgreSQL then rolls back one of the two.
   The person repeats the sign-in or the cancellation. The next pass of any other writer tries again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
+  The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
   The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.

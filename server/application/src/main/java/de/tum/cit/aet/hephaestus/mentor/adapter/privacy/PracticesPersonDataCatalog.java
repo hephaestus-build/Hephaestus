@@ -441,7 +441,7 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 "feedback_thread_resolution_actor",
                                 "feedback_thread_resolution",
-                                "t.actor IN(SELECT i.provider_user_key FROM identity i JOIN identity_provider p"
+                                "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN identity_provider_view p"
                                         + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
                                 "id,workspace_id,item_id,thread_ref,actor,provider",
                                 "id,workspace_id",

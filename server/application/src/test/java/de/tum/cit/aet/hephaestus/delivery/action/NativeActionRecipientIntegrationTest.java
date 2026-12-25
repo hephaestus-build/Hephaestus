@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -179,21 +181,21 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(exists(other)).isTrue();
     }
 
-    @Test
-    void shouldEraseNativeOnlyActionsWhenTheirRecipientLaterLinksAnAccount() {
+    /** Also a link that the person removed: its actions still name them. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseNativeOnlyActionsWhenTheirRecipientLaterLinksAnAccount(boolean removed) {
         UUID id = enqueue(workspace.getId(), recipient);
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseThrow()
-                .getId());
-        jdbc.update("""
-                INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
-                VALUES (?,?,?,?,now(),'MANUAL')
-                """, ownerAccountId, providerId, recipient.subject(), recipient.teamId());
+        var colleague = new PersonIdentity(slackProviderId(), "U" + UUID.randomUUID(), recipient.teamId());
+        UUID colleagues = enqueue(workspace.getId(), colleague);
+        link(ownerAccountId, recipient);
+        link(newAccount("Colleague"), colleague);
+        if (removed) jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", ownerAccountId);
 
         transactions.executeWithoutResult(status -> catalog.eraseAccount(ownerAccountId));
 
         assertThat(exists(id)).isFalse();
+        assertThat(exists(colleagues)).isTrue();
     }
 
     @Test
