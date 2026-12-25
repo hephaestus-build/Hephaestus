@@ -34,7 +34,7 @@ class PutPracticeInUseTool implements McpTool {
              "properties": {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
                "expectedVersionId": {"type": "string", "pattern": "^[1-9][0-9]*$",
-                 "description": "The versionId that list_practice_drafts returned. If the draft changed since, it stays a draft"}}}
+                 "description": "The versionId that list_practice_proposals returned. If the draft changed since, it stays a draft"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = """
@@ -66,7 +66,7 @@ class PutPracticeInUseTool implements McpTool {
                                 + " still run it, and each run counts against the workspace's AI budget. A practice in"
                                 + " use cannot become a draft again. set_practice_state STOPPED stops its reviews, their"
                                 + " AI use and its feedback, and ACTIVE resumes it. Only a draft practice is accepted:"
-                                + " list_practice_drafts lists them. A practice that you tried has review history, so"
+                                + " list_practice_proposals lists them with the state DRAFT. A practice that you tried has review history, so"
                                 + " remove_practice refuses it: stop it instead. A practice for a team board reviews a team's boards only when that"
                                 + " team's review setup offers it."),
                 INPUT_SCHEMA,

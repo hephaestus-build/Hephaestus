@@ -946,9 +946,6 @@ import type {
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
-	ListPracticeDraftsData,
-	ListPracticeDraftsErrors,
-	ListPracticeDraftsResponses,
 	ListPracticeGroupsData,
 	ListPracticeGroupsErrors,
 	ListPracticeGroupsResponses,
@@ -9746,28 +9743,6 @@ export const adoptPractice = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
-		...options,
-	});
-
-/**
- * List the draft practices
- */
-export const listPracticeDrafts = <ThrowOnError extends boolean = false>(
-	options: Options<ListPracticeDraftsData, ThrowOnError>,
-): RequestResult<ListPracticeDraftsResponses, ListPracticeDraftsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListPracticeDraftsResponses,
-		ListPracticeDraftsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-drafts",
 		...options,
 	});
 

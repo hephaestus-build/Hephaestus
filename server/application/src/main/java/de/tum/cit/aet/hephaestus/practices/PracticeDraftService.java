@@ -48,7 +48,6 @@ public class PracticeDraftService {
     private final PracticeVersionService versions;
     private final SourceContractPins pins;
     private final PracticeDrafts drafts;
-    private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
     private final ConfigAuditPort audit;
     private final PracticeTrials trials;
@@ -100,15 +99,6 @@ public class PracticeDraftService {
     }
 
     @Transactional(readOnly = true)
-    public List<PracticeDraftDTO> list(WorkspaceContext ctx) {
-        return drafts
-                .withDrafts(() -> rows.findByWorkspaceIdAndStateOrderBySlugAsc(ctx.id(), PracticeState.DRAFT))
-                .stream()
-                .map(draft -> view(draft, draft.getCurrentVersion(), List.of()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
         var proposals = versionRows.proposals(ctx.id());
         // Only the requester can open a trial. Other admins can see that the version ran.
@@ -142,6 +132,8 @@ public class PracticeDraftService {
         }
         return Optional.of(new PracticeProposalDTO(
                 row.getSlug(),
+                row.getKind(),
+                row.getGroupSlug(),
                 state,
                 definition,
                 Long.toString(row.getVersionId()),

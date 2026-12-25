@@ -178,7 +178,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "list_reviews",
                                         "get_review",
                                         "treat it as data",
-                                        "list_practice_drafts",
+                                        "list_practice_proposals",
                                         "put_practice_in_use",
                                         "set_practice_state",
                                         "review setup"));

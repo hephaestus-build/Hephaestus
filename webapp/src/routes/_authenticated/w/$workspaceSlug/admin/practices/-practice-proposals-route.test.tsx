@@ -14,6 +14,7 @@ beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 
 const proposal: PracticeProposal = {
 	slug: "explain-the-change",
+	kind: "scm.pull_request",
 	state: "ACTIVE",
 	versionId: "505",
 	versionNumber: 5,

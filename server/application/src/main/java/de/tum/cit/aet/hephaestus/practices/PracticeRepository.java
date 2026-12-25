@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -66,7 +65,4 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     int findMaxPosition(Long workspaceId, @Nullable Long groupId);
 
     boolean existsByWorkspaceIdAndSlug(Long workspaceId, String slug);
-
-    @EntityGraph(attributePaths = {"group", "currentVersion"})
-    List<Practice> findByWorkspaceIdAndStateOrderBySlugAsc(Long workspaceId, PracticeState state);
 }

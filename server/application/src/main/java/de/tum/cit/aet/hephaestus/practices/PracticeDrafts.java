@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The one way to read draft practices. Every session hides them ({@link Practice#IN_USE}); the admin paths that create,
- * try, list, activate and delete drafts read through here (ADR 0118 decision 7).
+ * try, activate and delete drafts read through here (ADR 0118 decision 7).
  */
 @Component
 @RequiredArgsConstructor
