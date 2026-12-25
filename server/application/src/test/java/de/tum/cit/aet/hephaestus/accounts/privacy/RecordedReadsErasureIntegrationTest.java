@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +59,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private static final long PERSONS_ISSUE = 997101L;
     private static final long COLLEAGUES_ISSUE = 997102L;
     private static final long ISSUE_WITH_A_COMMENT_OF_THE_PERSON = 997103L;
+    private static final long PULL_REQUEST_OF_THE_PERSONS_COMMIT = 997104L;
+    private static final long PULL_REQUEST_OF_A_COLLEAGUES_COMMIT = 997105L;
     private static final long PERSONS_REPOSITORY = 997201L;
     private static final long COLLEAGUES_REPOSITORY = 997202L;
     private static final long PERSONS_THREAD = 997301L;
@@ -115,6 +118,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
 
     private long workspaceId;
     private long provider;
+    private long target;
+    private long other;
     private List<PersonIdentity> person = List.of();
 
     /** The answers by the case that they are, in the order of the questions. */
@@ -128,9 +133,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://recorded-reads.example.test"));
         var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         provider = Objects.requireNonNull(gitlab.getId());
-        long target = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "target", gitlab))
+        target = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "target", gitlab))
                 .getId());
-        long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(84L, "other", gitlab))
+        other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(84L, "other", gitlab))
                 .getId());
         person = List.of(
                 new PersonIdentity(provider, "42", null),
@@ -165,7 +170,12 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 "author_id",
                                 persons ? target : other));
             }
-            for (long issue : List.of(PERSONS_ISSUE, COLLEAGUES_ISSUE, ISSUE_WITH_A_COMMENT_OF_THE_PERSON))
+            for (long issue : List.of(
+                    PERSONS_ISSUE,
+                    COLLEAGUES_ISSUE,
+                    ISSUE_WITH_A_COMMENT_OF_THE_PERSON,
+                    PULL_REQUEST_OF_THE_PERSONS_COMMIT,
+                    PULL_REQUEST_OF_A_COLLEAGUES_COMMIT))
                 rows.insert(
                         "issue",
                         Map.of(
@@ -181,7 +191,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 "number",
                                 (int) (issue % 100),
                                 "issue_type",
-                                "ISSUE",
+                                issue < PULL_REQUEST_OF_THE_PERSONS_COMMIT ? "ISSUE" : "PULL_REQUEST",
                                 "state",
                                 "OPEN",
                                 "author_id",
@@ -197,6 +207,18 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                             ISSUE_WITH_A_COMMENT_OF_THE_PERSON,
                             "author_id",
                             target));
+            for (long pullRequest : List.of(PULL_REQUEST_OF_THE_PERSONS_COMMIT, PULL_REQUEST_OF_A_COLLEAGUES_COMMIT)) {
+                rows.insert(
+                        "git_commit",
+                        Map.of(
+                                "id",
+                                pullRequest,
+                                "repository_id",
+                                NOT_STORED,
+                                "sha",
+                                Long.toString(pullRequest).concat("c".repeat(34))));
+                rows.insert("commit_pull_request", Map.of("commit_id", pullRequest, "pull_request_id", pullRequest));
+            }
             thread(rows, PERSONS_THREAD, "U1", 1);
             thread(rows, COLLEAGUES_THREAD, "U2", 1);
             thread(rows, THREAD_THAT_LOST_A_MESSAGE, "U2", 2);
@@ -244,6 +266,11 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         fetched("an issue with a comment of the person", peopleOn(ISSUE_WITH_A_COMMENT_OF_THE_PERSON));
         // GitHub or GitLab deletes the comment after the read, so nothing else links the issue to the person.
         jdbc.update("DELETE FROM issue_comment WHERE id = ?", ISSUE_WITH_A_COMMENT_OF_THE_PERSON);
+        fetched("a pull request with a commit of the person", peopleOn(PULL_REQUEST_OF_THE_PERSONS_COMMIT));
+        fetched("a pull request with a commit of a colleague", peopleOn(PULL_REQUEST_OF_A_COLLEAGUES_COMMIT));
+        // A later sync links the authors of the commits.
+        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", target, PULL_REQUEST_OF_THE_PERSONS_COMMIT);
+        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, PULL_REQUEST_OF_A_COLLEAGUES_COMMIT);
         fetched("the person's thread", source(SourceKind.CHAT_THREAD, PERSONS_THREAD));
         fetched("a colleague's thread", source(SourceKind.CHAT_THREAD, COLLEAGUES_THREAD));
         fetched("a thread that lost a message", source(SourceKind.CHAT_THREAD, THREAD_THAT_LOST_A_MESSAGE));
@@ -271,6 +298,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(
                         "the person's issue",
                         "an issue with a comment of the person",
+                        "a pull request with a commit of the person",
                         "the person's thread",
                         "a thread that lost a message",
                         "a thread that is gone",
@@ -331,7 +359,10 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
 
     private Source[] peopleOn(long issue) {
         var people = Objects.requireNonNull(work.peopleOn(List.of(issue)).get(issue));
-        return people.stream().map(id -> source(SourceKind.PERSON, id)).toArray(Source[]::new);
+        return Stream.concat(
+                        people.stream().map(id -> source(SourceKind.PERSON, id)),
+                        work.withUnlinkedAuthors(List.of(issue)).stream().map(id -> source(SourceKind.SCM_ITEM, id)))
+                .toArray(Source[]::new);
     }
 
     private static Source source(SourceKind kind, long id) {

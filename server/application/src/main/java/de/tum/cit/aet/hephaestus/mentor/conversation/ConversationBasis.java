@@ -149,8 +149,7 @@ public class ConversationBasis {
                         group.file(),
                         named));
         // Team work names no person that an erasure could find it by.
-        if (team == null)
-            turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow().sourcesRecorded();
+        turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow().sourcesRecorded(team == null);
         return true;
     }
 

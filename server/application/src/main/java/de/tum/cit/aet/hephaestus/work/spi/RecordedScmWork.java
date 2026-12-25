@@ -13,6 +13,12 @@ public interface RecordedScmWork {
      */
     Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds);
 
+    /**
+     * The pull requests among these with a commit whose author has no profile yet. A later sync can link one, so {@link
+     * #peopleOn} does not name everyone.
+     */
+    Set<Long> withUnlinkedAuthors(Collection<Long> itemIds);
+
     /** The ids among these that name no stored repository. */
     Set<Long> missingRepositories(Collection<Long> repositoryIds);
 

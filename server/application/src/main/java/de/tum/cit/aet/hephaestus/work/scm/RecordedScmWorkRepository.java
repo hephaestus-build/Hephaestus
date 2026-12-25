@@ -24,6 +24,11 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
     }
 
     @Override
+    default Set<Long> withUnlinkedAuthors(Collection<Long> itemIds) {
+        return itemIds.isEmpty() ? Set.of() : findUnlinked(itemIds.toArray(Long[]::new));
+    }
+
+    @Override
     default Set<Long> missingRepositories(Collection<Long> repositoryIds) {
         return repositoryIds.isEmpty() ? Set.of() : findMissing(repositoryIds.toArray(Long[]::new));
     }
@@ -46,6 +51,14 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
                     + ") roles WHERE source_id = ANY(CAST(:itemIds AS bigint[])) AND user_id IS NOT NULL",
             nativeQuery = true)
     List<Role> findRoles(@Param("itemIds") Long[] itemIds);
+
+    @Query(value = """
+            SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp JOIN git_commit c ON c.id = cp.commit_id
+            WHERE cp.pull_request_id = ANY(CAST(:itemIds AS bigint[])) AND (c.author_id IS NULL OR EXISTS (
+                SELECT 1 FROM commit_contributor p
+                WHERE p.commit_id = c.id AND p.user_id IS NULL AND p.role <> 'COMMITTER'))
+            """, nativeQuery = true)
+    Set<Long> findUnlinked(@Param("itemIds") Long[] itemIds);
 
     @Query(value = """
             SELECT asked.id FROM unnest(CAST(:ids AS bigint[])) AS asked(id)

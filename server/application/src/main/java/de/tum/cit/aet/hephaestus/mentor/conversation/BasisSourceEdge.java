@@ -51,10 +51,15 @@ public class BasisSourceEdge {
         GOAL,
         /**
          * A person ({@code "user".id}) who had a role on an issue or a pull request that the attempt could read, when it
-         * read it. The item itself is not named: its comments can be gone by the time of an erasure. The erasure of the
+         * read it. The item could not tell: its comments can be gone by the time of an erasure. The erasure of the
          * person deletes the row.
          */
         PERSON,
+        /**
+         * A pull request ({@code issue.id}) with a commit whose author had no profile when the attempt read it, so no
+         * {@link #PERSON} row names that author.
+         */
+        SCM_ITEM,
         /** A chat thread ({@code slack_thread.id}). */
         CHAT_THREAD,
         /** A result, by its id in the revision. The source id is the lower half of that id, so the key tells two apart. */

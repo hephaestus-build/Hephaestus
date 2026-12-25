@@ -100,10 +100,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 .values();
         Stream.concat(reviewed.stream(), parents.stream()).forEach(item -> {
             Long sourceId = item.sourceId();
-            if (sourceId == null) return;
-            if (segmentOf(item.kind()).isPresent()) sources.scmItem(sourceId, file);
-            // The label of any other kind has no person's words.
-            else if (item.kind().value().equals("docs.document")) sources.outlineDocument(sourceId, file);
+            // The label of any other kind has no other person's words: a document is the developer's own.
+            if (sourceId != null && segmentOf(item.kind()).isPresent()) sources.scmItem(sourceId, file);
         });
     }
 

@@ -52,6 +52,11 @@ public class ConversationTurnContextStore {
         return work.peopleOn(itemIds);
     }
 
+    /** Those of them that can get another person later ({@link RecordedScmWork#withUnlinkedAuthors}). */
+    public Set<Long> withUnlinkedAuthors(Collection<Long> itemIds) {
+        return work.withUnlinkedAuthors(itemIds);
+    }
+
     /**
      * Binds the prepared context's sources in the handoff that releases it ({@link ConversationBasis#bindSources}).
      *

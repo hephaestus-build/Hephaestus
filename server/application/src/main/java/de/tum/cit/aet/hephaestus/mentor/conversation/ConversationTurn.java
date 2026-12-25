@@ -343,9 +343,9 @@ public class ConversationTurn implements Persistable<UUID> {
         this.failedCallStatus = null;
     }
 
-    /** The basis of the current attempt names every source that the attempt can read. */
-    void sourcesRecorded() {
-        this.recordedBasisId = this.basisId;
+    /** Whether the basis of the current attempt names every source that the attempt can read. */
+    void sourcesRecorded(boolean complete) {
+        this.recordedBasisId = complete ? this.basisId : null;
     }
 
     void admit(JsonNode admittedWith) {

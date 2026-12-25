@@ -925,6 +925,7 @@ The same table records the other sources that an attempt can read, by ID:
 | Kind | Source | `source_id` |
 | --- | --- | --- |
 | `PERSON` | Each person with a role on an issue or a pull request that the attempt could read | `"user".id` |
+| `SCM_ITEM` | A pull request with a commit whose author had no profile at that time | `issue.id` |
 | `REPOSITORY` | A repository | `repository.id` |
 | `CHAT_THREAD` | A chat thread | `slack_thread.id` |
 | `RESULT`, `FEEDBACK` | A result or feedback | The lower half of its ID. `source_revision` has the full ID. |
@@ -932,6 +933,9 @@ The same table records the other sources that an attempt can read, by ID:
 Each `ContentSource` names what its document holds through `ConversationContextRequest.Sources`.
 It names an issue or a pull request, and `ConversationTurnContexts` finds the people with a role on it at that time.
 At the erasure, a comment can be gone, so the item could not tell who wrote it.
+
+Hephaestus can link the author of a commit to a profile later.
+So it also records a pull request with such a commit.
 The erasure of a person deletes the rows that name them.
 `ConversationContentSourceArchitectureTest` lists the sources that name nothing.
 

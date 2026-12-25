@@ -114,7 +114,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
         assertThat(searchedTime()).isEqualTo(ContextTimes.local(WRITTEN, DEVELOPER_ZONE));
     }
 
-    /** An erasure cannot see a comment that is deleted by then, so the fetch names the people instead of the item. */
+    /** An erasure cannot see a comment that is deleted by then, and no profile names the author of an unlinked commit. */
     @Test
     void shouldNameEveryoneWithARoleOnAFetchedItem() {
         String path = "inputs/context/issue/41.json";
@@ -128,10 +128,12 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
                     return Optional.of(JsonNodeFactory.instance.objectNode());
                 });
         when(turns.peopleOn(Set.of(41L, 42L))).thenReturn(Map.of(41L, Set.of(7L, 8L), 42L, Set.of(8L)));
+        when(turns.withUnlinkedAuthors(Set.of(41L, 42L))).thenReturn(Set.of(42L));
 
         assertThat(contexts.document(TURN, path).orElseThrow().sources())
                 .containsExactlyInAnyOrder(
                         new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 7L, path),
-                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 8L, path));
+                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 8L, path),
+                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.SCM_ITEM, 42L, path));
     }
 }

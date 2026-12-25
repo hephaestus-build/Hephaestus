@@ -285,10 +285,18 @@ public class ConversationTurnContexts {
         }
     }
 
-    /** Names everyone who has a role on an item now, because an erasure cannot see a comment that is deleted by then. */
+    /**
+     * Names everyone who has a role on an item now, because an erasure cannot see a comment that is deleted by then. It
+     * names the item too while the author of a commit there has no profile.
+     */
     private void namePeople(NamedSources sources) {
-        var people = turns.peopleOn(
-                sources.items().values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+        Set<Long> all = sources.items().values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        var people = turns.peopleOn(all);
+        var unlinked = turns.withUnlinkedAuthors(all);
+        sources.items()
+                .forEach((file, items) -> items.stream()
+                        .filter(unlinked::contains)
+                        .forEach(item -> sources.name(BasisSourceEdge.SourceKind.SCM_ITEM, item, file)));
         sources.items()
                 .forEach((file, items) -> items.stream()
                         .flatMap(item -> people.getOrDefault(item, Set.of()).stream())

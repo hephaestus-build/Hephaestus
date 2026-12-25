@@ -182,7 +182,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         }
         List<Long> workspaces = List.copyOf(found);
         var copies = sandboxCopies.snapshot(Set.copyOf(workspaces));
-        String repositories = mapper.writeValueAsString(work.repositoriesOf(person));
+        // Sorted: the admission compares this selection with the one of the preview.
+        String repositories = mapper.writeValueAsString(new TreeSet<>(work.repositoriesOf(person)));
         return new PersonDataSelection(workspaces.stream()
                 .map(workspace -> new PersonDataSelection.RowKey(Map.of(
                         "workspace_id",
@@ -369,6 +370,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 // later answer of the conversation.
                 redaction.redactWithReaders(outlineSeed(workspaceId, sources, null));
             }
+            basis.forgetPeople(workspaceId, frozenScope.userIds());
             // A running turn may hold a physical copy even when it stored no ledger entry yet.
             contextChanges.changed(workspaceId);
         }
@@ -381,7 +383,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
      * more who wrote it:
      *
      * <ul>
-     *   <li>an issue or a pull request that the person had a role on when the attempt read it;
+     *   <li>an issue or a pull request that the person had a role on when the attempt read it, or got one as the
+     *       author of a commit there;
      *   <li>a loaded repository with a commit of the person, or with an item that the person has a role on;
      *   <li>a chat thread that the person wrote in. A thread that lost a message counts too when the workspace read a
      *       channel of the person's Slack team: a message goes with its author's opt-out;
@@ -390,7 +393,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
      */
     private void redactReaders(long workspaceId, PersonScope person, Set<Long> repositories, boolean hasChannels) {
         redactReadersOf(workspaceId, SourceKind.PERSON, person.userIds());
-        basis.forgetPeople(workspaceId, person.userIds());
+        redactReadersOf(workspaceId, SourceKind.SCM_ITEM, person.scmArtifactIds());
 
         var loaded = new HashSet<>(repositories);
         loaded.addAll(work.missingRepositories(basis.sourceIds(workspaceId, SourceKind.REPOSITORY)));
