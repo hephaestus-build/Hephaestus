@@ -532,7 +532,7 @@ await test("a story with an unknown viewport fails without opening", async () =>
 	});
 	assert.deepEqual(outcomes, [
 		["a", "passed"],
-		["b", "unknown-viewport"],
+		["b", "unknown-size"],
 	]);
 	assert.deepEqual(visits(), ["open a 1440"]);
 });
@@ -687,13 +687,13 @@ await test("a story that freezes the frame after its result does not hold the wo
 await test("a story whose size could not be read fails, and does not open at the default size", async () => {
 	const { results, visits } = await run({
 		a: {},
-		b: { unread: "Failed to fetch dynamically imported module" },
+		b: { unread: `${FETCH_FAILED}?token=CANARY` },
 	});
 	assert.deepEqual(
 		results.map(({ id, outcome, detail }) => [id, outcome, detail]),
 		[
 			["a", "passed", ""],
-			["b", "missing", "Failed to fetch dynamically imported module"],
+			["b", "unknown-size", `its module did not load: ${FETCH_FAILED}; last phase: none`],
 		],
 	);
 	assert.deepEqual(visits(), ["open a 1440"]);

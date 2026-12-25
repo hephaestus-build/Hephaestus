@@ -54,7 +54,7 @@ export type Outcome =
 	| "render-failed"
 	| "missing"
 	| "timeout"
-	| "unknown-viewport";
+	| "unknown-size";
 
 export interface Result {
 	id: string;
@@ -207,7 +207,7 @@ export interface LifecycleEvent {
 	message?: string | undefined;
 }
 
-type FailureOutcome = Exclude<Outcome, "passed" | "timeout" | "unknown-viewport">;
+type FailureOutcome = Exclude<Outcome, "passed" | "timeout" | "unknown-size">;
 
 /**
  * The events that fail a story, most telling first. They carry no story ID: a frame renders one
@@ -1054,14 +1054,15 @@ async function readStories(
 				};
 				if (error !== undefined) {
 					// At the default size it could pass where its own size fails.
-					unknown.push({ id, size: DEFAULT_SIZE, outcome: "missing", detail: error });
+					const detail = describeFailure(`its module did not load: ${error}`, undefined, undefined);
+					unknown.push({ id, size: DEFAULT_SIZE, outcome: "unknown-size", detail });
 					continue;
 				}
 				stories.push({ id, size: viewportSize(viewport) ?? DEFAULT_SIZE, file });
 			} catch (error) {
 				// The story tests render such a story at another width than it claims, so it fails here.
 				const detail = error instanceof Error ? error.message : String(error);
-				unknown.push({ id, size: DEFAULT_SIZE, outcome: "unknown-viewport", detail });
+				unknown.push({ id, size: DEFAULT_SIZE, outcome: "unknown-size", detail });
 			}
 		}
 		return { stories, unknown };
@@ -1205,7 +1206,7 @@ export async function checkStoryFailures(
 	const pass = await checkAll(openContext, origin, ids, concurrency);
 	report(pass);
 	const failed = pass.results.filter(({ outcome }) => outcome !== "passed");
-	const known = failed.filter(({ outcome }) => outcome !== "unknown-viewport");
+	const known = failed.filter(({ outcome }) => outcome !== "unknown-size");
 	return failures(pass.results, await checkAgain(openContext, origin, known));
 }
 
@@ -1234,6 +1235,7 @@ async function main(args: readonly string[]): Promise<number> {
 	const browser = await chromium.launch();
 	try {
 		const started = Date.now();
+		const coldReasons = new Set<string>();
 		const failed = await checkStoryFailures(
 			playwrightContexts(browser),
 			origin,
@@ -1250,10 +1252,8 @@ async function main(args: readonly string[]): Promise<number> {
 				console.log(
 					`Opened ${cold.size} of them again on a cold page, in ${coldSeconds} s:\n${reasons.join("\n")}`,
 				);
-				if (only === "" && ![...cold.values()].includes(SHARED_OVERLAY)) {
-					throw new Error(
-						"No shared component opened an overlay, so the check no longer sees overlays.",
-					);
+				for (const reason of cold.values()) {
+					coldReasons.add(reason);
 				}
 				if (leftovers.length > 0) {
 					console.log(describeLeftovers(leftovers));
@@ -1265,8 +1265,14 @@ async function main(args: readonly string[]): Promise<number> {
 			console.error(
 				`These stories fail in a plain Storybook frame:\n${failed.map(describeResult).join("\n")}`,
 			);
+			return 1;
 		}
-		return failed.length > 0 ? 1 : 0;
+		// Only stories that passed can open a cold page, so this says nothing about a run with failures.
+		if (only === "" && !coldReasons.has(SHARED_OVERLAY)) {
+			console.error("No shared component opened an overlay, so the check no longer sees overlays.");
+			return 1;
+		}
+		return 0;
 	} finally {
 		await browser.close();
 		server.close();

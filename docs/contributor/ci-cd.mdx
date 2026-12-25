@@ -276,7 +276,7 @@ At each switch, the check compares the page with the page before its first story
 It compares the attributes of `<html>` and `<body>`, the elements directly in `<body>` and the address.
 It ignores scripts, styles and the elements that Storybook, UI SDK and Recharts keep there.
 If a story left something there, the next story opens in a new document, and the report names both.
-The check cannot see a style, a global variable, a timer or a listener that a story leaves.
+The check cannot see a style element, a global variable, a timer or a listener that a story leaves.
 
 Code that a page loads on first use runs one time in each document.
 Some stories thus open again on a cold page, which is a new document, and must pass both times:
@@ -298,9 +298,9 @@ A play fails when it throws, or when an error escapes it, such as a rejected pro
 A run that selects no story fails too.
 
 Each story that fails opens once more after the others, alone, in a new browser context.
-Only a story with an unknown viewport does not, because it has no size to open at.
 The job fails even if the story then passes.
 The report shows both attempts, and the last three stories that ran before it in the same document.
+A story whose size the check could not read fails without opening.
 
 To check one story, build Storybook and run `node scripts/ci-browser.ts node scripts/check-story-plays.ts webapp/storybook-static --only <story-id>`.
 
