@@ -12,6 +12,7 @@ work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#find
 work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the caller passes the organization of the workspace's own team scope
 work.scm.activity.ActivityScmFactsAdapter#reviewThread -> PullRequestReviewThreadRepository#findById | NO_REQUEST a provider event names the thread
 work.scm.context.IssueDetailSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.IssueDetailSource#describe -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
