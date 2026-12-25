@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptDataAnswer;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -91,7 +92,8 @@ class ConnectionLifeTest {
 
     @Test
     void shouldListEachEnding() {
-        Stream<Class<?>> listed = endings().map(line -> line.get()[0].getClass());
+        Stream<Class<?>> listed =
+                endings().map(line -> Objects.requireNonNull(line.get()[0]).getClass());
         assertThat(listed).containsExactlyInAnyOrder(Ending.class.getPermittedSubclasses());
     }
 

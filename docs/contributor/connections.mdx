@@ -56,6 +56,8 @@ Each part has its own package in the server:
 | Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
 | Event Inbox | Stores an event at most once for each workspace that gets it, and an event about a GitHub installation once without a workspace. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
 
+The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and Connection reads and writes the rows.
+
 Some interfaces need more than their name:
 
 - **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
