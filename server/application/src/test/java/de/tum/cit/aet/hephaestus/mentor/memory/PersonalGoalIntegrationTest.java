@@ -324,6 +324,24 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         assertThat(kept.getPayload()).isEqualTo(otherPayload);
     }
 
+    /** The export names the workspace too. */
+    @Test
+    void shouldExpireTheReadyExportWhenOnlyTheWorkspaceOfTheGoalChanges() {
+        long owner = signup();
+        String token = token(owner);
+        save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
+        long export = seedExport(owner);
+        exporter.generate(export, owner);
+        assertThat(exportOf(owner, export).getStatus()).isEqualTo(AccountExport.Status.READY);
+
+        save(token, 1, WORDS, joined(owner).getWorkspaceSlug())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(exportOf(owner, export).getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+    }
+
     @Test
     void shouldExpireOnlyTheOwnersReadyExportWhenTheGoalIsForgotten() {
         long owner = signup();

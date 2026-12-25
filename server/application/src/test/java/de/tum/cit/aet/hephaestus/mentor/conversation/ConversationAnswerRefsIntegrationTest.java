@@ -123,8 +123,8 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
         long account = accountId(developer);
         UUID goal = UUID.randomUUID();
         owner.update(
-                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id)"
-                        + " VALUES (?, ?, 'Write tests first', 1, ?)",
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                        + " VALUES (?, ?, 'Write tests first', 1, ?, 1)",
                 account,
                 goal,
                 workspace.getId());

@@ -129,6 +129,18 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .haveFullyQualifiedName(MEMORY + "GoalForAnswer")
                 .because("no review, digest, team answer or Slack turn may contain the goal")
                 .check(classes);
+        // A caller of TurnGoal that only passes the result on depends on no GoalForAnswer.
+        noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(HOST + "TurnSituation")
+                .and()
+                .doNotHaveFullyQualifiedName(TURN_GOAL)
+                .should()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName(TURN_GOAL)
+                .because(
+                        "TurnGoal does not check the surface of the turn: ConversationTurnContexts asks for a goal only in the app")
+                .check(classes);
     }
 
     /** Spring calls the route for the signed-in owner. A bean that called {@code read()} would skip that binding. */

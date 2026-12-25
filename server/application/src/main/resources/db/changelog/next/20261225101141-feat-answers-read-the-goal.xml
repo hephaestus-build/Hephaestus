@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798128000000-1" author="hephaestus">
-        <comment>The workspace whose private answers may use the goal. A goal from before this column keeps none, so no answer uses it until the person saves it again. The column has no foreign key: a purged workspace's id is never used again. The previous release neither reads nor writes the column. So after a goal is forgotten and written again on that release, the new words keep the workspace that the person chose for the earlier goal, until the next save on this release.</comment>
-        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.personal_goal ADD COLUMN workspace_id bigint</sql>
+        <comment>The workspace whose private answers may use the goal, and the revision of the goal whose save chose it. A goal from before these columns has neither, so no answer uses it until the person saves it again. The workspace column has no foreign key: a purged workspace's id is never used again. The previous release neither reads nor writes the columns. A save on that release raises the revision of the goal, so the earlier choice no longer counts.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.personal_goal ADD COLUMN workspace_id bigint, ADD COLUMN workspace_revision bigint</sql>
         <rollback>
-            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.personal_goal DROP COLUMN workspace_id</sql>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.personal_goal DROP COLUMN workspace_revision, DROP COLUMN workspace_id</sql>
         </rollback>
     </changeSet>
     <changeSet id="1798128000000-2" author="hephaestus">

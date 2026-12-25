@@ -151,13 +151,14 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("item") long item,
             @Param("version") String version);
 
-    /** Binds the person's goal, which the situation gave to the attempt. */
+    /** Binds the person's goal, which the situation gave to the attempt. An attempt that reads again names the later goal. */
     @Modifying
     @Query(value = """
             INSERT INTO basis_source_edge
                 (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
             VALUES (:workspaceId, :basisId, :turnId, 'GOAL', 0, 'SITUATION', '', :goal)
-            ON CONFLICT DO NOTHING
+            ON CONFLICT (basis_id, file, source_id, source_kind, via)
+                DO UPDATE SET source_revision = excluded.source_revision
             """, nativeQuery = true)
     void bindGoal(
             @Param("workspaceId") long workspaceId,

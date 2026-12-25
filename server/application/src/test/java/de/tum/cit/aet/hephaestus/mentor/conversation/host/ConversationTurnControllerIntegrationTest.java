@@ -450,8 +450,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         var transactions = beans.getBean(TransactionTemplate.class);
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id)"
-                                + " VALUES (?, ?, 'Ask earlier', 1, ?)",
+                        "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                                + " VALUES (?, ?, 'Ask earlier', 1, ?, 1)",
                         developerAccount,
                         UUID.randomUUID(),
                         workspace.getId());
@@ -468,6 +468,39 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(rebuilt.context().situation()).contains("Explain my reasons");
     }
 
+    /** A person can forget a goal and write another one before the loop asks for its context again. */
+    @Test
+    void shouldNameTheGoalOfTheLastContextWhenTheAttemptReadsAgain() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision) VALUES (?, ?, 'Ask earlier', 1)",
+                developerAccount,
+                UUID.randomUUID());
+        saveGoalFor(workspace, "Ask earlier");
+        assertThat(servedSituation()).contains("Ask earlier");
+        UUID later = UUID.randomUUID();
+        owner.update("UPDATE personal_goal SET goal_id = ? WHERE account_id = ?", later, developerAccount);
+        saveGoalFor(workspace, "Explain my reasons");
+
+        assertThat(servedSituation()).contains("Explain my reasons");
+
+        assertThat(owner.queryForList(
+                        "SELECT source_revision FROM basis_source_edge WHERE turn_id = ? AND source_kind = 'GOAL'",
+                        String.class,
+                        turn.getId()))
+                .containsExactly(later.toString());
+    }
+
+    private String servedSituation() throws Exception {
+        String served = gateway.perform(get(RUN_PATH + "context", turn.getRunId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + credential()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        return mapper.readTree(served).path("situation").asString();
+    }
+
     private void assertNoGoal(ConversationTurnContexts contexts) {
         var prepared = contexts.context(attempt);
         assertThat(prepared.context().situation())
@@ -481,7 +514,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     private void saveGoalFor(Workspace target, String words) {
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE personal_goal SET words = ?, workspace_id = ?, revision = revision + 1"
+                        "UPDATE personal_goal SET words = ?, workspace_id = ?, revision = revision + 1,"
+                                + " workspace_revision = revision + 1"
                                 + " WHERE account_id = ?",
                         words,
                         target.getId(),

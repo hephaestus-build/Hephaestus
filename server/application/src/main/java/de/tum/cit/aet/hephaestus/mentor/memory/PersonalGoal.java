@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -34,10 +35,22 @@ class PersonalGoal {
      */
     private @Nullable Long workspaceId;
 
+    /**
+     * The revision whose save chose the workspace. A release that does not know the choice still writes new words and a
+     * new revision, and says that no answer uses them. The choice then no longer counts.
+     */
+    private @Nullable Long workspaceRevision;
+
     private long revision;
 
     PersonalGoal(long accountId) {
         this.accountId = accountId;
+    }
+
+    /** The workspace whose private answers may use the words that the goal has now. */
+    @Nullable
+    Long getWorkspaceId() {
+        return Objects.equals(workspaceRevision, revision) ? workspaceId : null;
     }
 
     void save(String newWords, @Nullable Long workspace) {
@@ -45,11 +58,13 @@ class PersonalGoal {
         words = newWords;
         workspaceId = workspace;
         revision++;
+        workspaceRevision = workspace == null ? null : revision;
     }
 
     void forget() {
         words = null;
         workspaceId = null;
+        workspaceRevision = null;
         // Keep the exact deletion receipt and fence a replay of an earlier save.
         revision++;
     }

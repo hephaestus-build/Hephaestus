@@ -90,7 +90,7 @@ function OurWorkPage() {
 	});
 
 	let state: GoalEditorState;
-	// A Save before the workspaces are known would take the goal out of answers without a word.
+	// The page waits for the workspaces: a Save before they are known would take the goal out of answers without a word.
 	if (goalQuery.isPending || loadingWorkspaces) {
 		state = { status: "loading" };
 	} else if (goalQuery.isError) {
@@ -98,15 +98,6 @@ function OurWorkPage() {
 			status: "error",
 			error: goalQuery.error,
 			...readRetry(goalQuery),
-		};
-	} else if (workspacesError !== null && workspaces.length === 0) {
-		state = {
-			status: "error",
-			error: workspacesError,
-			pending: retryingWorkspaces,
-			onRetry: () => {
-				void queryClient.refetchQueries({ queryKey: listWorkspacesQueryKey() });
-			},
 		};
 	} else {
 		state = {
@@ -118,6 +109,16 @@ function OurWorkPage() {
 					workspaceSlug: workspace.workspaceSlug,
 					workspaceName: workspace.displayName,
 				})),
+			workspacesFailed:
+				workspacesError !== null && workspaces.length === 0
+					? {
+							error: workspacesError,
+							pending: retryingWorkspaces,
+							onRetry: () => {
+								void queryClient.refetchQueries({ queryKey: listWorkspacesQueryKey() });
+							},
+						}
+					: undefined,
 			openWorkspaceSlug:
 				chromeWorkspace?.status === "ACTIVE" ? chromeWorkspace.workspaceSlug : undefined,
 			pending: pendingWrite(save.isPending, forget.isPending),

@@ -111,8 +111,8 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
             jdbc.update(
-                    "INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id)"
-                            + " VALUES (?, ?, ?, 1, ?)",
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                            + " VALUES (?, ?, ?, 1, ?, 1)",
                     owner,
                     UUID.randomUUID(),
                     words,
@@ -137,6 +137,40 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
             assertThat(goals.goalForAnswer(owner, other)).isEmpty();
             // The export keeps the words, and names no workspace that is gone.
             assertThat(goals.goalForExport(owner)).isEqualTo(new AccountPersonalGoalExport.Goal(words, null));
+        });
+    }
+
+    /** The previous release writes only the words and the revision, and its page says that no answer uses them. */
+    @Test
+    void shouldGiveNoAnswerTheWordsThatThePreviousReleaseSavedOverAChosenWorkspace() {
+        long owner =
+                Objects.requireNonNull(accounts.save(new Account("Goal owner")).getId());
+        long chosen = Objects.requireNonNull(
+                workspaces.save(TestEntities.activeWorkspace("goal-chosen")).getId());
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                            + " VALUES (?, ?, 'Ask earlier', 3, ?, 3)",
+                    owner,
+                    UUID.randomUUID(),
+                    chosen);
+        });
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(goals.goalForAnswer(owner, chosen)).isPresent();
+        });
+
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update("UPDATE personal_goal SET words = 'Written there', revision = 4 WHERE account_id = ?", owner);
+        });
+
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(goals.goalForAnswer(owner, chosen)).isEmpty();
+            assertThat(goals.goalForExport(owner)).isEqualTo(new AccountPersonalGoalExport.Goal("Written there", null));
         });
     }
 

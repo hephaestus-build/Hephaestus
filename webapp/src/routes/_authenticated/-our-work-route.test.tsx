@@ -84,15 +84,25 @@ it("offers an old goal the active workspaces, and says where answers use it afte
 	expect(writes).toStrictEqual([{ revision: 1, words: WORDS, workspaceSlug: "library" }]);
 });
 
-it("offers no save while the workspaces are unknown, and shows the goal after a retry", async () => {
+it("offers Forget but no save while the workspaces are unknown, and a save after a retry", async () => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json({ status: 500 }, { status: 500 })),
-		http.get(GOAL, () => HttpResponse.json({ revision: 0 })),
+		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS, usedIn: null })),
 	);
 	const user = userEvent.setup();
 	renderRouteAt("/our-work");
-	await screen.findByText("We could not show your goal", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("textbox", { name: FIELD })).toBeNull();
+	await screen.findByText(
+		"We could not load your workspaces, so you cannot save now",
+		undefined,
+		ROUTE_RENDER_WAIT,
+	);
+	await user.type(screen.getByRole("textbox", { name: FIELD }), " Today.");
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(
+		true,
+	);
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Forget goal" }).disabled).toBe(
+		false,
+	);
 
 	server.use(
 		http.get("*/workspaces", () =>
@@ -101,10 +111,10 @@ it("offers no save while the workspaces are unknown, and shows the goal after a 
 		http.get("*/workspaces/garden/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 	);
 	await user.click(screen.getByRole("button", { name: /Retry/u }));
-	await screen.findByRole("textbox", { name: FIELD });
-	expect(
-		screen.getByRole("combobox", { name: "Use it in private answers in" }).textContent,
-	).toContain("Garden planner");
+	await screen.findByRole("combobox", { name: "Use it in private answers in" });
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(
+		false,
+	);
 });
 
 it("reloads the goal and says so when an edit names a stale revision", async () => {

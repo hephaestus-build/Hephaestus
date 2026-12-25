@@ -498,7 +498,7 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
     void shouldSendNeitherTheAskersGoalNorTheirNameAndIgnoreTheirOwnAiChoice() {
         String canary = "canary-goal-" + UUID.randomUUID();
         owner.update(
-                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id) VALUES (?, ?, ?, 1, ?)",
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id, workspace_revision) VALUES (?, ?, ?, 1, ?, 1)",
                 student,
                 UUID.randomUUID(),
                 canary,

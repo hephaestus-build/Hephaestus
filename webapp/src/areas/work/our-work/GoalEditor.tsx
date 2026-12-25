@@ -54,6 +54,8 @@ export type GoalEditorState =
 			goal: PersonalGoal;
 			/** The workspaces that the person can choose for the goal. */
 			workspaces: readonly GoalWorkspace[];
+			/** The workspaces could not load. The person can still forget the goal, but a save could change where it is used. */
+			workspacesFailed?: { error: unknown; pending: boolean; onRetry: () => void };
 			/** The workspace that a first goal starts with: the one that the person has open. */
 			openWorkspaceSlug?: string;
 			/** The write in flight. */
@@ -110,7 +112,7 @@ function GoalForm({
 	onSave,
 	onForget,
 }: Omit<GoalEditorProps, "state"> & { state: Extract<GoalEditorState, { status: "ready" }> }) {
-	const { goal, workspaces, openWorkspaceSlug, pending, stale, failed } = state;
+	const { goal, workspaces, workspacesFailed, openWorkspaceSlug, pending, stale, failed } = state;
 	const savedWords = goal.words ?? "";
 	// A first goal starts with the open workspace. A saved goal shows where it is used, also when that is nowhere.
 	// The wire sends a missing workspace as null.
@@ -147,7 +149,10 @@ function GoalForm({
 	}
 	const changed = stale === true || changedElsewhere;
 	const trimmed = words.trim();
-	const canSave = trimmed !== "" && (trimmed !== savedWords || place !== savedPlace);
+	const canSave =
+		workspacesFailed === undefined &&
+		trimmed !== "" &&
+		(trimmed !== savedWords || place !== savedPlace);
 	const unused = savedWords !== "" && usedInSlug === undefined;
 	// The wire sends a forgotten goal's words as null.
 	const forgotten = !hasText(goal.words) && goal.revision > 0;
@@ -208,7 +213,15 @@ function GoalForm({
 					/>
 					<FieldDescription>Up to {MAX_WORDS} characters.</FieldDescription>
 				</Field>
-				{places.length > 0 && (
+				{workspacesFailed !== undefined && (
+					<QueryErrorAlert
+						error={workspacesFailed.error}
+						title="We could not load your workspaces, so you cannot save now"
+						pending={workspacesFailed.pending}
+						onRetry={workspacesFailed.onRetry}
+					/>
+				)}
+				{workspacesFailed === undefined && places.length > 0 && (
 					<Field>
 						<FieldLabel htmlFor="goal-place">Use it in private answers in</FieldLabel>
 						<Select
@@ -243,7 +256,7 @@ function GoalForm({
 						</FieldDescription>
 					</Field>
 				)}
-				{places.length === 0 && (
+				{workspacesFailed === undefined && places.length === 0 && (
 					<p className="text-sm text-muted-foreground">
 						{unused ? "No answer uses your goal now. " : ""}
 						Answers can use a goal when you are in an active workspace.

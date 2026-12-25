@@ -142,8 +142,8 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         String goal = "Explain earlier " + CANARY;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id)"
-                                + " VALUES (?, ?, ?, 1, ?)",
+                        "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                                + " VALUES (?, ?, ?, 1, ?, 1)",
                         account,
                         UUID.randomUUID(),
                         goal,

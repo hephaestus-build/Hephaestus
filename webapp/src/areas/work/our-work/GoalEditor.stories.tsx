@@ -148,6 +148,26 @@ export const NoWorkspace = meta.story({
 	},
 });
 
+/** The workspaces could not load: the person can still forget the goal, and cannot save it. */
+export const WorkspacesFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			goal: { revision: 3, words: WORDS, usedIn: GARDEN },
+			workspaces: [],
+			workspacesFailed: { error: new Error("Network down"), pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(
+			canvas.getByText("We could not load your workspaces, so you cannot save now"),
+		).toBeVisible();
+		await userEvent.type(canvas.getByRole("textbox", { name: FIELD }), " Today.");
+		await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Forget goal" })).toBeEnabled();
+	},
+});
+
 export const Saving = meta.story({
 	args: {
 		state: {
