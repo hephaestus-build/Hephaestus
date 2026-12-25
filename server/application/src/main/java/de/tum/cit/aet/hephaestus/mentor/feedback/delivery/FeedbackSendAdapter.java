@@ -27,6 +27,7 @@ public record FeedbackSendAdapter(
         ActionKind kind,
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
+        FeedbackSendQueue sends,
         @Nullable FeedbackRestoreCheck restore)
         implements ActionAdapter, RestoreFollowUp {
 
@@ -74,8 +75,7 @@ public record FeedbackSendAdapter(
 
     @Override
     public void holdOwner(ActionRef action) {
-        transactions.hold(
-                Objects.requireNonNull(action.workspaceId()), FeedbackSendQueue.feedbackOf(action.idempotencyKey()));
+        sends.holdFeedback(Objects.requireNonNull(action.workspaceId()), action.idempotencyKey());
     }
 
     @Override
