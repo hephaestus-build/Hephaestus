@@ -5,14 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.util.Objects;
 import java.util.UUID;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /** The commands that are open during the upgrade end, and the sends that they queued go on. */
@@ -58,11 +66,7 @@ class CardCommandEndMigrationTest {
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
-                var liquibase = new Liquibase(
-                        "db/master.xml",
-                        new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance()
-                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+                var liquibase = liquibase(connection)) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
 
             assertThat(PracticeMigrationFixture.column(database, COMMANDS))
@@ -93,6 +97,51 @@ class CardCommandEndMigrationTest {
                             "3 REQUEST_NEW_COPY PENDING||open",
                             "4 WITHDRAW DONE||kept",
                             "5 POST_EXACT REFUSED|DEADLINE|kept");
+        }
+    }
+
+    /**
+     * The seed that the release upgrade test also runs. That test can start from the baseline, a later release before
+     * this change set, or a release that already has it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"baseline", "before", "after"})
+    void shouldGiveTheSeededCommandsTheirExpectedDisposition(String release) throws Exception {
+        String name = "card_commands_seed_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        switch (release) {
+            case "baseline" -> {
+                try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                        var liquibase = liquibase(connection)) {
+                    liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
+                }
+            }
+            case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        }
+        // The seed turns the foreign keys off, which only a superuser may do.
+        var administrator = PostgreSQLTestContainer.administrator();
+        PracticeMigrationFixture.execute(
+                new TestDatabase(owner.jdbcUrl(), administrator.username(), administrator.password()),
+                file("card-commands.seed.sql"));
+
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.execute(owner, file("card-commands.expect.sql"));
+    }
+
+    private static Liquibase liquibase(Connection connection) throws Exception {
+        return new Liquibase(
+                "db/master.xml",
+                new ClassLoaderResourceAccessor(),
+                DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection)));
+    }
+
+    private static String file(String filename) throws IOException {
+        try (var input = Objects.requireNonNull(
+                CardCommandEndMigrationTest.class.getResourceAsStream("/db/cutover-seeds/" + filename))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
