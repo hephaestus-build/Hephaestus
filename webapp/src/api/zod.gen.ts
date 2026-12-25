@@ -3395,14 +3395,6 @@ export const zPersonalAiReadiness = z.object({
 	readiness: zPersonalAiState,
 });
 
-/**
- * The goal in the signed-in account's own words, with the revision of the goal slot.
- */
-export const zPersonalGoal = z.object({
-	revision: z.int(),
-	words: z.string().optional(),
-});
-
 export const zPersonalModelProblem = z.enum(["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"]);
 
 /**
@@ -6075,6 +6067,7 @@ export const zReleaseStatus = z.object({
 export const zSavePersonalGoal = z.object({
 	revision: z.int(),
 	words: z.string().min(0).max(500),
+	workspaceSlug: z.string().min(0).max(64).optional(),
 });
 
 export const zScanCounts = z.object({
@@ -8533,6 +8526,23 @@ export const zReviewTrace = z.object({
 });
 
 /**
+ * One workspace of the account, by its address and its name.
+ */
+export const zUsedIn = z.object({
+	workspaceName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * The goal in the signed-in account's own words, with the revision of the goal slot.
+ */
+export const zPersonalGoal = z.object({
+	revision: z.int(),
+	usedIn: zUsedIn.optional(),
+	words: z.string().optional(),
+});
+
+/**
  * Information about a user from the git provider
  */
 export const zUserInfo = z.object({
@@ -8542,25 +8552,6 @@ export const zUserInfo = z.object({
 	id: z.int(),
 	login: z.string(),
 	name: z.string(),
-});
-
-export const zActivityPerson = z.object({
-	counts: zActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zActivityContributorKind,
-	person: zUserInfo,
-	weeks: z.array(zActivitySparklineWeek),
-});
-
-export const zActivityPeople = z.object({
-	automation: z.array(zActivityPerson),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	highlights: zActivityHighlights,
-	people: z.array(zActivityPerson),
-	repositories: z.array(zActivityRepository),
-	teams: z.array(zActivityTeam),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
 export const zActivityPersonDetail = z.object({
@@ -8933,6 +8924,50 @@ export const zCursorPageDtoScanReportItem = z.object({
 });
 
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
+
+/**
+ * A pull request or issue, with what a link to it shows
+ */
+export const zActivityWorkReference = z.object({
+	htmlUrl: z.string().optional(),
+	isDraft: z.boolean(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	repository: zActivityRepository,
+	state: zIssueState,
+	title: z.string(),
+	type: zWorkItemType,
+});
+
+/**
+ * The latest activity of a person in a time range
+ */
+export const zActivityLastWork = z.object({
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	work: zActivityWorkReference.optional(),
+});
+
+export const zActivityPerson = z.object({
+	counts: zActivityCounts,
+	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zActivityContributorKind,
+	lastWork: zActivityLastWork.optional(),
+	person: zUserInfo,
+	weeks: z.array(zActivitySparklineWeek),
+});
+
+export const zActivityPeople = z.object({
+	automation: z.array(zActivityPerson),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	highlights: zActivityHighlights,
+	people: z.array(zActivityPerson),
+	repositories: z.array(zActivityRepository),
+	teams: z.array(zActivityTeam),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
 
 export const zPublicActivityWorkSummary = z.object({
 	htmlUrl: z.string(),
@@ -9631,6 +9666,7 @@ export const zCursorPageDtoScanReportProblem = z.object({
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export const zWriteStartedCard = z.object({
+	checkable: z.boolean(),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

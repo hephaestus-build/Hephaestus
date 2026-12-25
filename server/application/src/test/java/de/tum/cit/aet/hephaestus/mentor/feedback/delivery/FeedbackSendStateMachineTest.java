@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -66,6 +67,27 @@ class FeedbackSendStateMachineTest {
                 feedback(FeedbackState.READY, null), List.of(copy(0, FeedbackCopyState.FAILED, null)));
         assertThat(projection.state()).isEqualTo(FeedbackState.FAILED);
         assertThat(projection.deliveredAt()).isNull();
+    }
+
+    /** Nobody knows whether the developer saw a comment that a later read did not find. */
+    @Test
+    void shouldStayUnconfirmedWhenNoReadFoundANewComment() {
+        var notFound = FeedbackCopy.builder()
+                .kind(FeedbackCopyKind.SUMMARY)
+                .state(FeedbackCopyState.FAILED)
+                .writeStartedAt(AT)
+                .readback(FeedbackCopyReadback.ABSENT);
+        var failed = copy(1, FeedbackCopyState.FAILED, null);
+
+        var comment = FeedbackSendStateMachine.project(
+                feedback(FeedbackState.UNCONFIRMED, null), List.of(notFound.build(), failed));
+        var edit = FeedbackSendStateMachine.project(
+                feedback(FeedbackState.UNCONFIRMED, null),
+                List.of(notFound.editedRef("comment-1").build()));
+
+        assertThat(comment.state()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(comment.stopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        assertThat(edit.state()).as("the edit changed nothing").isEqualTo(FeedbackState.FAILED);
     }
 
     @Test

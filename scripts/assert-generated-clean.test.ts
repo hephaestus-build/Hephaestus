@@ -214,12 +214,13 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			const workflow = parseDocument(readFileSync(".github/workflows/ci-build.yml", "utf8"));
 			const steps = workflow.getIn(["jobs", "server-api", "steps"]);
 			assert.ok(isSeq(steps));
-			const step = steps.items.find((item) => isMap(item) && item.get("id") === "generated-patch");
+			const { items } = steps;
+			const step = items.find((item) => isMap(item) && item.get("id") === "generated-patch");
 			assert.ok(isMap(step));
 			// A tool that a later step cannot set up must not cost the author the patch.
 			assert.match(String(step.get("if")), /^always\(\) && \(/u);
 			for (const [id, paths] of Object.entries(generators)) {
-				const generator = steps.items.find((item) => isMap(item) && item.get("id") === id);
+				const generator = items.find((item) => isMap(item) && item.get("id") === id);
 				assert.ok(isMap(generator));
 				assert.ok(String(generator.get("run")).includes(`echo "drift=${paths.join(" ")}" >>`), id);
 				assert.ok(String(step.get("if")).includes(`steps.${id}.outputs.drift`), id);

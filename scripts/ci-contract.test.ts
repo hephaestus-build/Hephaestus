@@ -1110,7 +1110,11 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 		(item) => isMap(item) && String(item.get("uses")).startsWith("actions/checkout@"),
 	);
 	assert.ok(isMap(checkout));
-	assert.equal(checkout.getIn(["with", "fetch-depth"]), 0);
+	// The legs that check prose are not test shards, so they get the complete history.
+	assert.equal(
+		checkout.getIn(["with", "fetch-depth"]),
+		`\${{ startsWith(env.QUALITY_LEG, 'webapp-') && 2 || 0 }}`,
+	);
 	// Without Vale, a leg that checks prose fails on the missing tool, or reports nothing.
 	const vale = steps.items.find((item) => isMap(item) && item.getIn(["with", "tool"]) === "vale");
 	assert.ok(isMap(vale));

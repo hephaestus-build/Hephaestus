@@ -1,12 +1,11 @@
 import { FileCode2Icon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
 
 import type { FeedbackCopy, ReviewFeedbackDetail } from "@/api/types.gen";
 import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
 import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
 import {
+	copyStateDef,
 	FEEDBACK_COPY_KIND_DEFS,
-	FEEDBACK_COPY_STATE_DEFS,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
 import { adminWithheldText } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
@@ -37,10 +36,7 @@ export function ReviewPackage({ feedback, defaultExpanded = false }: ReviewPacka
 		<div className="min-w-0 space-y-3">
 			{summaries.map((summary) => (
 				<div key={summary.id} className="min-w-0 space-y-1.5">
-					<StatusLabel
-						def={definitionFor(FEEDBACK_COPY_STATE_DEFS, summary.state)}
-						className="text-xs text-muted-foreground"
-					/>
+					<StatusLabel def={copyStateDef(summary)} className="text-xs text-muted-foreground" />
 					<FeedbackBody feedback={{ ...feedback, body: summary.body ?? feedback.body }} />
 				</div>
 			))}
@@ -61,10 +57,7 @@ export function ReviewPackage({ feedback, defaultExpanded = false }: ReviewPacka
 										<span className="block text-xs font-normal text-muted-foreground">
 											{noteAnchor(note)}
 										</span>
-										<StatusLabel
-											def={definitionFor(FEEDBACK_COPY_STATE_DEFS, note.state)}
-											className="text-xs font-normal"
-										/>
+										<StatusLabel def={copyStateDef(note)} className="text-xs font-normal" />
 									</span>
 								</span>
 							</AccordionTrigger>

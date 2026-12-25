@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -149,6 +150,77 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(erasure.removeIfErased(provider, null, address)).isTrue();
 
         assertThat(emailsOf(commit)).doesNotContain(address);
+    }
+
+    @Test
+    void shouldKnowTheEmailWithoutAnAccountOnceTheProviderNamedTheErasedAccountBesideIt() {
+        commit(repository, "a", Place.AUTHOR);
+        assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
+        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
+        long later = commit(secondRepository, "b", Place.AUTHOR);
+
+        assertThat(erasure.removeIfErased(provider, null, ERASED.toUpperCase(Locale.ROOT)))
+                .isTrue();
+
+        assertThat(emailsOf(later)).containsOnly(OTHER);
+        assertThat(textOf(later)).isEqualTo(" null");
+        assertThat(erasure.removeIfErased(newProvider(), null, ERASED))
+                .as("another provider")
+                .isFalse();
+        assertThat(jdbc.queryForList(
+                        "SELECT provider_user_key || coalesce(active_request_id::text, '') FROM identity_restriction"
+                                + " WHERE provider_id = ? AND kind = 'ERASED_ADDRESS'",
+                        String.class,
+                        provider))
+                .singleElement()
+                .asString()
+                .as("a hash and nothing else")
+                .matches("~[A-Za-z0-9_-]{43}");
+    }
+
+    /** The provider can name the erased account beside an email that another person has too. */
+    @Test
+    void shouldNotKeepAnEmailThatAnotherPersonHasOnTheirProfile() {
+        commit(repository, "a", Place.AUTHOR);
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+
+        erasure.removeEmail(provider, ERASED);
+        jdbc.update("UPDATE \"user\" SET email = NULL WHERE id = ?", other);
+
+        assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
+    }
+
+    /** An address can get a new owner, who can close their account at the provider too. */
+    @ParameterizedTest
+    @EnumSource(Place.class)
+    void shouldLeaveTheCommitsOfANewOwnerOfTheAddress(Place place) {
+        commit(repository, "a", Place.AUTHOR);
+        erasure.removeEmail(provider, ERASED);
+        long theirs = commit(repository, "b", place);
+        switch (place) {
+            case AUTHOR -> jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, theirs);
+            case COMMITTER -> jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", other, theirs);
+            case CO_AUTHOR ->
+                jdbc.update(
+                        "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = 'CO_AUTHOR'",
+                        other,
+                        theirs);
+        }
+        long unlinked = commit(repository, "c", Place.AUTHOR);
+
+        assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
+
+        assertThat(emailsOf(theirs)).contains(ERASED);
+        assertThat(emailsOf(unlinked)).contains(ERASED);
+    }
+
+    /** GitHub writes one on each merge in its pages, so keeping it would empty the committer of all of them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"noreply@github.com", "copilot@github.com"})
+    void shouldNotKeepAnAddressThatGitHubUsesForEverybody(String address) {
+        erasure.removeEmail(provider, address);
+
+        assertThat(erasure.erasedAddress(provider, address)).isFalse();
     }
 
     /** The stored email matched the wrong account before the provider named the right one. */

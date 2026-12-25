@@ -14,7 +14,8 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Minimal exact identity held separately from non-content erasure receipts to prevent reprocessing.
+ * Minimal exact identity, or the hash of an address, held separately from non-content erasure receipts to prevent
+ * reprocessing.
  */
 @Entity
 @Table(
@@ -48,6 +49,8 @@ public class IdentityRestriction {
 
     public enum Kind {
         ERASED,
-        HIDE_PUBLIC
+        HIDE_PUBLIC,
+        /** The key is the hash of an address, not an identity ({@link ErasedAddressHashes}). */
+        ERASED_ADDRESS
     }
 }

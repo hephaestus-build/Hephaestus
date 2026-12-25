@@ -125,6 +125,20 @@ export type ActivityKind =
 	| "ISSUE_OPENED"
 	| "ISSUE_CLOSED";
 
+/**
+ * The latest activity of a person in a time range
+ */
+export type ActivityLastWork = {
+	/**
+	 * When it happened
+	 */
+	occurredAt: string;
+	/**
+	 * The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream
+	 */
+	work?: ActivityWorkReference;
+};
+
 export type ActivityPeople = {
 	automation: Array<ActivityPerson>;
 	coverage: ActivityCoverage;
@@ -140,6 +154,10 @@ export type ActivityPerson = {
 	counts: ActivityCounts;
 	firstContributionAt?: string;
 	kind: ActivityContributorKind;
+	/**
+	 * The latest activity in the range; only people have it
+	 */
+	lastWork?: ActivityLastWork;
 	person: UserInfo;
 	weeks: Array<ActivitySparklineWeek>;
 };
@@ -239,6 +257,19 @@ export type ActivityWorkList = {
 	 * True when the range holds more than 1000 pull requests and issues; the content is then empty
 	 */
 	tooLong: boolean;
+};
+
+/**
+ * A pull request or issue, with what a link to it shows
+ */
+export type ActivityWorkReference = {
+	htmlUrl?: string;
+	isDraft: boolean;
+	number: number;
+	repository: ActivityRepository;
+	state: IssueState;
+	title: string;
+	type: WorkItemType;
 };
 
 export type AdminAccountView = {
@@ -6007,6 +6038,10 @@ export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SE
  */
 export type PersonalGoal = {
 	revision: number;
+	/**
+	 * The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.
+	 */
+	usedIn?: UsedIn;
 	words?: string;
 };
 
@@ -9316,6 +9351,10 @@ export type SaveMentoringPlanDraftRequest = {
 export type SavePersonalGoal = {
 	revision: number;
 	words: string;
+	/**
+	 * The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.
+	 */
+	workspaceSlug?: string;
 };
 
 export type ScanAvailability = {
@@ -11307,6 +11346,14 @@ export type UsageFundingSource = string;
 export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
 
 /**
+ * One workspace of the account, by its address and its name.
+ */
+export type UsedIn = {
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+/**
  * Information about a user from the git provider
  */
 export type UserInfo = {
@@ -12379,6 +12426,10 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export type WriteStartedCard = {
+	/**
+	 * Whether a workspace admin can check now if the copy is on the work.
+	 */
+	checkable: boolean;
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
 	startedAt: string;
@@ -19149,6 +19200,10 @@ export type SavePersonalGoalData = {
 
 export type SavePersonalGoalErrors = {
 	/**
+	 * The person is not a member of the named workspace
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -19162,7 +19217,7 @@ export type SavePersonalGoalError = SavePersonalGoalErrors[keyof SavePersonalGoa
 
 export type SavePersonalGoalResponses = {
 	/**
-	 * OK
+	 * Goal saved
 	 */
 	200: PersonalGoal;
 };

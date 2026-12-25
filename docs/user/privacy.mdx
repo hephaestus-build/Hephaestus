@@ -110,7 +110,7 @@ From these sources, Hephaestus records:
 
 - **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work. It can also quote what other people wrote in that work.
 - **Activity:** your pull requests, reviews, issues, and comments in workspace repositories, and your open work, such as review requests.
-- **Your account:** sign-in details, connected accounts, memberships, preferences, your conversation, and your reactions to feedback.
+- **Your account:** sign-in details, connected accounts, memberships, preferences, your goal, your conversation, and your reactions to feedback.
 - **Product feedback reports**, with the Hephaestus release and, when available, the page route. [Product feedback](./product-feedback.mdx) explains who receives a report and when it becomes public.
 - **Security and cost records:** sign-in events with IP address and browser, changes to settings, review diagnostics, and AI usage.
 
@@ -184,6 +184,8 @@ A private review of a board that you captured is different. It does not start be
 
 When an AI feature runs, Hephaestus sends the relevant code, discussion, documents, conversation history, and observation evidence to the AI provider.
 For a private review, it sends the text of the board that you captured, with the notes that other people wrote on it.
+When you ask a question in the app, it also sends [your goal](./our-work.mdx#your-goal), if you saved one for that workspace.
+
 A self-hosted instance can send these requests to an outside provider.
 A provider may process, keep, or review the data under its agreement with your organization.
 Your AI choice does not set a retention period or a training policy.
@@ -235,6 +237,9 @@ If an admin removes the document’s collection, Hephaestus erases the feedback 
 Hephaestus can use such an answer when it answers your later questions.
 If Hephaestus is still answering at that moment, it does not finish that answer from the removed work.
 To erase such an answer, delete your question or the whole conversation.
+
+An answer that used [your goal](./our-work.mdx#your-goal) also stays when you change or forget the goal.
+Hephaestus can build on it later, until you delete it in the same way.
 
 ## Get help with an answer
 

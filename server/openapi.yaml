@@ -7618,7 +7618,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PersonalGoal"
-          description: OK
+          description: Goal saved
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The person is not a member of the named workspace
         "4XX":
           content:
             application/problem+json:
@@ -24473,6 +24479,20 @@ components:
       - CODE_COMMENTED
       - ISSUE_OPENED
       - ISSUE_CLOSED
+    ActivityLastWork:
+      type: object
+      description: The latest activity of a person in a time range
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+          description: When it happened
+        work:
+          $ref: "#/components/schemas/ActivityWorkReference"
+          description: "The pull request or issue; null when it, or the review or\
+            \ comment the activity was, is no longer known or was deleted upstream"
+      required:
+      - occurredAt
     ActivityPeople:
       type: object
       properties:
@@ -24521,6 +24541,9 @@ components:
           format: date-time
         kind:
           $ref: "#/components/schemas/ActivityContributorKind"
+        lastWork:
+          $ref: "#/components/schemas/ActivityLastWork"
+          description: The latest activity in the range; only people have it
         person:
           $ref: "#/components/schemas/UserInfo"
         weeks:
@@ -24706,6 +24729,32 @@ components:
       - from
       - to
       - tooLong
+    ActivityWorkReference:
+      type: object
+      description: "A pull request or issue, with what a link to it shows"
+      properties:
+        htmlUrl:
+          type: string
+        isDraft:
+          type: boolean
+        number:
+          type: integer
+          format: int32
+        repository:
+          $ref: "#/components/schemas/ActivityRepository"
+        state:
+          $ref: "#/components/schemas/IssueState"
+        title:
+          type: string
+        type:
+          $ref: "#/components/schemas/WorkItemType"
+      required:
+      - isDraft
+      - number
+      - repository
+      - state
+      - title
+      - type
     AdminAccountView:
       type: object
       properties:
@@ -33864,6 +33913,11 @@ components:
         revision:
           type: integer
           format: int64
+        usedIn:
+          $ref: "#/components/schemas/UsedIn"
+          description: "The workspace whose private answers use the goal. Without\
+            \ one, no answer uses it: it was saved outside a workspace or before answers\
+            \ used goals, or the person left the workspace."
         words:
           type: string
       required:
@@ -41348,6 +41402,12 @@ components:
           type: string
           maxLength: 500
           minLength: 0
+        workspaceSlug:
+          type: string
+          description: "The workspace whose private answers may use the goal, which\
+            \ the person must be a member of. Without one, no answer uses the goal."
+          maxLength: 64
+          minLength: 0
       required:
       - revision
       - words
@@ -44366,6 +44426,17 @@ components:
       - PRICED
       - NO_CHARGE
       - UNPRICED
+    UsedIn:
+      type: object
+      description: "One workspace of the account, by its address and its name."
+      properties:
+        workspaceName:
+          type: string
+        workspaceSlug:
+          type: string
+      required:
+      - workspaceName
+      - workspaceSlug
     UserInfo:
       type: object
       description: Information about a user from the git provider
@@ -45885,6 +45956,10 @@ components:
       description: "A write started: it is still posting, or its send ended without\
         \ proof that the copy is on the work."
       properties:
+        checkable:
+          type: boolean
+          description: Whether a workspace admin can check now if the copy is on the
+            work.
         copyState:
           type: string
           enum:
@@ -45896,6 +45971,7 @@ components:
           type: string
           format: date-time
       required:
+      - checkable
       - copyState
       - item
       - startedAt

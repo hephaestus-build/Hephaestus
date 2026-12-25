@@ -132,10 +132,10 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
     }
 
     @Test
-    void shouldEraseACopyThatReadbackProvedAbsentAndTheGateThenWithheld() {
+    void shouldEraseACopyThatTheProviderNeverTookAndTheGateThenWithheld() {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
         var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
-        copies.withholdAbsent(
+        copies.withholdNotWritten(
                 workspace.getId(), parent.getId(), copy.getId(), FeedbackStopReason.REVIEWED_VERSION_CHANGED.name());
 
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
