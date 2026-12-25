@@ -26,7 +26,8 @@ final class MessageRule {
      * @param startedEarlier an attempt before the one that reports now set the mark
      * @param seen what was seen before the attempt that reports now
      * @param leasedUntil the end of the lease; null when no attempt holds the message
-     * @param startBefore the last time to start the first write; null when there is none, or when it started
+     * @param startBefore the last time to start the first write, and every write of a removal; null when there is none,
+     *     or when something that is wanted there started
      * @param checkPending the message waits for its restore check
      * @param restored a restore marked the message
      */
@@ -83,13 +84,15 @@ final class MessageRule {
             return new Step.Wait(
                     Duration.between(message.now(), leasedUntil), message.writeStarted(), true, message.seen());
         if (message.checkPending()) return new Step.Check(Duration.ZERO, message.writeStarted(), message.seen());
+        Instant startBefore = message.startBefore();
+        boolean expired = startBefore != null && !startBefore.isAfter(message.now());
+        // A removal keeps its last time once it started, and no delete starts after it.
         if (message.writeStarted())
-            return exhausted(message) || message.kind().atMostOnce()
+            return exhausted(message) || message.kind().atMostOnce() || (expired && message.wanted() == Wanted.GONE)
                     ? new Step.End(ActionState.UNCERTAIN, ActionStopReason.LEASE_LOST_AFTER_WRITE, Seen.UNKNOWN)
                     : begin(true, message.seen());
         // Expiry goes first, so an expired message that wrote nothing ends EXPIRED also at its last attempt.
-        Instant startBefore = message.startBefore();
-        if (startBefore != null && !startBefore.isAfter(message.now()))
+        if (expired)
             return new Step.End(
                     ActionState.CANCELLED,
                     message.restored() ? ActionStopReason.RESTORE_HELD : ActionStopReason.EXPIRED,

@@ -3,20 +3,39 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface MembershipRepository extends JpaRepository<Membership, Membership.Id> {
+    /**
+     * The native query sees the pending changes of these tables. Hibernate cannot see the tables behind a view of
+     * Accounts, and without query spaces it flushes the whole session.
+     */
+    @QueryHints({
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "membership"),
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "account")
+    })
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface FlushesMembershipsAndAccounts {}
+
     List<Membership> findByWorkspace_Id(Long workspaceId);
 
     boolean existsByWorkspace_IdAndId_AccountIdAndLeftAtIsNull(long workspaceId, long accountId);
@@ -44,32 +63,32 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Membership> findReviewSelectionMembers(
             @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
 
-    @Query("""
-        SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETED
-        ORDER BY m.id.accountId
-        """)
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT m.account_id FROM membership m JOIN account_view a ON a.account_id = m.account_id
+        WHERE m.workspace_id = :workspaceId AND m.left_at IS NULL
+          AND a.status <> 'DELETED'
+        ORDER BY m.account_id
+        """, nativeQuery = true)
     List<Long> findAccountIdsToRedact(@Param("workspaceId") long workspaceId);
 
-    @Query("""
-        SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND m.role IN (de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.ADMIN,
-                         de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER)
-          AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-        ORDER BY m.id.accountId
-        """)
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT m.account_id FROM membership m JOIN account_view a ON a.account_id = m.account_id
+        WHERE m.workspace_id = :workspaceId AND m.left_at IS NULL
+          AND m.role IN ('ADMIN', 'OWNER') AND a.status = 'ACTIVE'
+        ORDER BY m.account_id
+        """, nativeQuery = true)
     List<Long> findAdministratorAccountIds(@Param("workspaceId") long workspaceId);
 
     /** The current owners whose account is active, so who can act as an owner; the longest-standing first. */
-    @Query("""
-        SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
-          AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-        ORDER BY m.joinedAt, m.id.accountId
-        """)
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT m.account_id FROM membership m JOIN account_view a ON a.account_id = m.account_id
+        WHERE m.workspace_id = :workspaceId AND m.left_at IS NULL
+          AND m.role = 'OWNER' AND a.status = 'ACTIVE'
+        ORDER BY m.joined_at, m.account_id
+        """, nativeQuery = true)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
 
     record WorkspaceOwner(Long workspaceId, Long accountId) {}
@@ -86,13 +105,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<WorkspaceOwner> findOwnersOfTeamWorkspaces();
 
-    @Query("""
-        SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
-          AND m.leftAt IS NULL AND m.hidden = false
-          AND a.status IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED)
-        """)
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT EXISTS (
+            SELECT FROM membership m JOIN account_view a ON a.account_id = m.account_id
+            WHERE m.workspace_id = :workspaceId AND m.account_id = :accountId AND m.left_at IS NULL
+              AND m.hidden = false AND a.status IN ('ACTIVE', 'UNCLAIMED'))
+        """, nativeQuery = true)
     boolean isActiveVisibleMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     /** Whether the account is a current member in any role; a hidden member is one too. */
@@ -162,32 +181,39 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     List<Long> lockStandingMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    @Query("""
-        SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
-          AND m.role IN (de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.ADMIN,
-                         de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER)
-          AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-        """)
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT EXISTS (
+            SELECT FROM membership m JOIN account_view a ON a.account_id = m.account_id
+            WHERE m.workspace_id = :workspaceId AND m.account_id = :accountId AND m.left_at IS NULL
+              AND m.role IN ('ADMIN', 'OWNER') AND a.status = 'ACTIVE')
+        """, nativeQuery = true)
     boolean isAdministrator(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    @Query("""
-        SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
-          AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-        """)
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT EXISTS (
+            SELECT FROM membership m JOIN account_view a ON a.account_id = m.account_id
+            WHERE m.workspace_id = :workspaceId AND m.account_id = :accountId AND m.left_at IS NULL
+              AND a.status = 'ACTIVE')
+        """, nativeQuery = true)
     boolean isActiveMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    @Query("""
-        SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND (:allAccounts = true OR m.id.accountId IN :accountIds)
-          AND m.leftAt IS NULL AND m.hidden = false
-          AND (:anyAiChoice = true OR a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI)
-          AND a.status IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED)
-          AND (:providerId IS NULL OR EXISTS (SELECT i.id FROM Identity i
-               WHERE i.account.id = a.id AND i.providerId = :providerId AND i.disabledAt IS NULL))
-        """)
+    @QueryHints({
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "membership"),
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "account"),
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "identity")
+    })
+    @Query(value = """
+        SELECT m.account_id FROM membership m JOIN account_view a ON a.account_id = m.account_id
+        WHERE m.workspace_id = :workspaceId AND (:allAccounts OR m.account_id IN (:accountIds))
+          AND m.left_at IS NULL AND m.hidden = false
+          AND (:anyAiChoice OR NOT a.refuses_ai)
+          AND a.status IN ('ACTIVE', 'UNCLAIMED')
+          AND (CAST(:providerId AS bigint) IS NULL OR EXISTS (
+              SELECT FROM person_view p
+              WHERE p.account_id = m.account_id AND p.provider_id = :providerId AND p.link_stands))
+        """, nativeQuery = true)
     Set<Long> findEligibleAccountIds(
             @Param("workspaceId") long workspaceId,
             @Param("accountIds") Collection<Long> accountIds,
@@ -271,39 +297,68 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
      * without one has no row.
      */
     @WorkspaceAgnostic("An instance admin sees how many members each workspace has, but no count of one to four")
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$MemberCount(m.workspace.id, count(m))
-        FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.leftAt IS NULL
-          AND a.status IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED,
-                           de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.BLOCKED)
-          AND m.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
-        GROUP BY m.workspace.id
-        """)
+    @QueryHints({
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "membership"),
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "account"),
+        @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "workspace")
+    })
+    @Query(value = """
+        SELECT m.workspace_id, COUNT(*)
+        FROM membership m
+        JOIN account_view a ON a.account_id = m.account_id
+        JOIN workspace w ON w.id = m.workspace_id
+        WHERE m.left_at IS NULL AND a.status IN ('ACTIVE', 'UNCLAIMED', 'BLOCKED') AND w.kind = 'TEAM'
+        GROUP BY m.workspace_id
+        """, nativeQuery = true)
     List<MemberCount> countViewableMembersOfTeamWorkspaces();
 
+    /** What {@link MembershipRequest} reads of a row that this transaction changes with SQL, as committed now. */
+    record PlaceFacts(
+            Membership.WorkspaceRole role,
+            Membership.RoleSource source,
+            @Nullable Instant leftAt,
+            boolean neverJoined) {
+        MembershipRequest.Place place() {
+            return MembershipRequest.Place.of(role, source, leftAt, neverJoined);
+        }
+    }
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$PlaceFacts(
+            m.role, m.roleSource, m.leftAt, m.neverJoined)
+        FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
+        """)
+    Optional<PlaceFacts> findPlaceFacts(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     /**
-     * A new membership of an account that joins by its own act through a team project join link: {@code MEMBER}, with
-     * a role that a person decided. A membership row that exists stays as it is.
+     * A new membership of an account that joins by its own act through a team project join link. A membership row that
+     * exists stays as it is.
      */
     @Modifying
     @Query(value = """
         INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
                                 public_activity_seen, joined_at)
-        VALUES (:workspaceId, :accountId, 'MEMBER', 'PERSON', false, false, false, CURRENT_TIMESTAMP)
+        VALUES (:workspaceId, :accountId, :role, :source, false, false, false, CURRENT_TIMESTAMP)
         ON CONFLICT (workspace_id, account_id) DO NOTHING
         """, nativeQuery = true)
-    int insertJoinedByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+    int insertJoinedByLink(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("role") String role,
+            @Param("source") String source);
 
-    /** An ended membership that comes back by the account's own act: {@code MEMBER}, with a role a person decided. */
+    /** An ended membership that comes back by the account's own act. A current one stays as it is. */
     @Modifying
     @Query(value = """
-        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON',
+        UPDATE membership SET left_at = NULL, role = :role, role_source = :source,
             joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
         WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
         """, nativeQuery = true)
-    int rejoinByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+    int rejoinByLink(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("role") String role,
+            @Param("source") String source);
 
     /**
      * Does not replace an existing membership or its role under concurrent insertion. The row of a hidden contributor

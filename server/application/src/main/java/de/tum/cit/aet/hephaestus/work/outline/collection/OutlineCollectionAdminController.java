@@ -175,6 +175,10 @@ public class OutlineCollectionAdminController {
             description =
                     "The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection",
             content = @Content(schema = @Schema(hidden = true)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The collection was deleted in Outline",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @AuditExempt(
             reason =
                     "which collections are mirrored is ingestion scope, not a control that gates delivery; not recorded")
@@ -182,7 +186,8 @@ public class OutlineCollectionAdminController {
             WorkspaceContext workspace,
             @PathVariable String collectionId,
             @Valid @RequestBody UpdateOutlineCollectionStateRequestDTO request) {
-        return ResponseEntity.ok(adminService.updateState(workspace.id(), collectionId, request.state()));
+        return ResponseEntity.ok(adminService.updateState(
+                workspace.id(), collectionId, request.state().mirrorState()));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the collection again, and the next sync restores it")

@@ -65,7 +65,8 @@ public class FeedbackThreadResolutionService {
                 attempt,
                 plan.feedback().getDeveloperId());
         if (refused != null) return refused;
-        return steps.settle(workspaceId, ask, writer.resolveThread(target, plan.copy(), plan.resolved(), actor));
+        return steps.settle(
+                workspaceId, ask, writer.resolveThread(targets.current(target), plan.copy(), plan.resolved(), actor));
     }
 
     CheckResult check(long workspaceId, FeedbackThreadResolver.Payload ask) {

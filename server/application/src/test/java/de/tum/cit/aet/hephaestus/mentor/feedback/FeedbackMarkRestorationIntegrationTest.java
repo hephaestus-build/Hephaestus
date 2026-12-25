@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
@@ -42,7 +41,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -140,7 +138,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         long workspaceId = workspace.getId();
         UUID markId = mark(supportingResult.getId());
-        doReturn(Optional.empty()).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, null);
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
 
@@ -160,7 +158,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         remove(mark(supportingResult.getId()));
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
 
-        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, "github:123#31");
         recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
         assertThat(current().getState()).isEqualTo(FeedbackState.READY);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
@@ -225,12 +223,12 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         long workspaceId = workspace.getId();
         UUID markId = mark(supportingResult.getId());
-        doReturn(Optional.empty()).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, null);
         remove(markId);
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
 
         withdraw();
-        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, "github:123#31");
         recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
 
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
@@ -429,13 +427,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.noteCreates).isEqualTo(1);
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
 
-        doReturn(Optional.empty()).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, null);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
         recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
 
-        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, "github:123#31");
         recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
         newSender().send(workspaceId, feedbackId);
 

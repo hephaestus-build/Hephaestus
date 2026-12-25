@@ -372,7 +372,6 @@ de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration 
 de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility is a Spring bean
 
 # A class with behavior, neither a contract nor a value. Publish an interface or a record, or move the class.

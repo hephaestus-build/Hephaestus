@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.practices;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogConflictException;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
-import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.core.Ordered;
@@ -53,22 +51,6 @@ public class PracticesControllerAdvice {
         return problem(
                 HttpStatus.CONFLICT,
                 "Practice catalog conflict",
-                Objects.toString(exception.getMessage(), "Request failed"));
-    }
-
-    @ExceptionHandler(StalePracticeReviewSettingsException.class)
-    ProblemDetail handleStaleReviewSettings(StalePracticeReviewSettingsException exception) {
-        return problem(
-                HttpStatus.CONFLICT,
-                "Practice review settings changed",
-                Objects.toString(exception.getMessage(), "Request failed"));
-    }
-
-    @ExceptionHandler(PracticeReviewPreconditionRequiredException.class)
-    ProblemDetail handleReviewPreconditionRequired(PracticeReviewPreconditionRequiredException exception) {
-        return problem(
-                HttpStatus.PRECONDITION_REQUIRED,
-                "Practice review settings version required",
                 Objects.toString(exception.getMessage(), "Request failed"));
     }
 

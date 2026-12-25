@@ -70,7 +70,7 @@ if (values.grid === true) {
 	let sequence = 0;
 	const toolSent = new Set<string>();
 	const callOrdinals = new Map<string, number>();
-	// The turn-roll drill releases its turn once both Deployments rolled.
+	// The turn-roll drill releases its turn once the servers rolled. A drill after it on the same fake holds again.
 	let released = false;
 	// The turn-removal drill asks whether text it removed still reached the model. Only roll mode keeps the
 	// bodies, which hold the drill's synthetic questions, and only `/seen` reads them, as two counts.
@@ -169,8 +169,12 @@ if (values.grid === true) {
 				);
 			} else if (request.url === "/health") {
 				response.end("ok");
-			} else if (toolMode === "roll" && request.method === "POST" && request.url === "/release") {
-				released = true;
+			} else if (
+				toolMode === "roll" &&
+				request.method === "POST" &&
+				(request.url === "/release" || request.url === "/hold")
+			) {
+				released = request.url === "/release";
 				response.writeHead(204).end();
 			} else if (
 				toolMode === "roll" &&

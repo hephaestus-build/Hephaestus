@@ -821,9 +821,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var all = Set.of(supportingResult.getId(), answered.getId(), remaining.getId());
         long ws = workspace.getId();
         // The answered note goes to other work than the fixture's, so that work needs its own delivery target.
-        doReturn(Optional.of("github:123#" + answered.getItemId()))
-                .when(deliveryTargets)
-                .find(ws, answered.getItemId());
+        workIs(answered.getItemId(), "github:123#" + answered.getItemId());
         var note = draftFor(answered, FeedbackPackageFixtures.raised(answered.getId()));
         store.prepareAll(ws, answered.getReviewId(), List.of(note));
         sender.send(ws, note.id());

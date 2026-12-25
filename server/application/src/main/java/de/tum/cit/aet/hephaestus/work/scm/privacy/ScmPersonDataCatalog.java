@@ -8,15 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -254,31 +250,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                                 + contributorRow("AUTHOR", "author_email") + ")",
                         GIT_COMMIT_COLUMNS,
                         "id",
-                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL,"
-                                + "author_erased=TRUE",
+                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,author_erased=TRUE",
                         250,
-                        unlinkedOrTheirs("t.author_id")) {
-                    // The signer of a commit that the person authored can be another person, such as the committer.
-                    // A person export shows the signer only when it is one of the person's logins on that provider.
-                    @Override
-                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                        String own = "EXISTS(SELECT 1 FROM \"user\" u JOIN repository r ON r.provider_id=u.provider_id"
-                                + " WHERE r.id=t.repository_id AND u.id = ANY(" + userIds(frozenScope) + ")"
-                                + " AND lower(u.login)=lower(t.signature_signer_login))";
-                        return querySelected(
-                                        Arrays.stream(GIT_COMMIT_COLUMNS.split(","))
-                                                        .map(column -> "'" + column + "',t." + column)
-                                                        .collect(Collectors.joining(",", "jsonb_build_object(", ","))
-                                                + "'signature_signer_login',CASE WHEN " + own
-                                                + " THEN t.signature_signer_login END)::text",
-                                        "git_commit t",
-                                        selection)
-                                .stream()
-                                .sorted(Comparator.comparing(
-                                        row -> row.path("id").asString()))
-                                .toList();
-                    }
-                },
+                        unlinkedOrTheirs("t.author_id")),
                 new CommitPersonDataStore(
                         jdbc,
                         mapper,
@@ -349,10 +323,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "git_commit",
                         "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND "
                                 + contributorRow("COMMITTER", "committer_email") + ")",
-                        "id,sha,repository_id,committer_id,committer_email,signature_signer_login,committed_at",
+                        "id,sha,repository_id,committer_id,committer_email,committed_at",
                         "id",
-                        // The signer is the committer when the committer signed someone else's commit.
-                        "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL,committer_erased=TRUE",
+                        "committer_id=NULL,committer_email=NULL,committer_erased=TRUE",
                         250,
                         unlinkedOrTheirs("t.committer_id")),
                 new StillMatchingJdbcPersonDataStore(
@@ -400,10 +373,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
      * an earlier step deletes the contributor rows that it reads.
      */
     private static class CommitPersonDataStore extends JdbcPersonDataStore {
-        private final NamedParameterJdbcTemplate jdbc;
         private final String table;
         private final boolean deletes;
-        private final boolean clearsSigner;
         private final String stillTheirs;
 
         CommitPersonDataStore(
@@ -418,10 +389,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                 int order,
                 String stillTheirs) {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
-            this.jdbc = jdbc;
             this.table = table;
             this.deletes = redaction.isEmpty();
-            this.clearsSigner = redaction.contains("signature_signer_login=NULL");
             this.stillTheirs = stillTheirs;
         }
 
@@ -429,50 +398,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
-            if (clearsSigner) clearSigner(selection, frozenScope);
             return deletes
                     ? selection.rows().size()
                             - querySelected("'1'", table + " t", selection).size()
                     : erased;
-        }
-
-        /**
-         * Clears the person's login as the signer of every commit of their provider: no selection holds a commit that
-         * they only signed. The restriction can have emptied their profile by now, so the names of the request find the
-         * login. They also hold names that are no login, so a login that another stored person has now stays.
-         *
-         * <p>A corrected link moves the author or the committer of a selected commit, but not the signer, who can be the
-         * erased person under an earlier login. So a selected commit keeps only the login of a person whom it still
-         * links. The receipt counts neither.
-         */
-        private void clearSigner(PersonDataSelection selection, PersonScope scope) {
-            var commits = selection.rows().stream()
-                    .map(row ->
-                            Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
-                    .toArray();
-            jdbc.update(
-                    """
-                    UPDATE git_commit c SET signature_signer_login = NULL
-                    FROM repository r
-                    WHERE r.id = c.repository_id AND c.signature_signer_login IS NOT NULL
-                      AND ((lower(c.signature_signer_login) IN (SELECT lower(name) FROM unnest(:names) name)
-                            AND EXISTS (SELECT 1 FROM "user" person
-                                WHERE person.id = ANY(:users) AND person.provider_id = r.provider_id)
-                            AND NOT EXISTS (SELECT 1 FROM "user" other
-                                WHERE other.id <> ALL(:users) AND other.provider_id = r.provider_id
-                                  AND lower(other.login) = lower(c.signature_signer_login)))
-                        OR (c.id = ANY(:commits)
-                            AND NOT EXISTS (SELECT 1 FROM "user" linked
-                                WHERE linked.id IN (c.author_id, c.committer_id)
-                                  AND lower(linked.login) = lower(c.signature_signer_login))))
-                    """,
-                    Map.of(
-                            "commits",
-                            new SqlArrayValue("bigint", commits),
-                            "users",
-                            new SqlArrayValue("bigint", scope.userIds().toArray()),
-                            "names",
-                            new SqlArrayValue("text", scope.names().toArray())));
         }
     }
 }

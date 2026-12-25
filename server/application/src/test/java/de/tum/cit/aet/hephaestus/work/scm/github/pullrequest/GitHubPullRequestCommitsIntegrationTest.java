@@ -124,7 +124,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     /** What GitHub knows of one commit. */
     private record OnGitHub(
-            String sha, Person author, @Nullable Person coAuthor, Person committer, Person signer) {}
+            String sha, Person author, @Nullable Person coAuthor, Person committer) {}
 
     /** What GitHub answers for one pull request. */
     private record Listed(String head, String base, int total, List<OnGitHub> commits) {}
@@ -133,8 +133,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private enum Place {
         AUTHOR,
         CO_AUTHOR,
-        COMMITTER,
-        SIGNER
+        COMMITTER
     }
 
     @Autowired
@@ -629,22 +628,21 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(traces(ada)).as("after the enrichment").isEmpty();
         assertThat(traces(grace)).as("the other person keeps their part").isNotEmpty();
-        // The enrichment brings no text to a commit that names an erased person.
-        boolean named = place != Place.SIGNER;
         boolean wrote = place == Place.AUTHOR || place == Place.CO_AUTHOR;
         assertThat(jdbc.queryForObject(
                         "SELECT authored_text_erased FROM git_commit WHERE repository_id = ?",
                         Boolean.class,
                         repository.getId()))
                 .isEqualTo(wrote);
+        // The enrichment brings no text to a commit that names an erased person.
         assertThat(jdbc.queryForObject(
                         "SELECT message FROM git_commit WHERE repository_id = ?", String.class, repository.getId()))
-                .isEqualTo(named ? "" : "Headline");
+                .isEmpty();
         assertThat(!access.partlyErased(List.of(item(pullRequest))).isEmpty()).isEqualTo(wrote);
     }
 
     @ParameterizedTest
-    @EnumSource(value = Place.class, names = "SIGNER", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(Place.class)
     void shouldNotBringAnErasedPersonBackWhenGitHubNamesNoAccountForTheirEmail(Place gone) {
         PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
         erasedAddresses.keep(Objects.requireNonNull(provider.getId()), ada.email());
@@ -888,7 +886,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private OnGitHub commit(String name) {
-        return known(new OnGitHub(sha(name), ada, null, grace, grace));
+        return known(new OnGitHub(sha(name), ada, null, grace));
     }
 
     private OnGitHub[] commits(String name, int count) {
@@ -901,8 +899,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 sha("a"),
                 place == Place.AUTHOR ? person : grace,
                 place == Place.CO_AUTHOR ? person : null,
-                place == Place.COMMITTER ? person : grace,
-                place == Place.SIGNER ? person : grace));
+                place == Place.COMMITTER ? person : grace));
     }
 
     private OnGitHub known(OnGitHub commit) {
@@ -1003,7 +1000,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 """
                 SELECT 'author' FROM git_commit WHERE author_email = :email
                 UNION ALL SELECT 'committer' FROM git_commit WHERE committer_email = :email
-                UNION ALL SELECT 'signer' FROM git_commit WHERE signature_signer_login = :login
                 UNION ALL SELECT 'contributor' FROM commit_contributor WHERE email = :email OR name = :login
                 UNION ALL SELECT 'link' FROM git_commit c JOIN "user" u ON u.id IN (c.author_id, c.committer_id)
                     WHERE u.native_id = :id
@@ -1108,11 +1104,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private void whole(ObjectNode node, OnGitHub commit) {
         facts(node, commit);
         node.put("messageHeadline", "Headline").put("messageBody", "Body").put("additions", 7);
-        node.putObject("signature")
-                .put("isValid", true)
-                .put("state", "VALID")
-                .putObject("signer")
-                .put("login", commit.signer().login());
+        node.putObject("signature").put("isValid", true).put("state", "VALID");
         node.putObject("parents").put("totalCount", 0).putArray("nodes");
         ObjectNode authors = node.putObject("authors").put("totalCount", commit.coAuthor() == null ? 1 : 2);
         authors.putObject("pageInfo").put("hasNextPage", false);

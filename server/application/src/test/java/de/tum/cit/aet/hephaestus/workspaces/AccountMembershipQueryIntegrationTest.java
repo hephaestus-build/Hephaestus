@@ -38,9 +38,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -95,6 +97,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldAuthorizeOnlyActiveVisibleMembersInTheRequestedWorkspace() {
@@ -331,6 +336,81 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReadAStatusThatTheSameTransactionChangedWithoutAFlush() {
+        var account = accounts.saveAndFlush(new Account("Pending status"));
+        var member = membership(account, "pending-status");
+        member.setRole(Membership.WorkspaceRole.OWNER);
+        memberships.saveAndFlush(member);
+        long workspaceId = member.getWorkspace().getId();
+        long id = Objects.requireNonNull(account.getId());
+
+        assertFollowsAPendingBlock(account, () -> memberships.isActiveMember(workspaceId, id));
+        assertFollowsAPendingBlock(account, () -> memberships.isActiveVisibleMember(workspaceId, id));
+        assertFollowsAPendingBlock(account, () -> memberships.isAdministrator(workspaceId, id));
+        assertFollowsAPendingBlock(
+                account,
+                () -> memberships.findAdministratorAccountIds(workspaceId).contains(id));
+        assertFollowsAPendingBlock(
+                account, () -> memberships.findOwnerAccountIds(workspaceId).contains(id));
+        assertFollowsAPendingBlock(
+                account,
+                () -> memberships
+                        .findEligibleAccountIds(workspaceId, List.of(id), false, true, null)
+                        .contains(id));
+
+        // The count and the redaction list hold a blocked account, so only a deletion takes it out.
+        assertThat(countsMembersOf(workspaceId)).isTrue();
+        account.startDeletion(Instant.now());
+        assertThat(countsMembersOf(workspaceId)).isFalse();
+        assertThat(memberships.findAccountIdsToRedact(workspaceId)).containsExactly(id);
+        account.markDeleted();
+        assertThat(memberships.findAccountIdsToRedact(workspaceId)).isEmpty();
+    }
+
+    private static void assertFollowsAPendingBlock(Account account, BooleanSupplier holds) {
+        assertThat(holds.getAsBoolean()).isTrue();
+        account.block();
+        assertThat(holds.getAsBoolean()).isFalse();
+        account.unblock(false);
+    }
+
+    private boolean countsMembersOf(long workspaceId) {
+        return memberships.countViewableMembersOfTeamWorkspaces().stream()
+                .anyMatch(count -> count.workspaceId() == workspaceId && count.members() == 1);
+    }
+
+    @Test
+    void shouldNameTheLongestStandingOwnerFirst() {
+        var newer = accounts.saveAndFlush(new Account("Newer owner"));
+        var workspace = membership(newer, "owner-order").getWorkspace();
+        var longest = accounts.saveAndFlush(new Account("Longest owner"));
+        addMember(workspace, longest, Membership.WorkspaceRole.OWNER, null);
+        for (var owner : List.of(newer, longest)) {
+            var member = memberships
+                    .findByWorkspace_IdAndId_AccountId(workspace.getId(), Objects.requireNonNull(owner.getId()))
+                    .orElseThrow();
+            member.setRole(Membership.WorkspaceRole.OWNER);
+            member.setJoinedAt(Instant.parse(owner.equals(longest) ? "2026-01-01T00:00:00Z" : "2026-02-01T00:00:00Z"));
+        }
+
+        assertThat(memberships.findOwnerAccountIds(workspace.getId())).containsExactly(longest.getId(), newer.getId());
+    }
+
+    @Test
+    void shouldNotWriteUnrelatedPendingChangesForAMemberCheck() {
+        var account = accounts.saveAndFlush(new Account("Member check"));
+        var workspace = membership(account, "member-check").getWorkspace();
+        workspace.setDisplayName("Pending name");
+
+        assertThat(memberships.isActiveMember(workspace.getId(), Objects.requireNonNull(account.getId())))
+                .isTrue();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT display_name FROM workspace WHERE id = ?", String.class, workspace.getId()))
+                .isEqualTo("member-check");
+    }
+
+    @Test
     void shouldHoldAWorkspaceAdminByTheRuleOfTheRoleCheck() {
         var admin = accounts.saveAndFlush(new Account("Workspace admin"));
         var member = membership(admin, "held-administrators");
@@ -398,8 +478,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(human.getId());
         assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, null))
                 .containsExactlyInAnyOrderElementsOf(ids);
+        // The change stays pending: the query itself must flush the identity before it reads the view.
         identity.setDisabledAt(Instant.now());
-        identities.saveAndFlush(identity);
         assertThat(memberships.findEligibleAccountIds(
                         member.getWorkspace().getId(), ids, false, false, provider.getId()))
                 .isEmpty();

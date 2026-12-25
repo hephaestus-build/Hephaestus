@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -66,6 +67,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -200,13 +202,17 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doReturn(target).when(targets).resolveExisting(any());
+        doAnswer(call -> call.getArgument(0)).when(targets).current(any());
         return newSender(notes, silentMode, editor, targets);
     }
 
     /** A sender whose target resolver does not find the work any more. */
     protected Sender newSenderWithoutTarget() {
         var targets = new FeedbackTargetResolver(
-                mock(FeedbackBasisRepository.class), mock(FeedbackReviews.class), new ItemSourceRegistry(List.of()));
+                mock(FeedbackBasisRepository.class),
+                mock(FeedbackReviews.class),
+                new ItemSourceRegistry(List.of()),
+                mock(Evidence.class));
         return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
     }
 
@@ -215,7 +221,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             SilentModeQuery silentMode,
             FeedbackOwnCopyEditor editor,
             FeedbackTargetResolver targets) {
-        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
+        var corrector =
+                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections, targets);
         return sender(new FeedbackSendService(
                 transactions,
                 targets,

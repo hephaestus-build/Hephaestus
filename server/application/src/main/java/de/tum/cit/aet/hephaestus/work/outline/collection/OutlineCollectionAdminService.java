@@ -192,7 +192,8 @@ public class OutlineCollectionAdminService {
      * Moves a mirrored collection to the target state ({@code ENABLED ⇄ PAUSED}). Requesting the
      * current state is an idempotent no-op. Resuming resets the sync status to {@code PENDING} —
      * a frozen collection drifted while paused, so the catch-up tick must reconverge it — and kicks
-     * a targeted sync off the request thread.
+     * a targeted sync off the request thread. A collection that Outline deleted has no way back
+     * ({@link UnknownOutlineCollectionException}, 422).
      *
      * <p>The kick is <em>published</em>, not called: this method is transactional, and the sync it triggers
      * runs asynchronously in its own transaction. Calling it inline let the sync read the row before the
@@ -203,6 +204,7 @@ public class OutlineCollectionAdminService {
     public OutlineCollectionDTO updateState(long workspaceId, String collectionId, MirrorState targetState) {
         Grant grant = access.require(workspaceId);
         OutlineCollection row = requireRegistered(grant, collectionId);
+        if (row.getState() == MirrorState.DELETED) throw new UnknownOutlineCollectionException(collectionId);
         if (row.getState() != targetState) {
             row.setState(targetState);
             if (targetState == MirrorState.ENABLED) {

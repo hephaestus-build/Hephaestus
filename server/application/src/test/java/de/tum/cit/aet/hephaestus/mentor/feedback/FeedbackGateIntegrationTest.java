@@ -28,13 +28,14 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -151,9 +152,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void admitPolicyRevision() {
         // A workspace that stored no default has no copy on the work, so the checks of a work copy store one.
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4,
-                practice_default_feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?
+            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
             """, workspace.getId());
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
@@ -184,7 +185,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         supportOnWorkFeedback();
         assertThat(check().allowed()).isTrue();
 
-        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
 
         var refused = check();
         assertThat(refused.allowed()).isFalse();
@@ -204,7 +205,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldNotLetAnOverrideTurnOnACopyOnTheWorkThatTheWorkspaceTurnedOff() {
         supportOnWorkFeedback();
-        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?", supportedPracticeId);
 
@@ -214,7 +215,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldKeepThePracticePageOpenWhenTheCopyOnTheWorkIsOff() {
         supportOnWorkFeedback();
-        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
         var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         bind(page, resultWithStateFilter("state", "open"));
 
@@ -1156,7 +1157,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .orElseThrow();
         ActionTestSupport.due(jdbc, lane);
         var attempt = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
-        var targets = mock(FeedbackTargetResolver.class);
+        var targets = FeedbackTargetResolverMocks.unmoved();
         when(targets.resolve(any()))
                 .thenReturn(new FeedbackTarget(
                         supportedItem,
