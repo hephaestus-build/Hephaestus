@@ -33,6 +33,14 @@ on:
         description: "Whether the run selects the numbered shards (full-integration) and its server-tests filter matched outside a rename-only head, which selects the database tests (docs/contributor/ci-cd.mdx § Server suites on pull requests)"
         required: true
         type: string
+      trial_compiler:
+        required: false
+        type: string
+        default: ""
+      trial_sample:
+        required: false
+        type: string
+        default: ""
       verified_legs:
         description: "The JSON list of legs that the draft run of this merge commit passed, which skip here"
         required: false
@@ -52,7 +60,7 @@ env:
 jobs:
   server-api:
     name: Generated API
-    if: inputs.contracts_changed == 'true' && !contains(inputs.verified_legs, '"Build / Generated API"')
+    if: inputs.trial_compiler == '' && inputs.contracts_changed == 'true' && !contains(inputs.verified_legs, '"Build / Generated API"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -266,7 +274,7 @@ jobs:
           # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
           TESTCONTAINERS_RYUK_DISABLED: "true"
         # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
-        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4 -PtestJvmArgs=-XX:TieredStopAtLevel=1
+        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4 ${{ inputs.trial_compiler != 'default' && '-PtestJvmArgs=-XX:TieredStopAtLevel=1' || '' }}
 
       - name: Upload test results
         if: ${{ !cancelled() }}
@@ -287,7 +295,7 @@ jobs:
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: database-test-reports-${{ github.run_attempt }}
+          name: database-test-reports-${{ inputs.trial_compiler }}-${{ inputs.trial_sample }}-${{ github.run_attempt }}
           path: server/application/build/test-results/databaseTest
           retention-days: 14
           if-no-files-found: warn
@@ -299,7 +307,7 @@ jobs:
 
   postgres-drill:
     name: PostgreSQL drills
-    if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.drill_inputs_changed == 'true')
+    if: inputs.trial_compiler == '' && inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.drill_inputs_changed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
