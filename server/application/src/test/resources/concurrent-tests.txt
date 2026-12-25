@@ -65,7 +65,6 @@ de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionR
 de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackDisconnectEffectsIntegrationTest
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSamplerIntegrationTest
 de.tum.cit.aet.hephaestus.delivery.action.NativeActionRecipientIntegrationTest
-de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteQueueIntegrationTest
 de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeterIntegrationTest
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailSmtpIntegrationTest
 de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabLineNoteWriterIntegrationTest
