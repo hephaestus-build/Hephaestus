@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -160,7 +160,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         held = new ConversationTurns(
                 turnAccess,
                 beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(Removals.class),
                 beans.getBean(PersonDataCopyFence.class),
                 runs,
                 turns,

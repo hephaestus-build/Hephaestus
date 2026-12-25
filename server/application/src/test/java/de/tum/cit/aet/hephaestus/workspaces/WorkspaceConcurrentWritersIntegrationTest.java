@@ -4,8 +4,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -70,7 +70,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PersonDataWriteFence personFence;
+    private Removals removals;
 
     @Autowired
     private PersonDataService personData;
@@ -267,7 +267,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger writerBackend = new AtomicInteger();
         Future<?> writer = threads.submit(() -> transactions.executeWithoutResult(status -> {
-            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            assertThat(removals.holdForWrite(List.of(person))).isTrue();
             writerBackend.set(backend());
             writing.countDown();
             await(release);
@@ -338,7 +338,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger writerBackend = new AtomicInteger();
         Future<Throwable> writer = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
-            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            assertThat(removals.holdForWrite(List.of(person))).isTrue();
             writerBackend.set(backend());
             writing.countDown();
             await(release);
@@ -460,7 +460,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             writerBackend.set(backend());
             holding.countDown();
             await(release);
-            assertThat(personFence.holdForAccountRecordWrite(fixture.accountId()))
+            assertThat(removals.holdForAccount(fixture.accountId(), Removals.AccountWrite.RECORD))
                     .isTrue();
         })));
         try {

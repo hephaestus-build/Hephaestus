@@ -610,7 +610,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(removals.isRemoved(Objects.requireNonNull(other.getId()), subject, null))
                 .isFalse();
-        assertThat(removals.isAccountRemoved(kept)).isFalse();
+        assertThat(removals.removedAccounts(Set.of(kept))).isEmpty();
         assertThat(links.findByAccount_Id(kept))
                 .extracting(Identity::getProviderUserKey)
                 .containsExactly(subject);
@@ -803,7 +803,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackRepository.findById(feedback.getId())).isEmpty();
         assertThat(memberships.findById_AccountId(accountId)).isEmpty();
         assertThat(links.findByAccount_Id(accountId)).isEmpty();
-        assertThat(removals.isAccountRemoved(accountId)).isTrue();
+        assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
         assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "42", null))
                 .isTrue();
     }
@@ -2026,11 +2026,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
-        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, fixture.jobId())).isTrue();
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
+                .containsExactly(fixture.jobId());
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, fixture.jobId())).isFalse();
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
+                .isEmpty();
         assertThat(agentJobRepository.findById(fixture.jobId())).isEmpty();
     }
 

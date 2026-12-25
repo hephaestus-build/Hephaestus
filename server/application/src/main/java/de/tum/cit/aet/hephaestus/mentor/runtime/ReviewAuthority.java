@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewAuthority {
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
     private final ReviewSeals seals;
@@ -121,7 +121,7 @@ class ReviewAuthority {
     public boolean stillAllowed(ReviewScope scope, long workspace, UUID review) {
         return switch (scope) {
             case ReviewScope.Personal(long account) ->
-                fence.holdForAccountWrite(account)
+                removals.holdForAccount(account, Removals.AccountWrite.CONTENT)
                         && consenting(account)
                         && memberships.isActiveVisibleMember(workspace, account);
             case ReviewScope.WorkPlace ignored -> !noAiChosen(workspace, review);
@@ -137,7 +137,7 @@ class ReviewAuthority {
     }
 
     private Optional<Reason> personal(long account, SealedReviewRef review) {
-        if (!fence.holdForAccountWrite(account)) return Optional.of(Reason.OWNER_REFUSED);
+        if (!removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return Optional.of(Reason.OWNER_REFUSED);
         if (!consenting(account)) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);
         if (!memberships.holdActiveVisibleMember(review.workspaceId(), account))

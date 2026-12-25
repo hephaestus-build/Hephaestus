@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository;
@@ -63,7 +63,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final WorkspaceRepository workspaceRepository;
     private final RepositoryToMonitorRepository repositoryToMonitorRepository;
     private final ResourceReaderRepository resourceReaderRepository;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final WorkspaceSourceConnection sourceConnection;
     private final ApplicationEventPublisher eventPublisher;
@@ -80,7 +80,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             WorkspaceRepository workspaceRepository,
             RepositoryToMonitorRepository repositoryToMonitorRepository,
             ResourceReaderRepository resourceReaderRepository,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             WorkspaceScopeFilter workspaceScopeFilter,
             WorkspaceSourceConnection sourceConnection,
             ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository,
@@ -94,7 +94,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.workspaceRepository = workspaceRepository;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.resourceReaderRepository = resourceReaderRepository;
-        this.writeFence = writeFence;
+        this.removals = removals;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sourceConnection = sourceConnection;
         this.eventPublisher = eventPublisher;
@@ -283,13 +283,13 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private List<Long> admitted(long providerId, Set<Long> readerNativeIds) {
         List<Long> sorted = readerNativeIds.stream().sorted().toList();
         if (sorted.isEmpty()
-                || writeFence.holdForWrite(sorted.stream()
+                || removals.holdForWrite(sorted.stream()
                         .map(reader -> identity(providerId, reader))
                         .toList())) {
             return sorted;
         }
         return sorted.stream()
-                .filter(reader -> writeFence.holdForWrite(List.of(identity(providerId, reader))))
+                .filter(reader -> removals.holdForWrite(List.of(identity(providerId, reader))))
                 .toList();
     }
 

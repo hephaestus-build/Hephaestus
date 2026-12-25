@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
@@ -99,7 +99,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private InstanceLlmSettingsRepository settings;
@@ -724,7 +724,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     /** Admission on this context's beans, with the model call that {@code beans} hold, if any. */
     private PersonalModelAdmissionAdapter adapter(StaticListableBeanFactory beans) {
         return new PersonalModelAdmissionAdapter(
-                fence,
+                removals,
                 consents,
                 settingsService,
                 assignments,
@@ -738,7 +738,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         var beans = new StaticListableBeanFactory();
         if (leases != null) beans.addBean("leases", leases);
         return new PersonalDispatchGrant(
-                fence,
+                removals,
                 accounts,
                 beans.getBeanProvider(PersonalAttemptLeases.class),
                 settings,

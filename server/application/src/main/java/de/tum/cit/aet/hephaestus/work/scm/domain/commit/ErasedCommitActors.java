@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ErasedCommitActors {
     private final CommitRepository commits;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final CommitErasure erasure;
 
     /**
@@ -63,7 +63,7 @@ public class ErasedCommitActors {
         }
         Long providerId = commits.providerIdOfCommit(commitId);
         return providerId != null
-                && fence.holdForWrite(subjects.stream()
+                && removals.holdForWrite(subjects.stream()
                         .sorted()
                         .map(subject -> new PersonIdentity(providerId, subject.toString(), null))
                         .toList());

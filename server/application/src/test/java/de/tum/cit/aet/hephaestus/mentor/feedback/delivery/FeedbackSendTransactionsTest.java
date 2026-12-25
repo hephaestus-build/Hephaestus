@@ -12,7 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -70,7 +70,7 @@ class FeedbackSendTransactionsTest {
     final FeedbackCopyRepository copies = mock(FeedbackCopyRepository.class);
     final AgentActions actions = mock(AgentActions.class);
     final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
-    final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
+    final Removals removals = mock(Removals.class);
     final FeedbackSendQueue sendQueue = mock(FeedbackSendQueue.class);
     final Instant now = Instant.EPOCH;
     final UUID id = UUID.randomUUID(), copyId = UUID.randomUUID();
@@ -83,20 +83,20 @@ class FeedbackSendTransactionsTest {
             actions,
             visibility,
             Clock.fixed(now, ZoneOffset.UTC),
-            privacy,
+            removals,
             sendQueue,
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
             parents,
             mock(FeedbackMarkListener.class));
     final CopyCorrectionTransactions corrections =
-            new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
+            new CopyCorrectionTransactions(store, copies, actions, visibility, removals, parents);
 
     @BeforeEach
     void setup() {
         when(store.lock(1, id)).thenReturn(row);
         when(parents.developerOf(id, 1)).thenReturn(Optional.of(2L));
-        when(privacy.holdForAccountWrite(2)).thenReturn(true);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(actions.holds(owner)).thenReturn(true);
         when(store.hold(row)).thenReturn(true);
     }
@@ -349,7 +349,7 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldWithholdAsPersonSuppressedAndStartNoCopyWhenTheFenceCannotHoldTheRecipient() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
         verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
@@ -357,14 +357,14 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
     @Test
     void shouldAdmitACorrectionOnlyForTheCurrentLeaseHolder() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(true);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.ADMITTED);
         assertThat(corrections.admitCorrection(1, id, expired, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store, never()).withhold(any(), any());
@@ -382,8 +382,8 @@ class FeedbackSendTransactionsTest {
     void shouldCheckARestoreAfterItsWaits() {
         when(store.check(row)).thenReturn(allowed());
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.ADMITTED);
-        var order = inOrder(privacy, store);
-        order.verify(privacy).holdForAccountWrite(2);
+        var order = inOrder(removals, store);
+        order.verify(removals).holdForAccount(2, Removals.AccountWrite.CONTENT);
         order.verify(store).lock(1, id);
         order.verify(store).check(row);
         verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());

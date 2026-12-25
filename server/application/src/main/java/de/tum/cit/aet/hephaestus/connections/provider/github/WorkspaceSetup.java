@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 public interface WorkspaceSetup {
     /**
      * The workspace that has the organization, locked in the caller's transaction. One that an earlier uninstall closed
-     * reopens, because a new installation asks for it.
+     * reopens, because a new installation asks for it. One that an owner deletes stays as it is.
      */
     Optional<OrganizationWorkspace> lockForOrganization(long accountId);
 
@@ -43,7 +43,8 @@ public interface WorkspaceSetup {
     /** Adds the repositories to the installation's workspace. It adds none before the installation is bound. */
     void addRepositories(long installationId, List<RepositorySnapshot> repositories);
 
-    record OrganizationWorkspace(long id, boolean purged) {}
+    /** @param beingDeleted whether an owner deleted the workspace and the deletion has not ended */
+    record OrganizationWorkspace(long id, boolean purged, boolean beingDeleted) {}
 
     /**
      * Provider-agnostic snapshot of repository metadata from webhook payloads.

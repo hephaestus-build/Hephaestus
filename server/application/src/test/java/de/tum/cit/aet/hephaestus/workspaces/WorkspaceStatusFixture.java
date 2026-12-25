@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import java.time.Instant;
 
 /**
  * Puts a test workspace into a status through its transitions. Only a test marks a workspace purged without the purge:
@@ -12,6 +13,12 @@ public final class WorkspaceStatusFixture {
 
     public static Workspace markPurged(Workspace workspace) {
         workspace.markPurged();
+        return workspace;
+    }
+
+    /** An owner deletes the workspace, and the deletion has not ended. */
+    public static Workspace requestDeletion(Workspace workspace) {
+        workspace.requestDeletion(Instant.now());
         return workspace;
     }
 

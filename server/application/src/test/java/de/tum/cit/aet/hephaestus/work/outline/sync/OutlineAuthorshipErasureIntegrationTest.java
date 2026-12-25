@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -79,7 +79,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IntegrationOutlinePersonDataCatalog catalog;
@@ -210,7 +210,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         CompletableFuture<Void> erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
+            removals.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
             held.countDown();
             await(release);
             restrict(late);

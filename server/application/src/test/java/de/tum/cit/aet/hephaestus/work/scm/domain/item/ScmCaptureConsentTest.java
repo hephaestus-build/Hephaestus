@@ -217,7 +217,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(accounts.find(101))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
-        when(removals.isAccountRemoved(101)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(101L))).thenReturn(Set.of(101L));
         var consent = new ScmCaptureConsent(identities, accounts, removals, copies, providers(provider));
         assertThatThrownBy(() -> consent.require(List.of(person(provider, 11))))
                 .isInstanceOfSatisfying(

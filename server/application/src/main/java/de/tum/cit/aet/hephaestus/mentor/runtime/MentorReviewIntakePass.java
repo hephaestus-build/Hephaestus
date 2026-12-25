@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -57,7 +57,7 @@ public class MentorReviewIntakePass {
     private static final double PERSONAL_LIFETIME_SECONDS = (double) PERSONAL_LIFETIME.toSeconds();
 
     private final PersonDataCopyFence copies;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final OwnerScope owners;
     private final MentorReviewRepository rows;
     private final ReviewAuthority authority;
@@ -105,7 +105,7 @@ public class MentorReviewIntakePass {
     @Transactional
     public int admit(long account, int limit) {
         if (limit <= 0 || !copies.tryHoldForCapture()) return 0;
-        boolean admitted = fence.holdForAccountWrite(account);
+        boolean admitted = removals.holdForAccount(account, Removals.AccountWrite.CONTENT);
         owners.ofJob(account);
         // A refused account writes no owner row; recording its events needs only the events' own locks.
         if (admitted) {

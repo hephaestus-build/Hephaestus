@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -3168,7 +3167,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(ErasedAddresses.class),
                                 beans.getBeanProvider(PersonAddresses.class).stream()
                                         .toList()),
-                        beans.getBean(PersonDataWriteFence.class),
+                        beans.getBean(PersonRemovals.class),
                         beans.getBean(PersonDataCopyFence.class),
                         beans.getBean(AdministratorWorkspaceHold.class)),
                 beans.getBean(AccountDeletion.class),
@@ -3484,9 +3483,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredAccounts.class),
                                 beans.getBean(RestoredPersonalContextGrants.class),
                                 new RecoveryPeople(
-                                        resolver,
-                                        beans.getBean(IdentityRestrictionService.class),
-                                        beans.getBean(RestoredPeople.class))),
+                                        resolver, beans.getBean(Removals.class), beans.getBean(RestoredPeople.class))),
                         new RecoveryWorkspaceSteps(
                                 beans.getBean(RestoredWorkspacePurges.class),
                                 beans.getBean(RestoredSlackParticipants.class),

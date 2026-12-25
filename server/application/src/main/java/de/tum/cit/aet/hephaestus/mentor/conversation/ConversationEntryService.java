@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -47,7 +47,7 @@ public class ConversationEntryService {
     private final ConversationTurnRepository turns;
     private final ConversationRedaction redaction;
     private final ConversationContextPathBuilder paths;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final ApplicationEventPublisher events;
     private final TurnRuns runs;
     private final Clock clock;
@@ -165,7 +165,7 @@ public class ConversationEntryService {
         long accountId = conversations
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        ConversationService.holdWrite(writeFence, accountId);
+        ConversationService.holdWrite(removals, accountId);
         return accountId;
     }
 

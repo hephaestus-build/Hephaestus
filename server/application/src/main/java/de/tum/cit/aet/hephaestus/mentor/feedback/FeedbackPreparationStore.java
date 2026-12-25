@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -85,7 +85,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private final ProblemRepository problems;
     private final ReviewRepository reviews;
     private final Clock clock;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackPreparationService preparation;
     private final FeedbackLedgerRecorder ledger;
     private final FeedbackContentDigest digests;
@@ -453,7 +453,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .composition(composition)
                 .createdAt(preparedAt)
                 .build();
-        if (!privacy.holdForAccountWrite(draft.developerId()))
+        if (!removals.holdForAccount(draft.developerId(), Removals.AccountWrite.CONTENT))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");
         if (existing.isPresent()) {

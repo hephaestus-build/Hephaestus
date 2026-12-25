@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.MentoringPlanPersonDataCatalog;
@@ -85,7 +85,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     private PeopleRegistry registry;
 
     @Autowired
-    private PersonDataWriteFence writeFence;
+    private PersonRemovals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -422,7 +422,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var erased = identity("7002");
         long second = unclaimed("Bea Builder", "7002");
         assertThat(first).isLessThan(second);
-        var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> writeFence.holdForErasure(List.of(erased)));
+        var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> removals.holdForErasure(List.of(erased)));
 
         var naming = CompletableFuture.supplyAsync(() -> ok(audience(plan, PlanAudience.NAMED_PEOPLE, first, second)));
         erasing.commitAfter(naming, () -> {

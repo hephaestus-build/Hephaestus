@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
@@ -45,7 +45,7 @@ public class GitHubInstallations {
     private final GitHubInstallationRepository requests;
     private final WorkspaceProperties workspaceProperties;
     private final GitProviderRegistry providers;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final PersonDataCopyFence copies;
     private final WorkspaceClosing closing;
     private final StoredConnectionQuery connections;
@@ -58,7 +58,7 @@ public class GitHubInstallations {
             GitHubInstallationRepository requests,
             WorkspaceProperties workspaceProperties,
             GitProviderRegistry providers,
-            PersonDataWriteFence fence,
+            Removals removals,
             PersonDataCopyFence copies,
             WorkspaceClosing closing,
             StoredConnectionQuery connections,
@@ -69,7 +69,7 @@ public class GitHubInstallations {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
-        this.fence = fence;
+        this.removals = removals;
         this.copies = copies;
         this.closing = closing;
         this.connections = connections;
@@ -155,7 +155,8 @@ public class GitHubInstallations {
     /**
      * Whether an admin disconnected GitHub in the account's latest workspace. A new installation of the
      * account then waits for a person. The account matches by its immutable ID and kind, never by its login. A workspace
-     * that GitHub's uninstall closed does not count: no person of it decided to end the connection.
+     * that GitHub's uninstall closed does not count: no person of it decided to end the connection. One that an owner
+     * deletes does not count either: its deletion ends the connection, and nobody can connect it again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, AccountType kind) {
@@ -167,7 +168,9 @@ public class GitHubInstallations {
         return requests.findBoundByAccount(accountId, kind, Limit.of(1)).stream()
                 .anyMatch(latest -> {
                     long workspaceId = Objects.requireNonNull(latest.getWorkspaceId());
-                    return !closing.isClosed(workspaceId) && waits(workspaceId, latest.getInstallationId());
+                    return !closing.isClosed(workspaceId)
+                            && !closing.isBeingDeleted(workspaceId)
+                            && waits(workspaceId, latest.getInstallationId());
                 });
     }
 
@@ -288,7 +291,7 @@ public class GitHubInstallations {
         if (accountId == null) {
             return false;
         }
-        return fence.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
+        return removals.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
     }
 
     private long gitHubProviderId() {

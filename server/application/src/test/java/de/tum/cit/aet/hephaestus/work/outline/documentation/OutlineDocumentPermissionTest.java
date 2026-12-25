@@ -148,9 +148,9 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(accounts.find(51L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        when(removals.isAccountRemoved(51L)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of(51L));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(removals.isAccountRemoved(51L)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of());
         when(removals.isRemoved(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(removals.isRemoved(PROVIDER_ID, "collaborator", TEAM)).thenReturn(false);
@@ -195,9 +195,9 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         readableHeader(connection(SERVER_URL));
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
                 .thenReturn(Optional.of(51L));
-        when(removals.isAccountRemoved(51L)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of(51L));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
-        when(removals.isAccountRemoved(51L)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of());
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         when(accounts.find(51L))
                 .thenReturn(Optional.of(
