@@ -266,7 +266,7 @@ jobs:
           # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
           TESTCONTAINERS_RYUK_DISABLED: "true"
         # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
-        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4
+        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4 -PtestJvmArgs=-XX:TieredStopAtLevel=1
 
       - name: Upload test results
         if: ${{ !cancelled() }}

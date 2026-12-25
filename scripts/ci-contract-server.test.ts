@@ -984,12 +984,20 @@ void describe("ci-contract: server", () => {
 				/gradlew[^\n]* :(?:application|generated-clients):(?:compileJava|compileTestJava|bootJar|classes|testClasses)(?:\s|$)/u,
 			);
 		}
-		assert.match(
-			job(build, "server-database"),
-			/:application:databaseTest -PpackagedServer=true --max-workers=4$/mu,
-		);
-		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
 		const database = parseDocument(build);
+		const contracts = namedStep(
+			database,
+			["jobs", "server-database"],
+			"Run database contract tests",
+		);
+		// No class filter, no rebuild, and the compiler limit belongs to the test workers.
+		assert.equal(
+			contracts.get("run"),
+			"./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4 -PtestJvmArgs=-XX:TieredStopAtLevel=1",
+		);
+		assert.equal(contracts.has("if"), false);
+		assert.equal(contracts.has("continue-on-error"), false);
+		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
 		const databaseSteps = database.getIn(["jobs", "server-database", "steps"]);
 		assert.ok(isSeq(databaseSteps));
 		const resolved = databaseSteps.items.find(
@@ -998,10 +1006,7 @@ void describe("ci-contract: server", () => {
 		);
 		assert.ok(isMap(resolved));
 		assert.equal(
-			namedStep(database, ["jobs", "server-database"], "Run database contract tests").getIn([
-				"env",
-				"HEPHAESTUS_TEST_POSTGRES_IMAGE",
-			]),
+			contracts.getIn(["env", "HEPHAESTUS_TEST_POSTGRES_IMAGE"]),
 			resolved.getIn(["with", "tag"]),
 		);
 		assert.match(job(build, "server-api"), /HEPHAESTUS_APPLICATION_JAR/u);
