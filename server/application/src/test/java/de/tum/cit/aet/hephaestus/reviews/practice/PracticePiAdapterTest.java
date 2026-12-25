@@ -35,8 +35,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
                 new PiRuntimeFactory(mapper),
                 new PiResultParser(mapper, new SimpleMeterRegistry()),
                 new ReviewSandboxDefaults(IMAGE, 1),
-                new PracticeReviewProperties(
-                        false, 15, 5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
+                new PracticeReviewProperties(15, 5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
     }
 
     @Test

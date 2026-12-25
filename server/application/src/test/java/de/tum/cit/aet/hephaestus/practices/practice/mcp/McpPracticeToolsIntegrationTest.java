@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFix
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -109,6 +110,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = workspaceRepository.save(workspace);
         PracticeSettingsFixtures.row(jdbc, workspace.getId());
+        FeedbackSettingsFixtures.row(jdbc, workspace.getId());
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
