@@ -21,10 +21,11 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
             "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)",
             "GitHubProductFeedbackApi.java", "answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY)",
             "GitLabNotesApi.java", "answer.getStatusCode().is2xxSuccessful()");
-    private static final Pattern RAW_REPLY = Pattern.compile("\\b(?:getStatusCode|statusCode|rawStatusCode)\\s*\\("
-            + "|\\bWebClientResponseException\\.[A-Z]\\w*"
-            + "|(?i)\\b(?:getFirst|get|header|containsHeader|containsKey)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"
-            + "|(?:HttpHeaders\\.)?RETRY_AFTER|\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\")");
+    private static final Pattern RAW_REPLY =
+            Pattern.compile("\\b(?:getStatusCode|getStatusText|statusCode|rawStatusCode)\\b"
+                    + "|\\b(?:WebClientResponse|HttpClientError|HttpServerError)Exception\\.(?:[A-Z]\\w*|\\*)"
+                    + "|\\b(?:HEADER_)?RETRY_AFTER\\b|\\bHEADER_RATE_(?:LIMIT|RESET|REMAINING)\\b"
+                    + "|(?i)\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\"");
 
     @Test
     void callersUseProviderReply() throws IOException {
@@ -36,7 +37,7 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
                         files.filter(path -> path.toString().endsWith(".java")).toList()) {
                     String source = Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "");
                     String meant = MEANT.get(file.getFileName().toString());
-                    if (meant != null) source = source.replace(meant, "");
+                    if (meant != null) source = source.replaceFirst(Pattern.quote(meant), "");
                     var reads = RAW_REPLY.matcher(source);
                     while (reads.find()) violations.add(file.getFileName() + " reads " + reads.group());
                 }

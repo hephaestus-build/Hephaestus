@@ -118,7 +118,7 @@ public class GitHubHistoricalBackfillService {
     private static final String PRS_HISTORICAL_QUERY = "GetRepositoryPullRequestsHistorical";
 
     /**
-     * How long a repository is left alone after an outage, a timeout or a limit, so that GitHub can recover.
+     * How long a repository is left alone after a failed batch or another transient failure, so that GitHub can recover.
      */
     private static final Duration COOLDOWN_AFTER_TRANSIENT_FAILURE = Duration.ofMinutes(5);
 
@@ -1569,7 +1569,7 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Marks a repository for cooldown after a transient failure.
+     * Marks a repository for cooldown after a failed batch or another transient failure.
      * Uses escalating cooldowns based on consecutive failure count.
      *
      * @param syncTargetId the sync target ID
