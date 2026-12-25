@@ -135,7 +135,7 @@ import {
 	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
-import type { ReviewPassesTrace } from "./pi-review-passes.ts";
+import { isTeamWork, type ReviewPassesTrace } from "./pi-review-passes.ts";
 import {
 	type Work,
 	callBudgetText,
@@ -1110,6 +1110,10 @@ async function runReview(): Promise<void> {
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
+	/** The transcript of each closed session of a team review, by its path, until the run ends. */
+	const heldTranscripts = new Map<string, Buffer>();
+	/** Why a closed session's transcript is still on the disk, by its practice. */
+	const exposedTranscripts = new Map<string, Error>();
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
 	/** The answers to each practice's questions; a trial keeps them beside its result. */
 	const questionAnswers = new Map<string, StoredAnswer[]>();
@@ -1238,17 +1242,36 @@ async function runReview(): Promise<void> {
 			};
 		});
 	}
-	function persistRunnerDebug() {
-		const turns = runnerDebug.turns.toSorted((a, b) =>
-			a.practiceSlug !== undefined && b.practiceSlug !== undefined
-				? compareSlugs(a.practiceSlug, b.practiceSlug)
-				: 0,
-		);
+	function reviewedInPasses(slug: string | null | undefined): boolean {
+		const inputs = slug == null ? undefined : assignedInputs.get(slug);
+		return inputs !== undefined && isTeamWork(inputs.kind);
+	}
+	/**
+	 * Until the practice or the run ends, the file leaves out what a team review's refusals and corrections say: they
+	 * quote the result of a pass or tell its outcome, and a later pass has a shell in the same workspace.
+	 */
+	function persistRunnerDebug(runEnded = false) {
+		const withheld = (slug: string | undefined) =>
+			!runEnded && slug !== undefined && !executions.has(slug) && reviewedInPasses(slug);
+		const turns = runnerDebug.turns
+			.toSorted((a, b) =>
+				a.practiceSlug !== undefined && b.practiceSlug !== undefined
+					? compareSlugs(a.practiceSlug, b.practiceSlug)
+					: 0,
+			)
+			.map((turn) =>
+				withheld(turn.practiceSlug) ? { ...turn, refusalReasons: [], toolErrorReasons: [] } : turn,
+			);
+		const corrections =
+			runnerDebug.corrections &&
+			Object.fromEntries(
+				Object.entries(runnerDebug.corrections).filter(([slug]) => !withheld(slug)),
+			);
 		// Rewritten while sessions run, and a stopped sandbox uploads what is there: a whole file or the last one.
 		const temporaryPath = `${RUNNER_DEBUG_PATH}.tmp`;
 		writeFileSync(
 			temporaryPath,
-			JSON.stringify({ ...runnerDebug, turns, open: openSessions() }, null, 2),
+			JSON.stringify({ ...runnerDebug, turns, corrections, open: openSessions() }, null, 2),
 		);
 		renameSync(temporaryPath, RUNNER_DEBUG_PATH);
 	}
@@ -1299,25 +1322,67 @@ async function runReview(): Promise<void> {
 	// out/ is the sandbox's own claim, so the runner writes every file in it last, from memory, and
 	// removes whatever else a session left there.
 	function finalizeOutput(): void {
-		const written = new Set<string>();
-		const persist = (path: string, write: () => unknown) => {
-			if (write() !== false) {
-				written.add(path);
+		try {
+			const written = new Set<string>();
+			const persist = (path: string, write: () => unknown) => {
+				if (write() !== false) {
+					written.add(path);
+				}
+			};
+			persist(REVIEW_STATE_PATH, persistReviewState);
+			persist(RESULT_PATH, maybeWriteResultFile);
+			persist(USAGE_PATH, persistUsage);
+			persist(RUNNER_DEBUG_PATH, () => persistRunnerDebug(true));
+			if (practiceCoverageLedger !== null) {
+				persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
 			}
-		};
-		persist(REVIEW_STATE_PATH, persistReviewState);
-		persist(RESULT_PATH, maybeWriteResultFile);
-		persist(USAGE_PATH, persistUsage);
-		persist(RUNNER_DEBUG_PATH, persistRunnerDebug);
-		if (practiceCoverageLedger !== null) {
-			persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
+			persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
+			for (const entry of readdirSync(OUTPUT)) {
+				const path = `${OUTPUT}/${entry}`;
+				if (!written.has(path)) {
+					rmSync(path, { recursive: true, force: true });
+				}
+			}
+		} finally {
+			// A run whose output fails needs its traces most.
+			returnTranscripts();
 		}
-		persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
-		for (const entry of readdirSync(OUTPUT)) {
-			const path = `${OUTPUT}/${entry}`;
-			if (!written.has(path)) {
-				rmSync(path, { recursive: true, force: true });
+	}
+
+	/** The run's traces are taken from these files. The run's own end does not depend on them. */
+	function returnTranscripts(): void {
+		for (const [file, transcript] of heldTranscripts) {
+			try {
+				mkdirSync(nodePath.dirname(file), { recursive: true });
+				// A session's shell can leave a link at this path, which the write must not follow.
+				writeFileSync(file, transcript, { flag: "wx" });
+			} catch (error) {
+				diagnose("output.failed", { error: errorKind(error) });
 			}
+		}
+		heldTranscripts.clear();
+	}
+
+	/**
+	 * Takes a closed session's transcript off the disk when its practice is reviewed in passes: a later pass has a shell
+	 * in the same workspace, and must not find what an earlier one decided. `finalizeOutput` writes it back. If it cannot
+	 * be taken, no later pass starts.
+	 */
+	function holdTranscript(session: AgentSession): void {
+		const slug = sessionState().activePractice;
+		const file = session.sessionManager.getSessionFile();
+		if (slug === null || !reviewedInPasses(slug) || file === undefined) {
+			return;
+		}
+		try {
+			// The SDK creates the file with the first message, so a session that never got one has none.
+			if (existsSync(file)) {
+				const transcript = readFileSync(file);
+				rmSync(file);
+				heldTranscripts.set(file, transcript);
+			}
+		} catch (error) {
+			exposedTranscripts.set(slug, error instanceof Error ? error : new Error(String(error)));
 		}
 	}
 
@@ -3668,6 +3733,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			opened.session.abortCompaction();
 			try {
 				await stopBeforeSwitching(opened.session);
+				holdTranscript(opened.session);
 			} finally {
 				opened.unsubscribe();
 				if (sessionState().activeSession === opened.session) {
@@ -3785,6 +3851,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				openSession,
 				closeSession,
 				settleSession,
+				exposedTranscripts,
 				stopFailure: { error: null },
 			},
 		};

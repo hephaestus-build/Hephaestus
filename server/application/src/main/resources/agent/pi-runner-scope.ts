@@ -211,6 +211,8 @@ export interface ScopeSessions {
 	openSession: (tools: string[], customTools: CustomTools | undefined) => Promise<OpenedSession>;
 	closeSession: (opened: OpenedSession) => Promise<void>;
 	settleSession: (session: AgentSession, label: string, maxMs: number) => Promise<boolean>;
+	/** Why a later pass of a practice could read an earlier one's transcript, by the practice. */
+	exposedTranscripts: ReadonlyMap<string, Error>;
 	/**
 	 * The first native session that did not stop. Every scope shares it, and a scope that finds it
 	 * set throws it.
@@ -379,7 +381,14 @@ export async function runScope(
 		countRefusal,
 		forgetRefusals,
 	} = context.turns;
-	const { sessionState, openSession, closeSession, settleSession, stopFailure } = context.sessions;
+	const {
+		sessionState,
+		openSession,
+		closeSession,
+		settleSession,
+		exposedTranscripts,
+		stopFailure,
+	} = context.sessions;
 	const safetyMs = measureEnd - Date.now();
 	if (safetyMs <= RETURN_MS) {
 		diagnose("turn.near_ceiling", { ...placeOf(label), skipped: true });
@@ -1009,6 +1018,12 @@ export async function runScope(
 			return pass.candidate;
 		};
 		for (let number = 1; number <= TEAM_PASSES; number += 1) {
+			const exposed = exposedTranscripts.get(slug);
+			if (exposed !== undefined) {
+				passes.push({ noResult: "error" });
+				finish(null, failedEnd(number));
+				throw exposed;
+			}
 			if (number > 1) {
 				startNextPass(slug);
 			}

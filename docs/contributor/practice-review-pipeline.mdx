@@ -1344,10 +1344,19 @@ The [data model](./practice-feedback-schema.mdx) owns current-result identity an
 
 ### Passes over a team's work
 
-The runner reviews each practice of a team's work in two passes, one after the other.
-Every other kind of work gets one review for each practice.
+On a team's work, the `ctx.review` of a practice's program runs two passes, one after the other.
+On every other kind of work, it runs one review.
+A program that decides without `ctx.review` runs no pass.
+
 A **pass** is one complete review of the practice, with new sessions, its own budget and its own count of refusals.
 The runner gives no pass the text or the result of an earlier one.
+
+A later pass has a shell in the same workspace.
+When a session of a team review closes, the runner thus takes its transcript off the disk and keeps it in memory.
+It writes the transcript back when the run ends, also when the run fails.
+If the runner is killed first, the transcripts of the closed sessions are lost, and only that of the open session remains.
+If the runner cannot take a transcript away, no later pass starts, and the practice ends without a result, with an error.
+Until the practice ends, `runner-debug.json` leaves out the refusal texts, tool errors and correction codes of its passes.
 
 - If the two outcomes are the same, the first pass is the result.
 - If they differ, a third pass runs. The result is the first pass whose outcome another pass shares.

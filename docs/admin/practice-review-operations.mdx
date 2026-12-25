@@ -58,9 +58,11 @@ Each one explains a review that starts late, is refused, or stops early.
 | Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
 
 Every practice keeps the same model call limit.
-Hephaestus reviews each practice of a team's work twice, and a third time if the two outcomes differ.
+When a practice of a team's work needs a review by the model, Hephaestus reviews it twice.
+If the two outcomes differ, it reviews the practice a third time.
 Each of these passes has its own budget.
 So the review of a team's work can cost up to three times as much as one pass.
+
 If the runner estimates that a full diff needs more calls, the session selects the files or hunks that the practice concerns.
 The [coverage rules](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) give the calculation.
 

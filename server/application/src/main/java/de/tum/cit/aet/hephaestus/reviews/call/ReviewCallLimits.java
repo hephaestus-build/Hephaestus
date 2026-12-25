@@ -116,10 +116,10 @@ class ReviewCallLimits implements AttemptCallLimits {
     }
 
     /**
-     * An ordinary review's own calls take at most {@link #WORK_MARGIN} times the work that its loop may spend: the model
-     * calls, output tokens and input tokens of each pass over each assigned practice. The loop holds itself to its budget; this bound
-     * holds a caller that does not, so an attempt's cost never rests on its runner alone. Each call already in flight
-     * may pass it once.
+     * An ordinary review's own calls take at most {@link #WORK_MARGIN} times the work that its loop may spend: the
+     * model calls, output tokens and input tokens of each pass over each assigned practice. The loop holds itself to
+     * its budget; this bound holds a caller that does not, so an attempt's cost never rests on its runner alone. Each
+     * call already in flight may pass it once.
      */
     private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt, int passes) {
         // This attempt no longer holds the job: the lease refuses its call.

@@ -6,6 +6,7 @@ import {
 	appendFileSync,
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	symlinkSync,
 	writeFileSync,
@@ -211,6 +212,13 @@ const sessionScriptSchema = z.strictObject({
 	scanReads: z.string().optional(),
 	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
 	answers: z.array(z.unknown()).optional(),
+	/**
+	 * On the real SDK: the tool that each model call calls, in turn, over all sessions of the practice. A "hang" call gets
+	 * no answer, and the clock runs to the end of the run.
+	 */
+	calls: z
+		.array(z.union([z.literal("hang"), z.strictObject({ tool: z.string(), args: z.unknown() })]))
+		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
 	/** How many checks the server answers but the runner never receives. */
@@ -221,6 +229,8 @@ const sessionScriptSchema = z.strictObject({
 			z.strictObject({
 				does: z.string().optional(),
 				submits: z.array(z.unknown()).min(1).optional(),
+				/** Whether the provider fails the call that follows the last submission. */
+				failsAfter: z.boolean().optional(),
 				reads: z.string().optional(),
 			}),
 		)
@@ -608,14 +618,19 @@ function modelAnswer(request: unknown, answers: unknown[]): string {
 		return answerStream({ content: "Done." }, "stop");
 	}
 	const next = answers.shift();
-	const [name, args] =
-		next === undefined ? ["submit_result", SESSION_CANDIDATE] : ["answer_question", next];
+	return next === undefined
+		? toolCallStream("call-1", "submit_result", SESSION_CANDIDATE)
+		: toolCallStream("call-1", "answer_question", next);
+}
+
+/** A model's answer that calls one tool. */
+function toolCallStream(id: string, name: string, args: unknown): string {
 	return answerStream(
 		{
 			tool_calls: [
 				{
 					index: 0,
-					id: "call-1",
+					id,
 					type: "function",
 					function: { name, arguments: JSON.stringify(args) },
 				},
@@ -646,6 +661,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const answersOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
 	);
+	const callsOf = new Map(
+		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
+	);
+	const hangs = Object.values(scripts).some((script) => script.calls?.includes("hang") === true);
+	const clock = hangs ? startTestClock() : undefined;
+	const clockStart = Date.now();
+	let called = 0;
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
@@ -693,7 +715,24 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}
-		const answer = modelAnswer(request, answersOf.get(asked.slug) ?? []);
+		const sessions = nodePath.join(cwd, ".sessions");
+		capture("tool-replies", {
+			slug: asked.slug,
+			text: textOf(request, "tool"),
+			transcripts: existsSync(sessions) ? readdirSync(sessions) : [],
+		});
+		const call = callsOf.get(asked.slug)?.shift();
+		if (call === "hang") {
+			setImmediate(() => {
+				void clock?.runTo(clockStart + 65_000);
+			});
+			return Promise.withResolvers<Response>().promise;
+		}
+		called += 1;
+		const answer =
+			call === undefined
+				? modelAnswer(request, answersOf.get(asked.slug) ?? [])
+				: toolCallStream(`call-${called}`, call.tool, call.args);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	});
@@ -956,6 +995,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			does: own?.does ?? behaviourOf(slug),
 			reads: own?.reads ?? readPathOf(slug),
 			submits: own?.submits,
+			failsAfter: own?.failsAfter,
 		};
 	};
 	let clockRuns = false;
@@ -1404,7 +1444,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 							await response.result();
 							return;
 						}
-						if (behaviour === "unreachable") {
+						const failCall = () => {
 							emit({
 								type: "message_end",
 								message: {
@@ -1414,6 +1454,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 									errorMessage: "Provider unavailable",
 								},
 							});
+						};
+						if (behaviour === "unreachable") {
+							failCall();
 							return;
 						}
 						// One answered call, then the process fails outside every runner catch.
@@ -1494,6 +1537,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 						emit({ type: "turn_end" });
 						if (submits) {
 							await submitSessionResult(slug);
+						}
+						if (pass.failsAfter === true) {
+							failCall();
 						}
 					},
 				},

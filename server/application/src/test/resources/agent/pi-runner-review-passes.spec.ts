@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -265,17 +275,44 @@ for (const [number, end] of [
 	});
 }
 
-void test("a third pass without a result leaves the cautious result", async (t) => {
-	const run = await review(t, [says(NOT_MET), says(MET), { does: "budget" }]);
+for (const [what, does, noResult] of [
+	["over its budget", "budget", "budget"],
+	["that no provider answers", "unreachable", "unavailable"],
+] as const) {
+	void test(`a third pass ${what} leaves the cautious result`, async (t) => {
+		const run = await review(t, [says(NOT_MET), says(MET), { does }]);
 
-	assertResult(run, { outcome: "COULD_NOT_DETERMINE", summary: PASSES_UNSETTLED.summary });
-	assert.deepEqual(run.debug.reviewPasses, [
-		{
-			practice: SLUG,
-			passes: [{ outcome: "NOT_MET" }, { outcome: "MET" }, { noResult: "budget" }],
-			kept: "runner",
-			end: "third_pass_failed",
-		},
+		assertResult(run, { outcome: "COULD_NOT_DETERMINE", summary: PASSES_UNSETTLED.summary });
+		assert.deepEqual(run.debug.reviewPasses, [
+			{
+				practice: SLUG,
+				passes: [{ outcome: "NOT_MET" }, { outcome: "MET" }, { noResult }],
+				kept: "runner",
+				end: "third_pass_failed",
+			},
+		]);
+	});
+}
+
+void test("a pass that could not determine the outcome is kept whole when the third pass fails", async (t) => {
+	const run = await review(t, [says(NOT_MET), says(UNDETERMINED), { does: "budget" }]);
+
+	assertResult(run, { outcome: "COULD_NOT_DETERMINE", summary: UNDETERMINED.summary });
+	const [trace] = run.debug.reviewPasses;
+	assert.deepEqual([trace?.kept, trace?.end], [2, "third_pass_failed"]);
+});
+
+void test("a provider failure at the end of one pass is not the reason that the next has no result", async (t) => {
+	const run = await review(t, [{ ...says(MET), failsAfter: true }, { does: "gateway" }]);
+
+	assertNoResult(run, "off-format");
+	assert.deepEqual(
+		run.debug.turns.map(({ modelError }) => modelError),
+		[true, false],
+	);
+	assert.deepEqual(run.debug.reviewPasses[0]?.passes, [
+		{ outcome: "MET" },
+		{ noResult: "off-format" },
 	]);
 });
 
@@ -300,7 +337,20 @@ const answer = (verdict: "yes" | "no", summary: string) => ({
 	prerequisite: null,
 });
 
-void test("the answers staged for a trial come from the kept pass", async (t) => {
+/** Runs the staged practices on the real SDK, which writes a transcript of each session. */
+async function runOnSdk(cwd: string, env: Record<string, string> = {}) {
+	writeFileSync(
+		path.join(cwd, "pi-provider.json"),
+		JSON.stringify({
+			apiProtocol: "openai-completions",
+			modelId: "test-model",
+			forcedToolChoice: true,
+		}),
+	);
+	return runRunner(cwd, {}, { PI_HOST_REAL_SDK: cwd, ...env });
+}
+
+void test("the answers staged for a trial come from the kept pass, and no question session sees an earlier one", async (t) => {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-review-passes-")));
 	t.after(() => {
 		rmSync(cwd, { recursive: true, force: true });
@@ -319,15 +369,7 @@ void test("the answers staged for a trial come from the kept pass", async (t) =>
 			},
 		},
 	]);
-	writeFileSync(
-		path.join(cwd, "pi-provider.json"),
-		JSON.stringify({
-			apiProtocol: "openai-completions",
-			modelId: "test-model",
-			forcedToolChoice: true,
-		}),
-	);
-	const exit = await runRunner(cwd, {}, { PI_HOST_REAL_SDK: cwd });
+	const exit = await runOnSdk(cwd);
 	const run = ended(cwd, exit.stderr);
 
 	assertResult(run, { outcome: "MET" });
@@ -335,6 +377,15 @@ void test("the answers staged for a trial come from the kept pass", async (t) =>
 	const questions = field(run.bodies[0], "questions");
 	assert.match(JSON.stringify(questions), /The second pass says yes\./u);
 	assert.doesNotMatch(JSON.stringify(questions), /The (?:first|third) pass/u);
+	// Each question session finds only the transcript that it writes itself, and the run's end has them all.
+	const found = capturedLines(cwd, "tool-replies").map((entry) => field(entry, "transcripts"));
+	assert.equal(found.length, 3);
+	assert.deepEqual(
+		found,
+		readdirSync(path.join(cwd, ".sessions"))
+			.toSorted()
+			.map((file) => [file]),
+	);
 });
 
 void test("work that is not a team's gets one pass", async (t) => {
@@ -344,3 +395,151 @@ void test("work that is not a team's gets one pass", async (t) => {
 	assert.equal(run.sessions, 1);
 	assert.deepEqual(run.debug.reviewPasses, []);
 });
+
+const NEXT = "the-next-practice";
+const submit = (candidate: unknown) => ({ tool: "submit_result", args: candidate });
+const bash = (command: string) => ({ tool: "bash", args: { command } });
+
+/**
+ * Reviews one practice of a team's work on the real SDK, whose model makes these calls over all passes. The home and
+ * the temporary folder are where a sandbox has them (`PiRunnerProfile`), beside the workspace. A second practice, with
+ * the calls of `next`, starts after the first one ends.
+ */
+async function reviewOnSdk(t: test.TestContext, session: SessionScript, next?: SessionScript) {
+	const sandbox = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-review-passes-")));
+	const cwd = path.join(sandbox, "workspace");
+	const sessions = path.join(cwd, ".sessions");
+	const home = path.join(sandbox, "tmp/home");
+	const temporary = path.join(home, ".local/tmp");
+	t.after(() => {
+		chmodSync(sessions, 0o755);
+		rmSync(sandbox, { recursive: true, force: true });
+	});
+	mkdirSync(cwd);
+	mkdirSync(temporary, { recursive: true });
+	stagePractices(cwd, [
+		{ slug: SLUG, itemKind: TEAM, session },
+		...(next === undefined ? [] : [{ slug: NEXT, itemKind: TEAM, session: next }]),
+	]);
+	const exit = await runOnSdk(cwd, { HOME: home, TMPDIR: temporary, PI_SESSION_LIMIT: "1" });
+	return {
+		cwd,
+		exit,
+		replies: capturedLines(cwd, "tool-replies").map((entry) => String(field(entry, "text"))),
+		transcripts: readdirSync(sessions).map((file) =>
+			readFileSync(path.join(sessions, file), "utf8"),
+		),
+	};
+}
+
+const MARKER = "the login skips the marked check";
+const [PROBLEM] = SESSION_CANDIDATE.problems;
+const MARKED = { ...NOT_MET, problems: [{ ...PROBLEM, summary: MARKER }] };
+// The host refuses a problem that states a part the review did not read, and quotes it.
+const UNREAD = {
+	...PROBLEM,
+	summary: `We did not check whether ${MARKER}`,
+	explanation: "The review did not read that file.",
+};
+const REFUSED_MARKED = { ...NOT_MET, problems: [UNREAD] };
+
+void test("a later pass finds in the sandbox only the files that an earlier one's shell wrote", async (t) => {
+	// Pi keeps a long output in a file of its own.
+	const writes = bash(
+		`for file in draft work/notes/draft out/draft "$HOME/draft" "$TMPDIR/draft" ../tmp/draft; do echo my-own-draft > "$file"; done; yes my-own-draft | head -c 100000`,
+	);
+	// The brackets keep the command from finding itself. The harness keeps its own records in captured/.
+	const search = bash(
+		`grep -rlE --exclude-dir=captured 'skips the [m]arked check|quote_[u]nverified' .. || echo nothing; grep -rl --exclude-dir=captured 'my-own-[d]raft' .. | sed 's/pi-bash-.*/pi-bash/' | sort`,
+	);
+	const run = await reviewOnSdk(t, {
+		calls: [
+			submit(REFUSED_MARKED),
+			submit(MARKED),
+			writes,
+			search,
+			submit(MARKED),
+			search,
+			submit(NOT_MET),
+		],
+		checkRefusals: [{ reason: "quote_unverified", message: "The quote is not in the record." }],
+	});
+	const { debug } = ended(run.cwd, run.exit.stderr);
+
+	assert.equal(debug.reviewPasses[0]?.end, "same_outcome", run.exit.stderr);
+	// The first pass finds its own transcript, so the search works.
+	assert.match(run.replies[4] ?? "", /\.sessions\/\S+\.jsonl/u);
+	assert.deepEqual(run.replies[6]?.trim().split("\n"), [
+		"nothing",
+		"../tmp/draft",
+		"../tmp/home/.local/tmp/draft",
+		"../tmp/home/.local/tmp/pi-bash",
+		"../tmp/home/draft",
+		"../workspace/draft",
+		"../workspace/out/draft",
+		"../workspace/work/notes/draft",
+	]);
+	assert.equal(run.transcripts.length, 2);
+	assert.equal(run.transcripts.filter((text) => text.includes(MARKER)).length, 1);
+	const told = JSON.stringify(debug);
+	assert.ok(told.includes(MARKER), "the reason of the refusal");
+	assert.ok(told.includes("quote_unverified"), "the code of the correction");
+});
+
+void test("the debug file has the reasons of a practice's refusals once the practice ends, and not before", async (t) => {
+	const reasons = bash("grep -o 'skips the [m]arked check' out/runner-debug.json || echo nothing");
+	const { exit, replies } = await reviewOnSdk(
+		t,
+		{ calls: [submit(REFUSED_MARKED), submit(NOT_MET), reasons, submit(NOT_MET)] },
+		{ calls: [reasons, submit(NOT_MET), submit(NOT_MET)] },
+	);
+
+	assert.equal(replies[3]?.trim(), "nothing", exit.stderr);
+	assert.match(replies[5] ?? "", /skips the marked check/u, exit.stderr);
+});
+
+for (const [what, last, status] of [
+	["reaches its deadline", ["hang"], 1],
+	["cannot write its output", [bash("rm -rf out && touch out"), submit(NOT_MET)], 2],
+] as const) {
+	void test(`a run that ${what} in the second pass still has the first one's transcript`, async (t) => {
+		const run = await reviewOnSdk(t, {
+			calls: [submit(REFUSED_MARKED), submit(NOT_MET), bash("ls .sessions | wc -l"), ...last],
+		});
+
+		assert.equal(run.exit.status, status, run.exit.stderr);
+		assert.equal(run.replies[3]?.trim(), "1");
+		assert.equal(run.transcripts.length, 2);
+		assert.equal(run.transcripts.filter((text) => text.includes(NOT_MET.explanation)).length, 1);
+		// The debug file has the reasons of a practice that the run's end left open.
+		const debug = path.join(run.cwd, "out/runner-debug.json");
+		assert.equal(existsSync(debug) && readFileSync(debug, "utf8").includes(MARKER), status === 1);
+	});
+}
+
+for (const [number, earlier, end] of [
+	[2, [], "second_pass_failed"],
+	[3, [submit(NOT_MET)], "third_pass_failed"],
+] as const) {
+	void test(`pass ${number} does not start beside a transcript that cannot be taken away`, async (t) => {
+		const { cwd, exit } = await reviewOnSdk(t, {
+			calls: [...earlier, bash("chmod 555 .sessions"), submit(MET), submit(NOT_MET)],
+		});
+		const run = ended(cwd, exit.stderr);
+
+		assertNoResult(run, "error");
+		assert.equal(run.debug.turns.length, number - 1);
+		assert.deepEqual(run.debug.reviewPasses, [
+			{
+				practice: SLUG,
+				passes: [
+					...earlier.map(() => ({ outcome: "NOT_MET" })),
+					{ outcome: "MET" },
+					{ noResult: "error" },
+				],
+				kept: null,
+				end,
+			},
+		]);
+	});
+}
