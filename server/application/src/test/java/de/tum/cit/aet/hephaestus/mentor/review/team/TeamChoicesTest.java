@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamRevie
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -133,7 +134,8 @@ class TeamChoicesTest {
                         List.of(read, dropped),
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                        Map.of()),
                 List.of());
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
@@ -303,6 +305,7 @@ class TeamChoicesTest {
                         decisions,
                         ended,
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                        Map.of()));
     }
 }

@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -88,6 +89,7 @@ public record TeamSealPacket(
      *     available
      * @param guidance the team's current guidance, whatever its age: every current member reads it (V35)
      * @param memberNames the names that the reply must not hold, so the packet quotes no place that holds one
+     * @param practiceNames the name of each practice version that a row was reviewed with, by the version's id
      */
     public record Input(
             long workspaceId,
@@ -99,12 +101,14 @@ public record TeamSealPacket(
             List<TeamDecisionReads.Head> decisions,
             Set<UUID> endedVersions,
             List<TeamGuidanceSince> guidance,
-            TeamSealReply.MemberNames memberNames) {
+            TeamSealReply.MemberNames memberNames,
+            Map<Long, String> practiceNames) {
         public Input {
             results = List.copyOf(results);
             decisions = List.copyOf(decisions);
             endedVersions = Set.copyOf(endedVersions);
             guidance = List.copyOf(guidance);
+            practiceNames = Map.copyOf(practiceNames);
         }
     }
 
@@ -153,6 +157,12 @@ public record TeamSealPacket(
 
     /** The most characters (code points) of a left-out observation's summary that the cause quotes. */
     static final int NOT_SHOWN_SUMMARY = 120;
+
+    /**
+     * The most characters (code points) of a left-out observation's practice name. The names at full length could make
+     * the pinned cause larger than its section, and then the team gets no message.
+     */
+    static final int NOT_SHOWN_NAME = 60;
 
     /** The most places that the packet quotes for one problem, or for an observation without a problem. */
     static final int MAX_PLACES = 3;
@@ -222,16 +232,32 @@ public record TeamSealPacket(
     }
 
     /**
-     * The cited places in the team's own words. A place that the reply check would refuse in the message is left out,
-     * because the model is asked to quote it and one such word refuses the whole message. The cut can also leave such
-     * a word at the end of a longer one, so the check reads the quote before and after it.
+     * The text cut to {@code max} code points, or empty when the reply check would refuse it in the message: the model
+     * is asked to use it, and one such word refuses the whole message. The cut can also leave such a word at the end of
+     * a longer one, so the check reads the text before and after it.
      */
+    private static Optional<String> quotable(String text, int max, TeamSealReply.MemberNames memberNames) {
+        return Optional.of(text)
+                .filter(whole -> TeamSealReply.wording(whole, memberNames) == null)
+                .map(whole -> shortened(whole, max))
+                .filter(cut -> TeamSealReply.wording(cut, memberNames) == null);
+    }
+
+    /** Puts the practice's name beside its number, which a change of the guidance names. */
+    private static void practice(ObjectNode text, SealedTeamResult row, Input input, int max) {
+        var candidate = row.result().candidate();
+        text.put("practice", candidate.practiceId());
+        Optional.ofNullable(input.practiceNames().get(candidate.practiceVersionId()))
+                .flatMap(name -> quotable(name, max, input.memberNames()))
+                .ifPresent(name -> text.put("practiceName", name));
+    }
+
+    /** The cited places in the team's own words. */
     private static List<String> places(List<EvidenceCitation> citations, TeamSealReply.MemberNames memberNames) {
         return citations.stream()
                 .map(EvidenceCitation::shownQuote)
-                .filter(quote -> !quote.isBlank() && TeamSealReply.wording(quote, memberNames) == null)
-                .map(quote -> shortened(quote, PLACE_QUOTE))
-                .filter(quote -> TeamSealReply.wording(quote, memberNames) == null)
+                .filter(quote -> !quote.isBlank())
+                .flatMap(quote -> quotable(quote, PLACE_QUOTE, memberNames).stream())
                 .distinct()
                 .limit(MAX_PLACES)
                 .toList();
@@ -255,8 +281,7 @@ public record TeamSealPacket(
      */
     private static TeamSealPacket of(
             ObjectMapper mapper, Input input, List<SealedTeamResult> notShown, List<TeamChoices.Candidate> candidates) {
-        var builder =
-                new Builder(mapper, new SourceScope.Team(input.workspaceId(), input.teamId()), input.memberNames());
+        var builder = new Builder(mapper, input);
         var previous = input.previous();
 
         var cause = mapper.createObjectNode()
@@ -267,9 +292,9 @@ public record TeamSealPacket(
         if (!notShown.isEmpty()) {
             var named = cause.putArray("notShown");
             for (var row : notShown.subList(0, Math.min(notShown.size(), MAX_NOT_SHOWN))) {
-                named.addObject()
-                        .put("practice", row.result().candidate().practiceId())
-                        .put("outcome", row.result().candidate().outcome().name())
+                var each = named.addObject();
+                practice(each, row, input, NOT_SHOWN_NAME);
+                each.put("outcome", row.result().candidate().outcome().name())
                         .put("summary", shortened(row.result().candidate().summary(), NOT_SHOWN_SUMMARY));
             }
             cause.put("moreNotShown", Math.max(0, notShown.size() - MAX_NOT_SHOWN));
@@ -334,15 +359,15 @@ public record TeamSealPacket(
     private static final class Builder {
         private final ObjectMapper mapper;
         private final SourceScope scope;
-        private final TeamSealReply.MemberNames memberNames;
+        private final Input input;
         private final List<Item> items = new ArrayList<>();
         private final Map<String, Pending> pending = new LinkedHashMap<>();
         private final List<ReadResult> results = new ArrayList<>();
 
-        Builder(ObjectMapper mapper, SourceScope scope, TeamSealReply.MemberNames memberNames) {
+        Builder(ObjectMapper mapper, Input input) {
             this.mapper = mapper;
-            this.scope = scope;
-            this.memberNames = memberNames;
+            this.scope = new SourceScope.Team(input.workspaceId(), input.teamId());
+            this.input = input;
         }
 
         /** The rows of one review, at the time the review recorded each result. */
@@ -351,10 +376,10 @@ public record TeamSealPacket(
                 var result = row.result();
                 Instant at = row.recordedAt();
                 source(BasisKind.VERSION, row.versionId(), at, result.id());
-                var text = mapper.createObjectNode()
-                        .put("observation", result.id().toString())
-                        .put("practice", result.candidate().practiceId())
-                        .put("earlierVersion", earlier)
+                var text =
+                        mapper.createObjectNode().put("observation", result.id().toString());
+                practice(text, row, input, Integer.MAX_VALUE);
+                text.put("earlierVersion", earlier)
                         .put("outcome", result.candidate().outcome().name())
                         .put("summary", result.candidate().summary())
                         .put("explanation", result.candidate().explanation());
@@ -383,7 +408,7 @@ public record TeamSealPacket(
 
         private void quote(ObjectNode text, List<EvidenceCitation> citations) {
             var places = text.putArray("places");
-            places(citations, memberNames).forEach(places::add);
+            places(citations, input.memberNames()).forEach(places::add);
         }
 
         /** Whether the row is new to the packet. */

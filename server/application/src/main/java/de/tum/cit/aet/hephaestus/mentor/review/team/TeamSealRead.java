@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
@@ -28,9 +30,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -51,6 +56,7 @@ class TeamSealRead {
     private final TeamGuidanceReads guidance;
     private final FeedbackModeQuery feedbackModes;
     private final StoppedPractices stoppedPractices;
+    private final PracticeVersions practices;
     private final TeamChoicePoints choices;
     private final AccountSummaryQuery accounts;
     private final AccountIdentityQuery identities;
@@ -154,7 +160,8 @@ class TeamSealRead {
                         current,
                         ended,
                         postable.guidance(),
-                        memberNames),
+                        memberNames,
+                        practiceNames(practices, workspace, postable.results(), postable.previous())),
                 earlier);
         if (!(fit instanceof TeamSealPacket.Fitted(var called, var ready, var candidates))) {
             return new Silent(ReviewOutcome.TOO_LARGE);
@@ -223,6 +230,24 @@ class TeamSealRead {
         return packet.sources().stream()
                 .map(source -> new BasisEdge(source.kind(), source.id().toString(), source.revision(), source.at()))
                 .toList();
+    }
+
+    /**
+     * The name that each row's practice had when the review was made, by practice version. A version from before each
+     * version needed a name gives its practice's slug.
+     */
+    static Map<Long, String> practiceNames(
+            PracticeVersions practices,
+            long workspace,
+            List<SealedTeamResult> results,
+            @Nullable PreviousTeamReview previous) {
+        var versions = Stream.concat(results.stream(), previous == null ? Stream.empty() : previous.results().stream())
+                .map(row -> row.result().candidate().practiceVersionId())
+                .collect(Collectors.toSet());
+        return practices.versions(workspace, versions).values().stream()
+                .collect(Collectors.toMap(
+                        VersionFacts::id,
+                        version -> Objects.requireNonNullElse(version.title(), version.practiceSlug())));
     }
 
     /**

@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -204,7 +206,8 @@ class TeamSealPacketTest {
                         List.of(onEnded, standing),
                         Set.of(ended),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                        Map.of()));
 
         assertThat(packet.decisions()).containsExactly(onEnded, standing);
         assertThat(packet.usable()).containsExactly(standing);
@@ -240,7 +243,8 @@ class TeamSealPacketTest {
                         List.of(),
                         Set.of(),
                         List.of(old),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                        Map.of()));
 
         assertThat(packet.sources())
                 .filteredOn(source -> source.kind() == BasisKind.ADVICE)
@@ -380,9 +384,70 @@ class TeamSealPacketTest {
 
         var packet = TeamSealPacket.of(
                 mapper,
-                new Input(WORKSPACE, TEAM, review, sealed, List.of(row), null, List.of(), Set.of(), List.of(), names));
+                new Input(
+                        WORKSPACE,
+                        TEAM,
+                        review,
+                        sealed,
+                        List.of(row),
+                        null,
+                        List.of(),
+                        Set.of(),
+                        List.of(),
+                        names,
+                        Map.of()));
 
         assertThat(quoted(packet, row, "/problems/0/places")).containsExactly("fewer calls");
+    }
+
+    /** The model writes the name; a change of the guidance needs the number, so both stand beside each other. */
+    @Test
+    void shouldNameThePracticeOfAnObservationBesideItsNumber() {
+        var row = current();
+
+        var packet = TeamSealPacket.of(mapper, named(List.of(row), Map.of(versionOf(row), "Plan a fallback")));
+
+        var observation = observation(packet, row);
+        assertThat(observation.path("practice").asLong()).isEqualTo(3);
+        assertThat(observation.path("practiceName").asString()).isEqualTo("Plan a fallback");
+    }
+
+    /** A practice may be named after a word that the reply check refuses in a message about a team. */
+    @Test
+    void shouldLeaveOutAPracticeNameThatTheReplyCheckWouldRefuse() {
+        var row = current();
+
+        var packet = TeamSealPacket.of(mapper, named(List.of(row), Map.of(versionOf(row), "Rank your risks")));
+
+        var observation = observation(packet, row);
+        assertThat(observation.path("practice").asLong()).isEqualTo(3);
+        assertThat(observation.has("practiceName")).isFalse();
+    }
+
+    /** The cause is pinned: if it outgrows its section, the team gets no message at all. */
+    @Test
+    void shouldFitACauseThatNamesTheMostLeftOutObservationsWithTheLongestPracticeNames() {
+        var rows = new ArrayList<SealedTeamResult>();
+        var names = new HashMap<Long, String>();
+        for (int practice = 1; practice <= 30; practice++) {
+            var row = TeamPacketFixtures.wordy(practice, v2, sealed);
+            rows.add(row);
+            names.put(versionOf(row), "n".repeat(128));
+        }
+
+        var fit = TeamSealPacket.fit(mapper, named(rows, names), List.of());
+
+        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
+            var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
+                    .path("CAUSE")
+                    .path(0)
+                    .path("text")
+                    .asString());
+            assertThat(cause.path("notShown").valueStream())
+                    .hasSize(TeamSealPacket.MAX_NOT_SHOWN)
+                    .allSatisfy(each -> assertThat(each.path("practiceName").asString())
+                            .isEqualTo("n".repeat(TeamSealPacket.NOT_SHOWN_NAME)));
+        });
     }
 
     /** A board can hold very long notes; quoting them must not push observations out of the packet. */
@@ -431,7 +496,8 @@ class TeamSealPacketTest {
                         List.of(),
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                        Map.of()));
 
         assertThat(ContextPacket.assemble(
                         mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens))
@@ -451,15 +517,23 @@ class TeamSealPacketTest {
 
     /** The places that the packet quotes at {@code path} of the row's item. */
     private List<String> quoted(TeamSealPacket packet, SealedTeamResult row, String path) {
-        var item = packet.items().stream()
-                .filter(each -> each.ref().id().equals(row.result().id().toString()))
-                .findFirst()
-                .orElseThrow();
-        return mapper.readTree(item.text())
+        return observation(packet, row)
                 .at(path)
                 .valueStream()
                 .map(JsonNode::asString)
                 .toList();
+    }
+
+    private JsonNode observation(TeamSealPacket packet, SealedTeamResult row) {
+        var item = packet.items().stream()
+                .filter(each -> each.ref().id().equals(row.result().id().toString()))
+                .findFirst()
+                .orElseThrow();
+        return mapper.readTree(item.text());
+    }
+
+    private static long versionOf(SealedTeamResult row) {
+        return row.result().candidate().practiceVersionId();
     }
 
     private static TeamDecisionReads.Head decision(UUID versionId) {
@@ -482,6 +556,21 @@ class TeamSealPacketTest {
         return new PreviousTeamReview(UUID.randomUUID(), row.recordedAt(), List.of(row));
     }
 
+    private Input named(List<SealedTeamResult> results, Map<Long, String> practiceNames) {
+        return new Input(
+                WORKSPACE,
+                TEAM,
+                review,
+                sealed,
+                results,
+                null,
+                List.of(),
+                Set.of(),
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                practiceNames);
+    }
+
     private Input input(
             List<SealedTeamResult> results,
             @Nullable PreviousTeamReview previous,
@@ -496,6 +585,7 @@ class TeamSealPacketTest {
                 decisions,
                 Set.of(),
                 List.of(),
-                new TeamSealReply.MemberNames(Set.of(), Set.of()));
+                new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                Map.of());
     }
 }

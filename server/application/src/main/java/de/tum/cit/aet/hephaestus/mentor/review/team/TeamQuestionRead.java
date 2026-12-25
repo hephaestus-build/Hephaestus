@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -44,6 +45,7 @@ public class TeamQuestionRead {
     private final TeamDecisionReads decisions;
     private final TeamGuidanceReads guidance;
     private final FeedbackModeQuery feedbackModes;
+    private final PracticeVersions practices;
     private final TeamQuestions questions;
     private final AccountSummaryQuery accounts;
     private final AccountIdentityQuery identities;
@@ -141,7 +143,8 @@ public class TeamQuestionRead {
                 chosen.decisions(),
                 ended,
                 chosen.guidance(),
-                memberNames);
+                memberNames,
+                TeamSealRead.practiceNames(practices, workspace, readable, chosen.previous()));
         var earlier =
                 questions.before(workspace, teamId, question.threadId(), question.seq(), TeamQuestionPacket.EARLIER);
         // Every row of the review read its one version.

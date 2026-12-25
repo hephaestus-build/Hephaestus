@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -201,7 +202,8 @@ class TeamQuestionReplyTest {
                 List.of(),
                 Set.of(),
                 List.of(),
-                new TeamSealReply.MemberNames(Set.of(), Set.of()));
+                new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                Map.of());
         var asked = new TeamQuestions.Question(
                 review, UUID.randomUUID(), question, 2, 7L, "Why a fallback?", SEALED.plusSeconds(60));
         var bare = switch (TeamQuestionPacket.fit(mapper, input, version, asked, List.of())) {
@@ -256,7 +258,8 @@ class TeamQuestionReplyTest {
                 List.of(),
                 Set.of(),
                 List.of(),
-                new TeamSealReply.MemberNames(Set.of(), Set.of()));
+                new TeamSealReply.MemberNames(Set.of(), Set.of()),
+                Map.of());
         UUID thread = UUID.randomUUID();
         var asked =
                 new TeamQuestions.Question(review, thread, question, 2, 7L, "Why a fallback?", SEALED.plusSeconds(60));
