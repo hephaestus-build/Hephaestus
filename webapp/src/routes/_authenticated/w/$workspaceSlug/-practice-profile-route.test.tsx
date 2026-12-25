@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -864,6 +864,7 @@ describe("a feedback card", () => {
 						item,
 						preparedAt: feedback.preparedAt,
 						copy: summary,
+						disagreeWith: null,
 					},
 				]),
 			),
@@ -897,6 +898,77 @@ describe("a feedback card", () => {
 		const onCopyOnly = await openCopyOf(copyOnlyHeading);
 		await onCopyOnly.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
 		expect(onCopyOnly.queryByRole("button")).toBeNull();
+	});
+
+	it("answers the feedback on the work from a card that shows only its copy", async () => {
+		const ON_WORK = "00000000-0000-4000-8000-000000000404";
+		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
+		const recorded = { usefulness: "HELPFUL", comment: "Said before" };
+		const written: unknown[] = [];
+		const answerWrites = (reply: () => HttpResponse<DefaultBodyType>) => {
+			server.use(
+				http.put(
+					"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
+					async ({ request, params }) => {
+						written.push([params.feedbackId, await request.json()]);
+						return reply();
+					},
+				),
+			);
+		};
+		server.use(
+			http.get(FEEDBACK_CARDS, () =>
+				HttpResponse.json([
+					{
+						kind: "COPY_ONLY",
+						id: "00000000-0000-4000-8000-000000000403",
+						item,
+						preparedAt: feedback.preparedAt,
+						copy: { state: "POSTED", deadline: null, removable: true },
+						disagreeWith: ON_WORK,
+					},
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", () =>
+				HttpResponse.json({
+					copyState: "POSTED",
+					item,
+					postedAt: feedback.preparedAt,
+					copies: [
+						{
+							id: "copy-1",
+							kind: "SUMMARY",
+							externalUrl: "https://github.com/acme/app/pull/42#issuecomment-1",
+							postedAt: feedback.preparedAt,
+						},
+					],
+					problems: [],
+				}),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response", () =>
+				HttpResponse.json(recorded),
+			),
+		);
+		await renderProfile();
+		await userEvent.click(await screen.findByRole("tab", { name: /^All/u }, ROUTE_RENDER_WAIT));
+		const confirm = async () => {
+			await userEvent.click(await screen.findByRole("button", { name: "Disagree" }));
+			const dialog = within(await screen.findByRole("alertdialog"));
+			await dialog.findByRole("link", { name: /View it on the work/u }, SETTLE_WAIT);
+			await userEvent.click(dialog.getByRole("button", { name: "Disagree and remove" }));
+		};
+
+		answerWrites(() =>
+			HttpResponse.json({ detail: "This feedback was withdrawn." }, { status: 409 }),
+		);
+		await confirm();
+		await screen.findByText("This feedback was withdrawn.", undefined, SETTLE_WAIT);
+		answerWrites(() => HttpResponse.json({ ...recorded, resolution: "DISAGREE" }));
+		await confirm();
+
+		// The answer that stands keeps its rating and note: the write replaces the whole response.
+		const answer = [ON_WORK, { ...recorded, resolution: "DISAGREE", removeComment: true }];
+		await waitFor(() => expect(written).toStrictEqual([answer, answer]), SETTLE_WAIT);
 	});
 });
 

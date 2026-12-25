@@ -356,6 +356,7 @@ function PracticeProfile() {
 		groups,
 		feedbackCards: feedback.cards,
 		copyOnlyCards: feedback.copyOnlyCards,
+		removalProps: feedback.removalProps,
 		ratingProps: feedback.ratingProps,
 		renderCopy,
 		onOpenGroup: openGroup,
