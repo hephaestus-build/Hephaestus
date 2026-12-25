@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -62,7 +62,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final PullRequestReviewRepository reviews;
     private final ScmRepositoryAccess access;
     private final ScmPersonSourceIdentityContributor contributors;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
@@ -327,7 +327,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
-            return suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId());
+            return removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
         }
 
         @Override
@@ -342,7 +342,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppression.isAccountSuppressed(id);
+            return removals.isAccountRemoved(id);
         }
     }
 
@@ -440,7 +440,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
             return suppressedPeople.computeIfAbsent(
-                    identity, key -> suppression.isSuppressed(key.providerId(), key.subject(), key.teamId()));
+                    identity, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
         }
 
         @Override
@@ -456,7 +456,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppressedAccounts.computeIfAbsent(id, suppression::isAccountSuppressed);
+            return suppressedAccounts.computeIfAbsent(id, removals::isAccountRemoved);
         }
 
         private void checkWorkspace(long other) {

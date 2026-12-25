@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -86,14 +86,14 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         connection.getProviderAccountId())));
         var providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("OUTLINE", origin())).thenReturn(Optional.of(19L));
-        var suppression = mock(PersonProcessingSuppression.class);
+        var removals = mock(Removals.class);
         var permission = new OutlineDocumentPermission(
                 documents,
                 connections,
                 providers,
                 mock(PersonIdentityResolver.class),
                 mock(AccountDirectory.class),
-                suppression,
+                removals,
                 new OutlineOriginPolicy(Set.of(origin())));
         var reader = new DocumentItemSource(
                 documents,
@@ -108,7 +108,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 denial -> {
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
-                            when(suppression.isSuppressed(19L, "author", "T1")).thenReturn(true);
+                            when(removals.isRemoved(19L, "author", "T1")).thenReturn(true);
                         case FOREIGN_INSTANCE -> {
                             var other = "https://other.example";
                             when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));

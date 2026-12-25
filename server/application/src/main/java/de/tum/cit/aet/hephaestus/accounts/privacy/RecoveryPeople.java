@@ -172,7 +172,7 @@ class RecoveryPeople {
 
         private boolean isErased(PersonIdentity identity) {
             return erasedIdentities.contains(identity)
-                    || restrictions.isSuppressed(identity.providerId(), identity.subject(), identity.teamId());
+                    || restrictions.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
         }
 
         private static Replay about(Replay fact, long accountId) {

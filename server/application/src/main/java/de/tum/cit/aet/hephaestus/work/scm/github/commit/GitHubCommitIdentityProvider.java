@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
@@ -26,7 +26,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
 
     private final CommitAuthorEnrichmentService commits;
     private final GitHubUserProcessor users;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     @Override
     public IntegrationKind kind() {
@@ -68,7 +68,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
             return new Answer.NoAccount();
         }
         long nativeId = Objects.requireNonNull(user.getDatabaseId());
-        if (suppression.isSuppressed(providerId, Long.toString(nativeId), null)) {
+        if (removals.isRemoved(providerId, Long.toString(nativeId), null)) {
             return new Answer.Erased();
         }
         var local = users.ensureExists(user, providerId);

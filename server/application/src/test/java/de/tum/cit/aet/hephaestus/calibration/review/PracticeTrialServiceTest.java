@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -74,7 +74,7 @@ class PracticeTrialServiceTest {
     private final TrialTargets targets = mock(TrialTargets.class);
     private final PracticeVersions versions = mock(PracticeVersions.class);
     private final TrialReviews trials = mock(TrialReviews.class);
-    private final TrialSuppression suppression = mock(TrialSuppression.class);
+    private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
     private final PracticeTrialService service = serviceWith(targets);
 
@@ -86,7 +86,7 @@ class PracticeTrialServiceTest {
                 trials,
                 mock(WorkspaceAdminAssurance.class),
                 trialTargets,
-                suppression,
+                removals,
                 sources,
                 JsonMapper.builder().build());
     }
@@ -144,20 +144,20 @@ class PracticeTrialServiceTest {
                 .isTrue();
 
         // An erasure of the person began after the load, and has not cleared the report yet.
-        when(suppression.isAccountSuppressed(person)).thenReturn(true);
+        when(removals.isAccountRemoved(person)).thenReturn(true);
         var restricted = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
 
         // An erasure of a person whom only the source of the work names.
-        when(suppression.isAccountSuppressed(person)).thenReturn(false);
+        when(removals.isAccountRemoved(person)).thenReturn(false);
         when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(true);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
 
         // An erasure of a person whom only the report still names.
         when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(false);
-        when(suppression.isTrialSuppressed(TRIAL)).thenReturn(true);
+        when(removals.isHeld(Removals.Held.TRIAL, TRIAL)).thenReturn(true);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
 

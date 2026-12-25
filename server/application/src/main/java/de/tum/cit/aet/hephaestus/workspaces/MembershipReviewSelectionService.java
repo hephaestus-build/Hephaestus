@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -22,7 +22,7 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
     private final WorkspaceActorSelector actors;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     @Override
     @Transactional(readOnly = true)
@@ -56,7 +56,7 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
                 allAccounts,
                 anyAiChoice,
                 actors.connectedProviderId(workspaceId).orElse(null));
-        var suppressed = suppression.suppressedAccountIds(found);
+        var suppressed = removals.removedAccounts(found);
         return found.stream().filter(id -> !suppressed.contains(id)).collect(Collectors.toUnmodifiableSet());
     }
 

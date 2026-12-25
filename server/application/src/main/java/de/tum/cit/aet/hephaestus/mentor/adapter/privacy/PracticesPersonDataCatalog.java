@@ -561,7 +561,7 @@ public class PracticesPersonDataCatalog
                         // Deleting a result deletes its problems (ON DELETE CASCADE) in the same commit.
                         // This step runs after the review items, which name whose words a result copied. A history read
                         // refuses each result that an active erasure froze here until the erasure completes, so a stop
-                        // between the two steps opens nothing (PersonProcessingSuppression.suppressedResults, #5223).
+                        // between the two steps opens nothing (Removals.Held.RESULT, #5223).
                         // A deferred constraint requires a NOT_MET result to keep a problem. Each step commits on its
                         // own, so a problem step that ran before this one could never commit.
                         new CopyingPersonDataStore(

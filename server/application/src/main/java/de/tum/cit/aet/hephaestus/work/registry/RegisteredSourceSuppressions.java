@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -24,11 +24,11 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
     private static final Logger log = LoggerFactory.getLogger(RegisteredSourceSuppressions.class);
 
     private final List<SourcePeople> holders;
-    private final PersonProcessingSuppression people;
+    private final Removals people;
     /** The kinds whose missing holder this process logged already, so a read of many sources logs it once. */
     private final Set<String> unattributedKindsLogged = ConcurrentHashMap.newKeySet();
 
-    RegisteredSourceSuppressions(List<SourcePeople> holders, PersonProcessingSuppression people) {
+    RegisteredSourceSuppressions(List<SourcePeople> holders, Removals people) {
         var kinds =
                 holders.stream().flatMap(holder -> holder.itemKinds().stream()).toList();
         if (kinds.size() != new HashSet<>(kinds).size()) {
@@ -80,7 +80,7 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
     private Set<Long> restricted(SourcePeople holder, long workspaceId, String itemKind, Collection<Long> sourceIds) {
         Set<Long> suppressed = new HashSet<>(holder.sourcesOfErasedAuthors(workspaceId, itemKind, sourceIds));
         var accounts = holder.accountsForSources(workspaceId, itemKind, sourceIds);
-        var restrictedAccounts = people.suppressedAccountIds(
+        var restrictedAccounts = people.removedAccounts(
                 accounts.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
         accounts.forEach((sourceId, named) -> {
             if (named.stream().anyMatch(restrictedAccounts::contains)) suppressed.add(sourceId);
@@ -92,7 +92,7 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
         holder.identitiesForSources(workspaceId, itemKind, unsettled).forEach((sourceId, identities) -> {
             if (identities.stream()
                     .anyMatch(identity -> checked.computeIfAbsent(
-                            identity, key -> people.isSuppressed(key.providerId(), key.subject(), key.teamId()))))
+                            identity, key -> people.isRemoved(key.providerId(), key.subject(), key.teamId()))))
                 suppressed.add(sourceId);
         });
         return Set.copyOf(suppressed);

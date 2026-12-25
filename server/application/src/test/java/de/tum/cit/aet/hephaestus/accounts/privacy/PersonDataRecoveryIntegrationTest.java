@@ -32,10 +32,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
@@ -3000,13 +3000,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
-        var suppression = beans.getBean(PersonProcessingSuppression.class);
+        var removals = beans.getBean(Removals.class);
         for (var identity : identities) {
             long providerId = Objects.requireNonNull(inventory
                     .findByTypeAndServerUrl(IdentityProviderType.valueOf(identity.providerType()), identity.serverUrl())
                     .orElseThrow()
                     .getId());
-            assertThat(suppression.isSuppressed(providerId, identity.subject(), identity.teamId()))
+            assertThat(removals.isRemoved(providerId, identity.subject(), identity.teamId()))
                     .isTrue();
         }
         // A person without an account still leaves a fact: the erasure by native identity alone.

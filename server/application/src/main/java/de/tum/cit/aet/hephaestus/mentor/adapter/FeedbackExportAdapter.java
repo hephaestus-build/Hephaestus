@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class FeedbackExportAdapter implements AccountFeedbackExport {
     private final FeedbackExportRepository feedback;
-    private final PersonFeedbackSuppression suppression;
+    private final Removals removals;
     private final PendingAnswerRedactions pendingAnswers;
 
     @Override
@@ -38,9 +38,11 @@ class FeedbackExportAdapter implements AccountFeedbackExport {
         var received = feedback.findReceived(
                 accountId,
                 FeedbackState.VISIBLE_TO_DEVELOPER.stream().map(Enum::name).toList());
-        var frozen = suppression.suppressedFeedback(received.stream()
-                .map(FeedbackExportRepository.Received::getFeedbackId)
-                .toList());
+        var frozen = removals.heldInSnapshot(
+                Removals.Held.FEEDBACK,
+                received.stream()
+                        .map(FeedbackExportRepository.Received::getFeedbackId)
+                        .toList());
         var shown = received.stream()
                 .filter(row -> row.getWithdrawnAt() == null && !frozen.contains(row.getFeedbackId()))
                 .map(FeedbackExportRepository.Received::getFeedbackId)

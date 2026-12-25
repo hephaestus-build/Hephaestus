@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
@@ -1296,7 +1296,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 routing,
                 runModels,
                 preferences,
-                mock(PersonProcessingSuppression.class),
+                mock(Removals.class),
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
@@ -3093,7 +3093,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(RunModelRoutes.class),
                 runModels,
                 mock(MemberAiPreferences.class),
-                mock(PersonProcessingSuppression.class),
+                mock(Removals.class),
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
@@ -3164,11 +3164,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         var routing = new MemberAiRoutingAdapter(
-                bindings,
-                preferences,
-                resolver,
-                WorkspacePortFixtures.queries(workspaces),
-                mock(PersonProcessingSuppression.class));
+                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), mock(Removals.class));
 
         assertThat(routing.binding(workspace.getId(), ModelPurpose.PRACTICE_REVIEW, 20L))
                 .get()
@@ -3282,14 +3278,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(assignments.load(any())).thenReturn(assigned);
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         var preferences = context.getBean(MemberAiPreferences.class);
-        var suppression = context.getBean(PersonProcessingSuppression.class);
+        var removals = context.getBean(Removals.class);
         var routing = new MemberAiRoutingAdapter(
-                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), suppression);
+                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), removals);
         var realPolicy = new ReviewMemberAiPolicy(
                 RunModelPortFixtures.routes(routing, resolver),
                 runModels,
                 preferences,
-                suppression,
+                removals,
                 context.getBean(SourceSuppressions.class),
                 assignments,
                 (workspaceId, reviewId) -> true,

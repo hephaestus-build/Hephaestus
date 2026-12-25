@@ -113,13 +113,13 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var other = users.saveAndFlush(otherActor);
         long targetAccountId = accountId(target);
         long otherAccountId = accountId(other);
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(alias.getId()), "42", null))
+        assertThat(suppression.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
                 .isTrue();
-        assertThat(suppression.isAccountSuppressed(targetAccountId)).isTrue();
-        assertThat(suppression.isAccountSuppressed(otherAccountId)).isFalse();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(otherInstance.getId()), "42", null))
+        assertThat(suppression.isAccountRemoved(targetAccountId)).isTrue();
+        assertThat(suppression.isAccountRemoved(otherAccountId)).isFalse();
+        assertThat(suppression.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
                 .isFalse();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(otherType.getId()), "42", null))
+        assertThat(suppression.isRemoved(Objects.requireNonNull(otherType.getId()), "42", null))
                 .isFalse();
         var seed = new SchemaRowSeeder(jdbc);
         long workspaceId = Objects.requireNonNull(workspaces
@@ -214,9 +214,9 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         alias.getId()))
                 .as("the alias carries the restriction and the request that owns it")
                 .isEqualTo(request.getId());
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(alias.getId()), "42", null))
+        assertThat(suppression.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
                 .isTrue();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(otherInstance.getId()), "42", null))
+        assertThat(suppression.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
                 .isFalse();
     }
 
@@ -238,11 +238,11 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
             suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
         });
 
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(bareOrigin.getId()), "42", null))
+        assertThat(suppression.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
                 .as("login registration stores the bare origin of the same instance")
                 .isTrue();
-        assertThat(suppression.isAccountSuppressed(otherAccount)).isFalse();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(instanceB.getId()), "42", null))
+        assertThat(suppression.isAccountRemoved(otherAccount)).isFalse();
+        assertThat(suppression.isRemoved(Objects.requireNonNull(instanceB.getId()), "42", null))
                 .as("another path on the same host is another instance, whose person 42 is someone else")
                 .isFalse();
     }
@@ -263,7 +263,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         alias))
                 .isEqualTo(1L);
-        assertThat(suppression.isSuppressed(alias, "42", null)).isTrue();
+        assertThat(suppression.isRemoved(alias, "42", null)).isTrue();
     }
 
     @Test

@@ -28,8 +28,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} and {@link SourcePeople} answer with
- * every role, for person scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects} answer for read
- * admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
+ * every role, for person scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects}
+ * answer for read admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
  */
 @Component
 @RequiredArgsConstructor

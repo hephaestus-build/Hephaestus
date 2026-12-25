@@ -27,10 +27,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -225,7 +225,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService practiceVersions;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private SourceSuppressions sources;
@@ -607,11 +607,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(links.findByAccount_Id(erased)).isEmpty();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(school.getId()), subject, null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(school.getId()), subject, null))
                 .isTrue();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(other.getId()), subject, null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(other.getId()), subject, null))
                 .isFalse();
-        assertThat(suppression.isAccountSuppressed(kept)).isFalse();
+        assertThat(removals.isAccountRemoved(kept)).isFalse();
         assertThat(links.findByAccount_Id(kept))
                 .extracting(Identity::getProviderUserKey)
                 .containsExactly(subject);
@@ -631,7 +631,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         personData.run(request);
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(links.findByAccount_Id(erased)).isEmpty();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "figma-42", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "figma-42", null))
                 .isTrue();
         assertThat(links.findByAccount_Id(kept))
                 .extracting(Identity::getProviderUserKey)
@@ -804,8 +804,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackRepository.findById(feedback.getId())).isEmpty();
         assertThat(memberships.findById_AccountId(accountId)).isEmpty();
         assertThat(links.findByAccount_Id(accountId)).isEmpty();
-        assertThat(suppression.isAccountSuppressed(accountId)).isTrue();
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "42", null))
+        assertThat(removals.isAccountRemoved(accountId)).isTrue();
+        assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "42", null))
                 .isTrue();
     }
 
@@ -2027,11 +2027,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
-        assertThat(suppression.isReviewJobSuppressed(fixture.jobId())).isTrue();
+        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, fixture.jobId())).isTrue();
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(suppression.isReviewJobSuppressed(fixture.jobId())).isFalse();
+        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, fixture.jobId())).isFalse();
         assertThat(agentJobRepository.findById(fixture.jobId())).isEmpty();
     }
 
@@ -2936,11 +2936,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(issuedTokens.findActive(targetTokenId, Instant.now())).isEmpty();
         assertThat(issuedTokens.findById(targetTokenId).orElseThrow().getRevokedReason())
                 .isEqualTo(IssuedJwt.RevokedReason.ACCOUNT_DELETED);
-        assertThat(suppression.isSuppressed(
+        assertThat(removals.isRemoved(
                         target.getProviderId(), target.getNativeId().toString(), null))
                 .isTrue();
-        assertThat(suppression.isSuppressed(
-                        other.getProviderId(), other.getNativeId().toString(), null))
+        assertThat(removals.isRemoved(other.getProviderId(), other.getNativeId().toString(), null))
                 .isFalse();
         for (var derived : targetDerived) {
             assertThat(conversation.refusal(derived.workspaceId(), targetAccount.getId()))
@@ -3107,7 +3106,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT count(*) FROM identity_restriction WHERE active_request_id=?", Long.class, requestId))
                 .isZero();
         for (var identity : frozen.identities()) {
-            assertThat(suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId()))
+            assertThat(removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId()))
                     .as("suppression remains for each native identity")
                     .isTrue();
         }
@@ -3218,7 +3217,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("403");
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.PREVIEW);
-        assertThat(suppression.isSuppressed(
+        assertThat(removals.isRemoved(
                         target.getProviderId(), target.getNativeId().toString(), null))
                 .isFalse();
         assertThat(users.findById(target.getId()).orElseThrow().getLogin()).isEqualTo("target");
@@ -3440,7 +3439,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .isRedacted())
                 .isFalse();
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).isEqualTo("OTHER-PROFILE-CANARY");
-        assertThat(suppression.isSuppressed(
+        assertThat(removals.isRemoved(
                         target.getProviderId(), target.getNativeId().toString(), null))
                 .isTrue();
         personData.run(requestId);

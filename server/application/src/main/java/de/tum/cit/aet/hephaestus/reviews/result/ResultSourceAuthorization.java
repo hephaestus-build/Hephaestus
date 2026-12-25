@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -73,7 +73,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final ResultRepository results;
     private final ReviewItemCustody custodies;
     private final ClasspathSourceCatalogRegistry sources;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final PersonIdentityResolver people;
     private final AccountDirectory accounts;
     private final ProblemRepository problems;
@@ -413,7 +413,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             var unread = List.copyOf(pendingJobs);
             pendingJobs.clear();
             for (var chunk : chunks(unread)) {
-                var suppressed = suppression.suppressedReviewJobs(chunk);
+                var suppressed = removals.held(Removals.Held.REVIEW_JOB, chunk);
                 chunk.forEach(job -> suppressedJobs.put(job, suppressed.contains(job)));
             }
         }
@@ -577,7 +577,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         @Override
         public boolean accountSuppressed(long accountId) {
-            return suppressedAccounts.computeIfAbsent(accountId, suppression::isAccountSuppressed);
+            return suppressedAccounts.computeIfAbsent(accountId, removals::isAccountRemoved);
         }
 
         /**
@@ -591,7 +591,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .distinct()
                     .toList();
             if (ids.isEmpty()) return;
-            var frozen = suppression.suppressedResults(ids);
+            var frozen = removals.held(Removals.Held.RESULT, ids);
             var live = ids.stream().filter(id -> !frozen.contains(id)).toList();
             var stored = new HashSet<UUID>();
             for (var chunk : chunks(live)) stored.addAll(results.findStoredIds(workspaceId, chunk));
@@ -606,12 +606,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         boolean jobSuppressed(UUID job) {
             if (!suppressedJobs.containsKey(job) && pendingJobs.contains(job)) readPendingJobs();
-            return suppressedJobs.computeIfAbsent(job, suppression::isReviewJobSuppressed);
+            return suppressedJobs.computeIfAbsent(job, id -> removals.isHeld(Removals.Held.REVIEW_JOB, id));
         }
 
         boolean personSuppressed(PersonKey person) {
             return suppressedPeople.computeIfAbsent(
-                    person, key -> suppression.isSuppressed(key.providerId(), key.subject(), key.teamId()));
+                    person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
         }
 
         /** Whom a copy names on this server; empty when no provider, or more than one, has the copy's origin. */

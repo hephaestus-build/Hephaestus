@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
@@ -108,7 +108,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 mock(PullRequestReviewRepository.class),
                 access,
                 mock(ScmPersonSourceIdentityContributor.class),
-                mock(PersonProcessingSuppression.class),
+                mock(Removals.class),
                 mock(SourceSuppressions.class),
                 mock(PersonIdentityResolver.class),
                 mock(AccountDirectory.class));

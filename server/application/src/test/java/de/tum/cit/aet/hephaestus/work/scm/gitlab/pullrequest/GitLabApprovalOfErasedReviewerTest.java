@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -66,7 +66,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     private ApplicationEventPublisher events;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Mock
     private PullRequestDiffBase diffBases;
@@ -77,7 +77,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        readiness = new GitLabMergeRequestReadiness(pullRequests, reviews, users, events, diffBases, suppression);
+        readiness = new GitLabMergeRequestReadiness(pullRequests, reviews, users, events, diffBases, removals);
         gitLab = new IdentityProvider();
         gitLab.setId(PROVIDER_ID);
         gitLab.setType(IdentityProviderType.GITLAB);
@@ -233,7 +233,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
 
     /** Only {@code nativeId} is erased; every other GitLab user reads as active. */
     private void erased(long nativeId) {
-        when(suppression.isSuppressed(eq(PROVIDER_ID), anyString(), isNull()))
+        when(removals.isRemoved(eq(PROVIDER_ID), anyString(), isNull()))
                 .thenAnswer(call -> Long.toString(nativeId).equals(call.getArgument(1)));
     }
 

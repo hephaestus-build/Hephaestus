@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -35,7 +35,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final SubmittedSnapshots storedSnapshots;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final ProblemRepository problems;
 
@@ -128,7 +128,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
      */
     private boolean erased(long workspaceId, List<Result> rows) {
         var ids = rows.stream().map(Result::getId).toList();
-        return !suppression.suppressedResults(ids).isEmpty()
+        return !removals.held(Removals.Held.RESULT, ids).isEmpty()
                 || results.findStoredIds(workspaceId, ids).size() != ids.size();
     }
 

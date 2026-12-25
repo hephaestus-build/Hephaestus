@@ -121,12 +121,14 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         feedback(result, other.getId(), "DELIVERED", "Feedback for another member.", AT.plusSeconds(3));
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
+        // The worker reads the feedback in a transaction, under the owner's fence.
+        var ownFeedback = Objects.requireNonNull(transactions.execute(status -> feedbackExport.received(account)));
         ExportBundle bundle = assembler
                 .assemble(account)
                 .withErasableSources(new ExportBundle.ErasableSources(
                         conversations.messages(account),
                         List.of(),
-                        feedbackExport.received(account),
+                        ownFeedback,
                         feedbackExport.responses(account),
                         null,
                         List.of(),

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MemberAiReadinessAdapter implements MemberAiReadiness {
 
     private final ConversationAdmission admission;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final MemberAiPreferences preferences;
     private final RunModelRoutes routes;
 
@@ -38,7 +38,7 @@ class MemberAiReadinessAdapter implements MemberAiReadiness {
     @Override
     @Transactional(readOnly = true)
     public Optional<ReviewAiRefusal> practiceReviewRefusal(long workspaceId, long accountId) {
-        if (suppression.isAccountSuppressed(accountId)) return Optional.of(ReviewAiRefusal.PERSON_ERASED);
+        if (removals.isAccountRemoved(accountId)) return Optional.of(ReviewAiRefusal.PERSON_ERASED);
         var decision = preferences.forDeveloper(accountId);
         if (!decision.permitsAi()) return Optional.of(ReviewAiRefusal.NO_AI);
         var subject = List.<@Nullable Long>of(accountId);

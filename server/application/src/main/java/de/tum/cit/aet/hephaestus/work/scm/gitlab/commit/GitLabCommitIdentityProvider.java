@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
@@ -40,7 +40,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabGraphQlClientProvider clients;
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final SourceConnections connections;
     private final ProviderCredentialPauseRepository pauses;
 
@@ -154,7 +154,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         var actor = commit.author();
         if (actor == null) return new Answer.NoAccount();
         long nativeId = GitLabSyncConstants.extractNumericId(actor.id());
-        if (suppression.isSuppressed(providerId, Long.toString(nativeId), null)) return new Answer.Erased();
+        if (removals.isRemoved(providerId, Long.toString(nativeId), null)) return new Answer.Erased();
         var local = users.findOrCreateUser(
                 new GitLabUserLookup(
                         actor.id(),

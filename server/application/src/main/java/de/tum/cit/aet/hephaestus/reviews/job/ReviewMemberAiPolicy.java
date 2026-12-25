@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -46,7 +46,7 @@ public class ReviewMemberAiPolicy {
     private final RunModelRoutes routing;
     private final RunModelAdmission models;
     private final MemberAiPreferences preferences;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final ReviewJobAssignments assignments;
     private final TeamAiReviewCheck teamAi;
@@ -140,7 +140,7 @@ public class ReviewMemberAiPolicy {
 
     public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
-        return job.inputsErased() || suppression.isReviewJobSuppressed(job.getId());
+        return job.inputsErased() || removals.isHeld(Removals.Held.REVIEW_JOB, job.getId());
     }
 
     /**
@@ -168,7 +168,7 @@ public class ReviewMemberAiPolicy {
     }
 
     private boolean erased(PrivateReviewRequesters.Requester requester) {
-        return requester.accountId() == null || suppression.isAccountSuppressed(requester.accountId());
+        return requester.accountId() == null || removals.isAccountRemoved(requester.accountId());
     }
 
     public boolean permitsReview(ReviewJob job) {
@@ -196,7 +196,7 @@ public class ReviewMemberAiPolicy {
 
     /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */
     public boolean allows(ReviewJobRepository.ReviewJobCall job, ModelTarget model) {
-        if (suppression.isReviewJobSuppressed(job.id())) return false;
+        if (removals.isHeld(Removals.Held.REVIEW_JOB, job.id())) return false;
         var loaded = assignments.load(job.workspaceId(), job.reviewId(), job.input());
         var people = people(loaded);
         var requester = requesters.requesterOf(job.workspaceId(), job.reviewId());
@@ -219,7 +219,7 @@ public class ReviewMemberAiPolicy {
         ReviewJobCancellationReason cause = null;
         for (var assignment : loaded) {
             var developer = assignment.developerId();
-            if (developer != null && suppression.isAccountSuppressed(developer))
+            if (developer != null && removals.isAccountRemoved(developer))
                 return ReviewJobCancellationReason.PERSON_DATA_ERASED;
             var source = assignment.item().sourceId();
             if (source == null) continue;
@@ -247,7 +247,7 @@ public class ReviewMemberAiPolicy {
     }
 
     public boolean allowsPerson(ReviewJob job, @Nullable Long accountId) {
-        if (accountId != null && suppression.isAccountSuppressed(accountId)) return false;
+        if (accountId != null && removals.isAccountRemoved(accountId)) return false;
         if (accountId != null && !preferences.forDeveloper(accountId).permitsAi()) return false;
         try {
             var requester = requesters.requesterOf(job.getWorkspaceId(), job.getReviewId());
