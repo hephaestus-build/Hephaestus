@@ -245,7 +245,8 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         }
 
         assertThat(mints).hasValue(1);
-        verifyNoInteractions(problems);
+        verify(problems).observeInstallation(11, false);
+        verifyNoMoreInteractions(problems);
     }
 
     @Test

@@ -161,8 +161,9 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
                     "GitHub refuses a token, and the installation is not suspended: installationId={}, requestId={}",
                     installationId,
                     refused.getHeaders().getFirst("X-GitHub-Request-Id"));
-            observe(installationId, true);
         }
+        // A suspension takes the place of an earlier refusal without a name.
+        observe(installationId, !suspended);
         return new Refusal(refused, suspended);
     }
 
