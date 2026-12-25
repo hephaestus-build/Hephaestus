@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Clock;
@@ -14,8 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Removes an erased person from commits that no link connected to them. The person's own erasure finds a commit by its
  * link. A commit can hold only their email, or a wrong link beside it, and Git gives the email back with the next clone.
- * So the removal runs again each time the provider names the erased account beside an email. The email itself is stored
- * nowhere: each caller has it from the provider's answer.
+ * So the removal runs again each time the provider names the erased account beside an email. A provider can also stop
+ * naming an account for it. {@link ErasedAddresses} then recognizes it, without storing it.
  */
 @Component
 @RequiredArgsConstructor
@@ -28,6 +29,8 @@ public class CommitErasure {
     private final CommitErasureRepository erasures;
     private final CommitRepository commits;
     private final ErasedScmPeople people;
+    private final ErasedAddresses erasedAddresses;
+    private final CommitPersonAddresses addresses;
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -38,16 +41,36 @@ public class CommitErasure {
     }
 
     /**
-     * Removes the email when it belongs to an erased person: to the account that the provider names, or, without one, to
-     * the account id in a numeric GitHub noreply address.
+     * Removes the email when the provider's answer about it leads to an erased person: by the account that it names, or
+     * by the email itself when it names none.
      *
+     * @param nativeUserId the account that the provider named, or {@code null} when it answered that no account owns the
+     *     email. Before the provider answered, use {@link #removeIfErasedNoreply}
      * @return whether the person is erased
      */
     public boolean removeIfErased(long providerId, @Nullable Long nativeUserId, String email) {
-        Long subject = nativeUserId != null ? nativeUserId : CommitAuthorResolver.extractNativeIdFromNoreply(email);
+        if (nativeUserId == null ? !erasedAddress(providerId, email) : !erased(providerId, nativeUserId)) return false;
+        removeEmail(providerId, email);
+        return true;
+    }
+
+    /** Removes a numeric GitHub noreply address when its account id is an erased person's. It needs no answer. */
+    public boolean removeIfErasedNoreply(long providerId, String email) {
+        Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
         if (subject == null || !erased(providerId, subject)) return false;
         removeEmail(providerId, email);
         return true;
+    }
+
+    /**
+     * Whether an address for which the provider names no account is an erased person's. Ask the provider first: an address
+     * can have a new owner, whose account it then names. A new owner whose commits are stored keeps them also after their
+     * own account is gone.
+     */
+    public boolean erasedAddress(long providerId, String email) {
+        Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
+        if (subject != null) return erased(providerId, subject);
+        return erasedAddresses.isErased(providerId, email) && addresses.isNobodyElses(providerId, email);
     }
 
     /**
@@ -76,6 +99,8 @@ public class CommitErasure {
             cleared += Objects.requireNonNull(transactions.execute(status -> remove(commitIds, email)));
             after = batch.getLast();
         } while (batch.size() == BATCH_SIZE);
+        // After the removal, which also ends each wrong link beside the email.
+        if (addresses.isNobodyElses(providerId, email)) erasedAddresses.keep(providerId, email);
         return cleared;
     }
 

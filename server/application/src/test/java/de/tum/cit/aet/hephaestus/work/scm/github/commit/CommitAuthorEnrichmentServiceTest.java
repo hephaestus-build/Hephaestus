@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -41,6 +42,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -475,7 +477,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             String erased = "5+erased@users.noreply.github.com";
             when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
                     .thenReturn(List.of(erased));
-            when(erasure.removeIfErased(2L, null, erased)).thenReturn(true);
+            when(erasure.removeIfErasedNoreply(2L, erased)).thenReturn(true);
 
             assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
                     .isZero();
@@ -597,11 +599,30 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private static final String SHA = "a".repeat(40);
         private static final String EMAIL = "someone@example.com";
         private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
+        private final ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
 
         private Map<String, Object> actor(String email, @Nullable String login) {
             return login == null
                     ? Map.of("email", email)
                     : Map.of("email", email, "user", Map.of("login", login, "databaseId", 5L));
+        }
+
+        /** What the service removes when these are the kept addresses of erased people. */
+        private List<String> removedOf(String... kept) {
+            var removed = new ArrayList<String>();
+            lenient()
+                    .when(erasure.removeIfErased(eq(2L), isNull(), anyString()))
+                    .thenAnswer(call -> {
+                        String email = call.getArgument(2);
+                        return List.of(kept).contains(email) && removed.add(email);
+                    });
+            return removed;
+        }
+
+        private Map<String, Object> nobody(String email) {
+            Map<String, Object> actor = new HashMap<>(Map.of("email", email));
+            actor.put("user", null);
+            return actor;
         }
 
         private void gitHubReturns(Map<String, Object> commit) {
@@ -622,7 +643,6 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             lenient()
                     .when(field.toEntity(any(ParameterizedTypeReference.class)))
                     .thenReturn(commit);
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
             when(response.isValid()).thenReturn(true);
             when(response.field("repository.commit0")).thenReturn(field);
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
@@ -696,7 +716,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             String coAuthor = "5+co-author@users.noreply.github.com";
             when(contributorRepository.findUnlinkedCoAuthors(1L))
                     .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
-            when(erasure.removeIfErased(2L, null, coAuthor)).thenReturn(true);
+            when(erasure.removeIfErasedNoreply(2L, coAuthor)).thenReturn(true);
 
             assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
                     .as("linked rows")
@@ -723,6 +743,39 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             verify(erasure).removeIfErased(2L, 5L, EMAIL);
             verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), any());
+        }
+
+        /**
+         * GitHub names no account for the author, the committer and a co-author of one commit. Beside an error, each can
+         * be somebody whose account GitHub could not read.
+         */
+        @ParameterizedTest(name = "with an error: {0}")
+        @ValueSource(booleans = {false, true})
+        void shouldRemoveTheEmailsOfErasedPeopleOnlyWhenAWholeAnswerNamesNoAccount(boolean error) {
+            String committer = "committer@example.com";
+            String coAuthor = "co-author@example.com";
+            var removed = removedOf(EMAIL, committer, coAuthor);
+            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(EMAIL));
+            when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(committer));
+            when(contributorRepository.findUnlinkedCoAuthors(1L))
+                    .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
+            when(commitRepository.findRepresentativeShasByUnresolvedEmail(1L))
+                    .thenReturn(List.of(new Object[] {EMAIL, SHA}, new Object[] {committer, SHA}));
+            gitHubAnswers(Map.of(
+                    "author",
+                    nobody(EMAIL),
+                    "committer",
+                    nobody(committer),
+                    "authors",
+                    Map.of("nodes", List.of(nobody(coAuthor)))));
+            if (error) when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
+
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+
+            assertThat(removed)
+                    .containsExactlyInAnyOrderElementsOf(error ? List.of() : List.of(EMAIL, committer, coAuthor));
         }
 
         @Test

@@ -454,6 +454,17 @@ An account that never chose to show is hidden by default, so an unlink also writ
 It is included in the person export and retained on erasure, like a suppression key. It does not stop internal processing.
 An explicit Show me choice clears only currently owned, linked identities.
 
+An `ERASED_ADDRESS` row in `identity_restriction` retains the provider ID and a keyed hash of an email of an erased person.
+It never holds the email, and it names no person, request or time.
+Hephaestus needs it to recognize the email on a commit that it reads later, when the provider names no account for it.
+Without it, the next sync could store the email, the name and the message of the erased person again.
+The row has no end, because a provider can give the same commit back at any time.
+Hephaestus adds no row for an email that a profile or a linked commit then shows as another person's.
+
+The hash is a pseudonym, not anonymous data.
+Someone who has the database and the system key can test whether a known email is among the hashes.
+The person export and the preview of an erasure do not show the row, because nothing in it leads to the person.
+
 `account_public_activity_hidden_by_default` holds only the ids of the accounts that the hidden-until-answered upgrade hid.
 A rollback of that upgrade restores exactly those accounts.
 An explicit choice removes the row of the account. Erasure deletes it, and the person export includes it.
@@ -891,6 +902,9 @@ Stored-email capture preserves an existing actor link, including a link from the
 A new GitHub commit can also link through the account id in a noreply address.
 If the provider gives no answer, the job changes nothing.
 
+If the provider names no account for an email, the job compares the email with the hashes that erasures kept.
+A match counts as an erased person.
+
 The job never links an erased person.
 When the provider names an erased person, the job removes the email from every commit and contributor row of that provider.
 It also removes the message and the file list of each commit that the person wrote or co-wrote, and the links beside the email.
@@ -898,7 +912,7 @@ GitHub commit enrichment does the same for the emails that it asks about.
 The commit's line counts stay, without a person.
 Person export and erasure follow the new values from then on, and earlier exports are not recalled.
 
-Hephaestus keeps no copy or hash of the removed email.
+Hephaestus keeps no copy of the removed email, and at most a keyed hash.
 A new commit can bring the same email, and holds it until the provider's next answer.
 [Person data requests](/admin/person-data-requests) lists the limits.
 
