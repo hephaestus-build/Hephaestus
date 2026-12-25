@@ -210,22 +210,35 @@ public class WebhookRegistrar {
         return locks.call("connection-webhooks:" + connectionId, wait, check).orElse(Outcome.IN_PROGRESS);
     }
 
-    /** A try that fails shows no problem, because the project webhooks still deliver. */
+    /**
+     * As in {@link #checkLocked}, a change by another writer repeats the try at once. The next one would otherwise wait
+     * for the next credential.
+     */
     private boolean replacesProjectWebhooks(long workspaceId, WebhookSetup setup, boolean syncFollows) {
+        Outcome first = replaceOnce(workspaceId, setup, syncFollows);
+        Outcome last = first == Outcome.SUPERSEDED ? replaceOnce(workspaceId, setup, syncFollows) : first;
+        return last == Outcome.COMPLETE;
+    }
+
+    /** A try that fails shows no problem, because the project webhooks still deliver. */
+    private Outcome replaceOnce(long workspaceId, WebhookSetup setup, boolean syncFollows) {
         Connection connection = findActive(workspaceId, setup).orElse(null);
-        if (connection == null) return false;
+        if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
-        if (binding.stored().projectHooks().isEmpty()) return false;
+        if (binding.stored().projectHooks().isEmpty()) return Outcome.LEFT_ALONE;
         try {
             Plan.Change change = setup.inPlaceOfProjectWebhooks(binding).orElse(null);
-            return change != null && new Check(setup, connection, binding, change, syncFollows).replace();
+            if (change == null) return Outcome.LEFT_ALONE;
+            return new Check(setup, connection, binding, change, syncFollows).replace();
+        } catch (ObjectOptimisticLockingFailureException changed) {
+            return Outcome.SUPERSEDED;
         } catch (RuntimeException failure) {
             log.warn(
                     "Could not replace the project webhooks: workspaceId={}, kind={}, failure={}",
                     workspaceId,
                     setup.kind(),
                     failure.getClass().getSimpleName());
-            return false;
+            return Outcome.NO_ANSWER;
         }
     }
 
@@ -462,13 +475,14 @@ public class WebhookRegistrar {
         }
 
         /** Creates one webhook in place of the stored ones. If that fails, the run records nothing about the stored ones. */
-        boolean replace() {
+        Outcome replace() {
             try {
-                if (create() != null) return false;
+                Outcome stopped = create();
+                if (stopped != null) return stopped;
                 report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
                 conclude(null);
                 if (!syncFollows && endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
-                return true;
+                return Outcome.COMPLETE;
             } finally {
                 discardWaiting();
             }

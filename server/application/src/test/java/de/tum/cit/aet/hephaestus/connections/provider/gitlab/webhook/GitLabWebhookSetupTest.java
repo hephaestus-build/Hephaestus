@@ -1389,6 +1389,27 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.released).isEmpty();
             assertThat(connection.problems).isEmpty();
             assertThat(connection.isDue(setup)).isFalse();
+            assertThat(connection.hasOpenRegistration())
+                    .as("a look at GitLab can still find a webhook whose answer was lost")
+                    .isEqualTo(status == HttpStatus.BAD_GATEWAY);
+        }
+
+        @Test
+        void shouldAskForNoGroupHookWhileAProjectHookPostsToAnotherPublicAddress() {
+            String url = "https://original.example.com/webhooks/gitlab";
+            projectHooks.put(7L, new ArrayList<>(List.of(new WebhookInfo(37L, url, "executable"))));
+            connection.held = ConnectionWebhookFixtures.projects(
+                    REGISTRATION,
+                    List.of(new WebhookSet.Hook(UUID.randomUUID(), 7L, "37", ProviderResource.fingerprint(url))));
+            WebhookSet before = connection.held;
+            monitor(7L);
+            fakeGroupHooks();
+
+            assertThat(connection.checkAfterNewCredential(setup)).isEqualTo(Outcome.LEFT_ALONE);
+
+            verify(webhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+            assertThat(connection.held).isEqualTo(before);
+            assertThat(connection.released).isEmpty();
         }
 
         /** Webhooks that exist and match cost no provider call. */

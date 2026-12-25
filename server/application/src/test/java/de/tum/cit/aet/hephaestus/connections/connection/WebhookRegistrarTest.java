@@ -125,7 +125,34 @@ class WebhookRegistrarTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRemoveTheNewAccountWebhookWhenTheConnectionChangedDuringItsCreation() {
+    void shouldAnnounceNoEndOfAGapWhenTheAccountWebhookReplacesProjectWebhooksBeforeASync() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
+
+        assertThat(connection.checkBeforeASync(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).isPresent();
+        assertThat(connection.restored).isZero();
+    }
+
+    @Test
+    void shouldTryTheAccountWebhookOnceMoreWhenTheConnectionChangedDuringItsCreation() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
+        tool.answer = webhook -> {
+            if (tool.created.size() == 1) connection.credentialsGeneration++;
+            return created(webhook);
+        };
+
+        assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).isPresent();
+        assertThat(tool.created).hasSize(2);
+        assertThat(connection.released).hasSize(4);
+    }
+
+    @Test
+    void shouldKeepTheProjectWebhooksWhenTheConnectionChangesDuringEachCreation() {
         connection.held = projects(REGISTRATION, 1L, 2L, 3L);
         WebhookSet before = connection.held;
         tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
@@ -138,7 +165,11 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
 
         assertThat(connection.held).isEqualTo(before);
-        assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("webhook-1");
+        assertThat(tool.created).hasSize(2);
+        assertThat(connection.released)
+                .hasSize(2)
+                .noneMatch(removed ->
+                        before.hooks().stream().anyMatch(hook -> hook.nativeId().equals(removed.resourceId())));
     }
 
     /** A fault of Hephaestus after the request leaves the same question as a missing answer: does the webhook exist? */
