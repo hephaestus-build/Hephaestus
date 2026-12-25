@@ -603,7 +603,7 @@ await test("the database image is kept while git says nothing rebuilt it that da
 			return git(date, "rev-parse", "HEAD");
 		};
 		const dockerfile = path.join(checkout, "docker", "postgres", "Dockerfile");
-		const buildWorkflow = path.join(checkout, ".github", "workflows", "reusable-docker-build.yml");
+		const buildWorkflow = path.join(checkout, ".github", "workflows", "ci-images.yml");
 		await writeFile(dockerfile, "FROM postgres:18\n");
 		await writeFile(buildWorkflow, "on: workflow_call\n");
 		await writeFile(path.join(checkout, "compose.yaml"), "services: {}\n");

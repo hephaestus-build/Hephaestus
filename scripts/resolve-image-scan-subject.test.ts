@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-	chmodSync,
-	mkdirSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -17,6 +8,8 @@ import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { isAlias, isMap, isSeq, parseDocument } from "yaml";
+
+import { bashRunsRunnerSteps, expandExpressions } from "./ci-contract-support.ts";
 
 const amd64 = `sha256:${"a".repeat(64)}`;
 const arm64 = `sha256:${"b".repeat(64)}`;
@@ -111,32 +104,25 @@ for (const scenario of [
 		noInspect: true,
 	},
 	{
-		name: "resolves a Buildpacks leaf from its own platform artifact",
+		name: "resolves a Buildpacks leaf from its own build digest",
 		raw: { config: {}, layers: [] },
 		expected: index,
 		formatLookup: true,
 	},
-	{ name: "rejects a missing build digest", artifactNames: [], raw: {}, noInspect: true },
+	{ name: "rejects a missing build digest", built: "", raw: {}, noInspect: true },
+	{ name: "rejects a malformed build digest", built: "sha256:bad", raw: {}, noInspect: true },
 	{
-		name: "rejects multiple build digests",
-		artifactNames: ["a".repeat(64), "b".repeat(64)],
+		name: "rejects a tag in place of the build digest",
+		built: "latest",
 		raw: {},
 		noInspect: true,
 	},
 	{
-		name: "rejects a malformed digest file name",
-		artifactNames: ["bad"],
+		name: "rejects a trailing newline in the build digest",
+		built: `${index}\n`,
 		raw: {},
 		noInspect: true,
 	},
-	{
-		name: "rejects a digest symlink",
-		artifactNames: ["c".repeat(64)],
-		artifactSymlink: true,
-		raw: {},
-		noInspect: true,
-	},
-	{ name: "requires the build digest artifact", noDirectory: true, raw: {}, noInspect: true },
 ] as const) {
 	void test(scenario.name, { skip: process.platform === "win32" }, (t) => {
 		const directory = mkdtempSync(path.join(tmpdir(), "image-scan-subject-"));
@@ -157,27 +143,13 @@ process.stdout.write(args.includes('--raw') ? process.env.RAW : process.env.SING
 		const callLog = path.join(directory, "calls");
 		writeFileSync(output, "");
 		writeFileSync(callLog, "");
-		const artifactDirectory = path.join(directory, "digest");
-		const artifactNames = ("artifactNames" in scenario ? scenario.artifactNames : undefined) ?? [
-			artifact,
-		];
-		if (!("noDirectory" in scenario)) {
-			mkdirSync(artifactDirectory);
-			for (const name of artifactNames) {
-				if ("artifactSymlink" in scenario) {
-					symlinkSync(output, path.join(artifactDirectory, name));
-				} else {
-					writeFileSync(path.join(artifactDirectory, name), "");
-				}
-			}
-		}
 		const platform = ("platform" in scenario ? scenario.platform : undefined) ?? "linux/amd64";
 		const result = spawnSync(process.execPath, [checker], {
 			encoding: "utf8",
 			env: {
 				...process.env,
 				PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
-				DIGEST_DIRECTORY: "noDirectory" in scenario ? "" : artifactDirectory,
+				BUILT_DIGEST: "built" in scenario ? scenario.built : index,
 				IMAGE_REPOSITORY: "imageRepository" in scenario ? scenario.imageRepository : repository,
 				SCAN_PLATFORM: platform,
 				INPUT_IMAGE_NAME: "imageName" in scenario ? scenario.imageName : "example/webapp",
@@ -240,9 +212,6 @@ for (const stalledLookup of ["raw", "fallback"] as const) {
 			const deadlineCalls = path.join(directory, "deadlines");
 			const outputFile = path.join(directory, "output");
 			const preload = path.join(directory, "deadline.mjs");
-			const artifactDirectory = path.join(directory, "digest");
-			mkdirSync(artifactDirectory);
-			writeFileSync(path.join(artifactDirectory, artifact), "");
 			writeFileSync(outputFile, "");
 			writeFileSync(
 				docker,
@@ -292,7 +261,7 @@ mock.method(AbortSignal, 'timeout', (milliseconds) => {
 				env: {
 					...process.env,
 					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
-					DIGEST_DIRECTORY: artifactDirectory,
+					BUILT_DIGEST: index,
 					IMAGE_REPOSITORY: repository,
 					SCAN_PLATFORM: "linux/amd64",
 					INPUT_IMAGE_NAME: "example/webapp",
@@ -352,182 +321,192 @@ mock.method(AbortSignal, 'timeout', (milliseconds) => {
 	);
 }
 
-void test("the image workflow shares the resolver and retains its immutable subject and platform", () => {
-	const workflow = parseDocument(
-		readFileSync(".github/workflows/reusable-docker-build.yml", "utf8"),
-	);
-	for (const [job, platform] of [
-		["build", "linux/amd64"],
-		["build-arm64", "linux/arm64"],
+const publication = parseDocument(
+	readFileSync(".github/workflows/reusable-docker-build.yml", "utf8"),
+);
+const building = parseDocument(readFileSync(".github/workflows/ci-images.yml", "utf8"));
+
+/** The shell of a step that runs on the Linux image runners. */
+function shellOf(workflow: typeof building, job: string, name: string): string {
+	const raw = workflow.getIn(["jobs", job, "steps"]);
+	const steps = isAlias(raw) ? raw.resolve(workflow) : raw;
+	assert.ok(isSeq(steps));
+	const step = steps.items.find((item) => isMap(item) && item.get("name") === name);
+	assert.ok(isMap(step), `${job}: ${name}`);
+	return String(step.get("run"));
+}
+
+void test("the builds hand their digests to the scan and the publication as they pushed them", () => {
+	for (const [job, platform, output] of [
+		["build", "linux/amd64", "amd64-digests"],
+		["build-arm64", "linux/arm64", "arm64-digests"],
 	] as const) {
-		const raw = workflow.getIn(["jobs", job, "steps"]);
-		const steps = isAlias(raw) ? raw.resolve(workflow) : raw;
-		assert.ok(isSeq(steps));
-		const scan = steps.items.find((item) => isMap(item) && item.get("id") === "scan");
-		assert.ok(isMap(scan));
-		assert.equal(workflow.getIn(["jobs", job, "env", "IMAGE_PLATFORM"]), platform);
-		assert.equal(scan.getIn(["env", "SCAN_PLATFORM"]), `\${{ env.IMAGE_PLATFORM }}`);
-		assert.equal(scan.getIn(["env", "IMAGES"]), `\${{ steps.prep.outputs.images }}`);
-		const run = String(scan.get("run"));
-		// Each image resolves its own subject from the directory its build exported.
-		assert.match(
-			run,
-			/GITHUB_OUTPUT="\$subject" DIGEST_DIRECTORY="\$RUNNER_TEMP\/digests\/\$name\/\$PLATFORM_PAIR" \\\n\s+IMAGE_REPOSITORY="\$REGISTRY\/hephaestus-build\/\$name" INPUT_IMAGE_NAME="hephaestus-build\/\$name" \\\n\s+node scripts\/resolve-image-scan-subject\.ts/u,
+		assert.equal(building.getIn(["jobs", job, "env", "IMAGE_PLATFORM"]), platform);
+		assert.equal(
+			building.getIn(["jobs", job, "outputs", "digests"]),
+			`\${{ steps.digests.outputs.digests }}`,
 		);
-		// The scan and the policy read the resolved subject, never a tag.
-		assert.match(
-			run,
-			/node scripts\/scan-built-image\.ts "\$image" "\$SCAN_PLATFORM" "\$digest" "\$repository" reports/u,
+		assert.equal(
+			building.getIn(["on", "workflow_call", "outputs", output, "value"]),
+			`\${{ jobs.${job}.outputs.digests }}`,
 		);
-		assert.doesNotMatch(run, /\$repository:/u);
+		const caller = parseDocument(readFileSync(".github/workflows/cicd.yml", "utf8"));
+		assert.equal(
+			caller.getIn(["jobs", "Docker", "with", output]),
+			`\${{ needs.Image-build.outputs.${output} }}`,
+		);
+		assert.equal(publication.getIn(["on", "workflow_call", "inputs", output, "required"]), true);
+		const context = (inputs: Record<string, string>) =>
+			JSON.parse(
+				expandExpressions(publication.getIn(["env", "BUILT_DIGESTS"]), { inputs }),
+			) as unknown;
+		assert.deepEqual(
+			context({ "amd64-digests": "", "arm64-digests": "", [output]: '{"agent":"a"}' }),
+			{
+				"linux/amd64": {},
+				"linux/arm64": {},
+				[platform]: { agent: "a" },
+			},
+		);
 	}
 });
 
+void test(
+	"the scan reads every image and platform by the build's digest, and one refusal fails it after the others",
+	{ skip: process.platform === "win32" || !bashRunsRunnerSteps() },
+	(t) => {
+		const directory = mkdtempSync(path.join(tmpdir(), "image-scan-"));
+		t.after(() => rmSync(directory, { recursive: true, force: true }));
+		const calls = path.join(directory, "calls");
+		// The resolver answers with the leaf of the digest that it was given. The scan refuses REFUSED.
+		writeFileSync(
+			path.join(directory, "node"),
+			`#!/bin/bash
+case "$1" in
+  scripts/resolve-image-scan-subject.ts)
+    echo "image=\${INPUT_IMAGE_NAME##*/}" >> "$GITHUB_OUTPUT"
+    echo "digest=leaf-of-$SCAN_PLATFORM-$IMAGE_REPOSITORY@$BUILT_DIGEST" >> "$GITHUB_OUTPUT" ;;
+  scripts/scan-built-image.ts)
+    shift; echo "$*" >> "$CALL_LOG"
+    [ "$1 $2" != "$REFUSED" ] ;;
+  *) exit 99 ;;
+esac
+`,
+		);
+		chmodSync(path.join(directory, "node"), 0o755);
+		const script = shellOf(publication, "scan", "Enforce the release vulnerability policy");
+		const digests = {
+			"linux/amd64": { server: "sha256:server-amd64", agent: "sha256:agent-amd64" },
+			"linux/arm64": { server: "sha256:server-arm64", agent: "sha256:agent-arm64" },
+		};
+		const scan = (environment: Record<string, string> = {}) => {
+			writeFileSync(calls, "");
+			const result = spawnSync("bash", ["-e", "-c", script], {
+				cwd: directory,
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+					RUNNER_TEMP: directory,
+					CALL_LOG: calls,
+					REFUSED: "none",
+					GITHUB_EVENT_NAME: "merge_group",
+					REGISTRY: "ghcr.io",
+					IMAGE_NAMES: String(publication.getIn(["env", "IMAGE_NAMES"])),
+					INPUTS: JSON.stringify({ server: true, agent: true, postgres: true }),
+					// The merge group of this push built PostgreSQL and scanned it.
+					REUSE_IMAGES: '["postgres"]',
+					PLATFORMS: '["linux/amd64","linux/arm64"]',
+					BUILT_DIGESTS: JSON.stringify(digests),
+					...environment,
+				},
+			});
+			return { ...result, calls: readFileSync(calls, "utf8").trim().split("\n") };
+		};
+		const every = Object.entries(digests).flatMap(([platform, images]) =>
+			Object.entries(images).map(([image, digest]) => {
+				const subject = `ghcr.io/hephaestus-build/${image}`;
+				return `${image} ${platform} leaf-of-${platform}-${subject}@${digest} ${subject} reports`;
+			}),
+		);
+		const passed = scan();
+		assert.equal(passed.status, 0, passed.stderr);
+		assert.deepEqual(passed.calls, every);
+
+		const refused = scan({ REFUSED: "server linux/amd64" });
+		assert.equal(refused.status, 1);
+		assert.deepEqual(refused.calls, every, "a refusal does not hide the result of another image");
+		assert.match(refused.stdout, /::error::.*: server \(linux\/amd64\)/u);
+		// ADR 0174: a push to main reports a refusal and judges no change.
+		const pushed = scan({ REFUSED: "server linux/amd64", GITHUB_EVENT_NAME: "push" });
+		assert.equal(pushed.status, 0, pushed.stderr);
+		assert.match(pushed.stdout, /::warning::/u);
+
+		// An image without the build's digest is never scanned under another name.
+		const { "linux/amd64": amd64Digests } = digests;
+		for (const incomplete of [
+			{ "linux/amd64": amd64Digests, "linux/arm64": {} },
+			{ "linux/amd64": {}, "linux/arm64": digests["linux/arm64"] },
+		]) {
+			assert.notEqual(scan({ BUILT_DIGESTS: JSON.stringify(incomplete) }).status, 0);
+			assert.notEqual(
+				scan({ BUILT_DIGESTS: JSON.stringify(incomplete), GITHUB_EVENT_NAME: "push" }).status,
+				0,
+			);
+		}
+		assert.notEqual(scan({ PLATFORMS: "[]" }).status, 0);
+	},
+);
+
 // The export step runs on the Linux build runners only; its shell reads its image list with jq.
 void test(
-	"every digest artifact carries its image and platform directories, however many a download matches",
+	"a build hands over the digest of every image it built, or fails",
 	{ skip: process.platform === "win32" },
-	() => {
-		const workflow = parseDocument(
-			readFileSync(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
-		// A download extracts a single matched artifact straight into its path and several into one
-		// subdirectory each, so a layout that depended on the count broke the one-platform merge.
-		const step = (job: string, name: string) => {
-			const steps = workflow.getIn(["jobs", job, "steps"]);
-			assert.ok(isSeq(steps));
-			const found: unknown = steps.items.find((item) => isMap(item) && item.get("name") === name);
-			assert.ok(isMap(found), `${job}: ${name}`);
-			return found;
-		};
-		const directory = mkdtempSync(path.join(tmpdir(), "digest-artifact-"));
-		const buildpacks = "b".repeat(64);
-		try {
-			const exported = spawnSync(
-				"bash",
-				["-e", "-c", String(step("build", "Export digests").get("run"))],
-				{
-					encoding: "utf8",
-					env: {
-						...process.env,
-						RUNNER_TEMP: directory,
-						PLATFORM_PAIR: "linux-arm64",
-						IMAGES: JSON.stringify(["server", "agent"]),
-						AGENT_DIGEST: `sha256:${artifact}`,
-						BUILDPACKS_DIGEST: `sha256:${buildpacks}`,
-						BUILDPACKS_OUTCOME: "success",
-						BAKE_OUTCOME: "success",
-					},
-				},
-			);
-			assert.equal(exported.status, 0, exported.stderr);
-			const entries = readdirSync(path.join(directory, "digests"), {
+	(t) => {
+		const directory = mkdtempSync(path.join(tmpdir(), "digest-output-"));
+		t.after(() => rmSync(directory, { recursive: true, force: true }));
+		const output = path.join(directory, "output");
+		const buildpacks = `sha256:${"b".repeat(64)}`;
+		const exported = (environment: Record<string, string>) => {
+			writeFileSync(output, "");
+			const result = spawnSync("bash", ["-e", "-c", shellOf(building, "build", "Export digests")], {
 				encoding: "utf8",
-				recursive: true,
+				env: {
+					...process.env,
+					GITHUB_OUTPUT: output,
+					AGENT_DIGEST: "",
+					POSTGRES_DIGEST: "",
+					BUILDPACKS_DIGEST: "",
+					BUILDPACKS_OUTCOME: "success",
+					BAKE_OUTCOME: "success",
+					...environment,
+				},
 			});
-			assert.deepEqual(
-				entries.toSorted((left, right) => left.localeCompare(right)),
-				[
-					"agent",
-					path.join("agent", "linux-arm64"),
-					path.join("agent", "linux-arm64", artifact),
-					"server",
-					path.join("server", "linux-arm64"),
-					path.join("server", "linux-arm64", buildpacks),
-				],
-			);
-			// An image the build did not report fails the export, which still records the images that
-			// built so that their scans run; the upload then hands nothing over.
-			rmSync(path.join(directory, "digests"), { recursive: true, force: true });
-			const missing = spawnSync(
-				"bash",
-				["-e", "-c", String(step("build", "Export digests").get("run"))],
-				{
-					encoding: "utf8",
-					env: {
-						...process.env,
-						RUNNER_TEMP: directory,
-						PLATFORM_PAIR: "linux-arm64",
-						IMAGES: JSON.stringify(["agent", "postgres"]),
-						AGENT_DIGEST: `sha256:${artifact}`,
-						BUILDPACKS_DIGEST: "",
-						POSTGRES_DIGEST: "",
-						BUILDPACKS_OUTCOME: "skipped",
-						BAKE_OUTCOME: "success",
-					},
-				},
-			);
-			assert.notEqual(missing.status, 0);
-			assert.match(missing.stdout, /::error::No digest produced for postgres/u);
-			assert.deepEqual(
-				readdirSync(path.join(directory, "digests"), {
-					encoding: "utf8",
-					recursive: true,
-				}).toSorted((left, right) => left.localeCompare(right)),
-				["agent", path.join("agent", "linux-arm64"), path.join("agent", "linux-arm64", artifact)],
-			);
-			// A failed build names its own error, so the export does not blame a missing digest.
-			rmSync(path.join(directory, "digests"), { recursive: true, force: true });
-			const failed = spawnSync(
-				"bash",
-				["-e", "-c", String(step("build", "Export digests").get("run"))],
-				{
-					encoding: "utf8",
-					env: {
-						...process.env,
-						RUNNER_TEMP: directory,
-						PLATFORM_PAIR: "linux-arm64",
-						IMAGES: JSON.stringify(["server"]),
-						BUILDPACKS_DIGEST: "",
-						BUILDPACKS_OUTCOME: "failure",
-						BAKE_OUTCOME: "",
-					},
-				},
-			);
-			assert.notEqual(failed.status, 0);
-			assert.match(failed.stdout, /::notice::server has no digest: its build step failed/u);
-			assert.doesNotMatch(failed.stdout, /No digest produced/u);
-			// A failed bake still hands over the sibling images that it pushed, so each is scanned.
-			rmSync(path.join(directory, "digests"), { recursive: true, force: true });
-			const partial = spawnSync(
-				"bash",
-				["-e", "-c", String(step("build", "Export digests").get("run"))],
-				{
-					encoding: "utf8",
-					env: {
-						...process.env,
-						RUNNER_TEMP: directory,
-						PLATFORM_PAIR: "linux-arm64",
-						IMAGES: JSON.stringify(["agent", "postgres"]),
-						AGENT_DIGEST: `sha256:${artifact}`,
-						POSTGRES_DIGEST: "",
-						BUILDPACKS_DIGEST: "",
-						BUILDPACKS_OUTCOME: "",
-						BAKE_OUTCOME: "failure",
-					},
-				},
-			);
-			assert.notEqual(partial.status, 0);
-			assert.deepEqual(
-				readdirSync(path.join(directory, "digests"), {
-					encoding: "utf8",
-					recursive: true,
-				}).toSorted((left, right) => left.localeCompare(right)),
-				["agent", path.join("agent", "linux-arm64"), path.join("agent", "linux-arm64", artifact)],
-			);
-			assert.match(partial.stdout, /::notice::postgres has no digest/u);
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-		// The upload's root is the digests directory, so the artifact holds `<image>/<platform>/<digest>`.
+			return { ...result, output: readFileSync(output, "utf8") };
+		};
+		const complete = exported({
+			IMAGES: JSON.stringify(["server", "agent"]),
+			AGENT_DIGEST: index,
+			BUILDPACKS_DIGEST: buildpacks,
+		});
+		assert.equal(complete.status, 0, complete.stderr);
 		assert.equal(
-			step("build", "Upload digests").getIn(["with", "path"]),
-			`\${{ runner.temp }}/digests`,
+			complete.output,
+			`digests=${JSON.stringify({ server: buildpacks, agent: index })}\n`,
 		);
-		assert.equal(step("merge", "Download digests").getIn(["with", "merge-multiple"]), true);
-		assert.match(
-			String(step("merge", "Create manifests and push").get("run")),
-			/files=\("\$name\/linux-\$arch"\/\*\)/u,
-		);
+		// An image that the build did not report fails the export.
+		const missing = exported({
+			IMAGES: JSON.stringify(["agent", "postgres"]),
+			AGENT_DIGEST: index,
+		});
+		assert.notEqual(missing.status, 0);
+		assert.equal(missing.output, "");
+		assert.match(missing.stdout, /::error::No digest produced for postgres/u);
+		// A failed build names its own error, so the export does not blame a missing digest.
+		const failed = exported({ IMAGES: JSON.stringify(["server"]), BUILDPACKS_OUTCOME: "failure" });
+		assert.notEqual(failed.status, 0);
+		assert.equal(failed.output, "");
+		assert.match(failed.stdout, /::notice::server has no digest: its build step failed/u);
+		assert.doesNotMatch(failed.stdout, /No digest produced/u);
 	},
 );
