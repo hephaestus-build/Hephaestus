@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.citing;
 import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -23,6 +24,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** The seal post's packet and its basis (RV3 V24, V35, V70; 0a). */
@@ -201,7 +203,8 @@ class TeamSealPacketTest {
                         null,
                         List.of(onEnded, standing),
                         Set.of(ended),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
 
         assertThat(packet.decisions()).containsExactly(onEnded, standing);
         assertThat(packet.usable()).containsExactly(standing);
@@ -228,7 +231,16 @@ class TeamSealPacketTest {
         var packet = TeamSealPacket.of(
                 mapper,
                 new Input(
-                        WORKSPACE, TEAM, review, sealed, List.of(current()), null, List.of(), Set.of(), List.of(old)));
+                        WORKSPACE,
+                        TEAM,
+                        review,
+                        sealed,
+                        List.of(current()),
+                        null,
+                        List.of(),
+                        Set.of(),
+                        List.of(old),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
 
         assertThat(packet.sources())
                 .filteredOn(source -> source.kind() == BasisKind.ADVICE)
@@ -341,10 +353,55 @@ class TeamSealPacketTest {
     void shouldCutALeftOutSummaryWithoutSplittingACharacter() {
         var summary = "s".repeat(TeamSealPacket.NOT_SHOWN_SUMMARY - 1) + "😀😀";
 
-        var shortened = TeamSealPacket.shortened(summary);
+        var shortened = TeamSealPacket.shortened(summary, TeamSealPacket.NOT_SHOWN_SUMMARY);
 
         assertThat(shortened).isEqualTo("s".repeat(TeamSealPacket.NOT_SHOWN_SUMMARY - 1) + "😀");
         assertThat(shortened.codePointCount(0, shortened.length())).isEqualTo(TeamSealPacket.NOT_SHOWN_SUMMARY);
+    }
+
+    /** The message quotes the team's own words, so the packet holds the places of what the review found. */
+    @Test
+    void shouldQuoteThePlacesOfAProblemAndOfAnObservationWithoutOne() {
+        var notMet = citing(current(), "faster checkout", "faster checkout", "happier guests");
+        var met = citing(result(4, ResultOutcome.MET, "The cost is named", v2, sealed), "drivers wait longer");
+
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null, List.of()));
+
+        assertThat(quoted(packet, notMet, "/problems/0/places")).containsExactly("faster checkout", "happier guests");
+        assertThat(quoted(packet, met, "/places")).containsExactly("drivers wait longer");
+    }
+
+    /** One such word in the message refuses the whole message, so the packet does not offer it for a quote. */
+    @Test
+    void shouldLeaveOutAPlaceThatTheReplyCheckWouldRefuse() {
+        var row = citing(current(), "Owner: Alice", "Score per lead", "ask alice42", "fewer calls");
+        var names = new TeamSealReply.MemberNames(Set.of("Alice Smith"), Set.of("alice42"));
+
+        var packet = TeamSealPacket.of(
+                mapper,
+                new Input(WORKSPACE, TEAM, review, sealed, List.of(row), null, List.of(), Set.of(), List.of(), names));
+
+        assertThat(quoted(packet, row, "/problems/0/places")).containsExactly("fewer calls");
+    }
+
+    /** A board can hold very long notes; quoting them must not push observations out of the packet. */
+    @Test
+    void shouldLimitThePlacesSoThatLongQuotesKeepTheObservations() {
+        var rows = new ArrayList<SealedTeamResult>();
+        for (int practice = 1; practice <= 5; practice++) {
+            var quotes = new String[20];
+            for (int i = 0; i < quotes.length; i++) quotes[i] = i % 10 + "q".repeat(5_000);
+            rows.add(citing(TeamPacketFixtures.wordy(practice, v2, sealed), quotes));
+        }
+
+        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+
+        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
+            assertThat(fitted.packet().citable()).hasSize(rows.size());
+            assertThat(quoted(fitted.packet(), rows.getFirst(), "/problems/0/places"))
+                    .hasSize(TeamSealPacket.MAX_PLACES)
+                    .allSatisfy(quote -> assertThat(quote).hasSize(TeamSealPacket.PLACE_QUOTE));
+        });
     }
 
     /** Must include (12-08): when not one of the review's own observations fits, the post has nothing to rest on. */
@@ -364,7 +421,16 @@ class TeamSealPacketTest {
         var packet = TeamSealPacket.of(
                 mapper,
                 new Input(
-                        WORKSPACE, TEAM, review, sealed, List.of(first, second), null, List.of(), Set.of(), List.of()));
+                        WORKSPACE,
+                        TEAM,
+                        review,
+                        sealed,
+                        List.of(first, second),
+                        null,
+                        List.of(),
+                        Set.of(),
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
 
         assertThat(ContextPacket.assemble(
                         mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens))
@@ -380,6 +446,19 @@ class TeamSealPacketTest {
                         ready -> assertThat(ready.refs())
                                 .extracting(ref -> UUID.fromString(ref.id()))
                                 .doesNotContain(second.result().id()));
+    }
+
+    /** The places that the packet quotes at {@code path} of the row's item. */
+    private List<String> quoted(TeamSealPacket packet, SealedTeamResult row, String path) {
+        var item = packet.items().stream()
+                .filter(each -> each.ref().id().equals(row.result().id().toString()))
+                .findFirst()
+                .orElseThrow();
+        return mapper.readTree(item.text())
+                .at(path)
+                .valueStream()
+                .map(JsonNode::asString)
+                .toList();
     }
 
     private static TeamDecisionReads.Head decision(UUID versionId) {
@@ -406,6 +485,16 @@ class TeamSealPacketTest {
             List<SealedTeamResult> results,
             @Nullable PreviousTeamReview previous,
             List<TeamDecisionReads.Head> decisions) {
-        return new Input(WORKSPACE, TEAM, review, sealed, results, previous, decisions, Set.of(), List.of());
+        return new Input(
+                WORKSPACE,
+                TEAM,
+                review,
+                sealed,
+                results,
+                previous,
+                decisions,
+                Set.of(),
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()));
     }
 }

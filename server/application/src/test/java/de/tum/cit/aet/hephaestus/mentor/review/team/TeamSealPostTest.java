@@ -244,6 +244,7 @@ class TeamSealPostTest {
                         new PreviousTeamReview(UUID.randomUUID(), earlier.recordedAt(), List.of(earlier)),
                         List.of(),
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

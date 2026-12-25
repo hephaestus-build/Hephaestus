@@ -238,7 +238,8 @@ class TeamSealReadTest {
                         null,
                         List.of(),
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var reply = "{\"body\":\"asmith42's section skips the threat model.\",\"citations\":[\""
                 + row.result().id() + "\"],\"choice\":null,\"revisits\":[]}";
         assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, List.of(), names))

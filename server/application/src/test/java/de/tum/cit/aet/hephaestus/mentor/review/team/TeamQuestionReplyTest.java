@@ -192,7 +192,16 @@ class TeamQuestionReplyTest {
     @Test
     void shouldRestAnAnswerThatReadsNoResultOnTheReviewsVersion() {
         var input = new TeamSealPacket.Input(
-                team.workspaceId(), team.teamId(), review, SEALED, List.of(), null, List.of(), Set.of(), List.of());
+                team.workspaceId(),
+                team.teamId(),
+                review,
+                SEALED,
+                List.of(),
+                null,
+                List.of(),
+                Set.of(),
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()));
         var asked = new TeamQuestions.Question(
                 review, UUID.randomUUID(), question, 2, 7L, "Why a fallback?", SEALED.plusSeconds(60));
         var bare = switch (TeamQuestionPacket.fit(mapper, input, version, asked, List.of())) {
@@ -238,7 +247,16 @@ class TeamQuestionReplyTest {
     private TeamQuestionPacket packet() {
         var row = result(observation, 3, ResultOutcome.NOT_MET, "The route has no fallback", version, SEALED);
         var input = new TeamSealPacket.Input(
-                team.workspaceId(), team.teamId(), review, SEALED, List.of(row), null, List.of(), Set.of(), List.of());
+                team.workspaceId(),
+                team.teamId(),
+                review,
+                SEALED,
+                List.of(row),
+                null,
+                List.of(),
+                Set.of(),
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()));
         UUID thread = UUID.randomUUID();
         var asked =
                 new TeamQuestions.Question(review, thread, question, 2, 7L, "Why a fallback?", SEALED.plusSeconds(60));
