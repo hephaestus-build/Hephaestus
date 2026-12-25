@@ -303,6 +303,13 @@ public class Connection {
         return config.providerAccountId();
     }
 
+    /** Refuses a confirmation of the provider that names another account than this connection's, or none. */
+    void requireAccount(@Nullable String confirmedAccountId) {
+        if (confirmedAccountId == null || !confirmedAccountId.equals(getProviderAccountId()))
+            throw new IllegalArgumentException(
+                    "The provider confirmed another account than the one of connection " + getId());
+    }
+
     @Nullable
     public String getOrigin() {
         return origin;

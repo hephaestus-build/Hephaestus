@@ -85,12 +85,15 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      */
     @Transactional
     public Connection connect(Connection connection, CheckedConnect checked, @Nullable Long accountId) {
-        boolean same = switch (checked) {
+        switch (checked) {
             case CheckedConnect.Install install ->
-                isAccountOf(connection, install.config().providerAccountId());
-            case CheckedConnect.ReconnectSource reconnect -> reconnect.connectionId() == connection.getId();
-        };
-        if (!same) throw anotherAccount(connection);
+                connection.requireAccount(install.config().providerAccountId());
+            case CheckedConnect.ReconnectSource reconnect -> {
+                if (reconnect.connectionId() != connection.getId())
+                    throw new IllegalArgumentException("The provider confirmed connection " + reconnect.connectionId()
+                            + ", not connection " + connection.getId());
+            }
+        }
         return activate(
                 connection,
                 Cause.byAccount(
@@ -106,7 +109,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     @Transactional
     public Connection connect(
             Connection connection, ConnectFinalization.Completed confirmed, @Nullable Long accountId) {
-        if (!isAccountOf(connection, confirmed.providerAccountId())) throw anotherAccount(connection);
+        connection.requireAccount(confirmed.providerAccountId());
         return activate(
                 connection,
                 Cause.byAccount(
@@ -122,15 +125,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     @Transactional
     public Connection connectNew(Connection connection, Cause cause) {
         return activate(connection, cause, ConnectAuthority.NONE);
-    }
-
-    private static boolean isAccountOf(Connection connection, @Nullable String confirmed) {
-        return confirmed != null && confirmed.equals(connection.getProviderAccountId());
-    }
-
-    private static IllegalArgumentException anotherAccount(Connection connection) {
-        return new IllegalArgumentException(
-                "The provider confirmed another account than the one of connection " + connection.getId());
     }
 
     /**
