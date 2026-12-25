@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import nodePath from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 // oxlint-disable-next-line no-restricted-imports -- partial updates stream on a real interval, a race bounds a wait, and other tests run on fake timers
 import timers, { setTimeout as sleep } from "node:timers/promises";
 
@@ -32,6 +33,7 @@ import {
 	partialStream,
 	proxyModels,
 	THINKING_STAGE,
+	theirLastWords,
 	tooLarge,
 	turnStage,
 	type TurnApi,
@@ -133,7 +135,7 @@ function idOf(entry: unknown): string {
 	return isRecord(entry) && typeof entry.id === "string" ? entry.id : "";
 }
 
-/** A faux model whose answers a test scripts per request, streamed at `tokensPerSecond`. */
+/** A faux model whose answers a test scripts per request, streamed at `tokensPerSecond`, or without a wait at 0. */
 function fauxModels(
 	steps: FauxStep[],
 	tokensPerSecond = 100_000,
@@ -403,10 +405,21 @@ void test("a failure in the host's log is its kind and the worker's status, what
 	assert.equal(failureSummary("text"), "host_error");
 });
 
+/** Pi's first wait before it repeats a failed model call: the `baseDelayMs` of a turn's session. */
+const PI_RETRY_MS = 4000;
+
 void test(
 	"a model call that Pi retries leaves its cut-off text out of the end and the partial answer",
 	{ timeout: 30_000 },
 	async (t) => {
+		// Pi waits before it repeats the call. The answer to the repeat cannot start before that wait ends, however short.
+		const realSetTimeout = globalThis.setTimeout;
+		t.mock.method(
+			globalThis,
+			"setTimeout",
+			(...[run, delay, ...rest]: Parameters<typeof realSetTimeout>) =>
+				realSetTimeout(run, delay === PI_RETRY_MS ? 0 : delay, ...rest),
+		);
 		const interrupted = Promise.withResolvers<undefined>();
 		const answered = Promise.withResolvers<undefined>();
 		const worker = fakeWorker(contextOf([], "question"), DOCUMENTS, (snapshot) => {
@@ -734,6 +747,41 @@ void test("search_conversation asks the worker in the shape the worker binds", a
 
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.searched, [query]);
+});
+
+const hit = (branch: string, createdAt: string, from: string, excerpt: string) => ({
+	branch,
+	createdAt,
+	from,
+	excerpt,
+});
+
+void test("a search ends with the developer's last words in the talk that matches best", () => {
+	const talk = [
+		hit("this", "Thu 2026-10-01 10:14 +02:00", "developer", "My updates get long."),
+		hit("this", "Thu 2026-10-01 10:17 +02:00", "developer", 'Nobody cared about "the rest".'),
+		hit("this", "Thu 2026-10-01 10:17 +02:00", "you", "Then stop there."),
+	];
+	const first = String.raw`the developer said last (Thu 2026-10-01): "Nobody cared about \"the rest\"."`;
+
+	// Another branch, a long pause and a step back in time each start another talk.
+	for (const other of [
+		hit("this", "Fri 2026-10-02 09:00 +02:00", "developer", "Another day."),
+		hit("main", "Thu 2026-10-01 10:20 +02:00", "developer", "Another branch."),
+		hit("this", "Thu 2026-10-01 15:00 +02:00", "developer", "Later that day."),
+		hit("this", "Thu 2026-10-01 10:02 +02:00", "developer", "Earlier that day."),
+	]) {
+		assert.ok((theirLastWords({ hits: [...talk, other] }) ?? "").includes(first));
+	}
+	assert.ok((theirLastWords({ hits: talk }) ?? "").includes(first));
+	const overMidnight = [
+		hit("this", "Thu 2026-10-01 23:58 +02:00", "developer", "Before midnight."),
+		hit("this", "Fri 2026-10-02 00:03 +02:00", "developer", "After midnight."),
+	];
+	assert.ok((theirLastWords({ hits: overMidnight }) ?? "").includes("After midnight."));
+	for (const none of [undefined, {}, { hits: [] }, { hits: talk.slice(2) }, { hits: [null] }]) {
+		assert.equal(theirLastWords(none), undefined);
+	}
 });
 
 void test("a turn keeps its own reasoning for the model calls after its tool calls", async () => {
@@ -2761,7 +2809,28 @@ async function until(condition: () => boolean): Promise<void> {
 	}
 }
 
-void test("a turn's call waits while its worker restarts, and its run's end stops the wait", async () => {
+/** Shortens the wait before a call connects again, and resolves `started` when such a wait starts. */
+function shortReconnects(t: TestContext): { started: () => Promise<undefined> } {
+	const wait = timers.setTimeout;
+	let next = Promise.withResolvers<undefined>();
+	t.mock.method(
+		timers,
+		"setTimeout",
+		async (_delay?: number, value?: unknown, options?: { signal?: AbortSignal }) => {
+			next.resolve(undefined);
+			next = Promise.withResolvers<undefined>();
+			return wait(5, value, options);
+		},
+	);
+	syncBuiltinESMExports();
+	t.after(() => {
+		t.mock.restoreAll();
+		syncBuiltinESMExports();
+	});
+	return { started: async () => next.promise };
+}
+
+void test("a turn's call waits while its worker restarts, and its run's end stops the wait", async (t) => {
 	const served = readFileSync(
 		new URL("conversation-turn-contract/context.response.json", import.meta.url),
 		"utf8",
@@ -2781,10 +2850,12 @@ void test("a turn's call waits while its worker restarts, and its run's end stop
 		label: "turn turn-1",
 	};
 
+	const reconnects = shortReconnects(t);
 	const run = new AbortController();
-	const read = httpTurnApi({ ...endpoint, patience: run.signal }).context();
-	// Longer than the repeats of an unanswered call, so only the wait for the worker bridges it.
-	await sleep(8500);
+	const refused = reconnects.started();
+	// Without a repeat of an unanswered call, so only the wait for the worker bridges the restart.
+	const read = httpTurnApi({ ...endpoint, patience: run.signal }, undefined, []).context();
+	await refused;
 	const worker = createServer((_request, response) => {
 		response.writeHead(200, { "content-type": "application/json" });
 		response.end(served);
@@ -2798,16 +2869,21 @@ void test("a turn's call waits while its worker restarts, and its run's end stop
 		await once(worker, "close");
 	}
 
-	const ended = AbortSignal.timeout(1500);
-	await assert.rejects(httpTurnApi({ ...endpoint, patience: ended }).context());
-	assert.ok(ended.aborted);
+	const ended = new AbortController();
+	const waiting = reconnects.started();
+	const unanswered = httpTurnApi({ ...endpoint, patience: ended.signal }).context();
+	await waiting;
+	ended.abort();
+	await assert.rejects(unanswered);
 });
 
 void test("a turn's call that its worker took but never answered ends with its run, and is not repeated", async () => {
 	let requests = 0;
+	const taken = Promise.withResolvers<undefined>();
 	const silent = createServer((request) => {
 		requests += 1;
 		request.resume();
+		taken.resolve(undefined);
 	});
 	silent.listen(0, "127.0.0.1");
 	await once(silent, "listening");
@@ -2821,7 +2897,7 @@ void test("a turn's call that its worker took but never answered ends with its r
 			label: "turn turn-1",
 			patience: run.signal,
 		}).context();
-		await sleep(300);
+		await taken.promise;
 		const ended = Date.now();
 		const reason = new Error("the run's lease ended");
 		run.abort(reason);
@@ -2949,7 +3025,8 @@ void test("an answer that the output limit cut after a read stays in the convers
 					}),
 				() => faux.fauxAssistantMessage(cut, { stopReason: "length" }),
 			],
-			1_000_000,
+			// No pace: any other one waits a millisecond for each few words of the long answer.
+			0,
 			false,
 			limits,
 		),

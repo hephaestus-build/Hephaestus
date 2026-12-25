@@ -11,8 +11,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
+import { fileRecordSchema } from "../../../../../../docker/agents/practice-scripts/kits/scm/records.ts";
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
 import { scan } from "../../../../../../docker/agents/practice-scripts/run-bundled.ts";
 import { PRACTICES_DIR } from "./golden-review-workspace.ts";
@@ -20,6 +21,8 @@ import {
 	capturedLines,
 	field,
 	runRunner,
+	type SessionScript,
+	type StagedPractice,
 	stagePractices,
 	toldTheModel,
 } from "./program-host-runner.ts";
@@ -27,9 +30,17 @@ import {
 const FILE = "Auth.ts";
 const TEXT = "insecure();\n";
 const CONTEXT_FILE = "Context.ts";
+/** A context file whose repository path also names a file of the session's own folder. */
+const COLLIDING_FILE = "Shared.ts";
 const CONTEXT_TEXT = "checked(token);\n";
 const SOURCE_PATH = "context/item.json";
 const REPOSITORY = "repos/reviewed";
+const COMMIT = "a".repeat(40);
+const FILES = [
+	{ path: FILE, text: TEXT },
+	{ path: CONTEXT_FILE, text: CONTEXT_TEXT },
+	{ path: COLLIDING_FILE, text: CONTEXT_TEXT },
+];
 
 function gitBlobId(text: string): string {
 	return createHash("sha1")
@@ -38,8 +49,16 @@ function gitBlobId(text: string): string {
 		.digest("hex");
 }
 
-function stageScan(cwd: string, includeContext = false): string {
-	stagePractices(cwd, [{ slug: "auth-review" }]);
+const ITEM = { ...scan(FILE).item, commitId: COMMIT, blobId: gitBlobId(TEXT) };
+
+/** A scan's workspace, whose captured record can differ from the item that its practices are assigned. */
+function stageScans(
+	practices: readonly StagedPractice[],
+	record: Record<string, string> = {},
+): string {
+	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-runner-scan-")));
+	after(() => rmSync(cwd, { recursive: true, force: true }));
+	stagePractices(cwd, practices);
 	rmSync(path.join(cwd, "evidence"), { recursive: true });
 	mkdirSync(path.join(cwd, "context"));
 	mkdirSync(path.join(cwd, REPOSITORY), { recursive: true });
@@ -54,40 +73,37 @@ function stageScan(cwd: string, includeContext = false): string {
 			manifest: "INDEX.json",
 		}),
 	);
-	const commit = "a".repeat(40);
-
-	const files = [
-		{ path: FILE, text: TEXT },
-		...(includeContext ? [{ path: CONTEXT_FILE, text: CONTEXT_TEXT }] : []),
-	];
-	for (const file of files) {
+	for (const file of FILES) {
 		writeFileSync(path.join(cwd, REPOSITORY, file.path), file.text);
 	}
-	const inputs = scan(FILE);
-	const item = { ...inputs.item, commitId: commit, blobId: gitBlobId(TEXT) };
-	writeFileSync(path.join(cwd, SOURCE_PATH), JSON.stringify(item));
+	// A session file with the cited repository path must not shape the governed repair call.
+	writeFileSync(path.join(cwd, COLLIDING_FILE), "unrelated\n".repeat(40));
+	writeFileSync(path.join(cwd, SOURCE_PATH), JSON.stringify({ ...ITEM, ...record }));
 
-	writeFileSync(
-		path.join(cwd, PRACTICES_DIR, "auth-review.inputs.json"),
-		JSON.stringify({
-			...inputs,
-			item,
-			practice: { ...inputs.practice, slug: "auth-review" },
-			scope: { ...inputs.scope, version: `scm.file:v1:${item.blobId}:${"b".repeat(64)}` },
-		}),
-	);
+	const inputs = scan(FILE);
+	for (const { slug } of practices) {
+		writeFileSync(
+			path.join(cwd, PRACTICES_DIR, `${slug}.inputs.json`),
+			JSON.stringify({
+				...inputs,
+				item: ITEM,
+				practice: { ...inputs.practice, slug },
+				scope: { ...inputs.scope, version: `scm.file:v1:${ITEM.blobId}:${"b".repeat(64)}` },
+			}),
+		);
+	}
 	writeFileSync(
 		path.join(cwd, "catalog/practices/index.json"),
-		JSON.stringify([
-			{
-				slug: "auth-review",
+		JSON.stringify(
+			practices.map(({ slug, contextPaths = [] }) => ({
+				slug,
 				name: "Authentication review",
 				versionId: "1",
 				readsSources: ["scm.repository.tree"],
 				exhaustiveSources: ["scm.repository.tree"],
-				contextPaths: includeContext ? [CONTEXT_FILE] : [],
-			},
-		]),
+				contextPaths,
+			})),
+		),
 	);
 	writeFileSync(
 		path.join(cwd, "INDEX.json"),
@@ -110,8 +126,8 @@ function stageScan(cwd: string, includeContext = false): string {
 					files: [{ path: SOURCE_PATH }],
 				},
 			],
-			citableTexts: files.flatMap((file) =>
-				[commit, null].map((version) => ({
+			citableTexts: FILES.flatMap((file) =>
+				[COMMIT, null].map((version) => ({
 					source: "scm.repository.tree",
 					path: file.path,
 					side: "NEW",
@@ -124,260 +140,122 @@ function stageScan(cwd: string, includeContext = false): string {
 	);
 	assert.equal(existsSync(path.join(cwd, REPOSITORY, ".git")), false);
 	assert.equal(existsSync(path.join(cwd, "context/inventory.json")), false);
-	return commit;
+	return cwd;
 }
 
-for (const [basis, explicitCommit, incremental = false] of [
-	["state", true],
-	["state", false],
-	["introduced", true],
-	["state", false, true],
-	["introduced", true, true],
-] as const) {
-	void test(`SCAN ${basis === "state" ? "admits state with complete pinned-file receipts" : "rejects introduced basis"} through tool validation (explicit commit=${explicitCommit}, incremental=${incremental})`, async () => {
-		const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-runner-scan-")));
-		try {
-			const commit = stageScan(cwd);
-			const candidate = {
-				outcome: "NOT_MET",
+/** A practice whose session reads `scanReads`, then submits. */
+const reviewing = (
+	slug: string,
+	session: SessionScript,
+	contextPaths: readonly string[] = [],
+): StagedPractice => ({ slug, contextPaths, session: { scanReads: FILE, ...session } });
+
+const cite = (file: { path: string; quote: string }, commit?: string) => ({
+	sourceKind: "scm.repository.tree",
+	sourcePath: SOURCE_PATH,
+	path: file.path,
+	...(commit === undefined ? {} : { commit }),
+	startLine: 1,
+	endLine: 1,
+	quote: file.quote,
+});
+
+const BASES = (
+	[
+		["state", true],
+		["state", false],
+		["introduced", true],
+		["state", false, true],
+		["introduced", true, true],
+	] as const
+).map(([basis, explicitCommit, incremental = false], index) => {
+	const candidate = {
+		outcome: "NOT_MET",
+		summary: "Authentication uses an insecure call",
+		explanation: "The pinned source calls insecure().",
+		citations: [],
+		evidence: {},
+		problems: [
+			{
+				...(incremental ? { key: "insecure-call" } : {}),
+				severity: "MAJOR",
 				summary: "Authentication uses an insecure call",
-				explanation: "The pinned source calls insecure().",
-				citations: [],
-				evidence: {},
-				problems: [
-					{
-						...(incremental ? { key: "insecure-call" } : {}),
-						severity: "MAJOR",
-						summary: "Authentication uses an insecure call",
-						explanation: "The source calls insecure() without checked().",
-						citations: [
-							{
-								sourceKind: "scm.repository.tree",
-								sourcePath: SOURCE_PATH,
-								path: FILE,
-								...(explicitCommit ? { commit } : {}),
-								startLine: 1,
-								endLine: 1,
-								quote: "insecure();",
-							},
-						],
-						basis: {
-							type: basis,
-							...(basis === "introduced" ? { head: 0 } : {}),
-							explanation: "The pinned file contains the insecure call.",
-						},
-					},
+				explanation: "The source calls insecure() without checked().",
+				citations: [
+					cite({ path: FILE, quote: "insecure();" }, explicitCommit ? COMMIT : undefined),
 				],
-			};
-			const exit = await runRunner(
-				cwd,
-				{},
-				{
-					PI_HOST_SCAN_PATH: FILE,
-					PI_HOST_PROBLEM_DRAFTS: String(incremental),
-					PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
+				basis: {
+					type: basis,
+					...(basis === "introduced" ? { head: 0 } : {}),
+					explanation: "The pinned file contains the insecure call.",
 				},
-			);
-			assert.deepEqual(capturedLines(cwd, "scan-read")[0], {
-				content: [{ type: "text", text: TEXT }],
-				details: { status: "FOUND", truncated: false },
-			});
-			if (basis === "introduced") {
-				assert.equal(exit.status, 1, exit.stderr);
-				// The submission's validation, or in an incremental scan the draft's, refuses the basis.
-				assert.match(
-					toldTheModel(cwd),
-					/basis_not_allowed: problems\.0\.basis: a scan needs state basis/u,
-				);
-				assert.deepEqual(capturedLines(cwd, "admission"), []);
-				return;
-			}
-			assert.equal(exit.status, 0, exit.stderr);
-			const [request] = capturedLines(cwd, "staging");
-			const body = field(request, "body");
-			const results = field(body, "results");
-			assert.ok(Array.isArray(results));
-			assert.equal(results.length, 1);
-			const submitted = field(results[0], "candidate");
-			assert.ok(isJsonObject(submitted));
-			const { coverage, ...measured } = submitted;
-			assert.deepEqual(measured, {
-				...candidate,
-				problems: candidate.problems.map((problem) => ({
-					...problem,
-					citations: problem.citations.map((citation) => ({ ...citation, commit })),
-				})),
-			});
-			assert.partialDeepStrictEqual(coverage, {
-				source: "host",
-				reads: 2,
-				complete: true,
-				failedReads: 0,
-				truncatedReads: 0,
-			});
-			const receipts = field(coverage, "receipts");
-			assert.ok(Array.isArray(receipts));
-			assert.equal(receipts.length, 1);
-			assert.deepEqual(field(results[0], "readReceipts"), receipts);
-			for (const receipt of receipts) {
-				assert.partialDeepStrictEqual(receipt, {
-					sourceKind: "scm.repository.tree",
-					sourcePath: SOURCE_PATH,
-					path: FILE,
-					version: commit,
-					status: "COMPLETE",
-					startLine: 1,
-					endLine: 2,
-					contentDigest: createHash("sha256").update(TEXT).digest("hex"),
-				});
-			}
-		} finally {
-			rmSync(cwd, { recursive: true, force: true });
-		}
-	});
-}
-
-for (const [readContext, collision] of [
-	[false, false],
-	[true, false],
-	[false, true],
-	[true, true],
-] as const) {
-	void test(`scan MET needs a complete read of cited context (read=${readContext}, same-named session file=${collision})`, async (t) => {
-		const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-scan-context-coverage-")));
-		t.after(() => rmSync(cwd, { recursive: true, force: true }));
-		const commit = stageScan(cwd, true);
-		if (collision) {
-			// A session file with the cited repository path must not shape the governed repair call.
-			writeFileSync(path.join(cwd, CONTEXT_FILE), "unrelated\n".repeat(40));
-		}
-		const candidate = {
-			outcome: "MET",
-			summary: "The file uses checked authentication",
-			explanation: "The context supplies the checked authentication helper.",
-			citations: [
-				{
-					sourceKind: "scm.repository.tree",
-					sourcePath: SOURCE_PATH,
-					path: CONTEXT_FILE,
-					commit,
-					startLine: 1,
-					endLine: 1,
-					quote: "checked(token);",
-				},
-			],
-			evidence: {},
-		};
-		const exit = await runRunner(
-			cwd,
-			{},
-			{
-				PI_HOST_SCAN_PATH: readContext ? CONTEXT_FILE : FILE,
-				PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
 			},
-		);
-		assert.equal(exit.status, readContext ? 0 : 1, exit.stderr);
-		if (readContext) {
-			const [request] = capturedLines(cwd, "staging");
-			const results = field(field(request, "body"), "results");
-			assert.ok(Array.isArray(results));
-			assert.equal(field(field(field(results[0], "candidate"), "coverage"), "complete"), true);
-		} else {
-			assert.ok(
-				toldTheModel(cwd).includes(`read(${JSON.stringify({ path: CONTEXT_FILE })})`),
-				exit.stderr,
-			);
-			assert.doesNotMatch(
-				toldTheModel(cwd),
-				/"path":"Context\.ts","offset"|physical lines|Bash output/u,
-			);
-			assert.deepEqual(capturedLines(cwd, "admission"), []);
-		}
-	});
-}
+		],
+	};
+	const slug = `basis-${index}`;
+	return {
+		slug,
+		basis,
+		explicitCommit,
+		incremental,
+		candidate,
+		practice: reviewing(slug, { submits: [candidate], drafts: incremental }),
+	};
+});
 
-for (const corrected of [true, false]) {
-	void test(`a scan is asked once about a claim of what the repository lacks (corrected=${corrected})`, async (t) => {
-		const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-scan-absence-")));
-		t.after(() => rmSync(cwd, { recursive: true, force: true }));
-		const commit = stageScan(cwd);
-		const claim = {
-			outcome: "MET",
-			summary: "The file is clear",
-			explanation: "No other file handles this failure. This file has no place in the repository.",
-			citations: [
-				{
-					sourceKind: "scm.repository.tree",
-					sourcePath: SOURCE_PATH,
-					path: FILE,
-					commit,
-					startLine: 1,
-					endLine: 1,
-					quote: "insecure();",
-				},
-			],
-			evidence: {},
-		};
-		const next = corrected ? { ...claim, explanation: "The file holds one call." } : claim;
-		const exit = await runRunner(
-			cwd,
-			{},
-			{
-				PI_HOST_SCAN_PATH: FILE,
-				PI_HOST_SESSION_CANDIDATE: JSON.stringify(claim),
-				PI_HOST_SESSION_CORRECTION: JSON.stringify(next),
-			},
-		);
-		assert.equal(exit.status, 0, exit.stderr);
-		assert.equal(
-			toldTheModel(cwd).split(
-				'"No other file handles this failure.", "This file has no place in the repository."',
-			).length - 1,
-			1,
-			exit.stderr,
-		);
-		const results = field(field(capturedLines(cwd, "staging")[0], "body"), "results");
-		assert.ok(Array.isArray(results));
-		// The result is kept also when the session leaves the claim.
-		assert.equal(field(field(results[0], "candidate"), "explanation"), next.explanation);
-	});
-}
+const CONTEXTS = (
+	[
+		[false, false],
+		[true, false],
+		[false, true],
+		[true, true],
+	] as const
+).map(([readContext, collision], index) => {
+	const slug = `context-${index}`;
+	const contextFile = collision ? COLLIDING_FILE : CONTEXT_FILE;
+	const candidate = {
+		outcome: "MET",
+		summary: "The file uses checked authentication",
+		explanation: "The context supplies the checked authentication helper.",
+		citations: [cite({ path: contextFile, quote: "checked(token);" }, COMMIT)],
+		evidence: {},
+	};
+	return {
+		slug,
+		readContext,
+		collision,
+		contextFile,
+		practice: reviewing(
+			slug,
+			{ submits: [candidate], scanReads: readContext ? contextFile : FILE },
+			[contextFile],
+		),
+	};
+});
 
-for (const [fieldName, value] of [
-	["path", "Other.ts"],
-	["blobId", "d".repeat(40)],
-	["commitId", "d".repeat(40)],
-	["commitId", "HEAD"],
-	["providerId", "2"],
-	["repositoryId", "2"],
-] as const) {
-	void test(`scan refuses a conflicting captured ${fieldName} (${value}) before a model session starts`, async (t) => {
-		const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-scan-conflict-")));
-		t.after(() => rmSync(cwd, { recursive: true, force: true }));
-		stageScan(cwd);
-		const record: unknown = JSON.parse(readFileSync(path.join(cwd, SOURCE_PATH), "utf8"));
-		assert.ok(isJsonObject(record));
-		writeFileSync(path.join(cwd, SOURCE_PATH), JSON.stringify({ ...record, [fieldName]: value }));
-		const exit = await runRunner(cwd, {}, { PI_HOST_SCAN_PATH: FILE });
-		assert.equal(exit.status, 2, exit.stderr);
-		assert.match(
-			exit.stderr,
-			value === "HEAD"
-				? /review\.fatal error=ZodError/u
-				: /review\.fatal error=UnratedError\.unavailable/u,
-		);
-		assert.deepEqual(capturedLines(cwd, "prompts"), []);
-		assert.deepEqual(capturedLines(cwd, "admission"), []);
-	});
-}
+const ABSENCE_CLAIM = {
+	outcome: "MET",
+	summary: "The file is clear",
+	explanation: "No other file handles this failure. This file has no place in the repository.",
+	citations: [cite({ path: FILE, quote: "insecure();" }, COMMIT)],
+	evidence: {},
+};
+const ABSENCES = [true, false].map((corrected) => {
+	const slug = corrected ? "claim-corrected" : "claim-kept";
+	const next = corrected
+		? { ...ABSENCE_CLAIM, explanation: "The file holds one call." }
+		: ABSENCE_CLAIM;
+	return {
+		slug,
+		corrected,
+		next,
+		practice: reviewing(slug, { submits: [ABSENCE_CLAIM, next] }),
+	};
+});
 
-void test("a scan script receives the pinned tree and returns a citation without Git metadata", async (t) => {
-	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-scan-script-")));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	const commit = stageScan(cwd);
-	writeFileSync(
-		path.join(cwd, PRACTICES_DIR, "auth-review.ts"),
-		`
+const SCRIPT: StagedPractice = {
+	slug: "script",
+	program: `
 import { definePracticeScript } from "@hephaestus/practice-scripts";
 import { scm } from "@hephaestus/practice-scripts/scm";
 export default definePracticeScript({
@@ -400,20 +278,153 @@ export default definePracticeScript({
 	},
 });
 `,
-	);
-	const exit = await runRunner(cwd, {});
-	assert.equal(exit.status, 0, exit.stderr);
-	const [request] = capturedLines(cwd, "staging");
-	const results = field(field(request, "body"), "results");
+};
+
+// One practice for each case: a scan reviews its practices one after the other, and judges each alone.
+const cwd = stageScans([
+	...[...BASES, ...CONTEXTS, ...ABSENCES].map(({ practice }) => practice),
+	SCRIPT,
+]);
+const exit = await runRunner(cwd, {});
+
+/** The one staging request of a practice: its result, or nothing when the run staged it without one. */
+function staged(slug: string): unknown {
+	const requests = capturedLines(cwd, "staging")
+		.map((entry) => field(entry, "body"))
+		.filter((body) =>
+			[field(body, "results"), field(body, "nonResults")].some(
+				(outcomes) =>
+					Array.isArray(outcomes) &&
+					outcomes.some((outcome: unknown) => field(outcome, "practiceSlug") === slug),
+			),
+		);
+	assert.equal(requests.length, 1, `${slug} is staged once\n${exit.stderr}`);
+	const results = field(requests[0], "results");
 	assert.ok(Array.isArray(results));
-	assert.partialDeepStrictEqual(field(results[0], "candidate"), {
+	return results[0];
+}
+
+void test("a scan whose practices each end with a result or a refusal completes", () => {
+	assert.equal(exit.status, 0, exit.stderr);
+	assert.equal(capturedLines(cwd, "admission").length, 1);
+});
+
+for (const { slug, basis, explicitCommit, incremental, candidate } of BASES) {
+	void test(`SCAN ${basis === "state" ? "admits state with complete pinned-file receipts" : "rejects introduced basis"} through tool validation (explicit commit=${explicitCommit}, incremental=${incremental})`, () => {
+		assert.deepEqual(
+			capturedLines(cwd, "scan-read").find((line) => field(line, "slug") === slug),
+			{
+				slug,
+				reply: {
+					content: [{ type: "text", text: TEXT }],
+					details: { status: "FOUND", truncated: false },
+				},
+			},
+			exit.stderr,
+		);
+		const result = staged(slug);
+		if (basis === "introduced") {
+			// The submission's validation, or in an incremental scan the draft's, refuses the basis.
+			assert.match(
+				toldTheModel(cwd, slug),
+				/basis_not_allowed: problems\.0\.basis: a scan needs state basis/u,
+			);
+			assert.equal(result, undefined);
+			return;
+		}
+		const submitted = field(result, "candidate");
+		assert.ok(isJsonObject(submitted), toldTheModel(cwd, slug));
+		const { coverage, ...measured } = submitted;
+		assert.deepEqual(measured, {
+			...candidate,
+			problems: candidate.problems.map((problem) => ({
+				...problem,
+				citations: problem.citations.map((citation) => ({ ...citation, commit: COMMIT })),
+			})),
+		});
+		assert.partialDeepStrictEqual(coverage, {
+			source: "host",
+			reads: 2,
+			complete: true,
+			failedReads: 0,
+			truncatedReads: 0,
+		});
+		const receipts = field(coverage, "receipts");
+		assert.ok(Array.isArray(receipts));
+		assert.equal(receipts.length, 1);
+		assert.deepEqual(field(result, "readReceipts"), receipts);
+		assert.partialDeepStrictEqual(receipts[0], {
+			sourceKind: "scm.repository.tree",
+			sourcePath: SOURCE_PATH,
+			path: FILE,
+			version: COMMIT,
+			status: "COMPLETE",
+			startLine: 1,
+			endLine: 2,
+			contentDigest: createHash("sha256").update(TEXT).digest("hex"),
+		});
+	});
+}
+
+for (const { slug, readContext, collision, contextFile } of CONTEXTS) {
+	void test(`scan MET needs a complete read of cited context (read=${readContext}, same-named session file=${collision})`, () => {
+		const result = staged(slug);
+		const told = toldTheModel(cwd, slug);
+		if (readContext) {
+			assert.equal(field(field(field(result, "candidate"), "coverage"), "complete"), true, told);
+		} else {
+			assert.ok(told.includes(`read(${JSON.stringify({ path: contextFile })})`), told);
+			assert.doesNotMatch(told, /"path":"\w+\.ts","offset"|physical lines|Bash output/u);
+			assert.equal(result, undefined);
+		}
+	});
+}
+
+for (const { slug, corrected, next } of ABSENCES) {
+	void test(`a scan is asked once about a claim of what the repository lacks (corrected=${corrected})`, () => {
+		const told = toldTheModel(cwd, slug);
+		assert.equal(
+			told.split(
+				'"No other file handles this failure.", "This file has no place in the repository."',
+			).length - 1,
+			1,
+			told,
+		);
+		// The result is kept also when the session leaves the claim.
+		assert.equal(field(field(staged(slug), "candidate"), "explanation"), next.explanation);
+	});
+}
+
+for (const [fieldName, value] of [
+	["path", "Other.ts"],
+	["repositoryId", "2"],
+] as const) {
+	void test(`scan refuses a conflicting captured ${fieldName} (${value}) before a model session starts`, async () => {
+		const conflicting = stageScans([reviewing("auth-review", {})], { [fieldName]: value });
+		const refused = await runRunner(conflicting, {});
+		assert.equal(refused.status, 2, refused.stderr);
+		assert.match(refused.stderr, /review\.fatal error=UnratedError\.unavailable/u);
+		assert.deepEqual(capturedLines(conflicting, "prompts"), []);
+		assert.deepEqual(capturedLines(conflicting, "admission"), []);
+	});
+}
+
+void test("a scan's captured record names its commit by its object id", () => {
+	assert.ok(fileRecordSchema.safeParse(ITEM).success);
+	assert.equal(fileRecordSchema.safeParse({ ...ITEM, commitId: "HEAD" }).success, false);
+});
+
+void test("a scan script receives the pinned tree and returns a citation without Git metadata", () => {
+	const result = staged(SCRIPT.slug);
+	assert.ok(result !== undefined, exit.stderr);
+	assert.partialDeepStrictEqual(field(result, "candidate"), {
 		outcome: "MET",
 		citations: [
 			{
 				sourceKind: "scm.repository.tree",
 				sourcePath: SOURCE_PATH,
 				path: FILE,
-				commit,
+				commit: COMMIT,
 				quote: "insecure();",
 			},
 		],

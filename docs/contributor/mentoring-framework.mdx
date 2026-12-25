@@ -401,9 +401,9 @@ Needs you stays as it is: the review requests and pull requests that wait for th
 | Delivery of the copy on the work | Card text |
 | --- | --- |
 | Ready | "Ready · being posted to PR #42" |
-| Delivered | "Posted on PR #42 · View · Withdraw" |
+| Delivered | "Posted on PR #42 · View" |
 | Unconfirmed | "Not confirmed yet" |
-| Withheld at the deadline | "Not posted: no copy in time" · **Request a new copy** |
+| Withheld at the deadline | "Not posted: no copy in time" |
 | Withheld or rejected, other reasons | "Not posted on the work", with the reason |
 
 A message from Hephaestus never says "posted" unless the copy was delivered when the message was stored.
@@ -520,7 +520,7 @@ The feedback mode is Automatic, and the producer is the mentor runtime.
 1. **The review seals.** In one transaction the server records the observations and hands the review to the mentor runtime.
 2. **The result is available.** Sam's item card shows both problems at once, with no model.
 3. **The composer writes the copy.** The mentor runtime starts it as a task. The composer reads the eligible problems of #412 at the reviewed version, and its guardrails pass.
-4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View · Withdraw".
+4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View".
 5. **The mentor runtime decides on advice and contact.** It may add advice about the Minor problem, and it may stay silent.
 6. **Sam asks a question.** The question gets its own answer. It does not cancel other work (ADR 0158).
 
@@ -535,7 +535,9 @@ ADR 0121 owns the guardrails. ADR 0149 decides how Fixed wording and a delivery 
 The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld.
 An Automatic copy that is ready but whose first write has not started is withheld too.
 A merge or a close withholds the copy, and a newer version replaces it.
-Nothing is posted in its place, the review stays complete, and the card offers **Request a new copy**.
+Nothing is posted in its place, and the review stays complete.
+
+The person reads the words of the copy on the practice page. The next review can post a new copy.
 
 A missed deadline or a refusal can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
 ADR 0122 owns the deadline, and [Conversation core](./conversation-core.mdx#lifecycles) shows the states of a copy.
@@ -852,7 +854,7 @@ Hephaestus degrades honestly. A question is never refused for load.
 | All sandbox places are busy | A sandbox place is a slot where one agent run can start. "Queued". On shared capacity, an estimate is static or comes from the person's own turns, never from other people's load. Background work waits first. | ADR 0147 |
 | The answer is unread when its turn ends | If the answer is still unread 30 seconds after its turn ends, one push goes out, unless the person is active in that workspace. | [ADR 0116](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0116-a-push-is-one-web-push-message-from-the-instance.md) |
 | The model provider is down | A circuit breaker stops background work. Check-ins still get their due entry, with no model. | ADR 0147 |
-| No copy for the work after two hours | The copy is withheld. The card offers **Request a new copy**. | ADR 0122 |
+| No copy for the work after two hours | The copy stays withheld, and the person reads its words on the practice page. The next review can post a new copy. | ADR 0122 |
 | Slack is down | "Slack is not reachable. Answers will post when it is back." Nothing else waits. | ADR 0123 (recovery) |
 | A missed check-in after an outage | It shows once, late: "This was due at 09:00." | ADR 0133 |
 | The budget for paid models is spent | An honest wait. A person never sees money. | ADR 0147 |
@@ -868,7 +870,7 @@ The deadline of the copy on the work needs no sandbox, so a full queue never del
 | One relationship per account, with a personal space | Separate accounts for each employer | Learning follows a career. Only own words and closed fields travel. | ADR 0126 |
 | Memory written from the person's own words, shown in one list with **Forget** | A card to confirm each fact | A card for each fact is friction. Own words only, expiry and **Forget** bound the harm. | ADR 0132 |
 | A composer with no read path to private data writes the public copy | One agent that holds personal records writes everything | Isolation tests prove the boundary. A typed command is the only bridge. | ADR 0121 |
-| A withheld copy after the deadline | A template comment as a fallback | A fallback claims what no model composed. The card offers a new copy. | ADR 0122 |
+| A withheld copy after the deadline | A template comment as a fallback | A fallback claims what no model composed. The next review can post a new copy. | ADR 0122 |
 | A notification only when worth opening, and no count in the app | A count of messages, or a fully proactive feed | An entry in the app does not interrupt. Only a notification does. | ADR 0139 |
 | Row-level security plus an authorization recheck | Permission checks in application code only | A person's data must never reach another person through one bad query. | ADR 0127, ADR 0134 |
 | Manual, cheap evaluation from real failures | Continuous paid evaluation, or a simulation as the quality gate | It tests the model that ships. Simulated users are too easy to please. | ADR 0142 |

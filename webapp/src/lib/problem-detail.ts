@@ -40,7 +40,6 @@ export const PROBLEM_TYPE_SLUGS = [
 	"changed-since-shown",
 	"concurrent-modification",
 	"csrf-token-rejected",
-	"feedback-withheld",
 	"journal-pending",
 	"pairing-unavailable",
 	"passkey-required",

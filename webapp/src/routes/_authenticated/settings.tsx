@@ -61,7 +61,7 @@ import type {
 	UserSettings,
 } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import type { EmailPreferencesSectionProps } from "@/areas/accounts/settings/EmailPreferencesSection";
 import type { LinkedAccountsSectionProps } from "@/areas/accounts/settings/LinkedAccountsSection";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";

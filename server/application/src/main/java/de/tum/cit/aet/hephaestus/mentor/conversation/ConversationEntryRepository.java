@@ -569,7 +569,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("ids") Collection<UUID> ids,
             @Param("removedAt") @Nullable Instant removedAt);
 
-    /** A search hit: the message and an excerpt of its text around the query's words. */
+    /**
+     * A search hit: the message with its text. Of a text over 300 characters it holds an excerpt around the query's words,
+     * or the start when the search has no query. {@code ts_headline} drops short words at both ends, so a short
+     * message that starts with "No" would lose it.
+     */
     interface SearchHit {
         UUID getId();
 
@@ -594,7 +598,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             value = """
             SELECT e.id AS "id", e.conversation_id AS "conversationId", e.created_at AS "createdAt",
                    e.surface AS "surface", e.kind AS "kind",
-                   CASE WHEN CAST(:#{#search.query()} AS text) IS NULL THEN left(e.search_text, 300)
+                   CASE WHEN CAST(:#{#search.query()} AS text) IS NULL OR length(e.search_text) <= 300
+                        THEN left(e.search_text, 300)
                         ELSE ts_headline('simple', e.search_text, websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text)),
                                          'StartSel="",StopSel="",MaxFragments=1,MaxWords=50,MinWords=20')
                    END AS "excerpt"
@@ -625,6 +630,56 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("conversationIds") Collection<UUID> conversationIds,
             @Param("surfaces") Collection<String> surfaces,
             @Param("search") ConversationSearch.SearchQuery search,
+            @Param("removedAt") @Nullable Instant removedAt);
+
+    /**
+     * Each hit with the messages just before and after it: at most {@code around} on each side, written within an hour
+     * of it, in the order of the conversation. The predicates on {@code e} are those of {@link
+     * #searchByWorkspaceId}, so a message that a search may not return never comes as a neighbour either. A weekly digest
+     * comes only as a hit.
+     */
+    @Query(
+            value = """
+            SELECT near.hit_id AS "hitId", e.id AS "id", e.conversation_id AS "conversationId",
+                   e.created_at AS "createdAt", e.surface AS "surface", e.kind AS "kind",
+                   left(e.search_text, 300) AS "excerpt"
+            FROM (
+                SELECT hit.id AS hit_id, hit.created_at AS hit_at, side.id
+                FROM conversation_entry hit
+                CROSS JOIN LATERAL (
+                    (SELECT n.id FROM conversation_entry n
+                     WHERE n.workspace_id = hit.workspace_id AND n.conversation_id = hit.conversation_id
+                       AND n.seq < hit.seq AND n.kind IN ('USER', 'ANSWER') AND n.search_text <> ''
+                       AND n.surface IN (:surfaces)
+                     ORDER BY n.seq DESC LIMIT :around)
+                    UNION ALL
+                    (SELECT n.id FROM conversation_entry n
+                     WHERE n.workspace_id = hit.workspace_id AND n.conversation_id = hit.conversation_id
+                       AND n.seq >= hit.seq AND (n.id = hit.id OR n.kind IN ('USER', 'ANSWER')) AND n.search_text <> ''
+                       AND n.surface IN (:surfaces)
+                     ORDER BY n.seq LIMIT :around + 1)) side
+                WHERE hit.workspace_id = :workspaceId AND hit.id IN (:hitIds)) near
+            JOIN conversation_entry e ON e.id = near.id
+            """ + MODEL_HISTORY_JOINS + """
+            WHERE e.workspace_id = :workspaceId AND e.surface IN (:surfaces)
+              AND e.created_at BETWEEN near.hit_at - interval '1 hour' AND near.hit_at + interval '1 hour'
+              AND (
+            """ + SHOWN + """
+              ) AND e.redacted_at IS NULL AND NOT
+            """ + UNPROVEN + """
+              AND
+            """ + MODEL_HISTORY + """
+              AND (CAST(:#{#search.before()} AS timestamptz) IS NULL OR e.created_at < CAST(:#{#search.before()} AS timestamptz))
+              AND (CAST(:#{#search.after()} AS timestamptz) IS NULL OR e.created_at > CAST(:#{#search.after()} AS timestamptz))
+            ORDER BY e.conversation_id, e.seq
+            """,
+            nativeQuery = true)
+    List<MessageNearHit> findNearHits(
+            @Param("workspaceId") long workspaceId,
+            @Param("hitIds") Collection<UUID> hitIds,
+            @Param("surfaces") Collection<String> surfaces,
+            @Param("search") ConversationSearch.SearchQuery search,
+            @Param("around") int around,
             @Param("removedAt") @Nullable Instant removedAt);
 
     /** The entries of a conversation tree that still hold words, of every kind and surface. */

@@ -248,23 +248,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
-    interface TriedVersionRow {
-        long getVersionId();
-
-        @Nullable
-        UUID getRequesterTrialId();
-    }
-
-    @Query(value = """
-        SELECT p.practice_version_id AS "versionId",
-            (array_agg(r.id ORDER BY r.completed_at DESC, r.id DESC)
-              FILTER (WHERE r.requested_by_id = :requesterId))[1] AS "requesterTrialId"
-        FROM review r JOIN review_practice p ON p.workspace_id = r.workspace_id AND p.review_id = r.id
-        WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND p.status = 'DONE'
-          AND p.practice_version_id IN (:versionIds)
-        GROUP BY p.practice_version_id
-        """, nativeQuery = true)
-    List<TriedVersionRow> versionsWithFinishedTrial(long workspaceId, Collection<Long> versionIds, long requesterId);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
+            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceVersionId IN :versionIds
+        """)
+    List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
 
     @Modifying
     @Query(value = """

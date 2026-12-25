@@ -5,15 +5,7 @@ import { forgetSectionFold } from "@/components/layout/section-folds";
  * an admin who folds the Technical section of one review finds it folded on the next.
  */
 export const LEVEL_FOLDS = {
-	review: [
-		"what",
-		"state",
-		"practices",
-		"files",
-		"feedback-checks",
-		"practice-scripts",
-		"technical",
-	],
+	review: ["what", "state", "practices", "files", "feedback-checks", "technical"],
 	result: ["what", "state", "details", "technical"],
 	problem: ["what", "why", "evidence", "next-step"],
 	feedback: ["what", "state", "says", "will-send", "based-on", "checks", "technical"],

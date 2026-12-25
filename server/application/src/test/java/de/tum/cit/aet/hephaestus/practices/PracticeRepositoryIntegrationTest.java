@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
@@ -17,12 +16,13 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -51,9 +51,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     PracticeDrafts drafts;
-
-    @Autowired
-    TransactionTemplate transactions;
 
     @Test
     void shouldOmitMissingAndForeignKeysWhenReviewsReadSeveralPractices() {
@@ -122,50 +119,103 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldHideDraftsAfterATrialAndWhenDraftAccessFails() {
+    void shouldLeaveADraftOutOfEveryReadOfPracticesInUse() {
         var active = create("trial-scope");
         long workspace = active.getWorkspace().getId();
+        var group = new PracticeGroup();
+        group.setWorkspace(active.getWorkspace());
+        group.setSlug("trial-group");
+        group.setName("Trial group");
+        long groupId = Objects.requireNonNull(groups.saveAndFlush(group).getId());
         var draft = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "trial-only",
                 active.getKind(),
                 DefinitionTestFixtures.definition(),
-                null,
-                0,
+                groupId,
+                5,
                 null,
                 PracticeState.DRAFT,
                 null));
         long id = draft.getId();
+        String slug = draft.getSlug();
         long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
-        transactions.executeWithoutResult(status -> {
-            var trial = queries.forTrial(workspace, id).orElseThrow();
-            assertThat(labels.matchingPracticeIds(workspace, draft.getSlug(), null))
-                    .containsExactly(id);
-            assertThat(labels.versionsWithCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
-            assertThat(labels.assignedPractices(workspace, Set.of(id)))
-                    .containsEntry(id, new AssignedPractice(draft.getSlug()));
-            assertThat(trial.current().id()).isEqualTo(pin);
-            assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
-            assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id)))
-                    .isEmpty();
-            assertThatThrownBy(() -> drafts.withDrafts(() -> {
-                        assertThat(queries.inUse(workspace))
-                                .extracting(PracticeFacts::id)
-                                .doesNotContain(id);
-                        assertThat(queries.inUseForKind(workspace, draft.getKind()))
-                                .extracting(PracticeFacts::id)
-                                .doesNotContain(id);
-                        assertThat(queries.inUseById(workspace, Set.of(id))).isEmpty();
-                        assertThat(queries.idsInUse(workspace, Set.of(draft.getSlug())))
-                                .isEmpty();
-                        throw new IllegalStateException("draft access failed");
-                    }))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("draft access failed");
-            assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id)))
-                    .isEmpty();
-            status.setRollbackOnly();
-        });
+
+        assertThat(practices.findByWorkspaceId(workspace))
+                .extracting(Practice::getId)
+                .contains(active.getId())
+                .doesNotContain(id);
+        assertThat(practices.findByWorkspaceIdAndKind(workspace, draft.getKind()))
+                .extracting(Practice::getId)
+                .contains(active.getId())
+                .doesNotContain(id);
+        assertThat(practices.findAllForCatalog(workspace))
+                .extracting(Practice::getId)
+                .contains(active.getId())
+                .doesNotContain(id);
+        assertThat(practices.findByIdAndWorkspaceId(id, workspace)).isEmpty();
+        assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id))).isEmpty();
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace, slug)).isEmpty();
+        assertThat(practices.existsByWorkspaceIdAndSlug(workspace, slug)).isFalse();
+        assertThat(practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(workspace, groupId))
+                .isEmpty();
+        assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(-1);
+        assertThat(practices.findMaxPositionWithDrafts(workspace, groupId)).isEqualTo(5);
+        assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).doesNotContain(id);
+        assertThat(queries.inUseForKind(workspace, draft.getKind()))
+                .extracting(PracticeFacts::id)
+                .doesNotContain(id);
+        assertThat(queries.inUseById(workspace, Set.of(id))).isEmpty();
+        assertThat(queries.idsInUse(workspace, Set.of(slug))).isEmpty();
+
+        var trial = queries.forTrial(workspace, id).orElseThrow();
+        assertThat(trial.current().id()).isEqualTo(pin);
+        assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
+        assertThat(labels.matchingPracticeIds(workspace, slug, null)).containsExactly(id);
+        assertThat(labels.versionsWithCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
+        assertThat(labels.assignedPractices(workspace, Set.of(id))).containsEntry(id, new AssignedPractice(slug));
+        assertThat(practices.existsWithDraftsByWorkspaceIdAndSlug(workspace, slug))
+                .isTrue();
+        assertThat(drafts.find(workspace, slug))
+                .get()
+                .extracting(Practice::getId)
+                .isEqualTo(id);
+        assertThat(drafts.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
+    }
+
+    @Test
+    void shouldKeepAStoppedPracticeInEveryReadOfPracticesInUse() {
+        var stopped = create("stopped-scope");
+        long workspace = stopped.getWorkspace().getId();
+        var group = new PracticeGroup();
+        group.setWorkspace(stopped.getWorkspace());
+        group.setSlug("stopped-group");
+        group.setName("Stopped group");
+        stopped.setGroup(groups.saveAndFlush(group));
+        stopped.setPosition(4);
+        stopped.stop(Instant.parse("2026-01-01T00:00:00Z"));
+        stopped = practices.saveAndFlush(stopped);
+        long groupId = Objects.requireNonNull(group.getId());
+        long id = stopped.getId();
+        String slug = stopped.getSlug();
+
+        assertThat(practices.findByWorkspaceId(workspace))
+                .extracting(Practice::getId)
+                .contains(id);
+        assertThat(practices.findByWorkspaceIdAndKind(workspace, stopped.getKind()))
+                .extracting(Practice::getId)
+                .contains(id);
+        assertThat(practices.findAllForCatalog(workspace))
+                .extracting(Practice::getId)
+                .contains(id);
+        assertThat(practices.findByIdAndWorkspaceId(id, workspace)).isPresent();
+        assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id))).hasSize(1);
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace, slug)).isPresent();
+        assertThat(practices.existsByWorkspaceIdAndSlug(workspace, slug)).isTrue();
+        assertThat(practices.idsBySlug(workspace, Set.of(slug))).hasSize(1);
+        assertThat(practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(workspace, groupId))
+                .hasSize(1);
+        assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(4);
     }
 
     @Test
@@ -183,8 +233,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         own = practices.saveAndFlush(own);
         long id = own.getId();
         var first = own.getCurrentVersion();
-        var tried = versions.tryOut(
-                own, DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Tried criteria."), null);
+        var proposed = versions.propose(
+                own,
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Proposed criteria."),
+                null);
         var latest =
                 versions.append(own, DefinitionTestFixtures.definition("Present title", "Updated criteria."), null);
         var draft = versions.create(new PracticeVersionService.NewPractice(
@@ -199,13 +251,13 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null));
         long draftId = draft.getId();
         long firstId = Objects.requireNonNull(first.getId());
-        long triedId = Objects.requireNonNull(tried.getId());
+        long proposedId = Objects.requireNonNull(proposed.getId());
         long latestId = Objects.requireNonNull(latest.getId());
         long draftVersionId = Objects.requireNonNull(draft.getCurrentVersion().getId());
         long foreignVersionId =
                 Objects.requireNonNull(foreign.getCurrentVersion().getId());
         var practiceIds = Set.of(id, draftId, foreign.getId(), -1L);
-        var versionIds = Set.of(firstId, triedId, latestId, draftVersionId, foreignVersionId, -1L);
+        var versionIds = Set.of(firstId, proposedId, latestId, draftVersionId, foreignVersionId, -1L);
 
         var present = contract.practices(workspace, practiceIds);
         var checked = contract.versions(workspace, versionIds);
@@ -222,7 +274,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(draftNow.inUse()).isFalse();
         assertThat(draftNow.group()).isNull();
         assertThat(draftNow.feedbackMode()).isNull();
-        assertThat(checked).containsOnlyKeys(firstId, triedId, latestId, draftVersionId);
+        assertThat(checked).containsOnlyKeys(firstId, proposedId, latestId, draftVersionId);
         var before = Objects.requireNonNull(checked.get(firstId));
         assertThat(before.practiceId()).isEqualTo(id);
         assertThat(before.practiceSlug()).isEqualTo("owned-contract-own");
@@ -234,12 +286,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(before.whyItMatters()).isEqualTo("Makes the change clear.");
         assertThat(before.whatGoodLooksLike()).isEqualTo("The description explains the purpose.");
         assertThat(contract.questionChangedAt(workspace, versionIds))
-                .containsOnlyKeys(firstId, triedId)
+                .containsOnlyKeys(firstId, proposedId)
                 .containsEntry(
                         firstId, versionRows.findById(latestId).orElseThrow().getCreatedAt());
-        assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(draftId)))
-                .as("the answer leaves drafts hidden for every other reader")
-                .isEmpty();
         assertThat(contract.practices(workspace, practiceIds)).isEqualTo(present);
         assertThat(contract.versions(workspace, versionIds)).isEqualTo(checked);
         assertThat(contract.practices(workspace, Set.of())).isEmpty();
@@ -335,10 +384,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(versionRows.findByIdAndWorkspaceId(
                         versionId, foreign.getWorkspace().getId()))
                 .isEmpty();
-        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(workspaceId, ownId))
+        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, ownId))
                 .extracting(version -> version.getId())
                 .containsExactly(versionId);
-        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(workspaceId, foreignId))
+        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, foreignId))
                 .isEmpty();
     }
 }

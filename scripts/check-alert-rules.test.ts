@@ -4,10 +4,11 @@ import { test } from "node:test";
 
 import {
 	ALERT_REASON_PAGES,
+	caseFiles,
 	incompleteAlerts,
 	readJavaSources,
 	RUNBOOK_URL,
-	runPatterns,
+	rulesFor,
 	unexplainedAlerts,
 	unwatchedSamplers,
 } from "./check-alert-rules.ts";
@@ -107,21 +108,120 @@ await test("every shipped alert fires in a promtool case and has a runbook row",
 	);
 });
 
-void test("the promtool groups split into parts that select each group exactly once, by its whole name", async () => {
-	const groups = await read("deploy/chart/hephaestus/files/hephaestus-alerts.test.yml");
-	const parts = runPatterns(groups, 4);
-	assert.equal(parts.length, 4);
-	const patterns = parts.flat().map((flag) => new RegExp(flag.replace(/^--run=/u, ""), "u"));
-	const names = [...groups.matchAll(/^ {2}- name: (?<name>.+)$/gmu)].map(
-		(match) => match.groups?.name ?? "",
-	);
-	assert.equal(patterns.length, names.length);
-	for (const name of names) {
-		assert.equal(patterns.filter((pattern) => pattern.test(name)).length, 1, name);
+const withCase = (line: string) => () =>
+	caseFiles("groups: []", `rule_files: [hephaestus-alerts.yml]\ntests:\n  - ${line}\n`);
+
+void test("every promtool group gets a test file of its own, and the settings and the rule groups stay", async () => {
+	const text = await read("deploy/chart/hephaestus/files/hephaestus-alerts.test.yml");
+	const files = caseFiles(await read("deploy/chart/hephaestus/files/hephaestus-alerts.yml"), text);
+	const written = [...text.matchAll(/^ {2}- name: (?<name>.+)$/gmu)].length;
+	assert.ok(written > 0);
+	assert.equal([...files.keys()].filter((name) => name.endsWith(".test.json")).length, written);
+
+	const [rulesText, testText] = caseFiles(
+		"groups:\n  - {name: a, interval: 5m, rules: [{alert: One, expr: up}]}\n  - {name: b, rules: [{alert: Two, expr: up}]}\n",
+		"rule_files: [hephaestus-alerts.yml]\nevaluation_interval: 2m\ngroup_eval_order: [b, a]\ntests:\n  - {name: x, alert_rule_test: [{alertname: Two}]}\n",
+	).values();
+	assert.deepEqual(JSON.parse(rulesText ?? ""), {
+		groups: [
+			{ name: "a", interval: "5m", rules: [] },
+			{ name: "b", rules: [{ alert: "Two", expr: "up" }] },
+		],
+	});
+	assert.deepEqual(JSON.parse(testText ?? ""), {
+		evaluation_interval: "2m",
+		group_eval_order: ["b", "a"],
+		rule_files: ["0000.rules.json"],
+		tests: [{ name: "x", alert_rule_test: [{ alertname: "Two" }] }],
+	});
+	assert.throws(withCase("interval: 1m"), /needs a name/u);
+	// JSON would write both as `null`.
+	for (const value of [".inf", ".nan"]) {
+		assert.throws(
+			withCase(`{name: x, promql_expr_test: [{expr: up, exp_samples: [{value: ${value}}]}]}`),
+			/value: (?:Infinity|NaN) cannot go/u,
+		);
 	}
-	const special = runPatterns("tests:\n  - name: a (b) | c.d\n", 8);
-	assert.deepEqual(special, [[String.raw`--run=^a \(b\) \| c\.d$`]]);
-	assert.throws(() => runPatterns("tests:\n  - interval: 1m\n", 2));
+	assert.throws(
+		() => caseFiles("groups: []", "rule_files: [hephaestus-alerts.yml, b.yml]\ntests: []\n"),
+		/no other file/u,
+	);
+});
+
+const chosen = (rule: Record<string, unknown>, group?: Record<string, unknown>) =>
+	rulesFor(
+		[
+			{
+				name: "h",
+				rules: [
+					{ record: "job:raw:rate", expr: "rate(raw_total[5m])" },
+					// Prometheus makes a series of the number, in a group without any input.
+					{ record: "job:number", expr: "1" },
+					{ alert: "Other", expr: "up > 1" },
+					{ alert: "Recorded", expr: "job:number == on() (job:number or absent(z))" },
+					{ alert: "Asserted", ...rule },
+				],
+			},
+		],
+		group ?? { alert_rule_test: [{ alertname: "Asserted" }] },
+	)
+		.flatMap((each) => each.rules)
+		.flat()
+		.map((each) => /"(?:record|alert)":"(?<name>[^"]+)"/u.exec(JSON.stringify(each))?.groups?.name);
+
+const feeds = (series: string) => ({ input_series: [{ series, values: "1" }] });
+
+/** The alerts that a group gets, without the rules that each group gets. */
+const alerts = (...args: Parameters<typeof chosen>) => {
+	const always = ["job:raw:rate", "job:number", "Recorded"];
+	const names = chosen(...args).map(String);
+	for (const name of always) {
+		assert.ok(names.includes(name), name);
+	}
+	return names.filter((name) => !always.includes(name));
+};
+
+void test("a promtool group gets the recording rules, their readers, the alerts it asserts and those that can fail on its series", () => {
+	assert.deepEqual(alerts({ expr: "raw_total > 1" }), ["Asserted"]);
+	assert.deepEqual(alerts({ expr: "raw_total > 1" }, feeds('up{job="h"}')), ["Other"]);
+	assert.deepEqual(alerts({ expr: "a > 1" }, feeds('a{job="h"}')), ["Asserted"]);
+	// Two vectors from nothing can collide in a group without any series, one cannot.
+	assert.deepEqual(alerts({ expr: "vector(1) == on() (absent(a) or absent(b))" }, {}), [
+		"Asserted",
+	]);
+	assert.deepEqual(alerts({ expr: "a or vector(0)" }, {}), []);
+});
+
+void test("a promtool group that asserts an alert which does not exist is refused, also when it expects silence", () => {
+	assert.throws(
+		() =>
+			chosen(
+				{ expr: "up" },
+				{ name: "stays quiet", alert_rule_test: [{ alertname: "Assertde", exp_alerts: [] }] },
+			),
+		/"stays quiet" asserts Assertde, which is no alert/u,
+	);
+});
+
+void test("a promtool group gets every rule when its dependencies cannot be decided", () => {
+	for (const rule of [
+		{ expr: 'ALERTS{alertname="Other"} == 1' },
+		{ expr: 'time() - ALERTS_FOR_STATE{alertname="Other"} > 60' },
+		{ expr: '{__name__=~"job:.*"} > 1' },
+		{ expr: 'sum({job="h"}) > 1' },
+		{ expr: '{job="h"} > 1' },
+		{ expr: 'nothing or {job="h"}' },
+		{ expr: 'nothing OR{job="h"}' },
+		{ expr: 'nothing * on(job) group_left {job="h"}' },
+		{ expr: "nothing or # it's here\n{job='h'}" },
+		{ expr: "up", annotations: { summary: '{{ with query "job:number" }}{{ end }}' } },
+	]) {
+		assert.equal(chosen(rule).length, 5, JSON.stringify(rule));
+	}
+	assert.equal(chosen({ expr: "up" }, { input_series: [{ series: '{job="h"}' }] }).length, 5);
+	assert.equal(chosen({ expr: "up" }, { promql_expr_test: [{ expr: "count(ALERTS)" }] }).length, 5);
+	assert.deepEqual(alerts({ expr: "up", annotations: { summary: "A slow query" } }), ["Asserted"]);
+	assert.deepEqual(alerts({ expr: 'up{uri="/w/{slug}"}' }), ["Asserted"], "a brace in a value");
 });
 
 const watching = (expr: string) =>

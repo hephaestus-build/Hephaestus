@@ -121,7 +121,7 @@ public class PracticeService {
             PracticeState state) {
         lock(ctx);
         // A draft practice holds its slug too.
-        if (drafts.withDrafts(() -> practices.existsByWorkspaceIdAndSlug(ctx.id(), slug)))
+        if (practices.existsWithDraftsByWorkspaceIdAndSlug(ctx.id(), slug))
             throw new PracticeSlugConflictException("This practice slug already exists.");
         if (!slug.matches("[a-z0-9]+(?:-[a-z0-9]+)*") || slug.length() > 64)
             throw new InvalidInputException("Use a lowercase practice slug with single hyphens.");
@@ -176,7 +176,7 @@ public class PracticeService {
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         if (fromClient && definition.changesCriteriaOf(versions.definitionOf(practice.getCurrentVersion()))) {
-            var proposal = versions.tryOut(practice, definition, actor);
+            var proposal = versions.propose(practice, definition, actor);
             recordUnchanged(ctx, practice);
             return new ClientEdit(practice, String.valueOf(proposal.getId()));
         }
@@ -259,7 +259,7 @@ public class PracticeService {
                 PracticeState.DRAFT);
     }
 
-    /** A draft practice takes the folder as its next, current version. Call it in a session that sees drafts. */
+    /** A draft practice takes the folder as its next, current version. */
     @Transactional
     public PracticeVersion updateDraft(WorkspaceContext ctx, Practice draft, CatalogPracticeDocument document) {
         lock(ctx);
@@ -290,7 +290,7 @@ public class PracticeService {
         practice.activate();
         practice.setFeedbackMode(FeedbackMode.OFF);
         var group = practice.getGroup();
-        practice.setPosition(practices.findMaxPosition(ctx.id(), group == null ? null : group.getId()) + 1);
+        practice.setPosition(practices.findMaxPositionWithDrafts(ctx.id(), group == null ? null : group.getId()) + 1);
         practices.save(practice);
         record(ctx, practice, before);
         return practice;
@@ -378,7 +378,7 @@ public class PracticeService {
     }
 
     /**
-     * Records that a request on this practice changed no configuration in effect: a version tried beside the current
+     * Records that a request on this practice changed no configuration in effect: a version saved beside the current
      * one is never current, so the audit recorder writes no row for it.
      */
     public void recordUnchanged(WorkspaceContext ctx, Practice practice) {

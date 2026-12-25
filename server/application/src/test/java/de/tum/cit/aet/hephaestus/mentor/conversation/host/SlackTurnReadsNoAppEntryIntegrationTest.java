@@ -351,6 +351,52 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 .doesNotContain("You asked for their next try.");
     }
 
+    /** Only a turn whose own path starts with a summary misses the words of older messages. */
+    @Test
+    void shouldTellATurnToSearchOnlyWhenASummaryStandsForItsOlderMessages() throws IOException {
+        Developer developer = slackDeveloper(false);
+        Workspace workspace = developer.workspace();
+        Conversation main = developer.main();
+        String rule = "You see only a summary of their older messages";
+        var contexts = ConversationTurnFixtures.contexts(beans);
+        String kept = ConversationLedgerFixtures.piId();
+        ask(workspace, main, "Do I retry the invoice call?");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(kept, "Do I retry the invoice call?"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "No."));
+
+        ask(workspace, main, "And the reads?");
+        ConversationTurn compacting = start(workspace, main);
+        assertThat(contexts.context(attempt(compacting, developer.account()))
+                        .context()
+                        .situation())
+                .doesNotContain(rule);
+        end(
+                compacting,
+                ConversationLedgerFixtures.compaction(
+                        ConversationLedgerFixtures.piId(), "They asked about retries.", kept),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "And the reads?"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Yes."));
+
+        askInSlack(developer, main, "9.0", "What should I do next?");
+        ConversationTurn slack = start(workspace, main);
+        assertThat(contexts.context(attempt(slack, developer.account()))
+                        .context()
+                        .situation())
+                .doesNotContain(rule);
+        end(
+                slack,
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "What should I do next?"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "The reads."));
+
+        ask(workspace, main, "What did I say about the invoice?");
+        assertThat(contexts.context(attempt(start(workspace, main), developer.account()))
+                        .context()
+                        .situation())
+                .contains(rule);
+    }
+
     private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {
         var context = contexts.context(attempt).context();
         var files = new LinkedHashMap<String, String>();

@@ -1,0 +1,4 @@
+# debt: shrink-only
+AI agent_run database-writes x1
+AI llm_usage_event database-writes x1
+Accounts account writes x1

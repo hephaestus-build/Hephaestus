@@ -54,6 +54,8 @@ on:
 permissions: {}
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   INTEGRATION_COUNT: "8"
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
   # The suites run the package job's compiled classes. docs/contributor/ci-cd.mdx § Build once says why.

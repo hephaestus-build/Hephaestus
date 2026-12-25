@@ -291,7 +291,6 @@ export { createCatalogGroupMutation } from "./react-query/createCatalogGroup.gen
 export { createCatalogPracticeMutation } from "./react-query/createCatalogPractice.gen.js";
 export { createCheckInMutation } from "./react-query/createCheckIn.gen.js";
 export { createConnectionMutation } from "./react-query/createConnection.gen.js";
-export { createFeedbackDecisionMutation } from "./react-query/createFeedbackDecision.gen.js";
 export { createHostPairingMutation } from "./react-query/createHostPairing.gen.js";
 export { createMentoringPlanMutation } from "./react-query/createMentoringPlan.gen.js";
 export { createPasskeyRecoveryCodesMutation } from "./react-query/createPasskeyRecoveryCodes.gen.js";
@@ -379,7 +378,6 @@ export {
 	getActivityWorkListQueryKey,
 } from "./react-query/getActivityWorkList.gen.js";
 export { getAllTeamsOptions, getAllTeamsQueryKey } from "./react-query/getAllTeams.gen.js";
-export { getCardCommandOptions, getCardCommandQueryKey } from "./react-query/getCardCommand.gen.js";
 export {
 	getCatalogGroupOptions,
 	getCatalogGroupQueryKey,
@@ -1159,7 +1157,6 @@ export { saveMentoringPlanDraftMutation } from "./react-query/saveMentoringPlanD
 export { savePersonalGoalMutation } from "./react-query/savePersonalGoal.gen.js";
 export { savePracticeDraftMutation } from "./react-query/savePracticeDraft.gen.js";
 export { scheduleErasureMutation } from "./react-query/scheduleErasure.gen.js";
-export { sendCardCommandMutation } from "./react-query/sendCardCommand.gen.js";
 export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStatus.gen.js";
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";

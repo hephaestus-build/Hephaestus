@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
@@ -223,9 +224,15 @@ class GitRepositoryManagerTest extends BaseUnitTest {
         prepare();
         manager.ensureRepository(other, source.toUri().toString(), null);
         for (var repository : List.of(KEY, other)) {
-            Files.setLastModifiedTime(
-                    fabric.resolve("mirrors/100/" + repository.repositoryId() + ".git"),
-                    FileTime.fromMillis(repository.equals(KEY) ? 1000 : 2000));
+            var mirror = fabric.resolve("mirrors/100/" + repository.repositoryId() + ".git");
+            // JGit's automatic GC changes the time of the mirror too: it creates this file and deletes it later.
+            try (Git git = Git.open(mirror.toFile())) {
+                var config = git.getRepository().getConfig();
+                config.setBoolean("fetch", null, "autogc", false);
+                config.save();
+            }
+            await().until(() -> Files.notExists(mirror.resolve("gc.log.lock")));
+            Files.setLastModifiedTime(mirror, FileTime.fromMillis(repository.equals(KEY) ? 1000 : 2000));
         }
 
         manager.ensureRepository(KEY, source.toUri().toString(), null);

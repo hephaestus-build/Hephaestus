@@ -41,6 +41,33 @@ void describe("ci-contract: supply-chain", () => {
 		}
 	});
 
+	void test("a stalled fetch ends early in each workflow of a CI run", async () => {
+		// The environment of a workflow does not reach a workflow that it calls.
+		const directory = ".github/workflows/";
+		const pending = ["cicd.yml"];
+		const run = new Set<string>();
+		for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+			if (run.has(file)) {
+				continue;
+			}
+			run.add(file);
+			const source = await readFile(`${directory}${file}`, "utf8");
+			const workflow = asRecord(parseDocument(source).toJSON(), file);
+			for (const called of Object.values(asRecord(workflow.jobs, file))) {
+				const { uses } = asRecord(called, file);
+				if (typeof uses === "string" && uses.startsWith(`./${directory}`)) {
+					pending.push(uses.slice(`./${directory}`.length));
+				}
+			}
+			if (source.includes("uses: actions/checkout@")) {
+				const env = asRecord(workflow.env ?? {}, file);
+				assert.equal(env.GIT_HTTP_LOW_SPEED_LIMIT, 1000, file);
+				assert.equal(env.GIT_HTTP_LOW_SPEED_TIME, 60, file);
+			}
+		}
+		assert.ok(run.has("ci-tests.yml"), "the called workflows are found");
+	});
+
 	void test("submits dependency snapshot data without executing the originating checkout", async () => {
 		const source = await readFile(".github/workflows/submit-dependency-graph.yml", "utf8");
 		const workflow = parseDocument(source);

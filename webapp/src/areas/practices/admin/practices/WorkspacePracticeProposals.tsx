@@ -7,9 +7,12 @@ import {
 	definitionDifferences,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
+import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { definitionFor } from "@/components/common/status-def";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
@@ -26,6 +29,7 @@ export interface WorkspacePracticeProposalsProps {
 	state: PanelState<{ proposals: PracticeProposal[] }>;
 	selected?: PracticeProposal;
 	versions: Readonly<Record<string, Pick<PracticeVersion, "definition" | "number"> | undefined>>;
+	/** Your own trial that gave an answer. Without one, another admin ran the trial. */
 	result?: TrialState;
 	/** A proposal is being put in use. */
 	pending: boolean;
@@ -142,6 +146,7 @@ export function WorkspacePracticeProposals({
 		const open = proposal.versionId === selected?.versionId;
 		const draft = proposal.state === "DRAFT";
 		const { label, warning } = publication(draft, older);
+		const trialState = definitionFor(PRACTICE_TRIAL_STATE_DEFS, proposal.trialState);
 		const number = formatNumber(proposal.versionNumber);
 		const fields =
 			open && current ? definitionDifferences(current, proposal.definition) : FIELD_ORDER;
@@ -158,7 +163,8 @@ export function WorkspacePracticeProposals({
 							{proposal.slug} · {label}
 						</ItemDescription>
 					</ItemContent>
-					<ItemActions>
+					<ItemActions className="w-full flex-wrap justify-between sm:w-auto">
+						<StatusBadge def={trialState} />
 						<CollapsibleTrigger
 							render={
 								<Button variant="outline" size="sm" disabled={pending || dismissing || deleting} />
@@ -171,7 +177,7 @@ export function WorkspacePracticeProposals({
 					<CollapsibleContent className="w-full min-w-0">
 						{open && (
 							<div className="space-y-4 text-sm wrap-anywhere">
-								{proposal.tried && <TrialResult result={result} />}
+								{proposal.trialState === "ANSWERED" && <TrialResult result={result} />}
 								{current && <p>Compare the current and saved values for each change.</p>}
 								<dl className="space-y-3">
 									{fields.map((field) => (
@@ -203,8 +209,8 @@ export function WorkspacePracticeProposals({
 										{JSON.stringify(proposal.definition, null, 2)}
 									</pre>
 								</details>
-								{!proposal.tried && (
-									<p className="font-medium">No finished trial for this version.</p>
+								{proposal.trialState !== "ANSWERED" && (
+									<p className="font-medium">{trialState.description}</p>
 								)}
 								<p>
 									{draft || current

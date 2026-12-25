@@ -122,9 +122,9 @@ if (nodeTestShard !== "" && !/^[1-9]\d*\/[1-9]\d*$/u.test(nodeTestShard)) {
 // the suites run beside each other locally, and one after the other in a CI shard.
 const nodeTestConcurrency = nodeTestShard === "" ? 2 : 4;
 const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard === "" ? "" : ` --test-shard=${nodeTestShard}`}`;
-// The web app's unit tests take the same shard with Vitest's own sharding, and the story plays theirs. Each shard writes a blob
-// report without the coverage floors; ci:webapp-test-report merges them and checks the floors on the
-// whole suite (docs/contributor/testing.mdx § Web app coverage).
+// The web app's unit tests take the same shard with Vitest's own sharding. Each shard writes a blob report
+// without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole
+// suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
 const noCoverageFloors = ["statements", "branches", "functions", "lines"]
 	.map((metric) => `--coverage.thresholds.${metric}=0`)
@@ -529,7 +529,7 @@ export default defineConfig({
 					"gate:load-syntax",
 				],
 			}),
-			// The alert rule cases take minutes on every core, so a change runs them only when it reaches them.
+			// The alert rule cases need Docker and the Prometheus image, so a change runs them only when it reaches them.
 			"ci:tooling-and-alerts": group(["ci:tooling", "gate:alerts"]),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
 			"ci:webapp:static": group([
@@ -558,10 +558,8 @@ export default defineConfig({
 				"verification:extension-tests",
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
-			// One quarter of the built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
-			"ci:webapp-story-plays": run(
-				`node scripts/check-story-plays.ts webapp/storybook-static --shard ${webappTestShard}`,
-			),
+			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
+			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
 			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected

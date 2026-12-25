@@ -164,6 +164,8 @@ export const MostlyWithheld = meta.story({
 		await expect(
 			canvas.getAllByRole("columnheader").map((column) => column.textContent),
 		).toStrictEqual(["Practice", "Observation"]);
+		// Withheld feedback is another thing, so the list says which one it means.
+		await expect(canvas.getByText(/It says nothing about feedback\./u)).toBeVisible();
 	},
 });
 
@@ -216,7 +218,9 @@ export const PartsMissing = meta.story({
 		await expect(failed.getByText("No reason is given.")).toBeVisible();
 		await expect(failed.getByText("Started after 12 s")).not.toHaveClass("sr-only");
 		await expect(
-			canvas.getByText(/A practice without a time has not run, or its time is not stored\./u),
+			canvas.getByText(
+				/An empty cell means that the practice has not run, or that the value is not stored\./u,
+			),
 		).toBeVisible();
 	},
 });
@@ -264,8 +268,8 @@ export const UnknownStatus = meta.story({
 		await expect(
 			groupOf(canvas.getByRole("rowheader", { name: "Unknown (2)" })).getAllByRole("row"),
 		).toHaveLength(3);
-		// Without a time column, nothing may speak of a practice without a time.
-		await expect(canvas.queryByText(/A practice without a time/u)).toBeNull();
+		// Without those columns, nothing may speak of an empty cell.
+		await expect(canvas.queryByText(/An empty cell/u)).toBeNull();
 	},
 });
 
@@ -284,17 +288,30 @@ export const SeveralFiles = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("3 not met")).toBeVisible();
-		await expect(canvas.getByText("No observation")).toBeVisible();
+		await expect(canvas.getByText("The observation had no proof in the work.")).toBeVisible();
+		await expect(canvas.queryByText("No observation")).toBeNull();
 	},
 });
 
-/** A practice name can open the practice. */
+/** A practice opens from its name, its observations from their outcome, and its problems from their own link. */
 export const WithLinks = meta.story({
-	args: { practiceLink: (slug) => <a href={`#${slug}`} /> },
+	args: {
+		practiceLink: (slug) => <a href={`#${slug}`} />,
+		outcomeLink: (slug, outcome) => <a href={`#${slug}-${outcome}`} />,
+		problemsLink: (slug) => <a href={`#${slug}-problems`} />,
+	},
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Explains why the change is needed" }),
 		).toHaveAttribute("href", "#explains-why");
+		await expect(
+			canvas.getByRole("link", { name: "Not met, Explains why the change is needed" }),
+		).toHaveAttribute("href", "#explains-why-NOT_MET");
+		await expect(
+			canvas
+				.getAllByRole("link", { name: /^View problems, /u })
+				.map((link) => link.getAttribute("href")),
+		).toStrictEqual(["#explains-why-problems"]);
 	},
 });
 

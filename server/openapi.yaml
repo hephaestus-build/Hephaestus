@@ -17621,123 +17621,6 @@ paths:
       summary: Read the copy on the work of your practice feedback
       tags:
       - Feedback Card
-  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands:
-    post:
-      description: Takes effect only if the card still has the revision that you checked.
-        The same operation ID again returns the stored command.
-      operationId: sendCardCommand
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CardCommandRequest"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CardCommand"
-          description: "The command, open until its effect is done or refused"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No practice feedback of yours with a copy on the work has\
-            \ this ID, or the card has no such problem"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The card refused the command, and nothing changed. The label\
-            \ names why"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Confirm a command on the copy on the work of your practice feedback
-      tags:
-      - Feedback Card
-  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}:
-    get:
-      operationId: getCardCommand
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: operationId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CardCommand"
-          description: The command
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No practice feedback of yours with a copy on the work has\
-            \ this ID, or it has no such command"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a command that you confirmed on the card
-      tags:
-      - Feedback Card
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
     delete:
       operationId: clearOwnFeedbackResponse
@@ -19731,51 +19614,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: Evidence no longer available
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - feedback-review
-    post:
-      operationId: createFeedbackDecision
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateFeedbackDecisionRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackDecision"
-          description: Feedback decision recorded
         "4XX":
           content:
             application/problem+json:
@@ -25539,49 +25377,6 @@ components:
       enum:
       - WHOLE_PAGE
       - PART_OF_PAGE
-    CardCommand:
-      discriminator:
-        mapping:
-          DONE: "#/components/schemas/DoneCardCommand"
-          PENDING: "#/components/schemas/PendingCardCommand"
-          REFUSED: "#/components/schemas/RefusedCardCommand"
-        propertyName: state
-      oneOf:
-      - $ref: "#/components/schemas/PendingCardCommand"
-      - $ref: "#/components/schemas/DoneCardCommand"
-      - $ref: "#/components/schemas/RefusedCardCommand"
-    CardCommandKind:
-      type: string
-      description: "An open code: accept a value that the client does not know."
-      enum:
-      - WITHDRAW
-      - POST_EXACT
-      - REQUEST_NEW_COPY
-      - EXCLUDE_PROBLEM
-      - INCLUDE_PROBLEM
-    CardCommandRequest:
-      type: object
-      description: |-
-        A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.
-         <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.
-      properties:
-        command:
-          $ref: "#/components/schemas/CardCommandKind"
-        operationId:
-          type: string
-          format: uuid
-          description: The client's ID of this confirmation. The same ID again returns
-            the stored command.
-        problemId:
-          type: string
-          format: uuid
-        revision:
-          type: string
-          minLength: 1
-      required:
-      - command
-      - operationId
-      - revision
     CardProblem:
       type: object
       description: A problem that the copy states. <code>label</code> is the problem's
@@ -27502,19 +27297,6 @@ components:
           $ref: "#/components/schemas/ConnectionNextAction"
           description: What an admin must do first. The answer names no connection
             until then.
-    CreateFeedbackDecisionRequest:
-      type: object
-      properties:
-        action:
-          $ref: "#/components/schemas/FeedbackDecisionAction"
-        note:
-          type: string
-          maxLength: 500
-          minLength: 0
-        reasonCode:
-          $ref: "#/components/schemas/FeedbackDecisionReason"
-      required:
-      - action
     CreateHostPairingRequest:
       type: object
       description: An editor host's request to pair with a member's account
@@ -28255,28 +28037,17 @@ components:
       description: A composed copy whose first write did not start by its deadline;
         its words are kept.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - DEADLINE_PASSED
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
         words:
           $ref: "#/components/schemas/CopyWords"
       required:
-      - allowedCommands
       - copyState
       - item
-      - revision
       - words
     DeliveredFeedbackPractice:
       type: object
@@ -28459,30 +28230,6 @@ components:
       - full
       - spacing
       - starting
-    DoneCardCommand:
-      type: object
-      properties:
-        command:
-          $ref: "#/components/schemas/CardCommandKind"
-        confirmedAt:
-          type: string
-          format: date-time
-        operationId:
-          type: string
-          format: uuid
-        settledAt:
-          type: string
-          format: date-time
-        state:
-          type: string
-          enum:
-          - DONE
-      required:
-      - command
-      - confirmedAt
-      - operationId
-      - settledAt
-      - state
     DutyBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -32281,6 +32028,11 @@ components:
       - scopes
       - type
       - updatedAt
+    MarkedCommentState:
+      type: string
+      enum:
+      - ON_WORK
+      - TAKEN_BACK
     McpClientGrant:
       type: object
       description: "One active MCP client grant of a workspace, as its admins see\
@@ -32886,26 +32638,15 @@ components:
       type: object
       description: The review put no copy on the work.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - NONE
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
       required:
-      - allowedCommands
       - copyState
       - item
-      - revision
     NotReviewedScanReportItem:
       type: object
       properties:
@@ -33915,26 +33656,6 @@ components:
       - recoveryRequired
       - verified
       - workspaceAdminRequired
-    PendingCardCommand:
-      type: object
-      properties:
-        command:
-          $ref: "#/components/schemas/CardCommandKind"
-        confirmedAt:
-          type: string
-          format: date-time
-        operationId:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum:
-          - PENDING
-      required:
-      - command
-      - confirmedAt
-      - operationId
-      - state
     PersonDataAdminPersonDataStoreState:
       type: string
       enum:
@@ -34252,10 +33973,6 @@ components:
       type: object
       description: The copy is on the work.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copies:
           type: array
           items:
@@ -34270,8 +33987,6 @@ components:
             comments.
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
         postedAt:
           type: string
           format: date-time
@@ -34279,17 +33994,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CardProblem"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
       required:
-      - allowedCommands
       - copies
       - copyState
       - item
       - postedAt
       - problems
-      - revision
     Practice:
       type: object
       properties:
@@ -34500,7 +34210,7 @@ components:
         current:
           type: boolean
           description: whether the version is the practice's current one. A version
-            tried beside a practice in use is not
+            proposed for a practice in use is not
         groupSlug:
           type: string
         kind:
@@ -34914,12 +34624,21 @@ components:
     PracticePageCopyOnly:
       type: object
       description: |-
-        A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+        A card whose words the page cannot show, while its copy is on the work or a send of it runs:
          only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
-         no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+         no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
+         never new and records no answer of its own: a disagreement answers the feedback on the work.
       properties:
         copy:
           $ref: "#/components/schemas/FeedbackCopySummary"
+        disagreeWith:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: "The feedback on the work that a disagreement with this card\
+            \ answers, to remove its comments. Null when Hephaestus can remove none\
+            \ of them now, and while it still tries to remove them"
         id:
           type: string
           format: uuid
@@ -34934,6 +34653,7 @@ components:
           format: date-time
       required:
       - copy
+      - disagreeWith
       - id
       - item
       - kind
@@ -35130,8 +34850,7 @@ components:
       - window
     PracticeProposal:
       type: object
-      description: "A draft or a definition saved beside a practice in use, and the\
-        \ caller's latest finished trial, if any."
+      description: A draft or a definition saved beside a practice in use.
       properties:
         definition:
           $ref: "#/components/schemas/PracticeDefinition"
@@ -35144,12 +34863,17 @@ components:
         ownTrialId:
           type: string
           format: uuid
+          description: the caller's newest trial in that state; absent when only other
+            admins started one
         slug:
           type: string
         state:
           $ref: "#/components/schemas/PracticeState"
-        tried:
-          type: boolean
+        trialState:
+          $ref: "#/components/schemas/PracticeTrialState"
+          description: |-
+            whether the question of this definition was tried in this practice, whoever tried it, and whether
+                 a trial gave an answer. A change that leaves the question the same keeps it
         versionId:
           type: string
         versionNumber:
@@ -35161,7 +34885,7 @@ components:
       - kind
       - slug
       - state
-      - tried
+      - trialState
       - versionId
       - versionNumber
     PracticeQuestion:
@@ -35451,6 +35175,14 @@ components:
             \ the whole review. Absent when the runner did not record them."
         scriptKind:
           $ref: "#/components/schemas/ScriptKind"
+        startedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the practice started. Absent when it was cut off before\
+            \ it ended, when no start was recorded, and in the review of a person's\
+            \ own work."
         status:
           $ref: "#/components/schemas/ScriptRunStatus"
         stopReason:
@@ -35468,6 +35200,7 @@ components:
       - practiceVersionId
       - reviewModelCalls
       - scriptKind
+      - startedAt
       - status
       - stopReason
     PracticeStanding:
@@ -35612,6 +35345,13 @@ components:
       - review
       - reviewOn
       - withheldReasons
+    PracticeTrialState:
+      type: string
+      enum:
+      - NOT_TRIED
+      - RUNNING
+      - NO_ANSWER
+      - ANSWERED
     PracticeVersion:
       type: object
       properties:
@@ -36031,7 +35771,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification
       - https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#document-refused
-      - https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld
       - https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid
       - https://docs.hephaestus.build/contributor/api-error-handling#invalid-input
       - https://docs.hephaestus.build/contributor/api-error-handling#journal-pending
@@ -36050,7 +35789,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model
       - https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#notice-required
-      - https://docs.hephaestus.build/contributor/api-error-handling#card-command-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
@@ -37234,35 +36972,6 @@ components:
       - localTime
       - timeZone
       - weekday
-    RefusedCardCommand:
-      type: object
-      description: <code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.
-      properties:
-        command:
-          $ref: "#/components/schemas/CardCommandKind"
-        confirmedAt:
-          type: string
-          format: date-time
-        operationId:
-          type: string
-          format: uuid
-        reason:
-          type: string
-          description: "An open code: attempt-limit, deadline, work-moved-on or restored"
-        settledAt:
-          type: string
-          format: date-time
-        state:
-          type: string
-          enum:
-          - REFUSED
-      required:
-      - command
-      - confirmedAt
-      - operationId
-      - reason
-      - settledAt
-      - state
     RegisterOutlineCollectionRequest:
       type: object
       description: Register an Outline collection for mirroring (lands ENABLED + PENDING)
@@ -37460,13 +37169,9 @@ components:
       - status
     RemovalCard:
       type: object
-      description: "The person asked to remove the comment with a Disagree. It never\
-        \ comes back, so no command is left."
+      description: The person asked to remove the comment with a Disagree. It never
+        comes back.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
@@ -37474,16 +37179,9 @@ components:
           - REMOVED
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
       required:
-      - allowedCommands
       - copyState
       - item
-      - revision
     RemovalGuard:
       type: object
       properties:
@@ -39144,10 +38842,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FeedbackCheck"
-        contentDigest:
-          type:
-          - string
-          - "null"
         copies:
           type: array
           items:
@@ -39177,6 +38871,14 @@ components:
           - type: "null"
         location:
           $ref: "#/components/schemas/FeedbackLocation"
+        markedComment:
+          anyOf:
+          - $ref: "#/components/schemas/MarkedCommentState"
+            description: "Where the comments stand that rest on a result marked as\
+              \ incorrect. Null without one, and for withdrawn feedback"
+          - type: "null"
+          description: "Where the comments stand that rest on a result marked as incorrect.\
+            \ Null without one, and for withdrawn feedback"
         person:
           anyOf:
           - $ref: "#/components/schemas/ReviewPerson"
@@ -39220,7 +38922,6 @@ components:
       - bodyPreview
       - bodyTruncated
       - checks
-      - contentDigest
       - copies
       - copyCounts
       - createdAt
@@ -39230,6 +38931,7 @@ components:
       - id
       - item
       - location
+      - markedComment
       - person
       - replacesId
       - resultCount
@@ -42377,10 +42079,6 @@ components:
       description: The copy is ready and posts on its own; <code>deadlineAt</code>
         only while its send has a deadline.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
@@ -42390,23 +42088,16 @@ components:
           format: date-time
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
         problems:
           type: array
           items:
             $ref: "#/components/schemas/CardProblem"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
         words:
           $ref: "#/components/schemas/CopyWords"
       required:
-      - allowedCommands
       - copyState
       - item
       - problems
-      - revision
       - words
     Standing:
       type: string
@@ -43735,8 +43426,8 @@ components:
           format: date-time
         currentVersion:
           type: boolean
-          description: whether the tried version is the practice's current one; a
-            tried version beside it is not
+          description: whether the version is the practice's current one; a proposed
+            version is not
         id:
           type: string
           format: uuid
@@ -44657,29 +44348,18 @@ components:
     UpdatedLaterCard:
       type: object
       description: |-
-        A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
-         offers no command: one copy has one set of controls.
+        A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
+         copy has one card.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - UPDATED_LATER
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
       required:
-      - allowedCommands
       - copyState
       - item
-      - revision
     UsageFigure:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -45029,23 +44709,14 @@ components:
     WithdrawnCard:
       type: object
       description: "The person took the copy off the work, or withdrew it before it\
-        \ posted."
+        \ posted, in an earlier release."
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - WITHDRAWN
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
         withdrawnAt:
           type: string
           format: date-time
@@ -45057,10 +44728,8 @@ components:
         words:
           $ref: "#/components/schemas/CopyWords"
       required:
-      - allowedCommands
       - copyState
       - item
-      - revision
       - withdrawnAt
       - withdrawnBy
       - words
@@ -45068,31 +44737,20 @@ components:
       type: object
       description: The copy was not posted on the work.
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
           - WITHHELD
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
         reason:
           type: string
           description: "An open code: a stop reason that the person can act on, or\
             \ DELIVERY_FAILED"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
       required:
-      - allowedCommands
       - copyState
       - item
       - reason
-      - revision
     WithheldScanReportItem:
       type: object
       properties:
@@ -46255,10 +45913,6 @@ components:
       description: "A write started: it is still posting, or its send ended without\
         \ proof that the copy is on the work."
       properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
         copyState:
           type: string
           enum:
@@ -46266,19 +45920,12 @@ components:
           - READBACK_FAILED
         item:
           $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
         startedAt:
           type: string
           format: date-time
       required:
-      - allowedCommands
       - copyState
       - item
-      - revision
       - startedAt
   securitySchemes:
     bearerAuth:

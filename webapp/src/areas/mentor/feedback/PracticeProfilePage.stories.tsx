@@ -18,6 +18,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
 import { withProvider } from "@/stories/decorators";
+import { CopyOnTheWork } from "./CopyOnTheWork";
 import { DEFAULT_FEEDBACK_TAB } from "./feedback-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
 
@@ -205,6 +206,27 @@ export const CopyOnlyCards = meta.story({
 				copySummary: { copyState: "POSTED" },
 			},
 		],
+		removalProps: () => ({ onRemoveComments: fn() }),
+		renderCopy: () => (
+			<CopyOnTheWork
+				copyOnly
+				state={{
+					status: "ready",
+					copy: {
+						copyState: "POSTED",
+						item: pullRequest(42),
+						postedAt: inStoryYear("09-10T09:00"),
+						copies: ["1", "2"].map((id) => ({
+							id,
+							kind: "LINE_NOTE",
+							postedAt: inStoryYear("09-10T09:00"),
+							externalUrl: `https://github.com/acme/shop/pull/42#discussion_r${id}`,
+						})),
+						problems: [],
+					},
+				}}
+			/>
+		),
 		feedbackTab: "open",
 	},
 	render: FeedbackTabs.input.render,
@@ -217,6 +239,10 @@ export const CopyOnlyCards = meta.story({
 			canvas.getByRole("article", { name: "This page no longer shows this feedback" }),
 		).toBeVisible();
 		await expect(canvas.queryByText("No open feedback yet")).toBeNull();
+		// The confirmation links to each comment that goes, because the card shows none of the words.
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getAllByRole("link", { name: /on the work/u })).toHaveLength(2);
 	},
 });
 

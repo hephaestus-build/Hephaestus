@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-When you withdraw feedback on work that Hephaestus can no longer reach, Hephaestus now records the failure and stops. Before, it queued the same withdrawal again without end.
+When Hephaestus must take back a comment on work that it can no longer reach, it now records the failure and stops. Before, it queued the same change again without end.

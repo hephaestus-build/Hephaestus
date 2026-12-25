@@ -10,6 +10,8 @@ import { modelFailure } from "../../../main/resources/agent/pi-model-failure.ts"
 
 import { waitForGateway } from "../../../main/resources/agent/pi-gateway-wait.ts";
 
+await import("./short-waits.ts");
+
 const model = {
 	id: "test-model",
 	name: "Test model",
@@ -205,7 +207,8 @@ await test("the work deadline bounds a gateway wait", async () => {
 		},
 	});
 	await eventsFrom(output);
-	assert.ok(calls <= 1);
+	// A short wait is 20 ms here, so the first call and at most five more fit in 100 ms.
+	assert.ok(calls <= 6);
 	const result = await output.result();
 	assert.equal(result.stopReason, "aborted");
 	assert.equal(modelFailure(result).source, "ADAPTER");

@@ -384,28 +384,6 @@ export const zBrowserFaultsKind = z.enum([
 export const zCapturedExtent = z.enum(["WHOLE_PAGE", "PART_OF_PAGE"]);
 
 /**
- * An open code: accept a value that the client does not know.
- */
-export const zCardCommandKind = z.enum([
-	"WITHDRAW",
-	"POST_EXACT",
-	"REQUEST_NEW_COPY",
-	"EXCLUDE_PROBLEM",
-	"INCLUDE_PROBLEM",
-]);
-
-/**
- * A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.
- * <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.
- */
-export const zCardCommandRequest = z.object({
-	command: zCardCommandKind,
-	operationId: z.uuid(),
-	problemId: z.uuid().optional(),
-	revision: z.string().min(1),
-});
-
-/**
  * A problem that the copy states. <code>label</code> is the problem's own summary.
  */
 export const zCardProblem = z.object({
@@ -1044,14 +1022,6 @@ export const zDispatchHoldEvidence = z.object({
 	starting: z.int(),
 });
 
-export const zDoneCardCommand = z.object({
-	command: zCardCommandKind,
-	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	operationId: z.uuid(),
-	settledAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	state: z.enum(["DONE"]),
-});
-
 export const zDutyBasis = zClaimBasis.and(
 	z.object({
 		criterionQuote: z.string().optional(),
@@ -1278,12 +1248,6 @@ export const zFeedbackDecisionReason = z.enum([
 	"INAPPROPRIATE_LOCATION",
 	"OTHER",
 ]);
-
-export const zCreateFeedbackDecisionRequest = z.object({
-	action: zFeedbackDecisionAction,
-	note: z.string().min(0).max(500).optional(),
-	reasonCode: zFeedbackDecisionReason.optional(),
-});
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -2608,6 +2572,15 @@ export const zCopyWords = z.object({
 	summary: z.string().optional(),
 });
 
+/**
+ * A composed copy whose first write did not start by its deadline; its words are kept.
+ */
+export const zDeadlinePassedCard = z.object({
+	copyState: z.enum(["DEADLINE_PASSED"]),
+	item: zItemRef,
+	words: zCopyWords,
+});
+
 export const zLineageKind = z.enum(["ITEM", "REVIEW", "RESULT", "PROBLEM", "FEEDBACK"]);
 
 /**
@@ -2935,6 +2908,8 @@ export const zLoginProviderView = z.object({
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zMarkedCommentState = z.enum(["ON_WORK", "TAKEN_BACK"]);
+
 /**
  * What the account allows on the consent page.
  */
@@ -3091,6 +3066,14 @@ export const zMovePracticeRequest = z.object({
 export const zNewWorkspaceBudget = z.object({
 	choice: zLlmBudgetChoice,
 	monthlyBudgetUsd: z.number().optional(),
+});
+
+/**
+ * The review put no copy on the work.
+ */
+export const zNoCopyCard = z.object({
+	copyState: z.enum(["NONE"]),
+	item: zItemRef,
 });
 
 export const zNotificationPreferences = z.object({
@@ -3344,13 +3327,6 @@ export const zPasskeyStatus = z.object({
 	workspaceAdminRequired: z.boolean(),
 });
 
-export const zPendingCardCommand = z.object({
-	command: zCardCommandKind,
-	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	operationId: z.uuid(),
-	state: z.enum(["PENDING"]),
-});
-
 export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
 
 export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"]);
@@ -3523,6 +3499,18 @@ export const zMentoringPlanPreview = z.object({
 	timelines: z.array(zPlanPreviewTimeline),
 });
 
+/**
+ * The copy is on the work.
+ */
+export const zPostedCard = z.object({
+	copies: z.array(zOwnFeedbackCopyRef),
+	copyState: z.enum(["POSTED"]),
+	edit: zCopyEditState.optional(),
+	item: zItemRef,
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	problems: z.array(zCardProblem),
+});
+
 export const zPracticeDefinitionField = z.enum([
 	"NAME",
 	"REVIEW_ON",
@@ -3632,12 +3620,14 @@ export const zPracticePageCleanWork = z.object({
 });
 
 /**
- * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * A card whose words the page cannot show, while its copy is on the work or a send of it runs:
  * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
- * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
+ * never new and records no answer of its own: a disagreement answers the feedback on the work.
  */
 export const zPracticePageCopyOnly = z.object({
 	copy: zFeedbackCopySummary,
+	disagreeWith: z.uuid().nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	kind: z.enum(["COPY_ONLY"]),
@@ -3791,6 +3781,8 @@ export const zPracticeDraft = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	warnings: z.array(zPracticeFileProblem),
 });
+
+export const zPracticeTrialState = z.enum(["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]);
 
 /**
  * Developer guidance: one picture of the practice and what it shows. Never changes how the practice is reviewed
@@ -4655,62 +4647,6 @@ export const zAnswerFirstAgreementRequest = z.object({
 });
 
 /**
- * <code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.
- */
-export const zRefusedCardCommand = z.object({
-	command: zCardCommandKind,
-	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	operationId: z.uuid(),
-	reason: z.string(),
-	settledAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	state: z.enum(["REFUSED"]),
-});
-
-export const zCardCommand = z.discriminatedUnion("state", [
-	zPendingCardCommand.extend({ state: z.literal("PENDING") }),
-	zDoneCardCommand.extend({ state: z.literal("DONE") }),
-	zRefusedCardCommand.extend({ state: z.literal("REFUSED") }),
-]);
-
-/**
- * A composed copy whose first write did not start by its deadline; its words are kept.
- */
-export const zDeadlinePassedCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
-	copyState: z.enum(["DEADLINE_PASSED"]),
-	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
-	words: zCopyWords,
-});
-
-/**
- * The review put no copy on the work.
- */
-export const zNoCopyCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
-	copyState: z.enum(["NONE"]),
-	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
-});
-
-/**
- * The copy is on the work.
- */
-export const zPostedCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
-	copies: z.array(zOwnFeedbackCopyRef),
-	copyState: z.enum(["POSTED"]),
-	edit: zCopyEditState.optional(),
-	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	problems: z.array(zCardProblem),
-	revision: z.string(),
-});
-
-/**
  * Register an Outline collection for mirroring (lands ENABLED + PENDING)
  */
 export const zRegisterOutlineCollectionRequest = z.object({
@@ -4781,14 +4717,11 @@ export const zReleaseStart = z.object({
 });
 
 /**
- * The person asked to remove the comment with a Disagree. It never comes back, so no command is left.
+ * The person asked to remove the comment with a Disagree. It never comes back.
  */
 export const zRemovalCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["REMOVAL_ASKED", "REMOVED"]),
 	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
 });
 
 export const zRemovalGuardState = z.enum([
@@ -6320,7 +6253,7 @@ export const zCreatePracticeRequest = z.object({
 });
 
 /**
- * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ * A draft or a definition saved beside a practice in use.
  */
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,
@@ -6330,7 +6263,7 @@ export const zPracticeProposal = z.object({
 	ownTrialId: z.uuid().optional(),
 	slug: z.string(),
 	state: zPracticeState,
-	tried: z.boolean(),
+	trialState: zPracticeTrialState,
 	versionId: z.string(),
 	versionNumber: z
 		.int()
@@ -6503,6 +6436,7 @@ export const zPracticeScriptRun = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 	scriptKind: zScriptKind,
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	status: zScriptRunStatus,
 	stopReason: zScriptStopReason.nullable(),
 });
@@ -6788,13 +6722,10 @@ export const zSlackScopes = z.object({
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
 export const zStagedCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["STAGED"]),
 	deadlineAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
 	problems: z.array(zCardProblem),
-	revision: z.string(),
 	words: zCopyWords,
 });
 
@@ -7970,7 +7901,6 @@ export const zReviewFeedbackDetail = z.object({
 	bodyPreview: z.string().nullable(),
 	bodyTruncated: z.boolean(),
 	checks: z.array(zFeedbackCheck),
-	contentDigest: z.string().nullable(),
 	copies: z.array(zFeedbackCopy),
 	copyCounts: zFeedbackCopyCounts,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -7980,6 +7910,7 @@ export const zReviewFeedbackDetail = z.object({
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
+	markedComment: zMarkedCommentState.nullable(),
 	person: zReviewPerson.nullable(),
 	replacesId: z.uuid().nullable(),
 	resultCount: z
@@ -8450,15 +8381,12 @@ export const zUpdateWorkspacePublicActivityRequest = z.object({
 });
 
 /**
- * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
- * offers no command: one copy has one set of controls.
+ * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
+ * copy has one card.
  */
 export const zUpdatedLaterCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["UPDATED_LATER"]),
 	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
 });
 
 /**
@@ -8965,14 +8893,11 @@ export const zWithdrawPublicUsage = z.object({
 });
 
 /**
- * The person took the copy off the work, or withdrew it before it posted.
+ * The person took the copy off the work, or withdrew it before it posted, in an earlier release.
  */
 export const zWithdrawnCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["WITHDRAWN"]),
 	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
 	withdrawnAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	withdrawnBy: z.enum(["PERSON"]),
 	words: zCopyWords,
@@ -8982,12 +8907,9 @@ export const zWithdrawnCard = z.object({
  * The copy was not posted on the work.
  */
 export const zWithheldCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["WITHHELD"]),
 	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
 	reason: z.string(),
-	revision: z.string(),
 });
 
 export const zWithheldScanReportItem = z.object({
@@ -9719,11 +9641,8 @@ export const zCursorPageDtoScanReportProblem = z.object({
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export const zWriteStartedCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 

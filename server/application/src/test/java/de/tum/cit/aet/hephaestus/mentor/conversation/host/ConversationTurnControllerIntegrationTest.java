@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -788,15 +790,21 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldFindTheQuestionWithEveryFilterTheHostSendsWhenTheTurnSearches() throws Exception {
+    void shouldFindTheEarlierMessagesWithEveryFilterTheHostSendsWhenTheTurnSearches() throws Exception {
         String query = contract("search.request.json");
+        call("POST", "end", turn.getAttempt(), contract("end.request.json")).andExpect(status().isNoContent());
+        String asked = "What did we say about the deployment?";
+        turn = ConversationTurnStarts.askAndStart(beans, metrics, workspace.getId(), conversation.getId(), asked);
+        gateway = gateway(controller); // Each request names the run of the new turn.
 
         call("POST", "search", turn.getAttempt(), query)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.hits.length()").value(1))
                 .andExpect(jsonPath("$.hits[0].branch").value("this"))
-                .andExpect(jsonPath("$.hits[0].kind").value("USER"))
+                .andExpect(jsonPath("$.hits[0].from").value("developer"))
                 .andExpect(jsonPath("$.hits[0].excerpt").value(containsString("deployment")))
+                .andExpect(jsonPath("$.hits[*].from", hasItem("you")))
+                // The turn has its own question in front of it.
+                .andExpect(jsonPath("$.hits[*].excerpt", not(hasItem(asked))))
                 // In the developer's zone with its weekday, as every time a turn reads.
                 .andExpect(jsonPath("$.hits[0].createdAt")
                         .value(matchesPattern("[A-Z][a-z]{2} \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} [+-]\\d{2}:\\d{2}")));

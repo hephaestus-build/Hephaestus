@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
@@ -44,8 +43,6 @@ public interface FeedbackStore {
 
     /** Checks a complete package without creating feedback, copies or delivery work. Publication checks it again. */
     void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window);
-
-    FeedbackDecisionOutcome decide(long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionInput input);
 
     void retry(long workspaceId, UUID feedbackId, long actorId);
 

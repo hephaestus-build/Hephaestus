@@ -126,7 +126,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(draft.state()).isEqualTo(PracticeState.DRAFT);
         assertThat(draft.current()).isTrue();
         assertThat(draftSlugs()).containsExactly("explain-the-change");
-        // The framework filter hides the draft from every entity query that selection and members use.
+        // The query that selection uses names the state, so it leaves the draft out.
         assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new ItemKind("scm.pull_request")))
                 .extracting(practice -> practice.getSlug())
                 .doesNotContain("explain-the-change");
@@ -157,17 +157,40 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldPlaceAnActivatedDraftAfterTheOtherDraftsOfItsGroup() {
+        save("explain-the-change", folder("Explain why the change is needed."));
+        save("name-the-risk", folder("Name the risk of the change."));
+        long workspace = scenario.workspace().getId();
+        jdbc.update("UPDATE practice SET position = 9 WHERE workspace_id = ? AND slug = 'name-the-risk'", workspace);
+
+        http.patch()
+                .uri(root() + "/practice-drafts/explain-the-change/state")
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("state", "ACTIVE"))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace, "explain-the-change"))
+                .get()
+                .extracting(Practice::getPosition)
+                .isEqualTo(10);
+    }
+
+    @Test
     void shouldTryAVersionBesideAPracticeInUseWithoutChangingItsCurrentVersionOrHistory() {
         var slug = scenario.practice().getSlug();
         var currentId =
                 Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
 
-        var tried = save(slug, folder("A stricter criterion to try first."));
+        var proposed = save(slug, folder("A stricter criterion to try first."));
         var again = save(slug, folder("A stricter criterion to try first."));
 
-        assertThat(tried.state()).isEqualTo(PracticeState.ACTIVE);
-        assertThat(tried.current()).isFalse();
-        assertThat(again.versionId()).isEqualTo(tried.versionId());
+        assertThat(proposed.state()).isEqualTo(PracticeState.ACTIVE);
+        assertThat(proposed.current()).isFalse();
+        assertThat(again.versionId()).isEqualTo(proposed.versionId());
         assertThat(practices
                         .findByWorkspaceIdAndSlug(scenario.workspace().getId(), slug)
                         .orElseThrow()
@@ -183,7 +206,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(new ParameterizedTypeReference<List<PracticeVersionDTO>>() {})
                 .returnResult()
                 .getResponseBody();
-        assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(tried.versionId());
+        assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(proposed.versionId());
     }
 
     @Test
@@ -209,8 +232,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$[*].versionId")
                 .value(ids -> assertThat(ids.toString()).contains(draft.versionId(), proposed.versionId()))
-                .jsonPath("$[0].tried")
-                .isEqualTo(false);
+                .jsonPath("$[*].trialState")
+                .isEqualTo(List.of("NOT_TRIED", "NOT_TRIED"));
         save(draft.slug(), folder("Describe the alternative."));
         http.patch()
                 .uri(root() + "/practice-drafts/" + draft.slug() + "/state")
@@ -301,10 +324,10 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
         practices.saveAndFlush(practice);
 
-        var tried = versions.tryOut(practice, definition, null);
+        var proposed = versions.propose(practice, definition, null);
 
         assertThat(proposalIds())
-                .containsExactly(Objects.requireNonNull(tried.getId()).toString());
+                .containsExactly(Objects.requireNonNull(proposed.getId()).toString());
     }
 
     /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */

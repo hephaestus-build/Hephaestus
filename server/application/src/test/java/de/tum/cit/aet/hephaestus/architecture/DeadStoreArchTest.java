@@ -59,6 +59,9 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
         // have
         // open rows. Operators queue rows again with docs/admin/correct-commit-links.mdx. The table goes with #7708.
         inserted.add("commit_identity_resolution");
+        // Only an earlier release wrote the withdrawals and restorations of feedback. The rows stay (ADR 0121):
+        // they keep withdrawn feedback hidden, and staff and the person's export still read them.
+        inserted.add("feedback_decision");
         LegacyBoundaryBaseline.assertMatches(
                 "dead-stores",
                 deadStores(classes, inserted, HephaestusArchitectureTest::inProduction, Entity.class),

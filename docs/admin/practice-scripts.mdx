@@ -173,7 +173,7 @@ The [outcome contract](/contributor/practice-feedback-language#observation-outco
 - A partial read or a cut search can support **Not met**, but not **Met** or **Does not apply**.
 
 A result that your code decided must rest on evidence that your code read.
-The host refuses it with **Decided without its evidence** if a read failed, a record was missing, or a kit could not trust a record.
+The host refuses it if a read failed, a record was missing, or a kit could not trust a record.
 This applies even if your code caught the error.
 You can still call `ctx.review` after such a failure. The coverage of its result then names what the script could not read.
 
@@ -204,11 +204,11 @@ The [runner contract](/contributor/practice-script-runner#review-limits) gives t
 | What the review shows | Cause |
 | --- | --- |
 | “The script's default export is not a practice script. Write it with definePracticeScript.” | The default export has the wrong shape. |
-| **Not a runnable script** | The script imports a name outside [the script API](#the-script-api). The message names the import. |
-| **Decided without its evidence** | The script decided a result after a read that failed, as [Results](#results) describes. |
-| **Answer failed its check** | An answer to one of the practice's [questions](/user/practice-files#ask-questions) failed its check after the practice's one correction. |
+| **it is not a script the review can run** | The script imports a name outside [the script API](#the-script-api). The message names the import. |
+| **it decided without evidence that it asked for and did not get** | The script decided a result after a read that failed, as [Results](#results) describes. |
+| **an answer to a practice question failed its check after one correction** | An answer to one of the practice's [questions](/user/practice-files#ask-questions) failed its check after the practice's one correction. |
 
-To see what a script did, open the review in **Practice reviews**, then open **Practice scripts**.
-[The trace line](./practice-review-operations#the-trace-line) explains what it shows.
+To see how a script ended, open the review in **Practice reviews** and find the practice under **Every practice**.
+[Why practice scripts stop early](./practice-review-operations#the-trace-line) explains what the list shows.
 
 [Practice script runner](/contributor/practice-script-runner#test-a-script-locally) describes how to test a script in a checkout of Hephaestus.

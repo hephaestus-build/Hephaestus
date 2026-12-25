@@ -38,9 +38,9 @@ import tools.jackson.databind.ObjectMapper;
 public class FeedbackReadService {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basisRead;
-    private final FeedbackCopyRepository copies;
     private final FeedbackSendQueue sends;
     private final FeedbackVisibilityService visibility;
+    private final MarkedComments markedComments;
     private final FeedbackDecisionRepository decisions;
     private final ProductReferenceQuery references;
     private final FeedbackReviews reviews;
@@ -97,15 +97,17 @@ public class FeedbackReadService {
         var selected = basisRead.read(workspaceId, id, content);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
-        var stored = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id);
+        var comments = markedComments.read(row);
+        var stored = comments.copies();
         var actualCopies = stored.stream()
                 .filter(copy ->
                         !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
-                .map(copy -> staffCopy(copy, readable, summary.withdrawn()))
+                .map(copy -> staffCopy(copy, readable, summary.withdrawn(), comments.marked()))
                 .toList();
-        // A send that a removal queued would say that the developer answered, and when. While a withdrawal stands,
-        // staff follow how it goes. The open send of a removal serves the withdrawal too, so staff read it from then
-        // on.
+        // A send that a removal queued would say that the developer answered, and when. Without a withdrawal, staff
+        // read no retraction at all: one that they read only for a mark would tell of a removal where it is missing.
+        // While a withdrawal stands, staff follow how it goes. The open send of a removal serves the withdrawal too,
+        // so staff read it from then on.
         var removalAsked = stored.stream()
                 .map(FeedbackCopy::getRemovalAskedAt)
                 .filter(Objects::nonNull)
@@ -115,18 +117,17 @@ public class FeedbackReadService {
         // A send that ended for a reason that staff do not read would say so in its attempts and its error.
         var activeSend = StaffStopReasons.folded(row.getStopReason())
                 ? List.<FeedbackSendDTO>of()
-                : removalAsked
-                        .filter(_ -> withdrawnAt.isEmpty())
-                        .map(asked -> sends.currentBefore(workspaceId, id, asked))
-                        .orElseGet(() -> sends.current(workspaceId, id))
-                        .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
-                        .map(send -> removalAsked
-                                .filter(asked -> !send.createdAt().isBefore(asked))
-                                .flatMap(_ -> withdrawnAt)
-                                .map(send::notBefore)
-                                .orElse(send))
-                        .stream()
-                        .toList();
+                : (withdrawnAt.isPresent()
+                                ? sends.current(workspaceId, id)
+                                : sends.currentWithoutRetraction(workspaceId, id, removalAsked.orElse(null)))
+                                .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                                .map(send -> removalAsked
+                                        .filter(asked -> !send.createdAt().isBefore(asked))
+                                        .flatMap(_ -> withdrawnAt)
+                                        .map(send::notBefore)
+                                        .orElse(send))
+                                .stream()
+                                .toList();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
@@ -146,13 +147,13 @@ public class FeedbackReadService {
                 summary.resultCount(),
                 summary.copyCounts(),
                 summary.withdrawn(),
+                summary.withdrawn() ? null : comments.state(),
                 readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
                 bound,
                 actualCopies,
                 activeSend,
                 history(workspaceId, id),
-                checks(row),
-                null);
+                checks(row));
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
@@ -228,10 +229,11 @@ public class FeedbackReadService {
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
-    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable, boolean withdrawn) {
-        // How the removal that a developer asked for went says that the developer asked.
+    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable, boolean withdrawn, Set<UUID> marked) {
+        // How the removal that a developer asked for went says that the developer asked. A marked copy hides the same,
+        // because a marked copy that hid it only after a request would say so too.
         boolean removing = !withdrawn
-                && copy.getRemovalAskedAt() != null
+                && (marked.contains(copy.getId()) || copy.getRemovalAskedAt() != null)
                 && (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
         boolean hidden = removing || StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(

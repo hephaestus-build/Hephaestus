@@ -104,6 +104,9 @@ const viteConfig = defineConfig({
 				test: {
 					name: "app",
 					environment: "jsdom",
+					// The index of date-fns loads each of its functions from a file of its own, in every test file
+					// that reaches a date. Vitest writes one bundle, and each test file loads that one file.
+					deps: { optimizer: { client: { enabled: true, include: ["date-fns"] } } },
 					exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "tools/oxlint/rules/**"],
 					setupFiles: [
 						"./src/test/setup-zod.ts",
