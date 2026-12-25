@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
 public class FeedbackResponseService {
@@ -33,16 +35,29 @@ public class FeedbackResponseService {
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final PersonDataWriteFence privacy;
     private final PracticeTrustMeters trust;
+    private final CommentRemoval removal;
 
     public FeedbackResponseDTO replaceResponse(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
-        return respond(
-                workspace.id(),
-                feedbackId,
-                currentDeveloperLookup.currentDeveloperIdElseThrow(),
-                request.resolution(),
-                request.usefulness(),
-                request.comment());
+        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
+        if (!Boolean.TRUE.equals(request.removeComment()))
+            return respond(
+                    workspace.id(),
+                    feedbackId,
+                    developerId,
+                    request.resolution(),
+                    request.usefulness(),
+                    request.comment());
+        if (request.resolution() != FeedbackResolution.DISAGREE)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
+        requireWritable(developerId);
+        requireShown(workspace.id(), feedbackId, developerId, false);
+        removal.lock(workspace.id(), feedbackId, developerId);
+        var response = respond(
+                workspace.id(), feedbackId, developerId, request.resolution(), request.usefulness(), request.comment());
+        removal.ask(workspace.id(), feedbackId, developerId);
+        return response;
     }
 
     public FeedbackResponseDTO respond(

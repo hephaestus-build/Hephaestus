@@ -46,7 +46,7 @@ record FeedbackCardFacts(
             EnumSet.of(FeedbackDecisionAction.WITHDRAW, FeedbackDecisionAction.RESTORE);
 
     /** The states of a copy that reached the work: posted, retracted, or written with an unknown result (G3). */
-    private static final Set<FeedbackCopyState> REACHED_WORK =
+    static final Set<FeedbackCopyState> REACHED_WORK =
             EnumSet.of(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED, FeedbackCopyState.WRITE_STARTED);
 
     /** What the copy's rows decide about its card: the state, and the time and reason that the state states. */
@@ -157,6 +157,8 @@ record FeedbackCardFacts(
      */
     Status status(Feedback row, long developerId) {
         var own = copies(row);
+        var removal = CommentRemoval.state(own);
+        if (removal != null) return Status.of(removal);
         boolean posted = !onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (withdrawn.contains(row.getId()) && !posted) {

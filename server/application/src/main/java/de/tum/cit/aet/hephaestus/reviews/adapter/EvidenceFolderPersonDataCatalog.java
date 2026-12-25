@@ -242,7 +242,8 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 SELECT c.job_id,c.id,c.workspace_id FROM person_evidence_copy c
                 WHERE c.payload<>'{}'::jsonb AND
                   (EXISTS(
-                    SELECT 1 FROM jsonb_to_recordset(COALESCE(c.payload->'identities','[]'::jsonb))
+                    SELECT 1 FROM jsonb_to_recordset(
+                        COALESCE(c.payload->'identities','[]'::jsonb) || COALESCE(c.payload->'writers','[]'::jsonb))
                       AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
                     JOIN jsonb_to_recordset(CAST(:copyIdentities AS jsonb))
                       AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)

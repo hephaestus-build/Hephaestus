@@ -256,6 +256,8 @@ erDiagram
         TEXT path
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ removed_at
+        BIGINT source_provider_id
+        BIGINT source_native_id
     }
 
     ItemEvent {

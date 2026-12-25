@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.job;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
@@ -19,8 +20,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Exact tool arguments and outcomes share the original composition capsule's custody and expiry. Each call also keeps
- * what it decided, typed, so that the composition reads these back instead of trusting what its loop remembers.
+ * Tool arguments and outcomes, without the value of a key, share the original composition capsule's custody and expiry.
+ * Each call also keeps what it decided, typed, so that the composition reads these back instead of trusting what its
+ * loop remembers.
  *
  * <p>The trace is the only home of three facts of an attempt's own work: the package each check accepted under its
  * draft ID, the reason the server refused a publication, and which packages the attempt itself published. None of them
@@ -81,8 +83,9 @@ public class CompositionToolTrace {
         if (decision.published()) entry.put("published", true);
         if (decision.refusal() != null) entry.put("refusal", decision.refusal().name());
         var full = entry.deepCopy();
-        full.set("arguments", arguments);
-        full.put("outcome", outcome);
+        // A refused draft can hold the key that it was refused for. The proposal that a check accepted holds none.
+        full.set("arguments", CredentialForm.withoutValues(arguments));
+        full.put("outcome", CredentialForm.withoutValues(outcome));
         if (decision.proposal() != null) full.set("proposal", decision.proposal());
         ObjectNode kept;
         if (size(full) <= room) kept = full;

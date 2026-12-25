@@ -43,14 +43,17 @@ const SUMMARY_STATE = new Map<string, CopyState>(
 		DEADLINE_PASSED: "DEADLINE_PASSED",
 		WITHHELD: "WITHHELD",
 		UPDATED_LATER: "UPDATED_LATER",
+		REMOVAL_ASKED: "REMOVAL_ASKED",
+		REMOVED: "REMOVED",
 	} satisfies Record<FeedbackCopySummary["state"], CopyState>),
 );
 
 /** The page read's summary of a card's copy, in the words of the closed card. */
-export function toCopySummary({ state, deadline }: FeedbackCopySummary): CopySummary {
+export function toCopySummary({ state, deadline, removable }: FeedbackCopySummary): CopySummary {
 	return {
 		copyState: SUMMARY_STATE.get(state) ?? "UNKNOWN",
 		deadlineAt: deadline ?? undefined,
+		removable,
 	};
 }
 
@@ -114,6 +117,10 @@ export function toCopyOnTheWork(card: FeedbackCard): CopyOnTheWork & CopyCommand
 		}
 		case "UPDATED_LATER": {
 			return { ...commands, copyState: "UPDATED_LATER", item };
+		}
+		case "REMOVAL_ASKED":
+		case "REMOVED": {
+			return { ...commands, copyState: card.copyState, item };
 		}
 		default: {
 			// An open code that a newer server sends.

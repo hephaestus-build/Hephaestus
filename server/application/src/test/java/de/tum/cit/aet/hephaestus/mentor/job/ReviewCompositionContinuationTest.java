@@ -152,6 +152,48 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         verify(bases, never()).findByWorkspaceIdAndJobId(anyLong(), any());
     }
 
+    /**
+     * The choice of a writer that comes between two uses stops the second one. It is no erasure, and its message names
+     * no choice.
+     */
+    @Test
+    void shouldStopAHeldCompositionAsGoneWhenAWriterOfItsCaptureRefusesAiBetweenTwoUses() {
+        var bases = mock(ReviewCompositionBasisRepository.class);
+        var receipts = mock(AttemptCopyReceipts.class);
+        var job = RuntimeReviewTestData.job();
+        RuntimeJobTestData.attempt(job, 1);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("original");
+        var copy = UUID.randomUUID();
+        var custody = mock(ReviewCompositionBasisRepository.Custody.class);
+        when(custody.getCopyId()).thenReturn(copy);
+        when(custody.getAdmissionAttempt()).thenReturn(0);
+        when(custody.getAdmissionDigest()).thenReturn("original");
+        when(custody.getBasisVersion()).thenReturn(ReviewCompositionBasis.VERSION);
+        when(custody.getBasisDigest()).thenReturn("b".repeat(64));
+        when(custody.getExpiresAt()).thenReturn(Instant.now().plusSeconds(60));
+        when(custody.getCopies()).thenReturn("[]");
+        when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
+        when(receipts.originalCopy(copy, job.getId(), 1, 0)).thenReturn(OriginalCopy.VOUCHES);
+        when(receipts.writerRefusesAi(job)).thenReturn(false, true);
+        var continuation = new ReviewCompositionContinuation(
+                bases,
+                mock(JobEvidenceFiles.class),
+                receipts,
+                new JsonMapper(),
+                mock(ReviewAssignmentStore.class),
+                mock(FeedbackRepair.class),
+                mock(AgentCapacityProperties.class),
+                mock(ReviewCompositionResume.class));
+
+        assertThat(continuation.requireRetained(job)).isEqualTo("b".repeat(64));
+        assertThatThrownBy(() -> continuation.requireRetained(job))
+                .isInstanceOfSatisfying(ReviewCompositionContinuation.InputsUnavailableException.class, unavailable -> {
+                    assertThat(unavailable.erased()).isFalse();
+                    assertThat(unavailable).hasMessage("The original capture can no longer be used");
+                });
+    }
+
     @Test
     void shouldStopAHeldCompositionAsGoneWhenItsReceiptStopsVouchingWithoutAnErasure() {
         var bases = mock(ReviewCompositionBasisRepository.class);

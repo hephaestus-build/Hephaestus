@@ -440,6 +440,7 @@ The people who may read the result decide, not who started the run.
   If it reads shared work of a team, the workspace's switch for AI on that work applies too.
 
 The rules for the people who wrote the source still apply where the source proves who wrote it.
+Before each call to the AI, a review checks the AI choice of the people who wrote the work and the comments that it reads.
 
 The work of a team project and its reviews keep the course rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md): no member's choice stops such a review or selects its model.
 

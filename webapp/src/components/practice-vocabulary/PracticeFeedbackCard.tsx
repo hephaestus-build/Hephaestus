@@ -37,6 +37,7 @@ import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
+import { removalChoice } from "./comment-removal";
 import { COPY_TITLE, type CopySummary, copySummaryText } from "./copy-on-the-work";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
@@ -225,7 +226,8 @@ export interface FeedbackRatingProps {
 	onSkipComment?: () => void;
 	/** Without it the card has no Disagree button. The caller decides what a press on a standing disagreement does. */
 	onDisagree?: () => void;
-	onSendDisagreement?: (comment: string) => void;
+	/** `removeComment` is the reader's choice to take the comment off the work too. */
+	onSendDisagreement?: (comment: string, removeComment: boolean) => void;
 	/**
 	 * A press on Addressed or Not applicable, the chosen one included: the caller decides that a
 	 * second press takes the answer back. Without it the card has none of these buttons, and neither
@@ -852,6 +854,7 @@ function WordedCard({
 						name="Why you disagree"
 						label="What is wrong in this feedback?"
 						placeholder="Optional: a note to yourself"
+						choice={removalChoice(copySummary)}
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}
@@ -864,7 +867,7 @@ function WordedCard({
 						{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
 						pending={pending}
 						sending={pendingControl === "send"}
-						onSend={onSendComment}
+						onSend={(comment) => onSendComment?.(comment)}
 						onSkip={onSkipComment}
 					/>
 				)}

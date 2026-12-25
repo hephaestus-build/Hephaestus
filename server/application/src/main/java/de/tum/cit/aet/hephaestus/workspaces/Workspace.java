@@ -343,7 +343,7 @@ public class Workspace {
         refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
-                    "The GitHub App was uninstalled. Install it again on the same GitHub organization to reopen this workspace.");
+                    "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal account to reopen this workspace.");
         }
         if (suspendedByProviderAt != null) {
             throw new WorkspaceResumeBlockedException(
@@ -374,7 +374,7 @@ public class Workspace {
     }
 
     /**
-     * A new installation on the same organization ends the closing. An admin or provider pause stays. Returns whether the
+     * A new installation on the same account ends the closing. An admin or provider pause stays. Returns whether the
      * workspace was closed.
      */
     public boolean reopen() {

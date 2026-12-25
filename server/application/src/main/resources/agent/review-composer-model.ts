@@ -39,6 +39,8 @@ export type Failure =
 	| "OWNERSHIP_LOST"
 	/** The workspace's AI choice no longer permits the model. */
 	| "AI_CHOICE"
+	/** The inputs that the composition reads may no longer be used. */
+	| "INPUTS_GONE"
 	/** The budget that funds the run is spent. */
 	| "BUDGET"
 	/** The run's work deadline has passed. */
@@ -195,6 +197,7 @@ export class ModelSession {
 				break;
 			}
 			case "AI_CHOICE":
+			case "INPUTS_GONE":
 			case "BUDGET":
 			case "WORK_TIME":
 			case "CAPACITY": {

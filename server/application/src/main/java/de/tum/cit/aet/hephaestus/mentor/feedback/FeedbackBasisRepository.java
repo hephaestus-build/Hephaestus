@@ -182,9 +182,14 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
      * The problems whose matching feedback has a Disagree or Not applicable answer as of the cutoff, each with the newest
      * such answer. With a review, its own feedback does not count, and a problem matches by its key alone. Without a
      * review, an answer to feedback about the problem itself also counts, and such a problem needs no key.
+     *
+     * <p>For a review, a Disagree that the developer took back still counts when it removed the comment, because the
+     * review would post that comment again.
      */
-    @Query(value = """
-        SELECT DISTINCT ON (fresh.id) fresh.id AS problemId, answer.resolution AS resolution
+    @Query(
+            value = """
+        SELECT DISTINCT ON (fresh.id) fresh.id AS problemId,
+          CASE WHEN answer.resolution IN ('DISAGREE','NOT_APPLICABLE') THEN answer.resolution ELSE 'DISAGREE' END AS resolution
          FROM problem fresh JOIN result current_result ON current_result.id=fresh.result_id AND current_result.workspace_id=fresh.workspace_id
          JOIN result prior ON prior.workspace_id=current_result.workspace_id AND prior.practice_id=current_result.practice_id
            AND prior.item_id=current_result.item_id AND prior.person_account_id=current_result.person_account_id
@@ -198,10 +203,18 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
            ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) answer ON true
         WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds)
           AND current_result.person_account_id=:developerId
-          AND answer.resolution IN ('DISAGREE','NOT_APPLICABLE')
+          AND (answer.resolution IN ('DISAGREE','NOT_APPLICABLE') OR (CAST(:reviewId AS uuid) IS NOT NULL
+            AND EXISTS (SELECT 1 FROM feedback_response earlier WHERE earlier.workspace_id=f.workspace_id
+              AND earlier.feedback_id=f.id AND earlier.resolution='DISAGREE' AND earlier.created_at<:asOf)
+            AND EXISTS (SELECT 1 FROM feedback_basis rests JOIN feedback_copy c ON c.feedback_id=rests.feedback_id
+                AND c.workspace_id=rests.workspace_id
+              WHERE rests.workspace_id=prior.workspace_id AND rests.result_id=prior.id AND c.removal_asked_at<:asOf
+                AND EXISTS (SELECT 1 FROM\s""" + FeedbackCopyRepository.SUPPORT_OF_COPY + """
+                 support WHERE support.result_id=prior.id AND (support.problem_id IS NULL OR support.problem_id=old.id)))))
           AND\s""" + FeedbackDisplayEvidence.COMMUNICATED + """
         ORDER BY fresh.id, answer.created_at DESC, answer.resolution
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<AnsweredProblem> findAnsweredProblems(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,

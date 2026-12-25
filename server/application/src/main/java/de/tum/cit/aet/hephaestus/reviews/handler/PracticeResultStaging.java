@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -36,10 +37,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -112,7 +116,9 @@ public class PracticeResultStaging {
                     if (questions != null
                             && !questions.isEmpty()
                             && assignments.review(owned).origin() == ReviewOrigin.TRIAL)
-                        evidence.set("questions", mapper.valueToTree(questions.getFirst()));
+                        evidence.set(
+                                "questions",
+                                CredentialForm.withoutValues(mapper.<JsonNode>valueToTree(questions.getFirst())));
                     recheckAuthority.run();
                     staging.stage(
                             owned.getWorkspaceId(),
@@ -255,13 +261,25 @@ public class PracticeResultStaging {
             job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
             job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
-        retainSealBasis(identity, job, digest, staged);
+        var taken = staged.stream().filter(value -> value.candidate() != null).toList();
+        UUID basisCopy = retainSealBasis(identity, job, digest, taken);
+        // The results quote the staged copies, also when the seal keeps no basis.
+        receipts.adoptWriters(
+                identity,
+                Stream.concat(
+                                Stream.ofNullable(basisCopy),
+                                taken.stream()
+                                        .map(value -> UUID.fromString(
+                                                value.evidence().path("copyId").asString())))
+                        .distinct()
+                        .toList());
         jobs.saveAndFlush(job);
         if (handsOff) producers.handOff(job);
     }
 
-    private void retainSealBasis(
-            AdmissionIdentity identity, ReviewJob job, String digest, List<StagedPractice> staged) {
+    /** The copy whose kept files the seal's basis holds; null when the seal keeps no basis. */
+    private @Nullable UUID retainSealBasis(
+            AdmissionIdentity identity, ReviewJob job, String digest, List<StagedPractice> taken) {
         var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                 .orElse(null);
         if (basis == null) {
@@ -269,19 +287,17 @@ public class PracticeResultStaging {
             basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                     .orElse(null);
         }
-        if (basis == null) return;
+        if (basis == null) return null;
         if (!receipts.vouchesForOriginalCopy(
                 basis.getCopyId(), job.getId(), job.getWorkspaceId(), basis.getAdmissionAttempt())) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
-            return;
+            return null;
         }
         if (!job.isLegacyProducer()) dropHistory(basis);
-        StagedEvidence.merge(
-                mapper,
-                basis,
-                staged.stream().filter(value -> value.candidate() != null).toList());
+        StagedEvidence.merge(mapper, basis, taken);
         basis.setAdmissionDigest(digest);
         bases.save(basis);
+        return basis.getCopyId();
     }
 
     private void retainCompositionInputs(AdmissionIdentity identity, ReviewJob job) {

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import {
+	getFeedbackCardQueryKey,
 	getOwnPracticePageFeedbackQueryKey,
 	getOwnResultQueryKey,
 	getReviewFeedbackQueryKey,
@@ -163,6 +164,7 @@ describe("useFeedbackResponseWrite", () => {
 			listOwnItemReviewsInfiniteQueryKey({ path: { ...path, itemId: "1423" } }),
 			listOwnResultsQueryKey({ path, query: { itemId: "1423" } }),
 			getOwnResultQueryKey({ path: { ...path, resultId: "00000000-0000-0000-0000-000000000102" } }),
+			getFeedbackCardQueryKey({ path: { ...path, feedbackId } }),
 		];
 		const unchanged = [
 			getOwnPracticePageFeedbackQueryKey({ path: elsewhere }),

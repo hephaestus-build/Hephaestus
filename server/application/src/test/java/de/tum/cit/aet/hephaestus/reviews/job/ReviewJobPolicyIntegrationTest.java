@@ -25,6 +25,11 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
@@ -47,6 +52,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallScope;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -89,6 +97,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
@@ -652,6 +661,84 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                                 "STORED_RECORD_INVALID")
                         .count())
                 .isEqualTo(refusals);
+    }
+
+    /**
+     * A call that finds a refusing writer in the attempt's capture puts the review back for an attempt that captures
+     * again. Each return spends a retry, so a review whose every capture is refused ends.
+     */
+    @Test
+    void shouldEndAReviewWhoseCapturesHoldWordsOfAPersonWhoRefusesAiEachTime() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        UUID run = Objects.requireNonNull(job.getRunId());
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() - 1, run);
+        doReturn(true).when(policy).allows(any(), any());
+        var teamAi = mock(TeamAiReviewCheck.class);
+        when(teamAi.permits(anyLong(), any())).thenReturn(true);
+        var calls = ReviewCallFixtures.calls(
+                jobs,
+                policy,
+                teamAi,
+                mock(ReviewJobLifecycleService.class),
+                context.getBean(AttemptCopyReceipts.class),
+                reviewRuns,
+                transactions);
+        var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, job.getWorkspaceId());
+        writerWhoRefusesAi();
+
+        for (int refusal = 1; refusal <= 2; refusal++) {
+            var fence = claimLeased(jobs.findById(job.getId()).orElseThrow())
+                    .orElseThrow()
+                    .fence();
+            var call = new CallAttempt(
+                    CallSource.REVIEW, job.getId(), ReviewRunKind.attempt(fence.epoch()), run, job.getWorkspaceId());
+            assertThat(calls.refusal(call, model)).as("nothing captured yet").isNull();
+            jdbc.update(
+                    "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',"
+                            + "jsonb_build_object('attempt',CAST(? AS integer),'identities',CAST(? AS jsonb),"
+                            + "'writers',CAST(? AS jsonb)))",
+                    UUID.randomUUID(),
+                    job.getWorkspaceId(),
+                    job.getId(),
+                    call.number(),
+                    WRITER,
+                    WRITER);
+
+            assertThat(calls.refusal(call, model)).isEqualTo(AttemptCallScope.Refusal.INPUTS_OUTDATED);
+            calls.inputsOutdated(call);
+            // A second call of the same attempt finds it ended, and changes nothing.
+            calls.inputsOutdated(call);
+
+            var waiting = jobs.findById(job.getId()).orElseThrow();
+            assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(waiting.spentAttempts()).isEqualTo(runs().reviewRetries() - 1 + refusal);
+            assertThat(waiting.getCancellationReason()).isNull();
+            makeAvailable(run);
+            jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", job.getId());
+        }
+
+        assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow())).isEmpty();
+        var ended = jobs.findById(job.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(ended.getCancellationReason()).isNull();
+        assertThat(ended.getErrorMessage()).isEqualTo(ReviewRunKind.RETRIES_EXHAUSTED);
+    }
+
+    private static final String WRITER = """
+            [{"providerType":"GITLAB","providerOrigin":"https://refusing-writer.example","subject":"42","teamId":null}]
+            """;
+
+    private void writerWhoRefusesAi() {
+        var account = new Account("Writer");
+        account.setAiChoice(AiChoice.NO_AI);
+        account.setAiChoiceAt(Instant.now());
+        var link = new Identity();
+        link.setAccount(accounts.saveAndFlush(account));
+        link.setProviderId(Objects.requireNonNull(context.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://refusing-writer.example"))
+                .getId()));
+        link.setProviderUserKey("42");
+        context.getBean(IdentityRepository.class).saveAndFlush(link);
     }
 
     @Test

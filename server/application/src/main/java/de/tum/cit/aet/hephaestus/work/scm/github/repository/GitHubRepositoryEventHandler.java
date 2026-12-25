@@ -168,8 +168,14 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
         log.info("Processing repository deletion: repoName={}, installationId={}", safeFullName, installationId);
 
         // The event of an installation also reaches a workspace that is connected with a token.
-        if (workspaceId != null && nativeId != null) provisioning.onRepositoryDeleted(workspaceId, nativeId);
-        else provisioning.onRepositoriesRemoved(installationId, List.of(new RepositoryRemoval(nativeId, fullName)));
+        if (workspaceId != null && nativeId != null) {
+            provisioning.onRepositoryDeleted(
+                    workspaceId,
+                    identityProviders
+                            .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
+                            .orElse(null),
+                    nativeId);
+        } else provisioning.onRepositoriesRemoved(installationId, List.of(new RepositoryRemoval(nativeId, fullName)));
 
         // The mirror row stays while another workspace monitors the repository. A deleted repository is visible to no
         // one, so the row stops showing it public, which narrows every workspace's monitor in the same write. It comes

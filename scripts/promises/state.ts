@@ -39,34 +39,48 @@ export async function accountOf(person: Person): Promise<string> {
 }
 
 /**
- * The names of the texts that stand in the database, each with its table. It looks at every column of every table, also
- * at bytes. It does not find a text that is encrypted or compressed.
+ * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
+ * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
+ * text that is encrypted or compressed.
  */
-export async function stored(texts: Readonly<Record<string, string>>): Promise<string[]> {
+export async function places(
+	texts: Readonly<Record<string, string>>,
+): Promise<Map<string, number>> {
 	const tables = await query(
 		`SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
 		WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
 	);
-	const names = Object.keys(texts);
-	const patterns = Object.values(texts).map((text) => [
-		`%${text}%`,
-		`%${Buffer.from(text).toString("hex")}%`,
-	]);
+	const patterns = Object.values(texts).map((text) => {
+		const bytes = Buffer.from(text).toString("hex");
+		// The bytes of the ten digits are 30 to 39.
+		return /^\d+$/u.test(text)
+			? `(?<!\\d)${text}(?!\\d)|(?<!3\\d)${bytes}(?!3\\d)`
+			: `${text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}|${bytes}`;
+	});
 	const search = tables
 		.map(
 			({
 				name,
-			}) => `SELECT DISTINCT '${String(name)}' AS place, text.name FROM ${String(name)} AS record
-				JOIN unnest($1::text[], $2::text[], $3::text[]) AS text(name, plain, bytes)
-				ON record::text LIKE text.plain OR record::text LIKE text.bytes`,
+			}) => `SELECT '${String(name)}' AS place, field.key, text.name, count(*) AS rows FROM ${String(name)} AS record
+				CROSS JOIN LATERAL jsonb_each_text(to_jsonb(record)) AS field
+				JOIN unnest($1::text[], $2::text[]) AS text(name, pattern) ON field.value ~* text.pattern
+				GROUP BY 1, 2, 3`,
 		)
 		.join(" UNION ALL ");
-	const found = await query(`${search} ORDER BY 1, 2`, [
-		names,
-		patterns.map(([plain]) => plain),
-		patterns.map(([, bytes]) => bytes),
-	]);
-	return found.map(({ place, name }) => `${String(name)}: ${String(place)}`);
+	const found = await query(`${search} ORDER BY 1, 2, 3`, [Object.keys(texts), patterns]);
+	return new Map(
+		found.map(({ place, key, name, rows }) => [
+			`${String(name)}: ${String(place)}.${String(key)}`,
+			Number(rows),
+		]),
+	);
+}
+
+/** The places of the texts, without the number of rows. */
+export async function stored(texts: Readonly<Record<string, string>>): Promise<string[]> {
+	const found = await places(texts);
+	return [...found.keys()];
 }
 
 export interface TeamWorkspace {
@@ -186,13 +200,13 @@ export interface MergeRequest {
 export async function openMergeRequest(
 	workspace: TeamWorkspace,
 	developer: Person,
+	number = 4,
 ): Promise<MergeRequest> {
 	const [author] = await query('SELECT id FROM "user" WHERE provider_id = $1 AND login = $2', [
 		workspace.providerId,
 		developer.name,
 	]);
-	const number = 4;
-	const native = String(300_000_000 + Number(workspace.id));
+	const native = String((number - 1) * 100_000_000 + Number(workspace.id));
 	const [base, head] = [commit(), commit()];
 	const [work] = await query(
 		`INSERT INTO issue (issue_type, created_at, updated_at, comments_count, html_url, is_locked, number, state,
@@ -418,6 +432,13 @@ export async function finishReview(
 		VALUES ($1, $2, $3, 'SUMMARY', 0, 'FAILED', $4, 'GitLab did not answer.', now())`,
 		[copyId, workspace, onWorkId, copyId],
 	);
+	// The server also records for whom the review has feedback: one row for the person, and one for the work.
+	await query(
+		`INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state)
+		SELECT gen_random_uuid(), $1::bigint, $2::uuid, audience, account_id, 'FEEDBACK'
+		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)`,
+		[workspace, reviewId, account],
+	);
 	return { resultId, problemId, onWorkId, privateIds: [practicePageId, conversationId] };
 }
 
@@ -426,4 +447,103 @@ const commit = () => sha256(randomUUID()).slice(0, 40);
 
 function sha256(text: string): string {
 	return createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * The columns with the ID of the person's account or of what the server knows of them from the provider, as
+ * `account: table.column` or `user: table.column`, each with its number of rows. `number` is their ID at the provider.
+ */
+export async function pointersTo(account: string, number: string): Promise<Map<string, number>> {
+	const columns = await query(
+		`SELECT DISTINCT target.name AS target, c.relname AS place, a.attname AS key FROM pg_class c
+		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'bigint'::regtype
+		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('user', 'public."user"'::regclass)) AS target(name, id)
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+			AND ((target.name = 'account' AND a.attname LIKE '%account\\_id') OR EXISTS (
+				SELECT 1 FROM pg_constraint f CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(here, there)
+				JOIN pg_attribute id ON id.attrelid = f.confrelid AND id.attnum = pair.there AND id.attname = 'id'
+				WHERE f.contype = 'f' AND f.conrelid = c.oid AND f.confrelid = target.id AND pair.here = a.attnum))`,
+	);
+	const search = columns.map(({ target, place, key }) => {
+		const ids =
+			target === "account"
+				? "= $1::bigint"
+				: `IN (SELECT id FROM "user" WHERE native_id = $2::bigint)`;
+		return `SELECT '${String(target)}: ${String(place)}.${String(key)}' AS place, count(*) AS rows
+			FROM "${String(place)}" WHERE "${String(key)}" ${ids}`;
+	});
+	const found = await query(search.join(" UNION ALL "), [account, number]);
+	return new Map(
+		found
+			.map(({ place, rows }) => [String(place), Number(rows)] as const)
+			.filter(([, rows]) => rows > 0),
+	);
+}
+
+/** The next transaction of the database. A row that is written from now on has this number or a higher one. */
+export async function nextTransaction(): Promise<string> {
+	const [row] = await query("SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS next");
+	return String(row?.next);
+}
+
+/** The tables of the application, and whether a row in it was written since the transaction `since`. */
+export async function writtenSince(since: string): Promise<Map<string, boolean>> {
+	const tables = await query(
+		`SELECT relname AS name FROM pg_class
+		WHERE relkind IN ('r', 'p') AND NOT relispartition AND relnamespace = 'public'::regnamespace`,
+	);
+	const search = tables.map(
+		({ name }) =>
+			`SELECT '${String(name)}' AS name, EXISTS (
+				SELECT 1 FROM "${String(name)}" WHERE xmin::text::bigint >= $1::bigint) AS written`,
+	);
+	const found = await query(search.join(" UNION ALL "), [since]);
+	return new Map(found.map(({ name, written }) => [String(name), written === true]));
+}
+
+/** The columns that hold bytes, as `table.column`. A search for a text does not read one that is encrypted or compressed. */
+export async function columnsOfBytes(): Promise<string[]> {
+	const columns = await query(
+		`SELECT table_name || '.' || column_name AS name FROM information_schema.columns
+		WHERE table_schema = 'public' AND data_type = 'bytea' ORDER BY 1`,
+	);
+	return columns.map(({ name }) => String(name));
+}
+
+/**
+ * Lets nobody change the reports to the maintainers until the returned function is called. The erasure of a person gets
+ * to them late, so it stops there with a part done.
+ */
+export async function holdReports(): Promise<() => Promise<void>> {
+	const client = new Client();
+	await client.connect();
+	await client.query("BEGIN");
+	// This lock gives the transaction no ID. An erasure waits before its first step for each transaction with one.
+	await client.query("LOCK TABLE product_feedback IN SHARE MODE");
+	return async () => client.end();
+}
+
+/**
+ * Lets the time pass in which a job stays reserved for a server that was killed. That can be 30 minutes, and no other
+ * server does the job meanwhile.
+ */
+export async function endReservations(): Promise<void> {
+	await query("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'UTC'");
+}
+
+/** The time of the database, which is the recovery point of a backup that starts now. */
+export async function databaseTime(): Promise<string> {
+	const [row] = await query("SELECT to_json(clock_timestamp() AT TIME ZONE 'UTC') #>> '{}' AS now");
+	return `${String(row?.now)}Z`;
+}
+
+/** What the privacy journal recorded after `time`, as the recovery manifest lists it. */
+export async function journalAfter(time: string): Promise<unknown[]> {
+	const facts = await query(
+		`SELECT json_build_object('entryId', entry_id, 'kind', kind, 'refs', refs,
+			'recordedAt', to_json(recorded_at AT TIME ZONE 'UTC') #>> '{}' || 'Z') AS fact
+		FROM privacy_journal WHERE recorded_at > $1 ORDER BY id`,
+		[time],
+	);
+	return facts.map(({ fact }) => fact);
 }

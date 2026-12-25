@@ -99,6 +99,7 @@ public class FeedbackMarkListener {
         if (copies.lockByFeedbackId(workspaceId, id).stream()
                 .anyMatch(copy -> copy.getState() == FeedbackCopyState.WITHHELD
                         && copy.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        && copy.getRemovalAskedAt() == null
                         && !incorrect.contains(copy.getId()))) restore(row);
     }
 
@@ -143,6 +144,11 @@ public class FeedbackMarkListener {
             if (!canRestoreUnsent(row, children, waiting)) {
                 if (waiting) recordWaiting(row, false);
                 joinOtherCopies(row, sendDone ? Optional.empty() : send);
+                return;
+            }
+            if (!children.isEmpty() && children.stream().allMatch(copy -> copy.getRemovalAskedAt() != null)) {
+                if (waiting) recordWaiting(row, false);
+                policy.withhold(row, FeedbackStopReason.REACTED_DISAGREE);
                 return;
             }
             if (sendQueue.superseded(row)) {

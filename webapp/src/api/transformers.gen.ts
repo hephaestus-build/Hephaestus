@@ -206,6 +206,7 @@ import type {
 	RefusedCardCommand,
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
+	RemovalCard,
 	RemoveLabelFromTeamResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
@@ -2981,7 +2982,10 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			  } & WithheldCard)
 			| ({
 					copyState: "UPDATED_LATER";
-			  } & UpdatedLaterCard),
+			  } & UpdatedLaterCard)
+			| ({
+					copyState: "REMOVAL_ASKED" | "REMOVED";
+			  } & RemovalCard),
 	) => {
 		if (value.copyState === "NONE") {
 			if (value) {
@@ -3532,6 +3536,134 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "UPDATED_LATER") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.copyState === "REMOVAL_ASKED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.copyState === "REMOVED") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {

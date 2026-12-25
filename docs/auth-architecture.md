@@ -48,6 +48,13 @@ roster sync or other sign-in can store or claim the identity in between. When a 
 itself, `linked_at` is the later of the server's time and the provider's date. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
+A SQL statement of another module reads `person_view`, a view that Accounts owns.
+For a key, the view says what public pages show, whether AI may read the person's text, and whether anything new may be recorded.
+It holds no name, email address or login, no status of an account and no kind of a restriction.
+A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
+An erasure at an Outline server without a team counts at every team. A statement that asks what may be recorded about an Outline identity must also ask for the key without a team.
+Older statements still read the tables. The lists of the [module rules](./contributor/system-design.mdx) name those in Java, and those lists can only become shorter.
+
 An active link to a claimed account prevents another account from linking the same identity.
 After a disconnect, a person can link that identity to another account with fresh provider proof.
 The new link replaces the disabled row in one transaction. A person data request then finds one owner

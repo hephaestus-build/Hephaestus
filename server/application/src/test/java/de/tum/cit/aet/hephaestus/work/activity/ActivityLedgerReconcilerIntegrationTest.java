@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
@@ -82,6 +83,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
+    private IdentityProviderLookup identityProviders;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -143,6 +147,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 new ActivityPersonWriteAdmission(users, fence),
                 transactions,
                 actorSelector,
+                identityProviders,
                 workspaceLocks);
     }
 
@@ -352,6 +357,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 new ActivityPersonWriteAdmission(users, observedFence),
                 transactions,
                 actorSelector,
+                identityProviders,
                 workspaceLocks);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -414,6 +420,23 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
         assertThat(jdbc.queryForList("SELECT id FROM activity_event WHERE workspace_id=?", UUID.class, workspaceId))
                 .isEmpty();
+    }
+
+    /** The write admission leaves an erased author out before. The statement refuses them also without it. */
+    @Test
+    void shouldInsertNothingForAnErasedAuthorThatTheAdmissionLetThrough() {
+        issue("ISSUE", 1, authorId);
+        long otherAuthor = author(3, "other");
+        long last = issue("ISSUE", 2, otherAuthor);
+        databaseTestUtils.erase(providerId, "2", "");
+        var chunk = new ActivityLedgerRepository.Chunk("GITHUB", "ISSUE", 0, last);
+        Integer inserted = new TransactionTemplate(transactions)
+                .execute(status ->
+                        ledgerRepository.insertChunk(workspaceId, repositoryId, chunk, List.of(authorId, otherAuthor)));
+        assertThat(inserted).isOne();
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_id FROM activity_event WHERE workspace_id=?", Long.class, workspaceId))
+                .containsExactly(otherAuthor);
     }
 
     private String event(long workspace, ActivityEventType type, String targetType, long target) {

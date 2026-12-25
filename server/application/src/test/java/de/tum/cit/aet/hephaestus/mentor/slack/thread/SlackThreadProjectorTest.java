@@ -6,14 +6,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -306,6 +309,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
         assertThat(conversation.path("messages")).hasSize(SlackThreadProjector.MAX_MESSAGES_PER_THREAD);
         assertThat(conversation.path("messages").get(0).path("text").asString()).isEqualTo("message 5");
+        verify(personCopies, atLeastOnce())
+                .recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", "U9", "T1"));
+        verifyNoMoreInteractions(personCopies);
         assertThat(conversation.path("messageCount").asInt())
                 .isEqualTo(SlackThreadProjector.MAX_MESSAGES_PER_THREAD + 5);
         assertThat(conversation.path("truncated").asBoolean()).isTrue();

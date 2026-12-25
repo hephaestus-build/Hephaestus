@@ -487,7 +487,7 @@ Claim reservations do not add a second wait observation when the model call uses
 
 `refused` is the model's own decision.
 A call that the proxy refuses never reaches a provider, so it has no outcome.
-`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `team_ai_not_permitted`, `ai_choice`, `not_composer_request`, `not_streamed`, or `personal_not_granted`.
+`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `team_ai_not_permitted`, `inputs_outdated`, `inputs_gone`, `ai_choice`, `not_composer_request`, `not_streamed`, or `personal_not_granted`.
 
 `personal_not_granted` counts a personal AI call that the server did not grant. `llm_personal_grants_total` names the reason.
 A personal AI call whose conversation lost its lease counts as `attempt_ended`, and one that the pool could not take before its deadline counts as `capacity`.
@@ -498,6 +498,13 @@ A personal AI call whose conversation lost its lease counts as `attempt_ended`, 
 `team_ai_not_permitted` counts a call of a team review whose workspace has the team mentor off.
 The proxy does not send it, and the run stops.
 The server log line `Refused a model call of team work` names the attempt.
+
+`inputs_outdated` counts a call of a running review that must capture its inputs again.
+The proxy does not send it, and the review goes back to the queue and spends a retry.
+An example is a person whose words the review read and who then chose No AI.
+
+`inputs_gone` counts a call for feedback whose captured inputs can no longer be used.
+The proxy does not send it, and the review keeps its observations.
 
 `not_composer_request` counts a request of a composition run that does not continue that composition's conversation.
 The composer never sends one, so any count is worth a look in the server log.

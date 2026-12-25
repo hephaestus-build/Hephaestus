@@ -45,6 +45,18 @@ public final class MentorCallFixtures {
             TeamAiReviewCheck teamAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage) {
+        return calls(sources, fence, routes, models, teamAi, reviews, usage, reviewed());
+    }
+
+    public static CallOwner calls(
+            MentorCallSources sources,
+            MentorDispatchFence fence,
+            RunModelRoutes routes,
+            RunModelAdmission models,
+            TeamAiReviewCheck teamAi,
+            ReviewSnapshotQuery reviews,
+            RunModelUsage usage,
+            SealedAdmissions admissions) {
         return new MentorAttemptCalls(
                 sources,
                 fence,
@@ -53,7 +65,8 @@ public final class MentorCallFixtures {
                 routes,
                 teamAi,
                 reviews,
-                usage);
+                usage,
+                admissions);
     }
 
     /** Every sealed review with a job that froze a model. Lenient, because most proxy tests never ask for it. */

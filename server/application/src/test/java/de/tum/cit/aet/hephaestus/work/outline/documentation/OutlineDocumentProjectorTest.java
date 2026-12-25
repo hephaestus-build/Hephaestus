@@ -9,8 +9,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
@@ -61,6 +63,9 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Mock
     private OutlineDocumentPermission permission;
 
+    @Mock
+    private PersonDataCopyRecorder personCopies;
+
     private OutlineDocumentProjector projector;
 
     @BeforeEach
@@ -71,7 +76,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
                 sources,
                 identityResolver,
                 documentSelector,
-                Mockito.mock(PersonDataCopyRecorder.class),
+                personCopies,
                 permission);
         lenient().when(permission.workspaceReadable(WORKSPACE_ID)).thenReturn(true);
         lenient().when(permission.permits(eq(WORKSPACE_ID), anyLong())).thenReturn(true);
@@ -267,6 +272,8 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
             assertThat(projected.updatedByName()).isEqualTo("Ada Lovelace");
             assertThat(projected.updatedByAccountId()).isEqualTo(555L);
         });
+        verify(personCopies).recordWriter(new PersonCopyIdentity("OUTLINE", SERVER_URL, "0aa1bb2c-user", TEAM_ID));
+        verifyNoMoreInteractions(personCopies);
     }
 
     @Test

@@ -37,15 +37,20 @@ public class PostedCopyCorrector {
     private final List<LineNoteWriter> notes;
     private final CopyCorrectionTransactions transactions;
 
-    /** Brings each posted copy to what its marks and the piece's withdrawal now ask. Other copies stay untouched. */
+    /**
+     * Brings each posted copy to what its marks, the piece's withdrawal and the developer's removal now ask. Other
+     * copies stay untouched.
+     */
     public void correct(FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {
         var feedback = attempt.feedback();
         long workspaceId = feedback.getWorkspaceId();
         UUID feedbackId = feedback.getId();
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.POSTED && copy.getState() != FeedbackCopyState.RETRACTED) continue;
-            // Read for each copy: a mark can change while this send writes the copies before it.
-            boolean remove = visibility.withdrawn(workspaceId, feedbackId)
+            // Read for each copy: a mark or a removal can change while this send writes the copies before it.
+            boolean delete = copies.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copy.getId(), workspaceId);
+            boolean remove = delete
+                    || visibility.withdrawn(workspaceId, feedbackId)
                     || copies.incorrectCopyIds(workspaceId, feedbackId).contains(copy.getId());
             if (!remove && CopyCorrectionTransactions.restoreBlocked(copy)) continue;
             // A restore whose answer was lost can have put the text back on the work.
@@ -61,6 +66,7 @@ public class PostedCopyCorrector {
                 if (admission.get() == CorrectionAdmission.SKIPPED) continue;
                 return;
             }
+            if (delete && copy.getExternalRef() != null && delete(copy, target, owner)) continue;
             if (copy.getExternalRef() == null
                     || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null)) {
                 transactions.correctionError(
@@ -70,11 +76,34 @@ public class PostedCopyCorrector {
                         copy.getId(),
                         null,
                         "The historical receipt cannot identify a safe provider update.");
-                continue;
-            }
-            if (copy.getKind() == FeedbackCopyKind.SUMMARY) correctSummary(feedback, copy, target, remove, owner);
+            } else if (copy.getKind() == FeedbackCopyKind.SUMMARY)
+                correctSummary(feedback, copy, target, remove, owner);
             else correctNote(copy, target, remove, owner);
+            if (remove && !delete) transactions.oweRemovalAskedMeanwhile(workspaceId, feedbackId, owner, copy.getId());
         }
+    }
+
+    /**
+     * Deletes the comment. False when the provider can only edit it: the caller then replaces its words. The removal
+     * is about the comment, so it does not matter which feedback edited it last.
+     */
+    private boolean delete(FeedbackCopy copy, FeedbackTarget target, ActionAttempt owner) {
+        var matching = notes.stream()
+                .filter(writer -> writer.kind() == target.integration().kind())
+                .toList();
+        if (matching.size() != 1) return false;
+        var update = matching.getFirst().delete(target, List.of(receipt(copy))).stream()
+                .filter(receipt -> receipt.copyId().equals(copy.getId()))
+                .findFirst()
+                .orElseGet(() -> CopyUpdateReceipt.transientFailure(copy.getId(), "Deletion receipt is unavailable."));
+        if (update.kind() == CopyUpdateKind.UNSUPPORTED) return false;
+        apply(copy, update, true, owner);
+        return true;
+    }
+
+    private static CopyReceipt receipt(FeedbackCopy copy) {
+        return new CopyReceipt(
+                copy.getId(), CopyDisposition.POSTED, copy.getExternalRef(), copy.getExternalUrl(), true, null);
     }
 
     private void correctSummary(
@@ -142,8 +171,7 @@ public class PostedCopyCorrector {
                     "The historical receipt cannot identify a safe provider update.");
             return;
         }
-        var receipt = new CopyReceipt(
-                copy.getId(), CopyDisposition.POSTED, copy.getExternalRef(), copy.getExternalUrl(), true, null);
+        var receipt = receipt(copy);
         var writer = matching.getFirst();
         var updates = remove
                 ? writer.retract(target, List.of(receipt))

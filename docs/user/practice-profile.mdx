@@ -270,18 +270,31 @@ To undo your answer, select it again. The card opens again.
 
 1. On the card, select **Disagree**.
 2. Optional: In **What is wrong in this feedback?**, enter a note for yourself.
-3. Select **Send**.
+3. Optional: If Hephaestus also commented on your work about this point, select **Also remove the comment from my work**.
+4. Select **Send**.
 
 Only you see your disagreement and its note. Workspace admins do not see it, or that you disagreed.
 The card closes and moves to **Resolved and closed**.
 A disagreement does not change the observation, your standing, or your trend by itself.
-A copy of the feedback on the work stays there.
+
+Without the choice in step 3, a copy of the feedback on the work stays there.
+With it, Hephaestus deletes its comments about this point on the same pull or merge request, also when a comment contains other points.
+Comments on your other work stay.
+Other people can see that a comment is gone, but Hephaestus does not say why.
+Emails that GitHub or GitLab already sent stay.
+
+GitHub cannot delete the text of a submitted review.
+Hephaestus then replaces the text with "This feedback was withdrawn." The old words stay in the edit history on GitHub.
+
+**Copy on the work** on the card shows whether the removal is confirmed.
+If the comment stays, take your disagreement back and select **Disagree** again. If the card offers the choice again, select it, and Hephaestus tries again.
 
 While your disagreement stands, feedback from later reviews of the same work skips that point everywhere you receive feedback.
 A review that already started preparing feedback can still send it once more.
 In a conversation, Hephaestus does not raise that point unless you ask about it.
 
 To take your disagreement back, select **Disagree** again on the closed card. The card opens again, unless something else also closed it.
+A removed comment does not come back, and reviews of the same work still skip that point.
 
 A closed card leaves the page after 30 days. After that, take your disagreement back on **Your feedback on this work**.
 The footer of a Hephaestus comment links to that page. An answer about the work can link to it too.

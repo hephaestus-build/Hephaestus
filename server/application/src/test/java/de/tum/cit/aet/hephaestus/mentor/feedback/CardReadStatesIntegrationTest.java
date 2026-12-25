@@ -254,6 +254,27 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
+    /** The person asked for the removal, so no command is left while it waits or after it. */
+    @Test
+    void shouldReadTheRemovalUntilTheCommentIsGone() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        jdbc.update(
+                "UPDATE feedback_copy SET removal_asked_at=? WHERE id=?",
+                Timestamp.from(AT.plusSeconds(60)),
+                summary.getId());
+
+        var asked = read(page);
+        assertThat(asked.path("copyState").asString()).isEqualTo("REMOVAL_ASKED");
+        assertThat(allowed(asked)).isEmpty();
+
+        jdbc.update("UPDATE feedback_copy SET state='RETRACTED' WHERE id=?", summary.getId());
+        var removed = read(page);
+        assertThat(removed.path("copyState").asString()).isEqualTo("REMOVED");
+        assertThat(allowed(removed)).isEmpty();
+    }
+
     /** Past approval states give the same hidden card and revision (G7, G21). */
     @Test
     void shouldKeepTheRevisionWhenOnlyTheStoredApprovalStateDiffers() {

@@ -841,6 +841,7 @@ jobs:
               - 'scripts/e2e-server-watch.ts'
               - 'scripts/promises/**'
               - 'server/openapi.yaml'
+              - 'docs/admin/dsms/personal-data-map.mdx'
               - 'scripts/lib/e2e-llm.ts'
               - 'scripts/lib/json.ts'
               - 'scripts/lib/research-consent.ts'

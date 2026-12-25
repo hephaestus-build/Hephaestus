@@ -28,10 +28,13 @@ FeedbackCopyLocationRepository#copyIds ALL_ROWS NEVER_SERVED retention and sourc
 FeedbackCopyLocationRepository#places ALL_ROWS NEVER_SERVED retention and erasure keep the external copy references to request removal after deleting feedback
 FeedbackCopyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
+FeedbackCopyRepository#copyIdsAbout ALL_ROWS NEVER_SERVED a removal finds the copies of the developer's own feedback that it removes; ids only
+FeedbackCopyRepository#existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull ALL_ROWS NEVER_SERVED the posted-copy corrector asks whether the copy it writes is to be deleted; a boolean
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
 FeedbackCopyRepository#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED the conversation claims and the send transaction read the copy they write
 FeedbackCopyRepository#findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc CHECKED_IN_JAVA the copies of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamFeedbackAudience.feedbackShown) and the readback of pieces the pipeline holds
 FeedbackCopyRepository#findByWorkspaceIdAndFeedbackIdOrderByPositionAsc CHECKED_IN_JAVA the copies of one piece the caller holds: writers and the pipeline, and FeedbackReadService.detail, which reads the piece through the FEEDBACK_READABLE query first
+FeedbackCopyRepository#findByWorkspaceIdAndIdIn ALL_ROWS NEVER_SERVED a removal reads the copies that copyIdsAbout found, to lock and change them
 FeedbackCopyRepository#findClosedAsFixed CHECKED_IN_JAVA callers pass copies of pieces they already hold: public history renders rows that FeedbackHistoryQueryService read under TeamFeedbackAudience.feedbackShown; readback and the repeated-summary check write; ids only
 FeedbackCopyRepository#findResolvedByHephaestus ALL_ROWS NEVER_SERVED provider readback reads which copies were resolved, for the piece it reads back
 FeedbackCopyRepository#findUnsettledConversationClaims ALL_ROWS NEVER_SERVED the conversation claims find claims that never settled, to settle them
@@ -42,6 +45,9 @@ FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a pie
 FeedbackCopyRepository#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention locks the copies it deletes and finds the feedback whose copy another transaction holds; ids only
 FeedbackCopyRepository#lockThreadsAndFindHeld ALL_ROWS NEVER_SERVED retention locks the threads it deletes and finds the feedback whose thread another transaction holds; ids only
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
+FeedbackCopyRepository#removalAskedCopyIds ALL_ROWS NEVER_SERVED the send transaction and the posted-copy corrector find the copies of their piece that the developer asked to remove; ids only
+FeedbackCopyRepository#removalAskedOfComment ALL_ROWS NEVER_SERVED an edit asks whether its comment is to be removed; a boolean
+FeedbackCopyRepository#withRemovableCopy CHECKED_IN_JAVA FeedbackCardService passes the developer's own cards that findShownByIds or findPracticePageOnTheSameWork returned; ids of these cards and of their work only
 FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)

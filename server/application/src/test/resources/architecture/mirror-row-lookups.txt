@@ -103,6 +103,7 @@ work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#pr
 work.scm.domain.item.ScmRepositoryAccess#remote -> RepositoryRepository#findById | CHECKED the access checks that the workspace monitors the repository
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
+work.scm.domain.item.ScmRepositoryItemLifecycle#stop -> RepositoryRepository#findById | HELD the workspace holds the item of the repository; only the ID at the provider goes into that item
 work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace

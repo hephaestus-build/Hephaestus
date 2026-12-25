@@ -732,7 +732,7 @@ void describe("ci-contract: server", () => {
 		const build =
 			(await readFile(".github/workflows/ci-build.yml", "utf8")) +
 			browserSource.split("jobs:\n")[1];
-		for (const name of ["webapp-e2e", "extension-e2e"]) {
+		for (const name of ["webapp-e2e", "extension-e2e", "restarts-e2e"]) {
 			assert.match(job(build, name), /actions\/setup-java@/u);
 			assert.doesNotMatch(job(build, name), /setup-caches|gradlew/u);
 		}
@@ -1035,7 +1035,7 @@ void describe("ci-contract: server", () => {
 		// docs/contributor/ci-cd.mdx § Parallelism and concurrency owns action-context setup ordering.
 		for (const [file, names] of [
 			[".github/workflows/ci-build.yml", ["server-api", "server-database", "postgres-drill"]],
-			[".github/workflows/ci-browser-tests.yml", ["webapp-e2e", "extension-e2e"]],
+			[".github/workflows/ci-browser-tests.yml", ["webapp-e2e", "extension-e2e", "restarts-e2e"]],
 			[".github/workflows/ci-tests.yml", ["server-verification", "server-integration"]],
 		] as const) {
 			const workflow = parseDocument(await readFile(file, "utf8"));
@@ -1074,7 +1074,7 @@ void describe("ci-contract: server", () => {
 			}
 		}
 
-		for (const name of ["webapp-e2e", "extension-e2e"]) {
+		for (const name of ["webapp-e2e", "extension-e2e", "restarts-e2e"]) {
 			const e2e = job(build, name);
 			assert.doesNotMatch(e2e, /needs:/u);
 			assert.equal((e2e.match(/actions\/download-artifact-retry$/gmu) ?? []).length, 1);

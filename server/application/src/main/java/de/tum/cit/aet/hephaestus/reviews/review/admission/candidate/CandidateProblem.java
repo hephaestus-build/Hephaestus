@@ -8,8 +8,12 @@ import static de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candi
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorsenedBasis;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -47,14 +51,21 @@ public record CandidateProblem(
         citations = List.copyOf(citations);
     }
 
-    public CandidateProblem withCitations(UnaryOperator<EvidenceCitation> verified) {
+    /** {@link Candidate#withCitations} and {@link Candidate#withWords} of this problem. */
+    CandidateProblem with(UnaryOperator<EvidenceCitation> verified, UnaryOperator<String> words) {
+        var reason = words.apply(basis.explanation());
         return new CandidateProblem(
                 key,
                 severity,
-                summary,
-                explanation,
+                words.apply(summary),
+                words.apply(explanation),
                 citations.stream().map(verified).toList(),
-                basis,
-                nextStep);
+                switch (basis) {
+                    case IntroducedBasis introduced -> new IntroducedBasis(introduced.head(), reason);
+                    case WorsenedBasis worsened -> new WorsenedBasis(worsened.base(), worsened.head(), reason);
+                    case DutyBasis duty -> new DutyBasis(duty.criterionQuote(), duty.event(), reason);
+                    case StateBasis state -> new StateBasis(reason);
+                },
+                nextStep == null ? null : words.apply(nextStep));
     }
 }

@@ -8,6 +8,5 @@ public interface ClosedWorkspaces {
     /** The closed workspaces without an erasure date that no owner deleted, by id. */
     List<Undecided> undecided();
 
-    /** @param reopens whether a new installation on the same account reopens the workspace */
-    record Undecided(long workspaceId, Instant closedAt, boolean reopens) {}
+    record Undecided(long workspaceId, Instant closedAt) {}
 }

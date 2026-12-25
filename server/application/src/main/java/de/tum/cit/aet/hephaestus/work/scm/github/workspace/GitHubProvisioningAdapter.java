@@ -102,8 +102,8 @@ public class GitHubProvisioningAdapter implements WorkspaceSetup {
     }
 
     /** GitHub deleted the repository, so it goes from the workspace of the event, however that is connected. */
-    public void onRepositoryDeleted(long workspaceId, long nativeId) {
-        repositoryMonitorService.removeDeletedRepository(workspaceId, IntegrationKind.GITHUB, nativeId);
+    public void onRepositoryDeleted(long workspaceId, @Nullable Long providerId, long nativeId) {
+        repositoryMonitorService.removeDeletedRepository(workspaceId, IntegrationKind.GITHUB, providerId, nativeId);
     }
 
     public void onAccountRenamed(long installationId, @Nullable String oldLogin, String newLogin, Instant observedAt) {

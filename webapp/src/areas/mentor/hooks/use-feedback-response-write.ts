@@ -42,6 +42,8 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"listOwnItemReviews",
 	"listOwnResults",
 	"getOwnResult",
+	// A disagreement can ask to remove the comment, which the copy on the work then shows.
+	"getFeedbackCard",
 ]);
 
 export type FeedbackResponseWrite = FeedbackResponseControls;

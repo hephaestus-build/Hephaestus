@@ -95,8 +95,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         verify(providers).requireByIds(Set.of(1L, 2L));
         verifyNoMoreInteractions(providers);
-        verify(copies).recordIdentity(new PersonCopyIdentity("GITLAB", "https://gitlab.example", "11", null));
-        verify(copies).recordIdentity(new PersonCopyIdentity("GITLAB", "https://other.gitlab.example", "11", null));
+        verify(copies).recordWriter(new PersonCopyIdentity("GITLAB", "https://gitlab.example", "11", null));
+        verify(copies).recordWriter(new PersonCopyIdentity("GITLAB", "https://other.gitlab.example", "11", null));
     }
 
     @Test
@@ -122,6 +122,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        verifyNoInteractions(copies);
     }
 
     /**
@@ -154,7 +155,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         }
 
         verify(identities, times(1)).accountFor(identity);
-        verify(copies, times(2)).recordIdentity(any());
+        verify(copies, times(2)).recordWriter(any());
     }
 
     @Test
@@ -243,7 +244,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 new ScmCaptureConsent(identities, accounts, suppression, copies, mock(IdentityProviderLookup.class));
 
         consent.requireContributors(List.of(former, former));
-        verify(copies, times(1)).recordIdentity(former.copy());
+        verify(copies, times(1)).recordWriter(former.copy());
 
         when(accounts.find(103))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
@@ -257,7 +258,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
-        verify(copies, times(1)).recordIdentity(any());
+        verify(copies, times(1)).recordWriter(any());
     }
 
     @ParameterizedTest
@@ -516,7 +517,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         people.contributors().require(work, null, Set.of(source), inRange(22L), List.of());
 
-        verify(people.copies).recordIdentity(people.copyOf(committed));
+        verify(people.copies).recordWriter(people.copyOf(committed));
     }
 
     /** A committer alone changed nothing, and an erasure must not take the author's results for them. */
@@ -547,14 +548,14 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         new ScmRangeAuthors.People(Set.of(33L, 44L), Set.of(33L, 44L), true),
                         List.of());
 
-        verify(people.copies).recordIdentity(people.copyOf(author));
-        verify(people.copies, never()).recordIdentity(people.copyOf(author).named());
-        verify(people.copies).recordIdentity(people.copyOf(stored).named());
-        verify(people.copies, never()).recordIdentity(people.copyOf(stored));
-        verify(people.copies).recordIdentity(people.copyOf(inRange).named());
-        verify(people.copies, never()).recordIdentity(people.copyOf(inRange));
-        verify(people.copies).recordIdentity(people.copyOf(coAuthor));
-        verify(people.copies).recordIdentity(people.copyOf(commenter));
+        verify(people.copies).recordWriter(people.copyOf(author));
+        verify(people.copies, never()).recordWriter(people.copyOf(author).named());
+        verify(people.copies).recordWriter(people.copyOf(stored).named());
+        verify(people.copies, never()).recordWriter(people.copyOf(stored));
+        verify(people.copies).recordWriter(people.copyOf(inRange).named());
+        verify(people.copies, never()).recordWriter(people.copyOf(inRange));
+        verify(people.copies).recordWriter(people.copyOf(coAuthor));
+        verify(people.copies).recordWriter(people.copyOf(commenter));
     }
 
     /** The author of the pull request, a reviewer and a commenter are people of the capture, and made no commit. */
@@ -597,9 +598,9 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         people.copyOf(coAuthor),
                         people.copyOf(onlyInTheClone),
                         people.copyOf(committer).named());
-        verify(people.copies, atLeastOnce()).recordIdentity(people.copyOf(author));
-        verify(people.copies).recordIdentity(people.copyOf(reviewer));
-        verify(people.copies).recordIdentity(people.copyOf(commenter));
+        verify(people.copies, atLeastOnce()).recordWriter(people.copyOf(author));
+        verify(people.copies).recordWriter(people.copyOf(reviewer));
+        verify(people.copies).recordWriter(people.copyOf(commenter));
     }
 
     @Test
@@ -699,11 +700,13 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 .require(work, null, Set.of(PullRequestContentSource.COMMENTS), ScmRangeAuthors.People.NONE, List.of());
 
         assertThat(leftOut).containsExactly(22L);
-        verify(people.copies, never()).recordIdentity(people.copyOf(refusing));
-        // A merger who chose No AI is only named: the capture runs, and the receipt lets an erasure find the name.
+        verify(people.copies, never()).recordWriter(people.copyOf(refusing));
+        // A merger who chose No AI is only named: the capture runs, and the receipt lets an erasure find the name, as
+        // no writer.
         verify(people.copies).recordIdentity(people.copyOf(merger).named());
-        verify(people.copies, never()).recordIdentity(people.copyOf(merger));
-        verify(people.copies).recordIdentity(people.copyOf(blocked));
+        verify(people.copies, never()).recordWriter(people.copyOf(merger));
+        verify(people.copies, never()).recordWriter(people.copyOf(merger).named());
+        verify(people.copies).recordWriter(people.copyOf(blocked));
     }
 
     @ParameterizedTest
@@ -724,7 +727,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
-        verify(people.copies, never()).recordIdentity(any());
+        verifyNoInteractions(people.copies);
     }
 
     /** On a submitted review the reviewer is the subject; the pull request's author wrote context for it. */

@@ -96,10 +96,10 @@ public class ScmCaptureConsent {
      * one person says whether the capture only names them.
      */
     public void requireContributors(Collection<Contributor> subjects) {
-        for (Contributor subject : distinct(subjects)) {
-            if (decision(subject) != Decision.PERMITTED) throw withheld();
-            copies.recordIdentity(subject.copy());
-        }
+        var people = distinct(subjects);
+        // A refused capture copies nobody's words, so nobody is recorded before each person is asked.
+        if (people.stream().anyMatch(subject -> decision(subject) != Decision.PERMITTED)) throw withheld();
+        people.forEach(subject -> copies.recordWriter(subject.copy()));
     }
 
     /**
@@ -132,7 +132,7 @@ public class ScmCaptureConsent {
     /** Whether a capture of the work of others may export this person's words; it records a copy when it may. */
     public boolean admits(Contributor contributor) {
         boolean readable = mayRead(contributor);
-        if (readable) copies.recordIdentity(contributor.copy());
+        if (readable) copies.recordWriter(contributor.copy());
         return readable;
     }
 

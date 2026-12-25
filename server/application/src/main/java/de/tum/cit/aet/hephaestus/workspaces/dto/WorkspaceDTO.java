@@ -34,8 +34,8 @@ public record WorkspaceDTO(
         @Schema(
                 description =
                         "When GitHub reported that the app installation of this workspace was uninstalled. The workspace"
-                                + " stays suspended until the app is installed again on the same organization, or an"
-                                + " owner deletes it. Null if it is not closed")
+                                + " stays suspended until the app is installed again on the same GitHub organization"
+                                + " or personal account, or an owner deletes it. Null if it is not closed")
         @Nullable
         Instant closingAt,
 

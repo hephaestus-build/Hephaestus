@@ -1971,15 +1971,12 @@ export const CitationProofSchema = {
 		itemSha256: {
 			type: "string",
 		},
-		quoteSha256: {
-			type: "string",
-		},
 		status: {
 			type: "string",
 			enum: ["VERIFIED"],
 		},
 	},
-	required: ["itemSha256", "quoteSha256", "status"],
+	required: ["itemSha256", "status"],
 } as const;
 
 export const CitationRequirementSchema = {
@@ -5143,6 +5140,8 @@ export const FeedbackCardSchema = {
 			POSTED: "#/components/schemas/PostedCard",
 			POSTING: "#/components/schemas/WriteStartedCard",
 			READBACK_FAILED: "#/components/schemas/WriteStartedCard",
+			REMOVAL_ASKED: "#/components/schemas/RemovalCard",
+			REMOVED: "#/components/schemas/RemovalCard",
 			STAGED: "#/components/schemas/StagedCard",
 			UPDATED_LATER: "#/components/schemas/UpdatedLaterCard",
 			WITHDRAWN: "#/components/schemas/WithdrawnCard",
@@ -5175,6 +5174,9 @@ export const FeedbackCardSchema = {
 		{
 			$ref: "#/components/schemas/UpdatedLaterCard",
 		},
+		{
+			$ref: "#/components/schemas/RemovalCard",
+		},
 	],
 } as const;
 
@@ -5190,6 +5192,8 @@ export const FeedbackCardCopyStateSchema = {
 		"DEADLINE_PASSED",
 		"WITHHELD",
 		"UPDATED_LATER",
+		"REMOVAL_ASKED",
+		"REMOVED",
 	],
 } as const;
 
@@ -5422,11 +5426,14 @@ export const FeedbackCopySummarySchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		removable: {
+			type: "boolean",
+		},
 		state: {
 			$ref: "#/components/schemas/FeedbackCardCopyState",
 		},
 	},
-	required: ["deadline", "state"],
+	required: ["deadline", "removable", "state"],
 } as const;
 
 export const FeedbackDecisionSchema = {
@@ -5840,6 +5847,11 @@ export const FeedbackResponseRequestSchema = {
 			description: "Optional note. Only the recipient reads it, a disagreement's included.",
 			maxLength: 2000,
 			minLength: 0,
+		},
+		removeComment: {
+			type: "boolean",
+			description:
+				"With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -15054,6 +15066,35 @@ export const ReleaseStatusSchema = {
 		},
 	},
 	required: ["history", "running", "status"],
+} as const;
+
+export const RemovalCardSchema = {
+	type: "object",
+	description:
+		"The person asked to remove the comment with a Disagree. It never comes back, so no command is left.",
+	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
+		copyState: {
+			type: "string",
+			enum: ["REMOVAL_ASKED", "REMOVED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
+	},
+	required: ["allowedCommands", "copyState", "item", "revision"],
 } as const;
 
 export const RemovalGuardSchema = {
@@ -24279,7 +24320,7 @@ export const WorkspaceSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed",
+				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed",
 		},
 		createdAt: {
 			type: "string",
@@ -24505,7 +24546,7 @@ export const WorkspaceListItemSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed",
+				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed",
 		},
 		createdAt: {
 			type: "string",

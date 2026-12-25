@@ -35,23 +35,23 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onWithdrawn(RepositoryWithdrawnFromWorkspaceEvent event) {
-        removeWithWork(event.workspaceId(), event.repositoryIds());
+        for (long repositoryId : event.repositoryIds()) {
+            writer.findSource(event.workspaceId(), ScmItemEvents.REPOSITORY.value(), repositoryId)
+                    .ifPresent(item -> removeWithWork(event.workspaceId(), item.itemId()));
+        }
     }
 
     @EventListener
     @Transactional
     public void onDeletedInTool(RepositoryDeletedInToolEvent event) {
-        removeWithWork(event.workspaceId(), event.repositoryIds());
+        writer.idsOfNativeSource(
+                        event.workspaceId(), ScmItemEvents.REPOSITORY.value(), event.providerId(), event.nativeId())
+                .forEach(itemId -> removeWithWork(event.workspaceId(), itemId));
     }
 
-    private void removeWithWork(long workspaceId, List<Long> repositoryIds) {
-        for (long repositoryId : repositoryIds) {
-            writer.findSource(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId)
-                    .ifPresent(item -> {
-                        removeBelow(workspaceId, item.itemId());
-                        writer.remove(workspaceId, item.itemId(), clock.instant());
-                    });
-        }
+    private void removeWithWork(long workspaceId, long itemId) {
+        removeBelow(workspaceId, itemId);
+        writer.remove(workspaceId, itemId, clock.instant());
     }
 
     private void removeBelow(long workspaceId, long parentId) {
@@ -59,6 +59,15 @@ public class ScmRepositoryItemLifecycle {
             removeBelow(workspaceId, child);
             writer.remove(workspaceId, child, clock.instant());
         }
+    }
+
+    /** The work below keeps its history, so a later deletion in the tool must still find it. */
+    private void stop(long workspaceId, long itemId, long repositoryId) {
+        repositories
+                .findById(repositoryId)
+                .ifPresent(repository ->
+                        writer.keepNativeId(workspaceId, itemId, repository.getProviderId(), repository.getNativeId()));
+        writer.remove(workspaceId, itemId, clock.instant());
     }
 
     @EventListener
@@ -80,7 +89,7 @@ public class ScmRepositoryItemLifecycle {
             if (!repositories.isMonitored(workspaceId, repositoryId)) {
                 if (retainIndex) continue;
                 writer.findSource(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId)
-                        .ifPresent(item -> writer.remove(workspaceId, item.itemId(), clock.instant()));
+                        .ifPresent(item -> stop(workspaceId, item.itemId(), repositoryId));
                 continue;
             }
             repositories.claimForIndex(repositoryId);

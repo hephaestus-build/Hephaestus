@@ -176,13 +176,15 @@ void describe("ci-contract: tooling", () => {
 	void test("the tooling suite or the promise run runs every test under scripts", async () => {
 		const tasks = await loadTasks();
 		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
-		// The promises need a running server, so the browser job that has one runs them.
-		const promises = "scripts/promises/*.test.ts";
-		assert.match(
-			readFileSync(".github/workflows/ci-browser-tests.yml", "utf8"),
-			/^\s+timeout .*node --test .*'scripts\/promises\/\*\.test\.ts'$/mu,
-		);
-		inputs.push(promises);
+		// The promises need a running server, so the browser jobs that have one run them.
+		const browser = readFileSync(".github/workflows/ci-browser-tests.yml", "utf8");
+		for (const promises of ["scripts/promises/*.test.ts", "scripts/promises/restarts/*.test.ts"]) {
+			assert.match(
+				browser,
+				new RegExp(`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'$`, "mu"),
+			);
+			inputs.push(promises);
+		}
 		const tests = await posixGlob("scripts/**/*.test.ts");
 		assert.deepEqual(
 			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +106,12 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return store.newestWithKeyPrefix(workspaceId, prefix);
+    }
+
+    /** {@link #newestWithKeyPrefix} among the actions that were created before this time of the database's clock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LaneAction> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before) {
+        return store.newestWithKeyPrefixBefore(workspaceId, prefix, before);
     }
 
     /** {@link #newestWithKeyPrefix} of many owners in one read. */

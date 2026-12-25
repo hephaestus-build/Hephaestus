@@ -937,7 +937,6 @@ export type CitationCapabilities = {
 
 export type CitationProof = {
 	itemSha256: string;
-	quoteSha256: string;
 	status: "VERIFIED";
 };
 
@@ -2739,7 +2738,10 @@ export type FeedbackCard =
 	  } & WithheldCard)
 	| ({
 			copyState: "UPDATED_LATER";
-	  } & UpdatedLaterCard);
+	  } & UpdatedLaterCard)
+	| ({
+			copyState: "REMOVAL_ASKED" | "REMOVED";
+	  } & RemovalCard);
 
 export type FeedbackCardCopyState =
 	| "NONE"
@@ -2750,7 +2752,9 @@ export type FeedbackCardCopyState =
 	| "WITHDRAWN"
 	| "DEADLINE_PASSED"
 	| "WITHHELD"
-	| "UPDATED_LATER";
+	| "UPDATED_LATER"
+	| "REMOVAL_ASKED"
+	| "REMOVED";
 
 export type FeedbackCheck = {
 	allowed: boolean;
@@ -2824,6 +2828,7 @@ export type FeedbackCopyState =
  */
 export type FeedbackCopySummary = {
 	deadline: Date | null;
+	removable: boolean;
 	state: FeedbackCardCopyState;
 };
 
@@ -2992,6 +2997,10 @@ export type FeedbackResponseRequest = {
 	 * Optional note. Only the recipient reads it, a disagreement's included.
 	 */
 	comment?: string;
+	/**
+	 * With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.
+	 */
+	removeComment?: boolean;
 	/**
 	 * What the recipient decided to do with the feedback
 	 */
@@ -7477,6 +7486,20 @@ export type ReleaseStatus = {
 	status: ReleaseCheckStatus;
 };
 
+/**
+ * The person asked to remove the comment with a Disagree. It never comes back, so no command is left.
+ */
+export type RemovalCard = {
+	allowedCommands: Array<CardCommandKind>;
+	copyState: "REMOVAL_ASKED" | "REMOVED";
+	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
+};
+
 export type RemovalGuard = {
 	previousFiles: number;
 	state: RemovalGuardState;
@@ -11483,7 +11506,7 @@ export type Workspace = {
 	 */
 	accountLogin: string;
 	/**
-	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
 	closingAt?: Date;
 	/**
@@ -11620,7 +11643,7 @@ export type WorkspaceListItem = {
 	 */
 	accountLogin: string;
 	/**
-	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
 	closingAt?: Date;
 	/**

@@ -166,7 +166,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
                     if (doc.getCollaboratorSubjects() != null) subjects.addAll(doc.getCollaboratorSubjects());
                     subjects.stream()
                             .filter(subject -> !subject.isBlank())
-                            .forEach(subject -> personCopies.recordIdentity(
+                            .forEach(subject -> personCopies.recordWriter(
                                     new PersonCopyIdentity("OUTLINE", origin, subject, team)));
                     return new ProjectedDocument.OutlineSource(origin, Objects.requireNonNullElse(team, ""));
                 })

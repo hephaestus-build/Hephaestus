@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -267,6 +268,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
 
     @Autowired
     private OpenWorkService openWorkService;
@@ -859,6 +863,27 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertErasedActivityHidden(ada);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"ERASED", "HIDE_PUBLIC"})
+        void shouldShowAContributorWhoseKeyIsRestrictedOnlyInATeam(String kind) {
+            var guest = persistUser("guest-without-account");
+            record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                            + " VALUES (?,?,?,?,?)",
+                    UUID.randomUUID(),
+                    guest.getProviderId(),
+                    guest.getNativeId().toString(),
+                    "a-team",
+                    kind);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(guest.getLogin());
+            jdbc.update(
+                    "UPDATE identity_restriction SET provider_team_id='' WHERE provider_id=? AND provider_user_key=?",
+                    guest.getProviderId(),
+                    guest.getNativeId().toString());
+            assertThat(page().people()).isEmpty();
+        }
+
         @Test
         void shouldListOnlyWhatAnAdminHidAndNeverAPersonWhoHidThemselves() {
             TestUserFactory.ensureAccountForUser(accountRepository, publicIdentities, ada);
@@ -942,6 +967,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     ada.getProviderId(),
                     ada.getNativeId().toString());
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
+            jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", accountId(ada));
+            assertThat(page().people())
+                    .as("an account that is being deleted hides at once")
+                    .isEmpty();
         }
 
         @Test
@@ -2044,6 +2073,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId());
         }
 
+        /**
+         * A sync that brings the actor back and a ledger row that stayed must not show an erased person again, also
+         * while the page lists contributors without an account.
+         */
         private void assertErasedActivityHidden(User actor) {
             assertThat(page().people()).isEmpty();
             assertThat(jdbc.queryForObject(
@@ -2053,6 +2086,28 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             actor.getProviderId(),
                             actor.getNativeId().toString()))
                     .isTrue();
+            // The person also hid their activity before the erasure. From here, only the erasure hides them.
+            jdbc.update(
+                    "DELETE FROM identity_restriction WHERE provider_id=? AND provider_user_key=? AND kind<>'ERASED'",
+                    actor.getProviderId(),
+                    actor.getNativeId().toString());
+            var returned = userRepository
+                    .findByNativeIdAndProviderId(actor.getNativeId(), actor.getProviderId())
+                    .orElseGet(() -> {
+                        var synced = persistUser(actor.getLogin());
+                        synced.setNativeId(actor.getNativeId());
+                        return userRepository.saveAndFlush(synced);
+                    });
+            UUID refused = record(returned, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+            assertThat(activityEventRepository.findById(refused))
+                    .as("the ledger records nothing for an erased person")
+                    .isEmpty();
+            var guest = persistUser("guest-without-account");
+            UUID stayed = record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3, DAY);
+            jdbc.update("UPDATE activity_event SET actor_id=? WHERE id=?", returned.getId(), stayed);
+            assertThat(page().people()).isEmpty();
+            jdbc.update("UPDATE activity_event SET actor_id=? WHERE id=?", guest.getId(), stayed);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(guest.getLogin());
         }
 
         private String error(String slug) {
@@ -2075,6 +2130,24 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         private PublicActivityDTO page() {
             return page(uri -> uri);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldLookUpEachPersonByTheirKeyAndNeverReadAllPeople(boolean withoutAccount) {
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            everyMemberReads();
+            var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
+            var read =
+                    reads.measure(() -> peopleService.publicPeople(workspace.getId(), range, Set.of(), withoutAccount));
+            // Not the index of the restrictions: the test has almost none, and PostgreSQL then reads them all at once.
+            assertThat(plans.indexScans(read.sql()))
+                    .filteredOn(scan -> scan.condition().contains("provider_user_key"))
+                    .extracting(scan -> scan.index())
+                    .contains("ix_identity_person");
+            assertThat(plans.fullScans(read.sql()))
+                    .extracting(scan -> scan.table())
+                    .doesNotContain("identity", "identity_restriction", "account");
         }
 
         private long helpedInTheList(User person) {

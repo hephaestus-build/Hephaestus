@@ -94,6 +94,8 @@ class LlmProxyService {
 
     private static final String AI_CHOICE_REFUSED = "Your AI choice no longer permits this model in this workspace.";
 
+    private static final String INPUTS_GONE = "The inputs of this review can no longer be used.";
+
     /** Names the rule that refused the call so an in-process caller can ignore the response text. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
@@ -1187,6 +1189,7 @@ class LlmProxyService {
      * The policy's refusal, or null if the call may proceed. If no team AI rule permits the work, report an ended
      * attempt. Each runner then stops and stages nothing more. {@code pi-model-failure.ts} reads this text.
      * No member made this choice, so the text must not attribute it to a member.
+     * If the inputs of a review have to be captured again, the answer is the same, and only the refusal's name differs.
      */
     private @Nullable ResponseEntity<String> policyRefusal(ProxyRouting routing) {
         ProxyRefusal refused = requestPolicy.refusal(routing);
@@ -1198,6 +1201,11 @@ class LlmProxyService {
             requestPolicy.teamWorkRefused(routing);
             return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
         }
+        if (refused == ProxyRefusal.INPUTS_OUTDATED) {
+            requestPolicy.inputsOutdated(routing);
+            return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
+        }
+        if (refused == ProxyRefusal.INPUTS_GONE) return refusal(HttpStatus.GONE, refused, INPUTS_GONE);
         return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);
     }
 

@@ -401,6 +401,7 @@ void describe("ci-contract: merge-queue", () => {
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
 			"postgres-drill",
+			"restarts-e2e",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
 			"webapp-e2e",
@@ -553,7 +554,12 @@ void describe("ci-contract: merge-queue", () => {
 				["server-database", "postgres-drill"],
 				["server-api"],
 			],
-			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
+			[
+				".github/workflows/ci-browser-tests.yml",
+				"queue_tier",
+				["webapp-e2e", "extension-e2e", "restarts-e2e"],
+				[],
+			],
 			[
 				".github/workflows/ci-tests.yml",
 				"full_integration",

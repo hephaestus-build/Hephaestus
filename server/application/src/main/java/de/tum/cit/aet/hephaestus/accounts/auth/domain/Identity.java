@@ -9,6 +9,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -22,7 +23,9 @@ import org.jspecify.annotations.Nullable;
 
 /** An exact provider identity. Display data belongs to the provider mirror. */
 @Entity
-@Table(name = "identity")
+@Table(
+        name = "identity",
+        indexes = @Index(name = "ix_identity_person", columnList = "provider_id, provider_user_key, provider_team_id"))
 @Getter
 @Setter
 @NoArgsConstructor

@@ -313,7 +313,7 @@ public class PracticesPersonDataCatalog
                 "feedback_copy",
                 "t.feedback_id",
                 FEEDBACK_IDS,
-                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,edited_ref,edited_url,conversation_turn_id,conversation_entry_id,created_at,posted_at",
+                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,edited_ref,edited_url,removal_asked_at,conversation_turn_id,conversation_entry_id,created_at,posted_at",
                 -210);
         return List.<PersonDataContributor>of(
                         new LiveJdbcPersonDataStore(

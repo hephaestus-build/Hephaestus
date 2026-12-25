@@ -40,9 +40,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
           AND e.target_type = 'commit' AND e.event_type = 'COMMIT_CREATED'
           AND e.actor_id IS DISTINCT FROM source.author_id
           AND (source.author_id IS NULL OR source.author_id IN (:admitted))
-          AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
-              ON u.provider_id = s.provider_id AND s.kind = 'ERASED'
-                AND u.native_id::text = s.provider_user_key AND s.provider_team_id = ''
+          AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
+              ON u.provider_id = p.provider_id AND p.refuses_records
+                AND u.native_id::text = p.provider_user_key AND p.provider_team_id = ''
               WHERE u.id = source.author_id)
         """,
             nativeQuery = true)
@@ -65,9 +65,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      * request's. GitLab numbers issues and merge requests separately, so it is never a witness there.
      */
     String PULL_REQUEST_SIBLING = """
-                EXISTS (SELECT 1 FROM issue p JOIN identity_provider ip ON ip.id=p.provider_id
-                    WHERE p.issue_type='PULL_REQUEST' AND ip.type='GITHUB' AND p.provider_id=i.provider_id
-                      AND p.repository_id=i.repository_id AND p.number=i.number)
+                EXISTS (SELECT 1 FROM issue p
+                    WHERE p.issue_type='PULL_REQUEST' AND :#{#chunk.providerType()}='GITHUB'
+                      AND p.provider_id=i.provider_id AND p.repository_id=i.repository_id AND p.number=i.number)
                 """;
     /**
      * Targets whose issue lifecycle facts are invalid: a row that is a pull request now, and an issue row a
@@ -145,8 +145,16 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             + REPLY_REVIEW_ROWS + ") s" + " UNION ALL " + "SELECT 'COMMENT' source_type, s.* FROM ("
             + COMMENT_ROWS + ") s" + " UNION ALL " + "SELECT 'REVIEW_COMMENT' source_type, s.* FROM ("
             + REVIEW_COMMENT_ROWS + ") s";
+
+    /**
+     * The rows of one source whose issues have an id after {@code after}, up to {@code last}. {@code providerType} is the
+     * type of the repository's provider.
+     */
+    record Chunk(String providerType, String source, long after, long last) {}
+
     String CANDIDATES = "WITH candidate AS (SELECT * FROM (" + SOURCES + """
-            ) source WHERE source_type=:source AND parent_id > :after AND parent_id <= :last)
+            ) source WHERE source_type=:#{#chunk.source()} AND parent_id > :#{#chunk.after()}
+              AND parent_id <= :#{#chunk.last()})
             """;
 
     @Query(value = """
@@ -182,11 +190,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Query(
             value = CANDIDATES + "SELECT DISTINCT actor_id FROM candidate WHERE actor_id IS NOT NULL ORDER BY actor_id",
             nativeQuery = true)
-    List<Long> findChunkActors(
-            @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last);
+    List<Long> findChunkActors(@Param("repositoryId") long repositoryId, @Param("chunk") Chunk chunk);
 
     @Modifying
     @Query(value = CANDIDATES + """
@@ -197,9 +201,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int deleteReplyEvents(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last);
+            @Param("chunk") Chunk chunk);
 
     /**
      * Removes this workspace's issue lifecycle facts for invalid targets; their comments, reviews and pull
@@ -214,9 +216,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int deleteInvalidIssueEvents(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last);
+            @Param("chunk") Chunk chunk);
 
     /**
      * Removes this workspace's entry that merged work was closed without a merge. An entry from before the merge stays,
@@ -250,9 +250,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                    :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
             FROM candidate c
             WHERE occurred_at IS NOT NULL AND actor_id IN (:actors)
-              AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
-                  ON u.provider_id=s.provider_id AND s.kind='ERASED' AND u.native_id::text=s.provider_user_key
-                  WHERE u.id=c.actor_id AND s.provider_team_id='')
+              AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
+                  ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
+                  WHERE u.id=c.actor_id AND p.provider_team_id='')
               AND NOT EXISTS (SELECT 1 FROM activity_event e
                   WHERE e.workspace_id=:workspaceId AND e.target_type=c.target_type
                     AND e.target_id=c.target_id AND (c.target_type='review' OR e.event_type=c.event_type))
@@ -261,8 +261,6 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int insertChunk(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last,
+            @Param("chunk") Chunk chunk,
             @Param("actors") List<Long> actors);
 }

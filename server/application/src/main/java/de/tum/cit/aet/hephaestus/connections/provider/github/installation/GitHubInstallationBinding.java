@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -231,8 +232,8 @@ public class GitHubInstallationBinding {
         }
 
         Long workspaceId = known == null ? null : known.id();
-        // A login is not unique and a personal account's workspace cannot prove its owner, so only an
-        // organization's immutable id finds the workspace that the installation joins.
+        // A login is not unique, so only the immutable id of the account finds the workspace that the installation
+        // joins.
         if (workspaceId == null && accountType == AccountType.ORGANIZATION && accountId != null) {
             var ofOrganization = work.lockForOrganization(accountId).orElse(null);
             if (ofOrganization != null && ofOrganization.purged()) {
@@ -250,6 +251,21 @@ public class GitHubInstallationBinding {
                 return new Reported(false, ofOrganization.id());
             }
             workspaceId = ofOrganization == null ? null : ofOrganization.id();
+        }
+        // A declined installation joins a workspace only when an instance admin adopts it after all.
+        boolean decided = adminAccountId == null && gitHubInstallations.isDecided(installationId);
+        if (workspaceId == null && accountType == AccountType.USER && recordable && !decided) {
+            workspaceId = gitHubInstallations
+                    .lockWorkspaceOfPerson(Objects.requireNonNull(accountId))
+                    .orElse(null);
+            if (workspaceId != null) {
+                // The person can be connecting the account to another workspace, which would refuse it after this.
+                if (adminAccountId == null && gitHubInstallations.isSomeoneConnecting()) {
+                    recordWaiting(installation);
+                    return Reported.UNBOUND;
+                }
+                gitHubInstallations.reopen(workspaceId);
+            }
         }
         if (workspaceId == null && adminAccountId == null && !getsWorkspace(installation)) return Reported.UNBOUND;
 
@@ -309,11 +325,18 @@ public class GitHubInstallationBinding {
         if (gitHubInstallations.awaitsDecision()
                 || gitHubInstallations.belongsToDisconnectedWorkspace(
                         installation.accountId(), installation.accountType())) {
-            gitHubInstallations.recordPending(
-                    installationId, installation.accountId(), login, installation.accountType());
-            log.info("Installation waits for a decision: installationId={}", installationId);
+            recordWaiting(installation);
             return false;
         }
         return true;
+    }
+
+    private void recordWaiting(InstallationData installation) {
+        gitHubInstallations.recordPending(
+                installation.installationId(),
+                installation.accountId(),
+                Objects.requireNonNull(installation.accountLogin()),
+                installation.accountType());
+        log.info("Installation waits for a decision: installationId={}", installation.installationId());
     }
 }
