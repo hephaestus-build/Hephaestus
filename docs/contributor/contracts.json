@@ -2,16 +2,31 @@
 	"contracts": [
 		{
 			"module": "Practices",
+			"contract": "PracticeLocks",
+			"kind": "call",
+			"calls": [
+				"holdInUse(workspaceId: long, practiceId: long): Optional<PracticeLocks.HeldPractice>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeVersions",
 			"kind": "call",
 			"calls": [
+				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
 			]
 		}
 	],
 	"values": [
+		{
+			"module": "Practices",
+			"value": "PracticeLocks.HeldPractice",
+			"parts": ["slug: String", "kind: String"]
+		},
 		{
 			"module": "Practices",
 			"value": "PresentPractice",
@@ -21,6 +36,7 @@
 				"position: int",
 				"group: PresentPractice.Group?",
 				"inUse: boolean",
+				"state: String",
 				"feedbackMode: String?",
 				"current: VersionFacts"
 			]
@@ -42,7 +58,8 @@
 				"reviewDigest: String",
 				"about: String?",
 				"whyItMatters: String?",
-				"whatGoodLooksLike: String?"
+				"whatGoodLooksLike: String?",
+				"questions: Map<String, String>"
 			]
 		}
 	]
