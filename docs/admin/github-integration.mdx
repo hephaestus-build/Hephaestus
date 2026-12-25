@@ -135,6 +135,7 @@ Under `ADMIN_ONLY`, **GitHub installations** lists each new installation:
 - **Adopt** reads the installation again from GitHub.
   Hephaestus refuses a suspended installation, an installation that GitHub no longer has, and an installation that moved to another account.
   An installation that shows **Already has a workspace** joins that workspace, and its owners stay the same.
+  If that workspace syncs with a [personal access token](#workspaces-without-the-github-app), it keeps the token and does not use the installation.
   For any other installation, you become the owner of a new workspace.
 - **Decline** keeps the installation in the list.
   An instance admin can adopt it later.

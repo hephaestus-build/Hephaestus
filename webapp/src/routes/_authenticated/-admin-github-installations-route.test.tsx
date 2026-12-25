@@ -197,6 +197,6 @@ describe("instance GitHub installations route", () => {
 		within(asking).getByText("Waiting for approval");
 		expect(within(asking).queryByText("Already has a workspace")).toBeNull();
 		// True for both: only an adoption that creates a workspace makes the admin its owner.
-		await screen.findByText(/joins that one, and its owners stay the same/u);
+		await screen.findByText(/no second one, and the owners of that workspace stay the same/u);
 	});
 });

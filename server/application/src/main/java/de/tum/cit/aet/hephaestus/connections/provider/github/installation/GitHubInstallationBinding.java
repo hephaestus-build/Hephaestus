@@ -212,13 +212,16 @@ public class GitHubInstallationBinding {
     /**
      * What an installation without a workspace waits for.
      *
-     * @param joinsWorkspace whether it continues the workspace that its account already has, instead of getting a new one
+     * @param joinsWorkspace whether its account already has a workspace, so that it gets no new one. A workspace that
+     *     reads GitHub with a token keeps the token and does not use the installation.
      */
     public record Outlook(GitHubInstallationWait waitsFor, boolean joinsWorkspace) {}
 
     /**
      * Foresees what {@link #report} and {@link #adopt} do with an installation that has no workspace, for the people who
-     * read about it. It locks and changes nothing, so the answer can be old when one of them runs.
+     * read about it. It locks and changes nothing, so the answer can be old when one of them runs. An
+     * organization's workspace that reads GitHub with a token is the exception: a report leaves it unchanged, also when
+     * this answers {@code CONNECTION}.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Outlook foresee(@Nullable Long accountId, @Nullable String accountLogin, AccountType accountType) {
