@@ -27,9 +27,6 @@ fragment CommitEnrichmentFields on Commit {
         isValid
         state
         wasSignedByGitHub
-        signer {
-            login
-        }
     }
     authoredByCommitter
     committedViaWeb

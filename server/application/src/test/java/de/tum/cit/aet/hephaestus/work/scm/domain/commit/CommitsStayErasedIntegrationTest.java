@@ -881,7 +881,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 null);
         storeContributors(commit, place);
     }

@@ -294,6 +294,10 @@ A sync, a push or a local Git capture cannot write the erased message, author or
 If the person wrote or co-wrote the commit, they cannot write its file list again either.
 The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
 
+Hephaestus does not ask a provider who signed a commit.
+An earlier release stored the login of the signer.
+The erasure removes the login of the person from each commit that they signed, also from a commit of other people.
+
 A stored commit can hold the person's email without a link to the person.
 GitHub names the accounts of a commit when Hephaestus asks for its details.
 GitHub and GitLab can also name the account of an author's email that has no link.
@@ -327,6 +331,9 @@ These limits apply:
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
 - On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
   Such a co-author can be the erased person, but also another person.
+- A signer's login from before the person changed it stays on commits of other people.
+  An erasure that an earlier release started or completed can leave the login there too.
+  The upgrade does not remove it.
 - The marks are part of the stored commit and go with it.
   If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
   Such a commit can hold the person's email, the message and the file list again.

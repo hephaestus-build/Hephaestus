@@ -442,7 +442,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             parent_count = COALESCE(:parentCount, git_commit.parent_count),
             signature_state = COALESCE(:signatureState, git_commit.signature_state),
             signature_was_signed_by_github = COALESCE(:signatureWasSignedByGitHub, git_commit.signature_was_signed_by_github),
-            signature_signer_login = COALESCE(:signatureSignerLogin, git_commit.signature_signer_login),
             parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
             status_check_rollup_state = COALESCE(:statusCheckRollupState, git_commit.status_check_rollup_state),
             on_behalf_of_login = COALESCE(:onBehalfOfLogin, git_commit.on_behalf_of_login),
@@ -465,7 +464,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("parentCount") @Nullable Integer parentCount,
             @Param("signatureState") @Nullable String signatureState,
             @Param("signatureWasSignedByGitHub") @Nullable Boolean signatureWasSignedByGitHub,
-            @Param("signatureSignerLogin") @Nullable String signatureSignerLogin,
             @Param("parentShas") @Nullable String parentShas,
             @Param("statusCheckRollupState") @Nullable String statusCheckRollupState,
             @Param("onBehalfOfLogin") @Nullable String onBehalfOfLogin);
