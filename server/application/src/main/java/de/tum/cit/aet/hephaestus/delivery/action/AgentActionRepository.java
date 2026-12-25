@@ -265,7 +265,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * The newest action of a lane; its owner reads it under the lock of the lane's domain row. An action that waits for
-     * its next readback has its next attempt after its last update ({@link #reread}); a running claim does not.
+     * its next readback has its next attempt after its last update ({@link #pause}); a running claim does not.
      */
     @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND lane_key = :lane
