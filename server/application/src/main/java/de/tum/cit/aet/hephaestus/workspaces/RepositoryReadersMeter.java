@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
+import de.tum.cit.aet.hephaestus.workspaces.metrics.MonitoredRepositoryMetrics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
@@ -47,10 +47,10 @@ public class RepositoryReadersMeter {
             RepositoryToMonitorRepository monitors, WorkspaceScopeFilter scopeFilter, MeterRegistry meterRegistry) {
         this.monitors = monitors;
         this.scopeFilter = scopeFilter;
-        this.readers = MultiGauge.builder(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
+        this.readers = MultiGauge.builder(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                 .description("Monitored repositories by visibility class, proof state and proof reason")
                 .register(meterRegistry);
-        Gauge.builder(WorkspaceMetrics.MONITORED_REPOSITORY_READERS_WAITING, waitingSeconds, AtomicReference::get)
+        Gauge.builder(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING, waitingSeconds, AtomicReference::get)
                 .description(
                         "How long the longest-waiting proof of a monitored repository's readers has waited for its listing or renewal")
                 .baseUnit("seconds")

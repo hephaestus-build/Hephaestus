@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
-import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
+import de.tum.cit.aet.hephaestus.workspaces.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
@@ -307,7 +307,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 Long.class));
         assertThat(waiting).isPositive();
         assertThat(meterRegistry
-                        .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
+                        .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                         .tags(
                                 "visibility_class",
                                 "UNPROVEN",
@@ -346,7 +346,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         provider.recordRepositoryReaders(before, new ReaderListing.NotListable());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         var paused = meterRegistry.counter(
-                WorkspaceMetrics.WORKSPACE_SYNC_PAUSED, "kind", "gitlab", "reason", "credential_revoked");
+                MonitoredRepositoryMetrics.WORKSPACE_SYNC_PAUSED, "kind", "gitlab", "reason", "credential_revoked");
         double initial = paused.count();
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isEmpty();
         assertThat(paused.count()).isGreaterThan(initial);
@@ -407,13 +407,13 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 monitor.getId());
         meter.measure();
         assertThat(meterRegistry
-                        .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
+                        .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                         .tags("proof_state", "FAILED", "proof_reason", reason.name())
                         .gauge()
                         .value())
                 .isPositive();
         double waiting = meterRegistry
-                .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS_WAITING)
+                .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING)
                 .gauge()
                 .value();
         assertThat(waiting)
@@ -451,7 +451,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         meter.measure();
 
         assertThat(meterRegistry
-                        .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS_WAITING)
+                        .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING)
                         .gauge()
                         .value())
                 .isGreaterThanOrEqualTo((double) Duration.ofDays(2).toSeconds());
@@ -473,7 +473,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
         assertThat(meterRegistry
-                        .get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS_WAITING)
+                        .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING)
                         .gauge()
                         .value())
                 .isGreaterThanOrEqualTo((double) Duration.ofDays(400).toSeconds());
@@ -490,7 +490,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         meter.measure();
 
         var gauges = meterRegistry
-                .find(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
+                .find(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                 .gauges();
         assertThat(gauges).isNotEmpty();
         Set<String> classes = names(VisibilityClass.values());

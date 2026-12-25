@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
-import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
+import de.tum.cit.aet.hephaestus.workspaces.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
@@ -81,13 +81,13 @@ class RepositoryReadersMeterTest {
     }
 
     private double waitingSeconds() {
-        return registry.get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS_WAITING)
+        return registry.get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING)
                 .gauge()
                 .value();
     }
 
     private double count(ProofState state) {
-        return registry.get(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
+        return registry.get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                 .tag("proof_state", state.name())
                 .gauge()
                 .value();

@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
+import de.tum.cit.aet.hephaestus.workspaces.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Observations;
@@ -109,7 +109,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         if (!credentialRefused(workspace.getId())) return true;
         meterRegistry
                 .counter(
-                        WorkspaceMetrics.WORKSPACE_SYNC_PAUSED,
+                        MonitoredRepositoryMetrics.WORKSPACE_SYNC_PAUSED,
                         "kind",
                         kind.name().toLowerCase(Locale.ROOT),
                         "reason",
