@@ -48,6 +48,8 @@ public class IdentityRestriction {
 
     public enum Kind {
         ERASED,
-        HIDE_PUBLIC
+        HIDE_PUBLIC,
+        /** The key is the hash of an address, not an identity ({@link ErasedAddressHashes}). */
+        ERASED_ADDRESS
     }
 }

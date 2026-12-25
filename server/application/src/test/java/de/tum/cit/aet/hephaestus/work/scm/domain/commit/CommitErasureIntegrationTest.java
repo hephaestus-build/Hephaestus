@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -149,6 +150,55 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(erasure.removeIfErased(provider, null, address)).isTrue();
 
         assertThat(emailsOf(commit)).doesNotContain(address);
+    }
+
+    @Test
+    void shouldKnowTheEmailWithoutAnAccountOnceTheProviderNamedTheErasedAccountBesideIt() {
+        commit(repository, "a", Place.AUTHOR);
+        assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
+        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
+        long later = commit(secondRepository, "b", Place.AUTHOR);
+
+        assertThat(erasure.removeIfErased(provider, null, ERASED.toUpperCase(Locale.ROOT)))
+                .isTrue();
+
+        assertThat(emailsOf(later)).containsOnly(OTHER);
+        assertThat(textOf(later)).isEqualTo(" null");
+        assertThat(erasure.removeIfErased(newProvider(), null, ERASED))
+                .as("another provider")
+                .isFalse();
+        assertThat(jdbc.queryForList(
+                        "SELECT provider_user_key || coalesce(active_request_id::text, '') FROM identity_restriction"
+                                + " WHERE provider_id = ? AND kind = 'ERASED_ADDRESS'",
+                        String.class,
+                        provider))
+                .singleElement()
+                .asString()
+                .as("a hash and nothing else")
+                .matches("~[A-Za-z0-9_-]{43}");
+    }
+
+    /** The provider can name the erased account beside an email that another person has too. */
+    @ParameterizedTest
+    @ValueSource(strings = {"profile", "commit"})
+    void shouldNotKeepAnEmailThatAnotherPersonHas(String place) {
+        long theirs = commit(repository, "a", Place.AUTHOR);
+        if (place.equals("profile")) jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        else jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, theirs);
+
+        erasure.removeEmail(provider, ERASED);
+
+        long later = commit(repository, "b", Place.AUTHOR);
+        assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
+        assertThat(emailsOf(later)).contains(ERASED);
+    }
+
+    /** GitHub writes it on each merge in its pages, so keeping it would empty the committer of all of them. */
+    @Test
+    void shouldNotKeepTheCommitterThatGitHubUsesForEverybody() {
+        erasure.removeEmail(provider, "noreply@github.com");
+
+        assertThat(erasure.erasedAddress(provider, "noreply@github.com")).isFalse();
     }
 
     /** The stored email matched the wrong account before the provider named the right one. */

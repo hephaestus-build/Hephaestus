@@ -410,6 +410,9 @@ public class CommitIdentityResolutionJob {
         }
         CommitIdentityResolutionService.Result result;
         try {
+            if (answer instanceof Answer.NoAccount
+                    && erasure.erasedAddress(repository.getProviderId(), Objects.requireNonNull(email.getEmail())))
+                answer = new Answer.Erased();
             if (answer instanceof Answer.Erased) {
                 // The commit of the question goes last, with the answer: a stop before it asks the provider again.
                 int cleared = erasure.removeEmailExcept(

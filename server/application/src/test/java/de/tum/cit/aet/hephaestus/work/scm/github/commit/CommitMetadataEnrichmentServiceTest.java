@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -39,6 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -254,6 +256,28 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure).markActors(60L, true, false, false);
             verify(erasure).markActors(61L, true, false, false);
             verify(erasure).removeEmail(1L, "erased@example.com");
+        }
+
+        /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldKnowAnErasedPersonByTheirEmailOnlyFromAWholeAnswerWithoutAnAccount(boolean whole) {
+            String sha = "9".repeat(40);
+            commitNeedingEnrichment(sha, 70L);
+            lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
+            lenient().when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
+            var response = respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "authors",
+                            Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
+            when(response.getErrors()).thenReturn(whole ? List.of() : List.of(mock(ResponseError.class)));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(erasure, times(whole ? 1 : 0)).markActors(70L, true, false, false);
         }
 
         @Test

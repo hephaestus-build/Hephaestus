@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -475,7 +476,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             String erased = "5+erased@users.noreply.github.com";
             when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
                     .thenReturn(List.of(erased));
-            when(erasure.removeIfErased(2L, null, erased)).thenReturn(true);
+            when(erasure.removeIfErasedNoreply(2L, erased)).thenReturn(true);
 
             assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
                     .isZero();
@@ -597,11 +598,18 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private static final String SHA = "a".repeat(40);
         private static final String EMAIL = "someone@example.com";
         private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
+        private final ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
 
         private Map<String, Object> actor(String email, @Nullable String login) {
             return login == null
                     ? Map.of("email", email)
                     : Map.of("email", email, "user", Map.of("login", login, "databaseId", 5L));
+        }
+
+        private Map<String, Object> nobody(String email) {
+            Map<String, Object> actor = new HashMap<>(Map.of("email", email));
+            actor.put("user", null);
+            return actor;
         }
 
         private void gitHubReturns(Map<String, Object> commit) {
@@ -622,7 +630,6 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             lenient()
                     .when(field.toEntity(any(ParameterizedTypeReference.class)))
                     .thenReturn(commit);
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
             when(response.isValid()).thenReturn(true);
             when(response.field("repository.commit0")).thenReturn(field);
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
@@ -696,7 +703,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             String coAuthor = "5+co-author@users.noreply.github.com";
             when(contributorRepository.findUnlinkedCoAuthors(1L))
                     .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
-            when(erasure.removeIfErased(2L, null, coAuthor)).thenReturn(true);
+            when(erasure.removeIfErasedNoreply(2L, coAuthor)).thenReturn(true);
 
             assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
                     .as("linked rows")
@@ -723,6 +730,47 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             verify(erasure).removeIfErased(2L, 5L, EMAIL);
             verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), any());
+        }
+
+        /** An address can have a new owner, so only an answer without an account may lead to the kept addresses. */
+        @Test
+        void shouldAskAboutAnEmailWithoutAnAccountOnlyAfterGitHubSaysSo() {
+            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(EMAIL));
+            gitHubReturns(Map.of("author", nobody(EMAIL)));
+
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+
+            var order = inOrder(graphQlClientProvider, erasure);
+            order.verify(graphQlClientProvider).forScope(anyLong(), any());
+            order.verify(erasure).removeIfErased(2L, null, EMAIL);
+        }
+
+        /** A null user beside an error can be somebody whose account GitHub could not read. */
+        @Test
+        void shouldReadNoAnswerFromANullUserBesideAnError() {
+            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(EMAIL));
+            gitHubReturns(Map.of("author", nobody(EMAIL)));
+            when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
+
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+
+            verify(erasure, never()).removeIfErased(anyLong(), any(), anyString());
+        }
+
+        @Test
+        void shouldAskAboutACoAuthorWithoutAnAccountOnlyAfterGitHubSaysSo() {
+            String coAuthor = "co-author@example.com";
+            when(contributorRepository.findUnlinkedCoAuthors(1L))
+                    .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
+            gitHubReturns(Map.of("authors", Map.of("nodes", List.of(nobody(coAuthor)))));
+
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+
+            var order = inOrder(graphQlClientProvider, erasure);
+            order.verify(graphQlClientProvider).forScope(anyLong(), any());
+            order.verify(erasure).removeIfErased(2L, null, coAuthor);
         }
 
         @Test

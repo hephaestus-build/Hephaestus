@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegistered;
@@ -36,11 +38,20 @@ public class IdentityRestrictionService implements Removals {
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
     private final PrivacyJournal journal;
+    private final ErasedAddresses erasedAddresses;
+    private final List<PersonAddresses> addressSources;
 
-    public IdentityRestrictionService(JdbcTemplate jdbc, PersonDataCopyFence copies, PrivacyJournal journal) {
+    public IdentityRestrictionService(
+            JdbcTemplate jdbc,
+            PersonDataCopyFence copies,
+            PrivacyJournal journal,
+            ErasedAddresses erasedAddresses,
+            List<PersonAddresses> addressSources) {
         this.jdbc = jdbc;
         this.copies = copies;
         this.journal = journal;
+        this.erasedAddresses = erasedAddresses;
+        this.addressSources = addressSources;
     }
 
     @EventListener
@@ -144,6 +155,11 @@ public class IdentityRestrictionService implements Removals {
             }
             TeamPersonAddresses.restrictOthers(jdbc, i, scope.accountId());
         }
+        // Now, because the erasure removes the addresses from the sources.
+        for (var source : addressSources)
+            source.onlyOf(scope)
+                    .forEach((provider, addresses) ->
+                            addresses.forEach(address -> erasedAddresses.keep(provider, address)));
         // The permanent restriction is the erasure decision, so its fact commits with it.
         Long accountId = scope.accountId();
         if (accountId != null || !scope.identities().isEmpty()) {

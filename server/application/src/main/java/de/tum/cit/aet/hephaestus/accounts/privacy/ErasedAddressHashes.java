@@ -1,0 +1,57 @@
+package de.tum.cit.aet.hephaestus.accounts.privacy;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
+import de.tum.cit.aet.hephaestus.platform.security.KeyedHash;
+import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * {@link ErasedAddresses} in {@code identity_restriction}. A row names no request, because the request would lead from
+ * the hash to the person.
+ */
+@Component
+@RequiredArgsConstructor
+@WorkspaceAgnostic("An erasure holds at a provider, whichever workspace reads its commits")
+class ErasedAddressHashes implements ErasedAddresses {
+    /** The name of the HMAC key in {@code system_secret}. */
+    static final String KEY_NAME = "erased-address";
+
+    private final JdbcTemplate jdbc;
+    private final StoredSystemSecrets secrets;
+
+    @Override
+    public boolean isErased(long providerId, String address) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=? AND provider_user_key=?"
+                        + " AND kind='ERASED_ADDRESS')",
+                Boolean.class,
+                providerId,
+                hash(address)));
+    }
+
+    @Override
+    public void keep(long providerId, String address) {
+        String hash = hash(address);
+        var providers = new ArrayList<>(IdentityRestrictionService.equivalentProviders(jdbc, providerId));
+        providers.add(providerId);
+        providers.sort(null);
+        for (long provider : providers)
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                            + " VALUES (?,?,?,'','ERASED_ADDRESS')"
+                            + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING",
+                    UUID.randomUUID(),
+                    provider,
+                    hash);
+    }
+
+    private String hash(String address) {
+        return KeyedHash.of(secrets, KEY_NAME, "email\0" + address.strip().toLowerCase(Locale.ROOT));
+    }
+}
