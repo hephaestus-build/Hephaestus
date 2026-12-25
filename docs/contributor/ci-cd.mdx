@@ -56,17 +56,19 @@ Image advisories
 Pinned upstream images
 Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories (1 of 2), Webapp stories (2 of 2), Webapp Storybook build, Webapp story plays
 Server package
+Server test classes
 Build / Generated API, Database migrations, PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 8) … Integration (8 of 8)
 Browser tests / Webapp, Extension, Restarts
 Images / linux/amd64, linux/arm64, Tag unchanged images
 Image publication / Scan, Manifest
-Kubernetes / k3s 1.37 amd64, k3s 1.35 amd64, k3s 1.35 arm64, kind 1.35 Calico
+Kubernetes / k3s 1.37 amd64, k3s 1.37 amd64 drills, k3s 1.37 amd64 restore, k3s 1.35 amd64, k3s 1.35 arm64, kind 1.35 Calico
 CI Status Gate
 ```
 
-Server package, Image advisories and Pinned upstream images are independent top-level jobs.
+Server package, Server test classes, Image advisories and Pinned upstream images are independent top-level jobs.
 The package supplies the artifact to its consumers before their stages can start.
+`Server test classes` supplies the compiled tests to the jobs that run Gradle suites.
 
 A path-filtered stage can be skipped.
 A selected stage shows its servers directly, including static names for skipped servers.
@@ -112,14 +114,15 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Android | Debug APK and JVM unit tests on Linux | In `android/`, run `./gradlew :app:assembleDebug :app:testDebugUnitTest` |
 | Quality → Swift format and iOS | Swift format on Linux and the app build and Swift Testing on the iOS simulator on macOS | [iOS app commands](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
-| Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
+| Server package | `./gradlew :application:bootJar :application:processTestResources`. Uploads the main classes, the resources and the JARs once | — |
+| Server test classes | `./gradlew :application:compileTestJava`, beside the package. Uploads only the compiled tests | — |
 | Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task in four JVMs in CI, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
 | Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run. Then the [promise tests](./e2e-testing.mdx#promises) run on the same server | `vp run test:extension:e2e`                                              |
 | Browser tests → Restarts                                                   | The [promise test](./e2e-testing.mdx#promises) that stops the packaged server and restores its database. It has a server and a database of its own, and no browser | —                                                                        |
-| Server tests → Unit, Architecture, Integration | the package job's compiled classes, without compiling again                                                                                                                                               | `vp run test:server:verification`, `test:server:integration`             |
+| Server tests → Unit, Architecture, Integration | the package job's main classes and the compiled tests, without compiling again                                                                                                                                               | `vp run test:server:verification`, `test:server:integration`             |
 | Dependency review → New dependency risk                                          | informational dependency review. Pull requests that change a dependency input. Independent of CI Status Gate                                                                                                                                                           | —                                                                        |
 | Security → Dependencies, secrets and policy                            | Trivy filesystem scan, dependency vulnerability gate, TruffleHog, changelog immutability and compatibility guards, legacy-reference guards                                                            | —                                                                        |
 | Changesets → Verify changesets                                          | policy tests, verified-revert detection, release-note presence, `MIGRATION.md` freeze, [public contract](#public-contract-gate)                                                                                                                     | `vp run gate:changesets`, `gate:public-contract`                                                 |
@@ -829,7 +832,7 @@ Its `CI Status Gate` job ends in the verdict instead.
 Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
 The other legs run beside `Security`, because a wait adds the time of the scan to every run.
-`Quality`, `Server package`, `Build`, `Test` and `Browser tests` get no secret and no permission to write.
+`Quality`, `Server package`, `Server test classes`, `Build`, `Test` and `Browser tests` get no secret and no permission to write.
 `CI Status Gate` needs `Security`, so a refused change does not merge.
 In a merge group, a failed scan also cancels the other legs. In a pull request, they run to their end.
 
@@ -877,7 +880,8 @@ The failed job was a top-level job, a stage with one server, or the last integra
 - No workflow, action or script force-cancels a run.
 - Only the cancel jobs, and the listed exceptions, have `actions: write`.
 - The image legs wait for `Security`, and the gate needs it in every event.
-- `Quality`, `Server package`, `Build`, `Test` and `Browser tests` run beside `Security` without a secret and without a permission to write.
+- `Quality`, `Server package`, `Server test classes`, `Build`, `Test` and `Browser tests` run beside `Security`.
+  They have no secret and no permission to write.
 - The reporter reads the gate's `verdict` output.
 
 ## Security and supply-chain controls
@@ -985,7 +989,7 @@ The required checks are job names, so a display name does not change them.
 | `cache-images.yml` | Main push changing the image actions or the job, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites, and the test that restarts the server, from the packaged server |
 | `ci-build.yml`                        | Called by cicd.yml                                                            | Runs the OpenAPI, schema, database and PostgreSQL drill gates against the server artifact packaged by cicd.yml                                                                                                                        |
-| `ci-tests.yml`                        | Called by cicd.yml                                                            | The server unit, architecture and integration suites, on the package job's compiled classes                                                                                                                                     |
+| `ci-tests.yml`                        | Called by cicd.yml                                                            | The server unit, architecture and integration suites, on the package job's main classes and the compiled tests                                                                                                                                     |
 | `ci-images.yml` | Called by cicd.yml | Builds every requested image in one job per platform, natively, and pushes it by digest. Aliases the unchanged images of a pull request |
 | `reusable-docker-build.yml`           | Called by cicd.yml                                                 | Scans the images that `ci-images.yml` built and blocks on the release vulnerability policy. One job then merges each index, attests, signs and tags it                                                       |
 | `merge-group-cancel.yml` | Called by each `Stop the merge group early` job | Cancels its merge-group run gracefully. Its one job is the only job with a token that can cancel runs |
@@ -1044,8 +1048,8 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `setup-toolchain`              | Installs the Node.js version pinned in `package.json`, from a cache that `main` fills. With `install` set to `none`, it installs nothing else, so `node scripts/…` jobs reach no package registry. `frozen` adds pinned pnpm and restores its store cache. It caches the pnpm executable by platform and version, with two download retries on a miss. After the frozen install, it checks that the installed `vite-plus` is the version that `package.json` pins. Then it puts the lockfile's `vp` on `PATH`. With `directory`, a frozen install installs a second checkout of the same job from its own lockfile, and leaves the workspace's `vp` on `PATH`. Only the clean-install job installs the global launcher |
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
-| `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. `start` runs right after checkout and downloads in the background, beside the setup. `wait` fails as the download failed, validates the build and outputs the path of the executable JAR                                                                                                                                                                                                                                                                                             |
-| `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded |
+| `restore-server-build`         | Downloads and validates the packaged JARs, main classes and resources. With `test-classes`, which only the jobs that run Gradle suites set, it also restores the compiled tests. `start` runs right after checkout and downloads in the background, beside the setup. `wait` fails as the download failed, validates the build and outputs the path of the executable JAR                                                                                                                                                                                                                                                                                             |
+| `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded. `start` downloads in the background, and `wait` with the same `path` fails as that download failed |
 | `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit. In a merge group, that is the commit where the group leaves `main`. It builds `docker/postgres` when the run changed it or no image is published. The PostgreSQL drills job also builds it when the run changed this action or another input of the drills. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its newest database or the one in the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot). With `grype-database: separate`, a later step downloads the database                                                                                                                                                                                                                                                                                                            |
@@ -1204,7 +1208,7 @@ That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run 
 The filter leaves out the content of the dashboards and the alert rules, because no cluster installs them. The tooling tests render the chart with both.
 
 A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
-It also runs the [replacement-storage recovery drill](#recovery-tests) when its inputs change.
+If the inputs of the [replacement-storage recovery drill](#recovery-tests) change, a second job, **Kubernetes / k3s 1.37 amd64 restore**, runs that drill.
 
 The queue tier and nightly runs add **Kubernetes / k3s 1.37 amd64 drills** on a separate cluster.
 It starts alongside the install/qualification job after the images are ready.
@@ -1214,7 +1218,9 @@ The merge group runs the conversation roll, which installs the release and rolls
 Eviction runs nightly, on release and on a CI dispatch with `eviction-drill=true`. It runs no eviction on a PR or merge group.
 The nightly and dispatch clusters run roll and eviction as native background steps, and `wait-all` requires both results.
 Eviction fixtures use their own namespace and a tainted disposable node.
-The qualification cluster owns chart lint, upgrade checks, adapter probes, recovery and new-node image prepull checks, so the drill cluster does not repeat them.
+
+The qualification cluster owns chart lint, upgrade checks, adapter probes and new-node image prepull checks.
+The drill cluster and the recovery cluster do not repeat them.
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.
@@ -1504,7 +1510,7 @@ The merge group runs the checks selected for the combined diff.
 
 Thus, such a layer runs the **light tier**: `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
-For a server change, the layer also runs `Server package` and Unit. This includes a change to migrations only.
+For a server change, the layer also runs `Server package`, `Server test classes` and Unit. This includes a change to migrations only.
 A layer that does not compile or that breaks a unit test fails on its own run.
 
 Webapp Storybook build builds the Storybook of the layer but skips the brand-asset check and the render checks.
@@ -1542,10 +1548,11 @@ Thus, a draft runs the **draft tier** until it is marked ready for review:
 - `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
   These are format, lint, types, prose and the quality legs' own tests.
 - The unit and route tests of the changed packages, for example the webapp test shards and the extension tests.
-- For a server change, `Server package`, Unit, Architecture and the generated-artifact checks.
+- For a server change, `Server package`, `Server test classes`, Unit, Architecture and the generated-artifact checks.
 
 Unlike the light tier, a draft also runs Architecture and the generated-artifact checks.
 A draft that changes only migrations runs no server test job, because the [migration exception](#migration-checks-on-prs) skips Unit and Architecture.
+It also skips `Server test classes`, because no job of that draft reads them.
 Its only server check is the migration replay and drift check in `Generated API`.
 
 The draft tier skips the shared heavy suites:
@@ -1607,6 +1614,7 @@ These legs always run in the ready run:
 
 - Security and Release notes, because advisories and the pull request can change without a push.
 - `Server package`, because `review` and the image builds need its artifact.
+- `Server test classes`, because `review` needs the compiled tests.
 - `Webapp Storybook build`, because a draft skips its browser checks.
 - Both `Webapp stories` jobs, because a draft does not run them.
 - Every leg that a draft does not run, for example `review` and Windows.
@@ -1825,22 +1833,35 @@ gives the retried job a new attempt number.
 
 ## Build once
 
-`Server package` in `cicd.yml` packages the server once and uploads its JARs, compiled tests and resources. OpenAPI and
+`Server package` in `cicd.yml` packages the server once and uploads its JARs, main classes and resources. OpenAPI and
 browser checks boot that executable JAR. Buildpacks consume it without another build. Schema gates,
 database contract tests and the `Server tests` suites use the restored classes with `-PpackagedServer=true`,
 which bypasses compilation. `ci-tests.yml` sets it as `ORG_GRADLE_PROJECT_packagedServer`, because
 its commands are `vp run` tasks. Thus, every server suite tests the classes that the JAR ships.
 
+`Server test classes` compiles the tests in a job of its own, which starts beside `Server package`.
+Thus, the Server image does not wait for the tests to compile.
+That job also compiles the main classes, but only as the classpath of the tests, and it does not upload them.
+Every suite runs the main classes of `Server package`, so the tested classes stay the shipped classes.
+The job has no secret and only the `contents: read` permission.
+
+The job runs when a job that reads the compiled tests can run: a server suite, or `Database migrations`.
+A push to `main` runs it only for a version bump, because no other push runs those suites.
+A version bump can reuse the package of its merge group, but it compiles the tests again.
+A push reuses that package only if `Server test classes` also passed in the merge group's run.
+`Server tests` and `Build` do not start after a failed `Server test classes`, and `CI Status Gate` fails.
+
 The suites never compile. Test compilation is the slowest server build step, and it is rarely a
 cache hit. A change alters the test sources or the main classes they compile against.
-So the suites wait for packaging rather than compile the same sources in each of their jobs.
-The package artifact is kept for one day, so a failed job re-run after that day fails on its download.
+So the suites wait for these two jobs rather than compile the same sources in each of their jobs.
+Both artifacts are kept for one day, so a failed job re-run after that day fails on its download.
 Re-run all jobs instead.
 
-The package job compiles the production classes and the tests without Error Prone and NullAway (`-PcompileAnalysis=false`).
+Both jobs compile without Error Prone and NullAway (`-PcompileAnalysis=false`).
 The analysis can fail the build, but it does not change the bytecode that javac writes.
 Thus, the suites start sooner and still test the same classes.
-The job builds the web app while the production classes compile, because only the packaging reads it.
+In `Server package`, the production classes compile in the background while the job installs the packages and builds the web app, because only the packaging reads those.
+The step `Finish the server compile` waits for that compile, prints its log and fails as it failed.
 
 The server quality leg compiles both with the analysis, and a finding fails that leg.
 `pmdMain` in `gate:server` needs the production classes, and `gate:server-test-analysis` compiles the tests.
@@ -1944,7 +1965,8 @@ A commit from before an image was renamed or added published nothing under that 
 ## Parallelism and concurrency
 
 - `Quality` legs start from source. `Server tests` suites and `Build` gates start when `Server package`
-  uploads its artifact. `Quality` and `Server package` start after `Changes`, beside `Security`:
+  and `Server test classes` have uploaded their artifacts. `Browser tests` waits only for `Server package`.
+  `Quality`, `Server package` and `Server test classes` start after `Changes`, beside `Security`:
   [Network access in a merge group](#network-access-in-a-merge-group).
 - The unit and the architecture tier run in separate jobs, `Unit` and `Architecture`.
   The unit tier runs in four test JVMs, one for each core of the runner.
@@ -2092,6 +2114,11 @@ A commit from before an image was renamed or added published nothing under that 
   Thus, the build jobs start when `Server package` uploads it, and the Dockerfile images wait with them.
   The Server image takes the longest, so `pack build` runs in the background.
   The job builds the Dockerfile images at the same time.
+  While the job sets up `pack`, it downloads the JAR and pulls the builder and the health checker in the background.
+  It reads their digests from `server/application/project.toml`.
+  With `--pull-policy if-not-present`, `pack` uses a pulled image and pulls an image that is missing.
+  A build that publishes reads the health checker from the registry, so its early pull helps only the other builds.
+  Each reference is a digest, so a stored image is always the pinned one.
   In the scan job, the two scan databases download at the same time.
   Grype indexes its database after the download, which takes one to two minutes.
   In both jobs, `wait-all` joins this work before the first step that reads its results.
@@ -2222,12 +2249,15 @@ To repeat a failure locally, run its class with `--tests`, or run the shard with
 
 ## Recovery tests
 
-The latest-minor `amd64` leg runs the replacement-storage recovery drill nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
+The job **Kubernetes / k3s 1.37 amd64 restore** runs the replacement-storage recovery drill on its own cluster nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
 The `kubernetes-recovery` path filter owns those inputs: the chart, PostgreSQL image, drill script and qualification workflows.
 A layer of a stack can reach the queue from the light tier, which runs no cluster. Thus, the merge group repeats the drill.
 
-The drill backs PostgreSQL up to a disposable S3-compatible server and archives a later WAL-only row.
-It removes the disposable source claim, provisions a fresh claim and volume on a replacement k3d node, and restores through the chart.
+The drill installs the release without backups. Then an upgrade turns backups on while the servers run, as an operator does.
+It backs PostgreSQL up to a disposable S3-compatible server and archives a later WAL-only row.
+A k3d node joins while the servers roll. It is the replacement node, and the source volume is never on it.
+
+The drill removes the disposable source claim, provisions a fresh claim and volume on the replacement node, and restores through the chart.
 The drill requires removal of the old volume, checks the replacement node and requires both rows after replay.
 It applies clone lockdown before application roles restart.
 It preserves the cluster configuration and Secrets. It does not rehearse recovery of those files or an off-node host failure.

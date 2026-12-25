@@ -59,11 +59,11 @@ public class ItemCaptureProblemAdvice {
                                                 : cause.getClass().getName())
                         : log.atInfo();
         line.addKeyValue("event.name", "request.work_unreadable")
-                .addKeyValue("capture.code", code.name())
+                .addKeyValue("capture.code", code.shownToStaff().name())
                 .log("Refused a request whose work could not be read");
         if (code == ItemCaptureCode.STORED_RECORD_INVALID)
             ReviewRefusalRecorder.record(meters, "submission", code.name());
-        var label = MentoringCopy.label(MentoringCopy.code("work-unreadable.", shown(code)));
+        var label = MentoringCopy.label(MentoringCopy.code("work-unreadable.", code.shownToStaff()));
         var problem = ProblemType.WORK_UNREADABLE.labelledProblem(status, "Work unreadable", label);
         return ResponseEntity.status(status).body(problem);
     }
@@ -80,14 +80,5 @@ public class ItemCaptureProblemAdvice {
             case SOURCE_NOT_READY, CAPTURE_FAILED, CHECKOUT_UNVERIFIED -> HttpStatus.SERVICE_UNAVAILABLE;
             case STORED_RECORD_INVALID -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
-    }
-
-    /**
-     * What a person set for themselves is private (ADR 0125 decision 1): staff read a consent that is not in place as a
-     * role that no eligible person holds ({@code ReviewWithholdings.shownToStaff}). So it reads here as work that
-     * Hephaestus may not read, as a lost connection or permission does.
-     */
-    public static ItemCaptureCode shown(ItemCaptureCode code) {
-        return code == ItemCaptureCode.CONSENT_WITHHELD ? ItemCaptureCode.ITEM_NOT_VISIBLE : code;
     }
 }

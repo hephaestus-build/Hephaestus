@@ -344,17 +344,18 @@ public class ReviewAttemptResults {
                     failure.getClass().getName(),
                     failure);
         } else {
+            var shown = preparation.shownToStaff();
             // Bounded facts only, as on the job row: an exception message can name a private path or repository.
             log.error(
                     "Review preparation failed: jobId={}, stage={}, kind={}, reason={}, captureCode={}, capturedAt={},"
                             + " exceptionTypes={}",
                     job.getId(),
-                    preparation.stage().name(),
-                    preparation.kind().name(),
-                    preparation.reason().name(),
-                    preparation.captureCode(),
-                    preparation.capturedAt(),
-                    preparation.exceptionTypes());
+                    shown.stage().name(),
+                    shown.kind().name(),
+                    shown.reason().name(),
+                    shown.captureCode(),
+                    shown.capturedAt(),
+                    shown.exceptionTypes());
             // Only a repair of the record helps, so an operator counts it apart from a capture that can pass.
             if (preparation.captureCode() == ItemCaptureCode.STORED_RECORD_INVALID)
                 ReviewRefusalRecorder.record(meterRegistry, "execution", ItemCaptureCode.STORED_RECORD_INVALID.name());

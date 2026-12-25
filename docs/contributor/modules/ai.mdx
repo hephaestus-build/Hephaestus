@@ -1,0 +1,100 @@
+---
+title: AI
+description: The target for the AI module. Its five parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has two modules in its place, `agentruns` and `aimodels` ([#7554](https://github.com/hephaestus-build/Hephaestus/issues/7554)), and none of the five packages. The work is in [#7485](https://github.com/hephaestus-build/Hephaestus/issues/7485).
+[Agent runs](../agent-runs.mdx) describes the runs on main.
+
+- AI gives each run a model, a budget and a sandbox. It tells the owner of the run how it ended.
+- It decides which model serves, who pays, which run is next, and if a call to a provider may leave.
+- The owner of a run decides what it is for, and if a person still wants it. The owner is Reviews, the Mentor or Instance.
+
+## The five parts
+
+The calls to a model and the start of a sandbox are at the right border. All other interfaces are at the left border.
+
+<SystemDiagram name="module-ai" title="Component view: AI, the target" alt="Component diagram of the target for AI: Budgets, Models, Runs, Model Calls and Sandboxes, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| AI API | Budgets, Models | The web app |
+| Workspace Events | Workspaces | Budgets |
+| Notices | Delivery | Budgets, Models |
+| Runs | Runs | Reviews, Mentor, Instance |
+| Model API | Model Calls | The agent in a sandbox |
+| AI Provider API | The AI provider | Model Calls |
+| Run API | Sandboxes | The agent in a sandbox |
+| Sandbox Runtime | Kubernetes | Sandboxes |
+| Budget Room | Budgets | Models |
+| Model Choice | Models | Runs |
+| Call Budget | Budgets | Model Calls |
+| Provider Access | Models | Model Calls |
+| Provider Check | Model Calls | Models |
+| Call Permission | Runs | Model Calls |
+| Run Claims | Runs | Sandboxes |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Budgets** | `ai.budgets` | What may be spent, what is left, and what a call has cost. |
+| **Models** | `ai.models` | Which provider and model serve a use, and how many calls each may take at once. It keeps the API keys. |
+| **Runs** | `ai.runs` | Which run is next, which attempt holds it, and when and why it is over. It is the only part that asks the owner. |
+| **Model Calls** | `ai.calls` | If this one call may leave, and what it really cost. It has no table. |
+| **Sandboxes** | `ai.sandboxes` | Which sandbox does which run, and when the sandbox must go. |
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| AI API | An admin adds a provider and chooses a model for reviews. They set a limit for the month and see what it cost. | **Yes** |
+| Workspace Events | A workspace is created. It starts with the budget that the instance admin set for new ones. | **Changes** ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)). Workspaces asks AI today |
+| Notices | The budget of the month is used up. The admins get one notice, and it closes when this is over. | **Not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)) |
+| Runs | Reviews starts one run for its questions. Before each paid call, AI asks Reviews if the run may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
+| Run API | A sandbox is ready and asks for the next run. At the end it says that the run is done. | **Yes.** The address for the output is in Reviews ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)) |
+| Model API | The agent asks the model a question. It knows only our address and a token for this attempt, never the API key. | **Yes** |
+| AI Provider API | The call leaves for the AI provider. | **Yes** |
+| Sandbox Runtime | A run needs a sandbox. Later the sandbox must go, and Kubernetes confirms that it is gone. | **Yes** |
+| Budget Room | The workspace pays, and its limit for the month is reached. Budgets says that there is no room until the first of the month. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Reviews and the Mentor ask today |
+| Model Choice | Runs asks for a model that this person allows, with a free place. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Reviews and the Mentor ask today |
+| Call Budget | Before a call leaves, Budgets reserves its highest price. The real price takes its place. | **Yes** |
+| Provider Access | Twenty runs want a model that takes five calls at once. Five get a place, and the others wait. | **Yes** |
+| Provider Check | An admin tests a model before anybody uses it. | **Yes** |
+| Call Permission | A sandbox lost its run to a new attempt and calls once more. Its token belongs to the old attempt, so the call does not leave. | **Changes** ([#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Model Calls asks the owners itself today |
+| Run Claims | Two sandboxes ask for the next run at the same moment. Only one of them gets it. | **Yes** |
+
+AI does not ask *Members* if a run may go on. The owner of the run does.
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**A review runs from start to end.**
+
+1. Reviews starts a run (*Runs*). A second start with the same key returns the first run.
+2. The run is next. Runs asks Reviews if it may go on, and asks for a model (*Model Choice*). Models asks if there is money (*Budget Room*).
+3. A sandbox takes the run (*Run API*, *Run Claims*). The agent asks the model a question (*Model API*).
+4. Model Calls takes a place (*Provider Access*) and reserves the highest price (*Call Budget*). Runs asks Reviews once more (*Call Permission*). Then the call leaves (*AI Provider API*).
+5. The real price replaces the reserved one. Reviews takes the output, and Runs tells Reviews the end.
+
+**The money is used up.**
+
+1. The limit of the workspace is reached on the 20th. *Budget Room* says that there is no room before the first of the month. The run waits, or it ends. Its owner chose this at the start.
+2. Budgets opens one notice for the admins (*Notices*). Ten reviews that wait make no ten notices, because they have one cause.
+3. An admin raises the limit (*AI API*), and the notice closes. Runs asks again after some time, so Budgets does not need to know Runs.
+
+## What still changes
+
+- Reviews and the Mentor ask for the model, the budget and the place themselves. Runs does this for every owner ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)).
+- Two limits of AI are in the table of the workspace. They go to Budgets ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
+- A table keeps an output until its owner has it. It is not built yet ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.
