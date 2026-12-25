@@ -95,19 +95,8 @@ public class SlackDataEraser implements ConnectionDataErasure {
         eraseRows(workspaceId);
     }
 
-    /**
-     * The actions go here and not under the fence: a delivery locks its action before the feedback that it sends, and
-     * the results and their feedback go before {@link #erase}. A channel erasure locks its channel row, then the fence,
-     * then its events: this erasure keeps that order.
-     */
+    /** A channel erasure locks its channel row, then the fence, then its events: this erasure keeps that order. */
     private void holdWorkspace(long workspaceId) {
-        actions.eraseKinds(
-                workspaceId,
-                List.of(
-                        ActionKind.SLACK_NOTICE,
-                        ActionKind.SLACK_JOIN,
-                        ActionKind.SLACK_CONSENT,
-                        ActionKind.MENTOR_EFFECT));
         slackMonitoredChannelRepository.lockByWorkspaceId(workspaceId);
     }
 
@@ -129,5 +118,13 @@ public class SlackDataEraser implements ConnectionDataErasure {
         mentorRows.eraseSlackRows(workspaceId);
         // A reconnect starts without any grant: its owner chooses again.
         var _ = personalContext.deleteByWorkspaceId(workspaceId);
+        // Last: an attempt holds the row that it serves and then waits for its action.
+        actions.eraseKinds(
+                workspaceId,
+                List.of(
+                        ActionKind.SLACK_NOTICE,
+                        ActionKind.SLACK_JOIN,
+                        ActionKind.SLACK_CONSENT,
+                        ActionKind.MENTOR_EFFECT));
     }
 }

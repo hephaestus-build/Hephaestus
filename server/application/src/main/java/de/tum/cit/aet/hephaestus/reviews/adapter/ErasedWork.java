@@ -24,10 +24,6 @@ record ErasedWork(
         return new ErasedWork(kind.value(), sources, null);
     }
 
-    ErasedWork from(Collection<Long> sources) {
-        return new ErasedWork(kinds, sources, person);
-    }
-
     ErasedWork about(long person) {
         return new ErasedWork(kinds, sources, person);
     }

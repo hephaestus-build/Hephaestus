@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
@@ -36,9 +34,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,7 +41,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -129,42 +123,6 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
 
         assertThat(current().getDeliveredAt()).isNull();
         assertThat(provider.summaryCreates).isZero();
-    }
-
-    /**
-     * The interleaving of a rejection: it holds the feedback, adoption locks the action, and the rejection then
-     * withdraws that action. Adoption backs out instead of waiting for the feedback, so the rejection completes.
-     */
-    @Test
-    void backsOutWithoutWaitingWhileARejectionHoldsTheFeedback() throws Exception {
-        prepare(false);
-        long workspaceId = workspace.getId();
-        UUID original = newestAction();
-        String copyLane = lane();
-        String key = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspaceId, "lost copy");
-        var found = List.of(new WorkCopyGenerations.FoundPart("summary", "provider-note", null, key, 5, null));
-        var locked = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var rejection = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
-                    var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId)
-                            .orElseThrow();
-                    locked.countDown();
-                    await(release);
-                    sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.DONE);
-                }));
-        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-
-        var adoption = generations.adoptAfterRestore(workspaceId, original, developerId, copyLane, 5, found);
-        release.countDown();
-        rejection.get(10, TimeUnit.SECONDS);
-
-        assertThat(adoption).isEqualTo(WorkCopyGenerations.Adoption.BUSY);
-        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_action WHERE id = ?", String.class, original))
-                .isEqualTo("WITHDRAWN");
-        assertThat(current().getComposition().has("restoreProvisional")).isFalse();
-        assertThat(generations.adoptAfterRestore(workspaceId, original, developerId, copyLane, 5, found))
-                .isEqualTo(WorkCopyGenerations.Adoption.GONE);
     }
 
     @Test
@@ -526,15 +484,6 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     private static WorkCopyGenerations.FoundPart part(
             String name, String nativeRef, @Nullable String threadRef, String key, int generation) {
         return new WorkCopyGenerations.FoundPart(name, nativeRef, threadRef, key, generation, null);
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
     }
 
     /** An editor whose reader finds a summary only while the provider's copy carries the requested marker. */

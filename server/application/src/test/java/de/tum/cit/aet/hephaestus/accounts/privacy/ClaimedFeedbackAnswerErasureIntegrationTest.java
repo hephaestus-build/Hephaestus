@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -28,11 +29,12 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonD
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -62,7 +64,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -126,7 +130,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     private ConnectionResultErasure results;
 
     @Autowired
-    private ConversationFeedbackErasure slack;
+    private SlackRetentionPurger retention;
 
     @Autowired
     private ConversationContextLocks context;
@@ -149,7 +153,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private List<ItemErasure> modules;
 
-    private record ClaimedInAChannel(String channel, ConversationTurn turn, UUID feedback) {}
+    private record ClaimedInAChannel(String channel, long thread, UUID result, ConversationTurn turn, UUID feedback) {}
 
     private Workspace workspace;
     private long teammate;
@@ -327,12 +331,11 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     private void withdraw(Withdrawal withdrawal, long source) {
         long ws = workspace.getId();
         switch (withdrawal) {
-            // Each withdrawal's production caller holds the workspace's context fence; a retention takes none.
             case CODE_HOST_DISCONNECT -> disconnect(ws, IntegrationKind.GITHUB);
             case OUTLINE_DISCONNECT -> disconnect(ws, IntegrationKind.OUTLINE);
             case SLACK_DISCONNECT -> disconnect(ws, IntegrationKind.SLACK);
-            case SLACK_CHANNEL_ERASURE -> underTheFence(ws, () -> slack.eraseForThreads(ws, List.of(source)));
-            case SLACK_RETENTION -> slack.expireForThreads(ws, List.of(source));
+            case SLACK_CHANNEL_ERASURE -> channels.erase(ws, "C-WITHDRAW", Instant.now());
+            case SLACK_RETENTION -> retention.purgeWorkspaceBefore(ws, Instant.ofEpochSecond(1_700_000_001));
             case OUTLINE_COLLECTION_REMOVAL -> {
                 var document = documents.findById(source).orElseThrow();
                 assertThat(collections.eraseAgain(ws, document.getConnectionId(), document.getCollectionId()))
@@ -345,12 +348,18 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         }
     }
 
-    /** The id of the work behind the result: a mirrored document where the withdrawal reads its row. */
+    /** A real source row for each withdrawal that selects its work from the mirror. */
     private long source(Withdrawal withdrawal) {
         return switch (withdrawal) {
             case OUTLINE_COLLECTION_REMOVAL, OUTLINE_DELETION ->
                 OutlineTestFixtures.document(documents, OutlineTestFixtures.connection(connections, workspace))
                         .getId();
+            case SLACK_CHANNEL_ERASURE, SLACK_RETENTION ->
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
+                                + " VALUES (?,'C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
+                        Long.class,
+                        workspace.getId()));
             default -> SOURCE.incrementAndGet();
         };
     }
@@ -466,6 +475,53 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
     }
 
+    @Test
+    void shouldKeepTheThreadAndItsFeedbackWhenTheAnswerCannotBeErased() {
+        var claimed = claimedInAChannel();
+        long ws = workspace.getId();
+        var slack = new SlackThreadTestSupport(jdbc);
+        slack.seedChannel(ws, "T1", claimed.channel(), "ACTIVE");
+        slack.seedMessage(ws, "T1", claimed.channel(), "1700000000.000001", null, "Message");
+        var removal = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        removal.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transactions.executeWithoutResult(holder -> {
+            jdbc.queryForList("SELECT id FROM conversation WHERE id = ? FOR UPDATE", main.getId());
+            assertThatThrownBy(() -> removal.executeWithoutResult(status -> {
+                        jdbc.execute("SET LOCAL lock_timeout = '300ms'");
+                        channels.erase(ws, claimed.channel(), Instant.now());
+                    }))
+                    .isInstanceOf(PessimisticLockingFailureException.class);
+        });
+
+        assertClaimedRows(claimed, true);
+        assertThat(answers(claimed.turn())).hasSize(1).allSatisfy(this::assertKept);
+        channels.erase(ws, claimed.channel(), Instant.now());
+        channels.erase(ws, claimed.channel(), Instant.now());
+        assertClaimedRows(claimed, false);
+        assertThat(answers(claimed.turn())).hasSize(1).allSatisfy(this::assertRedacted);
+    }
+
+    private void assertClaimedRows(ClaimedInAChannel claimed, boolean kept) {
+        assertThat(jdbc.queryForObject(
+                        "SELECT consent_state FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?",
+                        String.class,
+                        workspace.getId(),
+                        claimed.channel()))
+                .isEqualTo(kept ? "ACTIVE" : "REVOKED");
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=?",
+                        Long.class,
+                        workspace.getId(),
+                        claimed.channel()))
+                .hasSize(kept ? 1 : 0);
+        assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, claimed.thread()))
+                .hasSize(kept ? 1 : 0);
+        assertThat(jdbc.queryForList("SELECT id FROM result WHERE id=?", UUID.class, claimed.result()))
+                .hasSize(kept ? 1 : 0);
+        assertThat(jdbc.queryForList("SELECT id FROM feedback WHERE id=?", UUID.class, claimed.feedback()))
+                .hasSize(kept ? 1 : 0);
+    }
+
     /**
      * The {@code feedback_copy} step of a person's erasure and a Slack channel erasure, on the same
      * claimed feedback, in both orders ({@link ConversationErasureInterleavings}). The step redacts the claimed
@@ -558,7 +614,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 WORDS),
                         shown("call-1")));
         assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
-        return new ClaimedInAChannel(channel, showing, feedback);
+        return new ClaimedInAChannel(channel, thread, onThread.getId(), showing, feedback);
     }
 
     private void disconnect(long ws, IntegrationKind kind) {

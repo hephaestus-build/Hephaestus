@@ -26,6 +26,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -55,6 +58,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -133,6 +138,15 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ConversationContextLocks context;
+
+    @Autowired
+    private SlackRetentionPurger retention;
+
+    @Autowired
+    private SlackChannelErasure channels;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private List<ItemErasure> modules;
@@ -220,12 +234,61 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"REMOVED_HERE, true", "REMOVED_HERE, false", "TOO_OLD, true", "TOO_OLD, false"})
+    void shouldKeepNoResultWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
+        var review = reviewOfOldThread();
+        var kept = running("chat.thread");
+        var refused = new AtomicReference<@Nullable RuntimeException>();
+        var erase = Tx.stopping(
+                () -> {
+                    if (reason == ItemErasure.Reason.TOO_OLD)
+                        retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
+                    else channels.erase(workspace, "C-OLD", Instant.now());
+                    return true;
+                },
+                "ORDER BY v.id FOR UPDATE");
+        var admit = Tx.stopping(
+                () -> {
+                    storeResult(review, refused, () -> {});
+                    return true;
+                },
+                "insert into result (");
+
+        var outcome = eraserFirst
+                ? meetings.meet(erase, Tx.running(admit.work()))
+                : meetings.meet(admit, Tx.running(erase.work()));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, source(review)))
+                .isEmpty();
+        assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
+        assertThat(results(review)).isZero();
+        if (eraserFirst) assertThat(refused.get()).isInstanceOf(ResponseStatusException.class);
+        else assertThat(refused.get()).isNull();
+    }
+
+    private ReviewAdmissionData.Pending reviewOfOldThread() {
+        new SlackThreadTestSupport(jdbc).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
+        long id = sql.sql("INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        + " VALUES (:ws,'C-OLD','1700000000.000001','1700000000.000001') RETURNING id")
+                .param("ws", workspace)
+                .query(Long.class)
+                .single();
+        var work = data.onOtherWork(base, new ItemKind("chat.thread"), id);
+        var pending = admissions.pending(
+                work, Instant.now(), Objects.requireNonNull(base.account().getId()));
+        admissions.running(pending, 1);
+        return pending;
+    }
+
     @Test
     void shouldStopOnlyTheReviewsOfTheErasedThreadsAndOfTheErasedPerson() {
         var erasedThread = running("chat.thread");
         var keptThread = running("chat.thread");
 
-        erase(ErasedWork.THREADS.from(List.of(source(erasedThread))), () -> {});
+        erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(source(erasedThread))), () -> {});
 
         assertThat(state(erasedThread)).isEqualTo(tuple("RUNNING", true));
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));

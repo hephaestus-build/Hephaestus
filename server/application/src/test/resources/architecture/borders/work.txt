@@ -1,7 +1,6 @@
 # debt: shrink-only
 Mentor ConversationContextFence x1
 Mentor ConversationEntryService x1
-Mentor ConversationFeedbackErasure x1
 Mentor ConversationService x1
 Mentor MentorWorkspaceErasure x1
 Mentor Producer x1

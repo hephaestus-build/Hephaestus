@@ -60,10 +60,9 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
                 || !copyLane.equals(source.payload().path("copyLane").asString()))
             throw new IllegalArgumentException("The action does not belong to the found copy lane.");
         UUID feedbackId = FeedbackSendQueue.feedbackOf(source.idempotencyKey());
-        // A rejection holds the feedback and then withdraws this action. Waiting for the feedback here closes a cycle.
-        var row = feedback.lockIfFree(feedbackId, workspaceId).orElse(null);
-        if (row == null)
-            return feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).isPresent() ? Adoption.BUSY : Adoption.GONE;
+        // The settlement of the restore check holds the feedback since before it locked the action.
+        var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
+        if (row == null) return Adoption.GONE;
         if (row.getDeveloperId() != accountId || row.getDestination() != FeedbackDestination.ON_WORK)
             throw new IllegalArgumentException("The feedback does not own the found copy lane.");
         String target = evidence.work(workspaceId, Objects.requireNonNull(row.getItemId()))

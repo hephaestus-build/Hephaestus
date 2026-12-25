@@ -10,12 +10,11 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -34,6 +33,9 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
 
     @Autowired
     private PracticesPersonDataCatalog data;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @ParameterizedTest(name = "row {0}: {1}")
     @CsvSource({"67,github:42#8", "68,gitlab:42!8", "68,gitlab:42#8"})
@@ -121,52 +123,59 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         assertRead(target);
     }
 
-    @Test
-    void shouldSettleAgainstARequestForANewCopyWithoutADeadlock() throws Exception {
+    /** Both take the feedback before its send, so the second waits and then sees what the first left. */
+    @ParameterizedTest(name = "settle first: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldSettleAgainstARequestForANewCopyWithoutADeadlock(boolean settleFirst) {
         String target = "github:42#8";
         keepCopiesWithoutTheirOriginalSend(target, false);
         barrier(true);
         var id = enqueue(target, 1, "own");
         markHistory(target, List.of(marker(target, "own", 1, "summary")));
-        var lockedAction = new CountDownLatch(1);
-        var lockedFeedback = new CountDownLatch(1);
-        var settle = settle(id, () -> {
-            lockedAction.countDown();
-            await(lockedFeedback);
-        });
+        var check = settle(id, () -> {});
+        var settle = Tx.stopping(
+                () -> {
+                    check.run();
+                    return "settled";
+                },
+                "restore_outcome = 'FOUND'");
+        var request = Tx.stopping(this::requestANewCopy, "AS \"rereading\"");
 
-        var check = CompletableFuture.runAsync(settle);
-        await(lockedAction);
-        var request = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
-                    var feedbackRow = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
-                            .orElseThrow();
-                    lockedFeedback.countDown();
-                    assertThatThrownBy(() ->
-                                    sendQueue.queue(feedbackRow, FeedbackSendAction.POST, FeedbackSendState.PENDING))
-                            .isInstanceOf(ResponseStatusException.class)
-                            .hasMessageContaining("must settle first");
-                    status.setRollbackOnly();
-                }));
+        var met = settleFirst ? meetings.meet(settle, request) : meetings.meet(request, settle);
 
-        CompletableFuture.allOf(check, request).get(10, TimeUnit.SECONDS);
+        assertThat(met.secondWaited()).isTrue();
         assertThat(action(id)).containsEntry("state", "DONE");
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertRead(target);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var feedbackRow = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
-                    .orElseThrow();
-            sendQueue.queue(feedbackRow, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-            jdbc.update("""
-                UPDATE agent_action SET next_attempt_at=now()+interval '1 hour'
-                WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
-                """, workspace.getId(), executionLane(feedbackId));
-        });
+        if (settleFirst) {
+            assertThat(met.second()).isEqualTo("queued");
+        } else {
+            assertThat(met.first()).contains("must settle first");
+            assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(requestANewCopy()).isEqualTo("queued");
+        }
         var later = jdbc.queryForMap("""
                 SELECT payload ->> 'copyGeneration' AS generation, restore_outcome
                 FROM agent_action WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
                 """, workspace.getId(), executionLane(feedbackId));
         assertThat(later).containsEntry("generation", "2").containsEntry("restore_outcome", null);
+    }
+
+    /** Asks for a new copy, which no sender takes yet, and returns the reason of a refusal. */
+    private String requestANewCopy() {
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                var feedbackRow = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
+                        .orElseThrow();
+                sendQueue.queue(feedbackRow, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+                jdbc.update("""
+                    UPDATE agent_action SET next_attempt_at=now()+interval '1 hour'
+                    WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
+                    """, workspace.getId(), executionLane(feedbackId));
+            });
+            return "queued";
+        } catch (ResponseStatusException refused) {
+            return Objects.requireNonNull(refused.getReason());
+        }
     }
 
     @Test
@@ -192,15 +201,6 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
                 .isEmpty();
         current.run();
         assertRead(target);
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(stopped);
-        }
     }
 
     @Test

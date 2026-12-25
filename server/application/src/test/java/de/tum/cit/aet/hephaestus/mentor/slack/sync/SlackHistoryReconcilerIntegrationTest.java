@@ -34,9 +34,9 @@ import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolv
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -97,7 +97,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackParticipantConsentRepository participantConsents;
 
     @Autowired
-    private ConversationFeedbackErasure feedbackErasure;
+    private List<ItemErasure> modules;
 
     @Autowired
     private ConversationContextFence contextFence;
@@ -145,7 +145,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         threads,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
-                        feedbackErasure,
+                        modules,
                         messages,
                         mock(ConversationEntryService.class),
                         contextFence,

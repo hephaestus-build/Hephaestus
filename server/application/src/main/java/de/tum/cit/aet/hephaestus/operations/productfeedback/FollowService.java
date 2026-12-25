@@ -428,6 +428,11 @@ class FollowService {
         updates.comment(plan.privateRepository(), plan.privateNumber(), text + "\n\n" + marker);
     }
 
+    /** Locks the report's filing, before the outbox locks its action to end it. */
+    void hold(UUID feedbackId) {
+        filings.lock(feedbackId);
+    }
+
     /**
      * Ends the command with its action. A command that did not complete is released, so a later {@code /publish} can
      * ask again. The frozen recipient and the first command's date stay: an earlier attempt may have created the issue,

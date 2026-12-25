@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -81,7 +80,6 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -103,6 +101,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -195,10 +194,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     ResultClaimWriter claims;
 
     @Autowired
-    ConversationFeedbackErasure threadErasure;
-
-    @Autowired
-    ConversationContextLocks conversationContext;
+    List<ItemErasure> modules;
 
     @Autowired
     MeetingTransactions meetings;
@@ -1154,8 +1150,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     case DELETION ->
                         Tx.stopping(
                                 () -> inTransaction(() -> {
-                                    conversationContext.exclude(List.of(ws));
-                                    return threadErasure.eraseForThreads(ws, List.of(thread));
+                                    modules.forEach(module -> module.erase(
+                                            ws,
+                                            new ItemKind("chat.thread"),
+                                            List.of(thread),
+                                            ItemErasure.Reason.REMOVED_HERE));
+                                    return result.getId();
                                 }),
                                 "DELETE FROM result WHERE workspace_id=");
                 });

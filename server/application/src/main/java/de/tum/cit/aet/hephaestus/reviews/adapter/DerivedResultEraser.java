@@ -72,9 +72,10 @@ class DerivedResultEraser {
         return reviews;
     }
 
-    /** Erases the results of work that reached its retention. Its reviews ended long before, so none is stopped. */
-    int expire(long ws, ErasedWork work) {
-        return erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
+    /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
+    void expire(long ws, ErasedWork work) {
+        stop(ws, work);
+        erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
     }
 
     private List<UUID> resultIds(long ws, ErasedWork work) {

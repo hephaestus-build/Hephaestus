@@ -310,6 +310,11 @@ class FilingService {
                 .isPresent();
     }
 
+    /** Locks the report's filing, before the outbox locks its action to end it. */
+    void hold(UUID feedbackId) {
+        filings.lock(feedbackId);
+    }
+
     private boolean mentionWithdrawn(ProductFeedbackFiling filing, ProductFeedback report) {
         return filing.publicRoute()
                 && filing.getMentionLogin() != null

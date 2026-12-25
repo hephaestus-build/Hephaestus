@@ -15,7 +15,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.time.Instant;
 import java.util.List;
@@ -48,7 +49,7 @@ public class SlackChannelErasure {
     private final SlackThreadRepository threads;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository consentEvents;
-    private final ConversationFeedbackErasure conversationFeedback;
+    private final List<ItemErasure> modules;
     private final SlackMessageRepository messages;
 
     private final ConversationEntryService conversationEntries;
@@ -62,7 +63,7 @@ public class SlackChannelErasure {
             SlackThreadRepository threads,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentEventRepository consentEvents,
-            ConversationFeedbackErasure conversationFeedback,
+            List<ItemErasure> modules,
             SlackMessageRepository messages,
             ConversationEntryService conversationEntries,
             ConversationContextFence contextFence,
@@ -76,7 +77,7 @@ public class SlackChannelErasure {
         this.threads = threads;
         this.channels = channels;
         this.consentEvents = consentEvents;
-        this.conversationFeedback = conversationFeedback;
+        this.modules = modules;
         this.messages = messages;
         this.conversationEntries = conversationEntries;
     }
@@ -180,7 +181,9 @@ public class SlackChannelErasure {
         deleteEvents(workspaceId, channelId);
         List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         channels.revokeConsent(workspaceId, channelId);
-        conversationFeedback.eraseForThreads(workspaceId, threadIds);
+        if (!threadIds.isEmpty())
+            modules.forEach(module ->
+                    module.erase(workspaceId, ThreadEvents.THREAD, threadIds, ItemErasure.Reason.REMOVED_HERE));
         messages.deleteByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         threads.deleteByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
     }

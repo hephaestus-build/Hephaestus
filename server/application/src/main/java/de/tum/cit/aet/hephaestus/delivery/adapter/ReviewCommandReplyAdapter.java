@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -108,6 +109,10 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
                 && connections.holdForActivity(workspace, connection)
                 && targets.isReachable(workspace, answer.itemId());
     }
+
+    /** An answer to a command ends no domain row. */
+    @Override
+    public void holdOwner(ActionRef action) {}
 
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {

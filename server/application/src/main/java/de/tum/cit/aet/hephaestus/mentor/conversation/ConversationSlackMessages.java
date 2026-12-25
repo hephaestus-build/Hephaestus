@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -156,6 +157,15 @@ public class ConversationSlackMessages {
                 .flatMap(turn -> turns.findByIdAndWorkspaceId(turn, workspaceId));
     }
 
+    /**
+     * Shares the conversations of these entries until the transaction ends, before it locks the action of a reply. An
+     * eraser holds their rows while it changes the entries and then locks the actions.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdConversations(long workspaceId, Collection<UUID> entryIds) {
+        var _ = conversations.shareTreesOfEntries(workspaceId, entryIds);
+    }
+
     /** Whether a reply can still be attempted after a complete Slack readback found no post. */
     @Transactional(readOnly = true)
     public boolean hasQuestion(long workspaceId, UUID questionId) {
@@ -163,7 +173,7 @@ public class ConversationSlackMessages {
     }
 
     /**
-     * The action is already locked. Share the feedback before the tree and the question, as an erasure does.
+     * Shares the feedback before the tree and the question, as an erasure does. The action is locked after them.
      * An ended turn gains no calls. A redaction can remove one, in which case {@link #stillShown} refuses its answer.
      */
     @Transactional(propagation = Propagation.MANDATORY)
