@@ -5,7 +5,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
@@ -30,9 +29,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaces;
 
     @Mock
-    private RepositoryToMonitorRepository monitors;
-
-    @Mock
     private ReviewScopeRepositoryRepository targets;
 
     @Mock
@@ -43,7 +39,7 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceQueriesAdapter(workspaces, monitors, targets, metadata);
+        adapter = new WorkspaceQueriesAdapter(workspaces, targets, metadata);
     }
 
     @Test

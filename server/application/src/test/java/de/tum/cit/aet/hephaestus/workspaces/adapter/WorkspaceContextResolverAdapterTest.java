@@ -20,7 +20,8 @@ class WorkspaceContextResolverAdapterTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final RepositoryToMonitorRepository monitors = mock(RepositoryToMonitorRepository.class);
-    private final WorkspaceContextResolverAdapter resolver = new WorkspaceContextResolverAdapter(workspaces, monitors);
+    private final WorkspaceContextResolverAdapter resolver =
+            new WorkspaceContextResolverAdapter(new SyncedWorkspacesAdapter(workspaces), monitors);
 
     @Test
     void shouldUseTheDispatchWorkspaceForOrganizationAndRepositoryLookups() {

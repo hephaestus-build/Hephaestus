@@ -121,6 +121,10 @@ workspaces.StoppedRepository	Work
 workspaces.StoppedRepositoryRepository	Work
 workspaces.WorkspaceScopeFilter	Work
 workspaces.WorkspaceStoppedRepositories	Work
+workspaces.adapter.RepositoryMonitorQueryAdapter	Work
+workspaces.adapter.RepositoryVisibilityConfirmationsAdapter	Work
+workspaces.adapter.WorkspaceContextResolverAdapter	Work
+workspaces.adapter.WorkspaceRepositoryMonitorsAdapter	Work
 workspaces.adapter.WorkspaceRepositoryScopeFilterAdapter	Work
 workspaces.adapter.WorkspaceSyncContextProvider	Work
 workspaces.adapter.WorkspaceSyncTargetProvider	Work

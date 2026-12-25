@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.PublicProofs;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceRepositoryMonitorsAdapter
         implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands, PublicProofs {
     private final RepositoryToMonitorRepository monitors;
-    private final WorkspaceRepository workspaces;
+    private final SyncedWorkspaces workspaces;
 
     @Override
     public List<RepositoryToMonitor> monitors(long workspaceId) {
@@ -123,9 +124,8 @@ public class WorkspaceRepositoryMonitorsAdapter
         var monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
-        var workspace = workspaces
-                .findById(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        var workspace =
+                workspaces.find(workspaceId).orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         monitor.setWorkspace(workspace);
         return monitors.saveAndFlush(monitor);
     }
@@ -155,5 +155,15 @@ public class WorkspaceRepositoryMonitorsAdapter
     public void clear(long workspaceId) {
         monitors.deleteAll(monitors.findByWorkspaceId(workspaceId));
         monitors.flush();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths) {
+        if (paths.isEmpty()) return;
+        for (var monitor : monitors.lockForGeneratedPaths(workspaceId, paths.keySet())) {
+            var patterns = paths.get(monitor.getId());
+            if (patterns != null) monitor.setGeneratedPaths(patterns);
+        }
     }
 }

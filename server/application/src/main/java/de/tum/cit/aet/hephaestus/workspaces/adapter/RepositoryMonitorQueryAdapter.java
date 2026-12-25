@@ -33,4 +33,11 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
                 .map(monitor -> new MonitoredRepository(monitor.getNameWithOwner(), monitor.getNativeId()))
                 .toList();
     }
+
+    @Override
+    public List<RepositorySettings> repositorySettings(long workspaceId) {
+        return monitors.findByWorkspaceId(workspaceId).stream()
+                .map(monitor -> new RepositorySettings(monitor.getId(), monitor.getGeneratedPaths()))
+                .toList();
+    }
 }

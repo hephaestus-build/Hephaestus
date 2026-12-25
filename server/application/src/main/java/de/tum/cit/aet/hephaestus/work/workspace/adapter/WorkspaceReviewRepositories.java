@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Comparator;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
     private final WorkspaceQueries workspaces;
     private final MonitoredRepositoryQuery monitored;
+    private final RepositoryMonitorQuery monitors;
 
     @Override
     public List<ReviewRepositoryTarget> selected(long workspaceId) {
@@ -41,7 +43,7 @@ public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
         return ReviewRepositoryScope.countInScope(
                         workspace.reviewSettings().reviewScopeRepositories(),
-                        () -> workspaces.repositorySettings(workspaceId).size(),
+                        () -> monitors.repositorySettings(workspaceId).size(),
                         () -> selected(workspaceId).size())
                 > 0;
     }

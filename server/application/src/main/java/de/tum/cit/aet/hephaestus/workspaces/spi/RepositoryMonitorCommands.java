@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import java.util.List;
+import java.util.Map;
 
-/** Changes to repository monitors. Every command writes at once and joins the caller's transaction. */
+/** Changes to repository monitors. Every command joins the caller's transaction. */
 public interface RepositoryMonitorCommands {
     /**
      * Adds a monitor and writes it at once, so a path or id that another monitor of the workspace holds fails here.
@@ -20,4 +22,10 @@ public interface RepositoryMonitorCommands {
 
     /** Removes every monitor of the workspace and writes it at once. Joins the caller's transaction. */
     void clear(long workspaceId);
+
+    /**
+     * Replaces the paths that count as generated for these monitors. A monitor of another workspace is left as it is.
+     * Joins the caller's transaction.
+     */
+    void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths);
 }

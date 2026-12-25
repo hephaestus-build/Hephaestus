@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
@@ -82,13 +82,13 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
 
     private WorkspaceSyncTargetProvider scope(WorkspaceScopeFilter filter) {
         return new WorkspaceSyncTargetProvider(
-                workspaceRepository,
+                new SyncedWorkspacesAdapter(workspaceRepository),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
                 mock(Removals.class),
                 filter,
                 sourceConnection,
-                mock(ReviewScopeRepositoryRepository.class),
+                mock(WorkspaceCommands.class),
                 mock(ApplicationEventPublisher.class),
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),

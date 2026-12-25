@@ -18,4 +18,13 @@ public interface RepositoryMonitorQuery {
 
     /** {@code nativeId} is the provider's own ID. It stays when the repository moves, and its old name can name another. */
     record MonitoredRepository(String nameWithOwner, long nativeId) {}
+
+    /** The monitors of the workspace with the paths that count as generated. */
+    List<RepositorySettings> repositorySettings(long workspaceId);
+
+    record RepositorySettings(long id, List<String> generatedPaths) {
+        public RepositorySettings {
+            generatedPaths = List.copyOf(generatedPaths);
+        }
+    }
 }

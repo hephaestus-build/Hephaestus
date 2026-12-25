@@ -24,10 +24,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -58,7 +58,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private WorkspaceCommands commands;
+    private RepositoryMonitorCommands commands;
 
     @Autowired
     private WorkspaceRepository workspaces;

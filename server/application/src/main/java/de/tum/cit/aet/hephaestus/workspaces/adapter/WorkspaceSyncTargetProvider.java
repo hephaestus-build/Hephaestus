@@ -12,14 +12,10 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Observations;
@@ -28,7 +24,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Reader
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -39,7 +37,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,7 +44,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,7 +56,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSyncTargetProvider.class);
 
-    private final WorkspaceRepository workspaceRepository;
+    private final SyncedWorkspaces workspaces;
     private final RepositoryToMonitorRepository repositoryToMonitorRepository;
     private final ResourceReaderRepository resourceReaderRepository;
     private final Removals removals;
@@ -70,20 +66,20 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final PrivacyJournal journal;
     private final Observations observations;
 
-    private final ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository;
+    private final WorkspaceCommands workspaceCommands;
     private final MeterRegistry meterRegistry;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
     public WorkspaceSyncTargetProvider(
-            WorkspaceRepository workspaceRepository,
+            SyncedWorkspaces workspaces,
             RepositoryToMonitorRepository repositoryToMonitorRepository,
             ResourceReaderRepository resourceReaderRepository,
             Removals removals,
             WorkspaceScopeFilter workspaceScopeFilter,
             WorkspaceSourceConnection sourceConnection,
-            ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository,
+            WorkspaceCommands workspaceCommands,
             ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry,
             PrivacyJournal journal,
@@ -91,14 +87,14 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.observations = observations;
         this.meterRegistry = meterRegistry;
         this.journal = journal;
-        this.workspaceRepository = workspaceRepository;
+        this.workspaces = workspaces;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.resourceReaderRepository = resourceReaderRepository;
         this.removals = removals;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sourceConnection = sourceConnection;
         this.eventPublisher = eventPublisher;
-        this.practiceReviewRepositoryTargetRepository = practiceReviewRepositoryTargetRepository;
+        this.workspaceCommands = workspaceCommands;
     }
 
     /**
@@ -144,8 +140,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public List<RepositoryToMonitor> monitorsForSync(Long scopeId) {
-        return workspaceRepository
-                .findById(scopeId)
+        return workspaces
+                .find(scopeId)
                 // Apply repository filter to respect monitoring
                 // configuration (e.g., dev environment limits)
                 .map(ws -> repositoryToMonitorRepository.findByWorkspaceId(scopeId).stream()
@@ -157,8 +153,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public boolean activeForSync(Long scopeId) {
-        return workspaceRepository
-                .findById(scopeId)
+        return workspaces
+                .find(scopeId)
                 .map(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE && !credentialRefused(ws.getId()))
                 .orElse(false);
     }
@@ -374,57 +370,31 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public Optional<Workspace> workspace(Long scopeId) {
-        return workspaceRepository.findById(scopeId);
+        return workspaces.find(scopeId);
     }
 
     @Override
     @Transactional
     public void recordScopeSynced(Long scopeId, SyncedPart syncType, Instant syncedAt) {
-        workspaceRepository
-                .findById(scopeId)
-                .ifPresentOrElse(
-                        ws -> {
-                            switch (syncType) {
-                                case ISSUE_TYPES -> ws.setIssueTypesSyncedAt(syncedAt);
-                                case ISSUE_DEPENDENCIES -> ws.setIssueDependenciesSyncedAt(syncedAt);
-                                case SUB_ISSUES -> ws.setSubIssuesSyncedAt(syncedAt);
-                                default -> {}
-                            }
-                            workspaceRepository.save(ws);
-                        },
-                        () -> log.warn(
-                                "Failed to update scope sync timestamp:" + " reason=workspaceNotFound, workspaceId={}",
-                                scopeId));
+        switch (syncType) {
+            case ISSUE_TYPES -> workspaces.recordSynced(scopeId, SyncedWorkspaces.Part.ISSUE_TYPES, syncedAt);
+            case ISSUE_DEPENDENCIES ->
+                workspaces.recordSynced(scopeId, SyncedWorkspaces.Part.ISSUE_DEPENDENCIES, syncedAt);
+            case SUB_ISSUES -> workspaces.recordSynced(scopeId, SyncedWorkspaces.Part.SUB_ISSUES, syncedAt);
+            default -> {}
+        }
     }
 
     @Override
     @Transactional
     public void recordUsersSynced(Long scopeId, Instant syncedAt) {
-        workspaceRepository
-                .findById(scopeId)
-                .ifPresentOrElse(
-                        ws -> {
-                            ws.setUsersSyncedAt(syncedAt);
-                            workspaceRepository.save(ws);
-                        },
-                        () -> log.warn(
-                                "Failed to update users sync timestamp:" + " reason=workspaceNotFound, workspaceId={}",
-                                scopeId));
+        workspaces.recordSynced(scopeId, SyncedWorkspaces.Part.USERS, syncedAt);
     }
 
     @Override
     @Transactional
     public void recordTeamsSynced(Long scopeId, Instant syncedAt) {
-        workspaceRepository
-                .findById(scopeId)
-                .ifPresentOrElse(
-                        ws -> {
-                            ws.setTeamsSyncedAt(syncedAt);
-                            workspaceRepository.save(ws);
-                        },
-                        () -> log.warn(
-                                "Failed to update teams sync timestamp:" + " reason=workspaceNotFound, workspaceId={}",
-                                scopeId));
+        workspaces.recordSynced(scopeId, SyncedWorkspaces.Part.TEAMS, syncedAt);
     }
 
     @Override
@@ -567,25 +537,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                     keptSyncTargetId);
             return false;
         }
-        practiceReviewRepositoryTargetRepository
-                .findById(new ReviewScopeRepository.Key(workspaceId, duplicateSyncTargetId))
-                .ifPresent(carried -> {
-                    // The kept monitor reviews what either one did: no base branches means
-                    // every branch.
-                    List<String> branches = practiceReviewRepositoryTargetRepository
-                            .findById(new ReviewScopeRepository.Key(workspaceId, keptSyncTargetId))
-                            .map(ReviewScopeRepository::getBaseBranches)
-                            .map(own ->
-                                    own.isEmpty() || carried.getBaseBranches().isEmpty()
-                                            ? List.<String>of()
-                                            : List.copyOf(new LinkedHashSet<>(
-                                                    Stream.concat(own.stream(), carried.getBaseBranches().stream())
-                                                            .toList())))
-                            .orElse(carried.getBaseBranches());
-                    practiceReviewRepositoryTargetRepository.delete(carried);
-                    practiceReviewRepositoryTargetRepository.save(
-                            new ReviewScopeRepository(workspaceId, keptSyncTargetId, branches));
-                });
+        // The removal below also deletes the review scope of the duplicate.
+        workspaceCommands.carryReviewScope(workspaceId, duplicateSyncTargetId, keptSyncTargetId);
         removeMonitor(duplicateSyncTargetId, false);
         return true;
     }
@@ -733,7 +686,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public List<Workspace> syncScopes(IntegrationKind kind) {
-        List<Workspace> allWorkspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
+        List<Workspace> allWorkspaces = workspaces.teams();
 
         return allWorkspaces.stream()
                 .filter(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE)
@@ -746,8 +699,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public Optional<Workspace> syncScope(Long scopeId, IntegrationKind kind) {
-        return workspaceRepository
-                .findById(scopeId)
+        return workspaces
+                .find(scopeId)
                 .filter(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE)
                 .filter(ws -> hasActiveProvider(ws, kind))
                 .filter(workspaceScopeFilter::isWorkspaceAllowed)

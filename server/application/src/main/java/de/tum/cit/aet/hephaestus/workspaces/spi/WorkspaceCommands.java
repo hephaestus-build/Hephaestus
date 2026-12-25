@@ -15,7 +15,11 @@ public interface WorkspaceCommands {
     void replaceReviewScope(
             long workspaceId, ReviewScopeMode repositories, ReviewScopeMode people, Map<Long, List<String>> targets);
 
-    void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths);
+    /**
+     * Before one of two monitors of the same repository goes: the monitor that stays reviews what either one did. Does
+     * nothing if the review scope does not name the monitor that goes.
+     */
+    void carryReviewScope(long workspaceId, long fromMonitorId, long toMonitorId);
 
     /** Resolve and lock the team workspace before checking the choice. A null result means no limit. */
     BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd);

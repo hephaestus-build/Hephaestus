@@ -26,8 +26,10 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.RepositoryMonitorQueryAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceCommandsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
@@ -36,6 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,15 +52,17 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
     final WorkItems items = mock(WorkItems.class);
     final ProductItemQuery productItems = mock(ProductItemQuery.class);
-    final WorkspaceQueriesAdapter queries = new WorkspaceQueriesAdapter(
-            mock(WorkspaceRepository.class), monitors, targets, mock(WorkspaceQueryService.class));
+    final WorkspaceQueriesAdapter queries =
+            new WorkspaceQueriesAdapter(mock(WorkspaceRepository.class), targets, mock(WorkspaceQueryService.class));
+    final RepositoryMonitorQueryAdapter monitorQuery = new RepositoryMonitorQueryAdapter(monitors);
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
-            queries,
-            new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), monitors, targets),
+            new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), targets),
+            monitorQuery,
+            new WorkspaceRepositoryMonitorsAdapter(monitors, mock(SyncedWorkspaces.class)),
             items,
             indexed,
             mock(MembershipReviewSelection.class),
-            new WorkspaceReviewRepositories(queries, indexed),
+            new WorkspaceReviewRepositories(queries, indexed, monitorQuery),
             productItems);
     Workspace workspace;
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -31,12 +32,14 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -94,13 +97,13 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
-        var monitors = new WorkspaceRepositoryMonitorsAdapter(repositoryToMonitorRepository, workspaceRepository);
+        var monitors = new WorkspaceRepositoryMonitorsAdapter(
+                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository));
         eraser = new ScmWorkspaceContentEraser(
                 roots,
                 roots,
                 new WorkspaceQueriesAdapter(
                         workspaceRepository,
-                        repositoryToMonitorRepository,
                         mock(ReviewScopeRepositoryRepository.class),
                         mock(WorkspaceQueryService.class)),
                 organizations,
@@ -168,14 +171,23 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     void erase_clearsThisWorkspacesMonitorsAndFlushesBeforeTheOrphanCheckReadsThem() {
         workspaceWithMonitors("acme/alpha");
         var monitors = repositoryToMonitorRepository.findByWorkspaceId(WORKSPACE_ID);
+        // countForRepository is a native query that does not see a deletion that waits for the flush.
+        var stored = new ArrayList<>(monitors);
+        var waiting = new ArrayList<RepositoryToMonitor>();
+        var readByTheCheck = new ArrayList<List<RepositoryToMonitor>>();
+        doAnswer(call -> waiting.addAll(monitors))
+                .when(repositoryToMonitorRepository)
+                .deleteAll(monitors);
+        doAnswer(call -> stored.removeAll(waiting))
+                .when(repositoryToMonitorRepository)
+                .flush();
+        doAnswer(call -> readByTheCheck.add(List.copyOf(stored)))
+                .when(unusedRepositories)
+                .deleteIfUnused(101L);
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        // countForRepository is a native query that does not see a deletion that waits for the flush.
-        InOrder order = inOrder(repositoryToMonitorRepository, unusedRepositories);
-        order.verify(repositoryToMonitorRepository).deleteAll(monitors);
-        order.verify(repositoryToMonitorRepository).flush();
-        order.verify(unusedRepositories).deleteIfUnused(101L);
+        assertThat(readByTheCheck).containsExactly(List.of());
     }
 
     /**

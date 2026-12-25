@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -78,13 +78,13 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
         provider = new WorkspaceSyncTargetProvider(
-                workspaceRepository,
+                new SyncedWorkspacesAdapter(workspaceRepository),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
                 mock(Removals.class),
                 workspaceScopeFilter,
                 sourceConnection,
-                mock(ReviewScopeRepositoryRepository.class),
+                mock(WorkspaceCommands.class),
                 eventPublisher,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
