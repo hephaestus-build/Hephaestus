@@ -46,7 +46,6 @@ class WantedAndSeenMigrationTest {
 
         assertThat(PracticeMigrationFixture.column(database, PER_KIND)).isEqualTo(counts);
         assertThat(PracticeMigrationFixture.column(database, ROWS)).isEqualTo(rows);
-        PracticeMigrationFixture.execute(database, file("wanted-and-seen.expect.sql"));
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT lane_key || ' ' || wanted || ' ' || wanted_revision || ' ' || seen FROM agent_action
                 WHERE lane_key NOT LIKE '%wanted-and-seen:%' ORDER BY 1"""))

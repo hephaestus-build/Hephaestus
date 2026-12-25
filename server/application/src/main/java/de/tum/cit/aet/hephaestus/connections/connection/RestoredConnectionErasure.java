@@ -74,7 +74,7 @@ class RestoredConnectionErasure implements RestoredDisconnects {
                     "Restored connection of a tool that this version cannot connect ends without an erasure: kind={}, connectionId={}",
                     connection.getKind(),
                     connectionId);
-            connectionLifecycle.disconnectForErasure(connection, cause);
+            connectionLifecycle.disconnectForErasure(connection, cause, () -> {});
             return true;
         }
         // Without the owners of its rows nothing can erase the connection's data, so recovery stops rather than skip

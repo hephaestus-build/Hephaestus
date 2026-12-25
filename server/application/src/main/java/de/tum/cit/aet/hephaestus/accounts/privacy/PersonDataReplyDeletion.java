@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord.Outcome;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -43,14 +43,10 @@ public class PersonDataReplyDeletion {
     @Column(nullable = false, length = 512)
     private String locator;
 
-    /** The database time of the first delete; the bounded retry ends 24 h later. */
-    @Column(name = "first_attempt_at")
-    private @Nullable Instant firstAttemptAt;
-
     /** What the delete came to; empty while it may still run. */
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
-    private @Nullable Outcome outcome;
+    private @Nullable ErasureReplyOutcome outcome;
 
     /** The latest code Slack or the connection answered, from a closed set. */
     @Column(name = "last_code", length = 48)
@@ -60,6 +56,7 @@ public class PersonDataReplyDeletion {
     @Column(name = "resolved_at")
     private @Nullable Instant resolvedAt;
 
+    /** When the erasure recorded the reply. An end of its removal before this time answers an earlier request. */
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 

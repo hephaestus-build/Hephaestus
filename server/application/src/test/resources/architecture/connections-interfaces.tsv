@@ -23,3 +23,5 @@ Event Intake	Event Inbox	Webhook Receiver	inbox.InboxMetricNames, inbox.Provider
 Webhook Verification	Provider Adapter	Webhook Receiver	provider.VerifiedEvent, provider.WebhookSignatureVerifier
 # SecurityConfig, in the base package, reads only webhookPaths() of ConnectableTool. It opens these paths without a sign-in.
 Webhook Paths	Provider Adapter	security configuration	provider.ConnectableTool
+# Plain code that decides. It loads, stores and calls nothing.
+Life of a Connection	Rules	Connection	rules.ConnectionLife
