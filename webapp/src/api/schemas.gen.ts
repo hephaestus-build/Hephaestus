@@ -6589,11 +6589,16 @@ export const HostCapturePreviewSchema = {
 				$ref: "#/components/schemas/HostSubmissionLimitation",
 			},
 		},
+		otherPeopleText: {
+			type: "string",
+			description:
+				"What a host shows before the member sends the board: it can contain other people's notes, and they also go to the AI model of the workspace. A capture names no author, so the text is the same for every board.",
+		},
 		title: {
 			type: "string",
 		},
 	},
-	required: ["elements", "limitations"],
+	required: ["elements", "limitations", "otherPeopleText"],
 } as const;
 
 export const HostCaptureRequestSchema = {
@@ -6993,7 +6998,7 @@ export const HostPrivateReviewSchema = {
 export const HostPrivateReviewRequestSchema = {
 	type: "object",
 	description:
-		"An editor host asks for the private review of a version that its member captured, with the practices that the member\n chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the\n same review.",
+		"An editor host asks for the private review of a version that its member captured, with the practices that the member\n chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns\n the same review.",
 	properties: {
 		practiceIds: {
 			type: "array",
@@ -13332,6 +13337,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
 		"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#capture-storage-full",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
@@ -13352,6 +13358,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown",
 		"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
+		"https://docs.hephaestus.build/contributor/api-error-handling#no-ai-choice",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
 		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
@@ -13359,6 +13366,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#own-ai-choice",
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
@@ -13366,6 +13374,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed",
+		"https://docs.hephaestus.build/contributor/api-error-handling#private-reviews-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",

@@ -4885,6 +4885,61 @@ paths:
       summary: Confirm the installation that the signed-in person set up on GitHub
       tags:
       - git-hub-installation-claim
+  /host/captures/{sourceKey}:
+    delete:
+      description: "Deletes every version of the board with this key that the session's\
+        \ account sent, in each workspace, also after the account left the workspace.\
+        \ Its reviews show no observations from then on, and an hourly job deletes\
+        \ them. A board that is already deleted, an unknown key and another person's\
+        \ key give the same answer."
+      operationId: deleteHostCapture
+      parameters:
+      - description: The key that the submission carried
+        in: path
+        name: sourceKey
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The account holds no board with this key
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Another change is in progress, and nothing was deleted (submission-busy)"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account sent too many requests. Retry-After says when
+            to send again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Delete a board you captured
+      tags:
+      - Host
   /host/pairings:
     post:
       description: "Answers a request that lives 5 minutes and the code the host shows.\
@@ -12548,8 +12603,11 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace lets no AI read shared work, so it takes no\
-            \ board for a review (shared-work-ai-off)"
+          description: "Nothing would be stored: the workspace lets no AI read shared\
+            \ work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off),\
+            \ the account has not chosen yet which AI may work with it (no-ai-choice),\
+            \ its own AI choice allows no review here (own-ai-choice), or the account's\
+            \ stored boards reached the limit, and deleting one makes room (capture-storage-full)"
         "422":
           content:
             application/problem+json:
@@ -12587,7 +12645,7 @@ paths:
       description: "Asks for the review of a version that the member submitted here,\
         \ with the practices that the member chose. Each version has one review for\
         \ each set of practice versions: a repeat returns that review, and a review\
-        \ that failed or stopped partway can be asked for again."
+        \ that failed, stopped partway or was cancelled can be asked for again."
       operationId: requestHostPrivateReview
       parameters:
       - description: Workspace slug
@@ -12638,10 +12696,10 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Nothing was started. The problem type (review-refused or work-unreadable)\
             \ and the label code name the cause: review.refused.no-ai-choice when\
-            \ the member has not chosen yet which AI may work with them, review.refused.no-in-house-ai\
-            \ when they allow only AI that the organization runs and none is ready,\
-            \ review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted\
-            \ when the workspace lets no AI read shared work, review.refused.version-not-available,\
+            \ the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai\
+            \ when their choice allows none of the review models that are ready, review.refused.own-ai-choice\
+            \ when they chose no AI, review.refused.team-ai-not-permitted when the\
+            \ workspace lets no AI read shared work, review.refused.version-not-available,\
             \ review.refused.practices-not-eligible, or another. Accept codes that\
             \ the client does not know"
         "429":
@@ -12802,9 +12860,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The requestKey stored other work (request-key-reused), the\
-            \ workspace lets no AI read shared work, so it takes no board for a review\
-            \ (shared-work-ai-off), or another change is in progress (submission-busy)"
+          description: "Nothing was stored: the requestKey stored other work (request-key-reused),\
+            \ another change is in progress (submission-busy), or the workspace lets\
+            \ no AI read shared work (shared-work-ai-off), the workspace takes no\
+            \ private reviews (private-reviews-off), the account has not chosen yet\
+            \ which AI may work with it (no-ai-choice), its own AI choice allows no\
+            \ review here (own-ai-choice), or the account's stored boards reached\
+            \ the limit, and deleting one makes room (capture-storage-full)"
         "422":
           content:
             application/problem+json:
@@ -29118,11 +29180,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostSubmissionLimitation"
+        otherPeopleText:
+          type: string
+          description: "What a host shows before the member sends the board: it can\
+            \ contain other people's notes, and they also go to the AI model of the\
+            \ workspace. A capture names no author, so the text is the same for every\
+            \ board."
         title:
           type: string
       required:
       - elements
       - limitations
+      - otherPeopleText
     HostCaptureRequest:
       type: object
       description: |-
@@ -29454,8 +29523,8 @@ components:
       type: object
       description: |-
         An editor host asks for the private review of a version that its member captured, with the practices that the member
-         chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the
-         same review.
+         chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+         the same review.
       properties:
         practiceIds:
           type: array
@@ -34703,6 +34772,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#account-not-active
       - https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit
       - https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required
+      - https://docs.hephaestus.build/contributor/api-error-handling#capture-storage-full
       - https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch
       - https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification
@@ -34723,6 +34793,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown
       - https://docs.hephaestus.build/contributor/api-error-handling#turned-off
+      - https://docs.hephaestus.build/contributor/api-error-handling#no-ai-choice
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model
       - https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#notice-required
@@ -34730,6 +34801,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
+      - https://docs.hephaestus.build/contributor/api-error-handling#own-ai-choice
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable
@@ -34737,6 +34809,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed
+      - https://docs.hephaestus.build/contributor/api-error-handling#private-reviews-off
       - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants

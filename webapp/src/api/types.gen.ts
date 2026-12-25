@@ -3442,6 +3442,10 @@ export type HostCaptureDraft = {
 export type HostCapturePreview = {
 	elements: Array<HostSubmissionElement>;
 	limitations: Array<HostSubmissionLimitation>;
+	/**
+	 * What a host shows before the member sends the board: it can contain other people's notes, and they also go to the AI model of the workspace. A capture names no author, so the text is the same for every board.
+	 */
+	otherPeopleText: string;
 	title?: string;
 };
 
@@ -3646,8 +3650,8 @@ export type HostPrivateReview = {
 
 /**
  * An editor host asks for the private review of a version that its member captured, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the
- * same review.
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
  */
 export type HostPrivateReviewRequest = {
 	practiceIds: Array<number>;
@@ -16494,6 +16498,53 @@ export type ClaimGitHubInstallationResponses = {
 export type ClaimGitHubInstallationResponse =
 	ClaimGitHubInstallationResponses[keyof ClaimGitHubInstallationResponses];
 
+export type DeleteHostCaptureData = {
+	body?: never;
+	path: {
+		/**
+		 * The key that the submission carried
+		 */
+		sourceKey: string;
+	};
+	query?: never;
+	url: "/host/captures/{sourceKey}";
+};
+
+export type DeleteHostCaptureErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * Another change is in progress, and nothing was deleted (submission-busy)
+	 */
+	409: ProblemDetail;
+	/**
+	 * This account sent too many requests. Retry-After says when to send again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeleteHostCaptureError = DeleteHostCaptureErrors[keyof DeleteHostCaptureErrors];
+
+export type DeleteHostCaptureResponses = {
+	/**
+	 * The account holds no board with this key
+	 */
+	204: void;
+};
+
+export type DeleteHostCaptureResponse =
+	DeleteHostCaptureResponses[keyof DeleteHostCaptureResponses];
+
 export type CreateHostPairingData = {
 	body: CreateHostPairingRequest;
 	path?: never;
@@ -22685,7 +22736,7 @@ export type PreviewHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The workspace lets no AI read shared work, so it takes no board for a review (shared-work-ai-off)
+	 * Nothing would be stored: the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
 	 */
 	409: ProblemDetail;
 	/**
@@ -22744,7 +22795,7 @@ export type RequestHostPrivateReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-in-house-ai when they allow only AI that the organization runs and none is ready, review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted when the workspace lets no AI read shared work, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
+	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai when their choice allows none of the review models that are ready, review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted when the workspace lets no AI read shared work, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -22853,7 +22904,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The requestKey stored other work (request-key-reused), the workspace lets no AI read shared work, so it takes no board for a review (shared-work-ai-off), or another change is in progress (submission-busy)
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
 	 */
 	409: ProblemDetail;
 	/**

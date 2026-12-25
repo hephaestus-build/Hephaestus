@@ -307,6 +307,7 @@ export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRel
 export { deleteConversationMutation } from "./react-query/deleteConversation.gen.js";
 export { deleteConversationEntryMutation } from "./react-query/deleteConversationEntry.gen.js";
 export { deleteCurrentUserMutation } from "./react-query/deleteCurrentUser.gen.js";
+export { deleteHostCaptureMutation } from "./react-query/deleteHostCapture.gen.js";
 export { deleteOutlineCollectionMutation } from "./react-query/deleteOutlineCollection.gen.js";
 export { deletePracticeMutation } from "./react-query/deletePractice.gen.js";
 export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.gen.js";

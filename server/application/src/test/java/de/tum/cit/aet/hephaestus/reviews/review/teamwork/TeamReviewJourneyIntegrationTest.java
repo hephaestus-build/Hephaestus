@@ -362,12 +362,15 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldSendNoNoteOfAnotherPersonOnceTheWorkspaceLetsNoAiReadSharedWork() {
         var board = privateBoard(CapturedExtent.WHOLE_PAGE);
-        new TeamProjectRows(jdbc).teamMentoring(Objects.requireNonNull(board.workspace().getId()), false);
+        new TeamProjectRows(jdbc)
+                .teamMentoring(Objects.requireNonNull(board.workspace().getId()), false);
 
         runtime.settle(board.review());
 
         assertThat(statusOf(board.review())).isEqualTo("CANCELLED");
-        assertThat(runtime.extentOf(board.review())).as("no sandbox got the board").isNull();
+        assertThat(runtime.extentOf(board.review()))
+                .as("no sandbox got the board")
+                .isNull();
         assertThat(jdbc.queryForList("SELECT id FROM result WHERE review_id = ?", UUID.class, board.review()))
                 .isEmpty();
     }

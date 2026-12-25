@@ -12,6 +12,9 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
+	DeleteHostCaptureData,
+	DeleteHostCaptureErrors,
+	DeleteHostCaptureResponses,
 	GetHostLatestPrivateReviewData,
 	GetHostLatestPrivateReviewErrors,
 	GetHostLatestPrivateReviewResponses,
@@ -82,6 +85,30 @@ export type Options<
 	 */
 	meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Delete a board you captured
+ *
+ * Deletes every version of the board with this key that the session's account sent, in each workspace, also after the account left the workspace. Its reviews show no observations from then on, and an hourly job deletes them. A board that is already deleted, an unknown key and another person's key give the same answer.
+ */
+export const deleteHostCapture = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteHostCaptureData, ThrowOnError>,
+): RequestResult<DeleteHostCaptureResponses, DeleteHostCaptureErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteHostCaptureResponses,
+		DeleteHostCaptureErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/captures/{sourceKey}",
+		...options,
+	});
 
 /**
  * Ask a member to pair this host
@@ -292,7 +319,7 @@ export const previewHostCapture = <ThrowOnError extends boolean = false>(
 /**
  * Ask for a private review of a board you captured
  *
- * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed or stopped partway can be asked for again.
+ * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
 export const requestHostPrivateReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestHostPrivateReviewData, ThrowOnError>,

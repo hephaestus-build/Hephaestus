@@ -1883,8 +1883,8 @@ export const zHostPrivateCitation = z.object({
 
 /**
  * An editor host asks for the private review of a version that its member captured, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the
- * same review.
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
  */
 export const zHostPrivateReviewRequest = z.object({
 	practiceIds: z.array(z.int()).min(0).max(50),
@@ -2072,6 +2072,7 @@ export const zHostSubmissionLimitation = z.object({
 export const zHostCapturePreview = z.object({
 	elements: z.array(zHostSubmissionElement),
 	limitations: z.array(zHostSubmissionLimitation),
+	otherPeopleText: z.string(),
 	title: z.string().optional(),
 });
 

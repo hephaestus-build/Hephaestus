@@ -13,7 +13,7 @@ import type {
 /**
  * Ask for a private review of a board you captured
  *
- * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed or stopped partway can be asked for again.
+ * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
 export const requestHostPrivateReviewMutation = (
 	options?: Partial<Options<RequestHostPrivateReviewData>>,
