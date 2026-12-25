@@ -3360,10 +3360,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isFalse();
         }
 
-        private void assertAccepted(User person) {
+        @Test
+        void shouldAcceptAMemberWithoutStoredWork() {
+            User person = member("member-only", "Member");
             automationService.classify(workspace.getId(), person.getId(), true);
+
             assertThat(automationRepository.existsById(new ActivityAutomation.Id(workspace.getId(), person.getId())))
                     .isTrue();
+        }
+
+        private void assertAccepted(User person) {
+            var mark = new ActivityAutomation.Id(workspace.getId(), person.getId());
+            automationService.classify(workspace.getId(), person.getId(), true);
+            assertThat(automationRepository.existsById(mark)).isTrue();
+            automationService.classify(workspace.getId(), person.getId(), false);
+            assertThat(automationRepository.existsById(mark)).isFalse();
+
             publicObjections.hide(workspace.getId(), person.getId(), true);
             assertThat(publicObjections.hiddenContributors(workspace.getId()))
                     .extracting(hidden -> hidden.login())

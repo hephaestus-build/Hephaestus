@@ -118,7 +118,7 @@ Another pull request waits for its next change. Until then its commits are not k
 The sync stores a new commit from the list without its text, and does not publish `CommitCreated` for it.
 It links an author or committer who is a stored user.
 The author and commit enrichment runs later in the same sync. It brings the other people and the text.
-If a later capture finds no activity of the commit, it publishes `CommitCreated`.
+A later capture fills in the stored commit without publishing `CommitCreated`.
 
 ### A provider limits requests
 

@@ -533,7 +533,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """, nativeQuery = true)
     List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
 
-    /** The repositories in which Hephaestus stores work of {@code :person}. Each branch reads an index on the person. */
+    /** The repositories in which Hephaestus stores work of {@code :person}. */
     String STORED_WORK = """
         SELECT c.repository_id FROM git_commit c WHERE c.author_id = :person OR c.committer_id = :person
         UNION ALL

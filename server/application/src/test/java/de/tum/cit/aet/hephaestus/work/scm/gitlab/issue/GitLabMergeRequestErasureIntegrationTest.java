@@ -152,15 +152,15 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
             kept.add(repositoryItem);
             kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), repositoryItem));
             // Without its repository: neither workspace monitors it here.
-            assertThat(transactions.execute(status -> activity.record(
-                            workspace,
-                            ActivityEventType.REVIEW_APPROVED,
-                            AT,
-                            reviewer.getId(),
-                            null,
-                            ActivityTargetType.REVIEW,
-                            review)))
-                    .isTrue();
+            Boolean recorded = transactions.execute(status -> activity.record(
+                    workspace,
+                    ActivityEventType.REVIEW_APPROVED,
+                    AT,
+                    reviewer.getId(),
+                    null,
+                    ActivityTargetType.REVIEW,
+                    review));
+            assertThat(recorded).isTrue();
         }
 
         var found = deletedIssues.findPullRequests(repository.getId(), Set.of(), saysDeleted(), () -> false);
