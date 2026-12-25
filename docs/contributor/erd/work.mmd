@@ -205,6 +205,8 @@ erDiagram
         BOOLEAN hidden_as_confidential "NOT NULL"
         BOOLEAN retired "NOT NULL"
         TIMESTAMPTZ read_whole_at
+        VARCHAR(40) commits_read_head
+        VARCHAR(40) commits_unlisted_head
     }
 
     IssueAssignee {
