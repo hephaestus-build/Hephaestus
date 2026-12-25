@@ -63,6 +63,14 @@ groups:
         annotations:
           summary: At least two workspaces share one {{ $labels.kind }} token, so Hephaestus does not renew it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusConnectionProviderRefused
+        expr: max by (namespace, kind) (integration_connection_problems{job="hephaestus",problem="provider_refused"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The Hephaestus app of at least one workspace gets no token from {{ $labels.kind }}
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProviderChangesStopped
         expr: max(instance_provider_changes_stopped{job="hephaestus"}) > 0
         for: 1h

@@ -190,6 +190,19 @@ If it cannot read them, it keeps the repositories that it has. The next sync rea
 
 After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
 
+### Workspaces that GitHub refuses
+
+GitHub can refuse an installation that is not suspended.
+For example, the IP allow list of the organization does not have the address of the server.
+The workspace stays open, and nothing new syncs from GitHub.
+The page of the connection shows the problem, and Hephaestus emails the owners and admins who keep connection alerts on.
+
+1. In GitHub, check that the organization or account allows the App.
+2. If the organization has an IP allow list, add the address from which the server calls GitHub.
+3. If both are correct, search the server log for `GitHub refuses a token`. The record has the ID of the request at GitHub.
+
+The problem ends when GitHub gives Hephaestus the next token for the installation.
+
 ### Workspaces without the GitHub App
 
 The web app creates a GitHub workspace only from a GitHub App installation.

@@ -2,11 +2,18 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.github.benmanes.caffeine.cache.Ticker;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
@@ -25,13 +32,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.SocketEffect;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -44,6 +55,7 @@ import reactor.core.publisher.Mono;
 class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     private final AtomicInteger mints = new AtomicInteger();
+    private final ConnectionProblemRecorder problems = mock(ConnectionProblemRecorder.class);
 
     /** GitHub answers each mint after a moment, as a real call waits on the network. */
     private GitHubAppTokenService service() {
@@ -61,12 +73,12 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 .build();
     }
 
-    private static GitHubAppTokenService service(ExchangeFilterFunction github) {
+    private GitHubAppTokenService service(ExchangeFilterFunction github) {
         return service(github, Clock.systemUTC());
     }
 
-    private static GitHubAppTokenService service(ExchangeFilterFunction github, Clock clock) {
-        return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, clock));
+    private GitHubAppTokenService service(ExchangeFilterFunction github, Clock clock) {
+        return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, clock), problems);
     }
 
     /** Callers on virtual threads mint a token; no park while it is minted may pin one to its carrier. */
@@ -138,7 +150,8 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         var limited = new AtomicBoolean(true);
         var clock = MutableClock.atFixedInstant();
         var tokens = service(
-                (_, _) -> {
+                (request, _) -> {
+                    if (HttpMethod.GET.equals(request.method())) return Mono.just(installation(true));
                     var refusal = ClientResponse.create(HttpStatus.FORBIDDEN);
                     if (limited.get()) refusal.header(HttpHeaders.RETRY_AFTER, "60");
                     return Mono.just(refusal.build());
@@ -146,12 +159,63 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                 clock);
 
         assertThatThrownBy(() -> tokens.installationToken(11))
-                .isNotInstanceOf(InstallationSuspendedException.class)
+                .isNotInstanceOf(InstallationRefusedException.class)
                 .isInstanceOf(TransientFailure.class);
 
         limited.set(false);
         clock.advance(Duration.ofSeconds(60));
         assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
+    }
+
+    /** GitHub answers 403 also when, for example, an organization does not allow the IP address of the server. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReportARefusalThatIsNoSuspensionUntilGitHubGivesATokenAgain(boolean installationReadable) {
+        var refused = new AtomicBoolean(true);
+        var nanos = new AtomicLong();
+        var tokens = answering(
+                refused,
+                () -> installationReadable
+                        ? installation(false)
+                        : ClientResponse.create(HttpStatus.FORBIDDEN).build(),
+                nanos::get);
+
+        for (int call = 0; call < 2; call++) {
+            assertThatThrownBy(() -> tokens.installationToken(11))
+                    .isExactlyInstanceOf(InstallationRefusedException.class)
+                    .hasCauseInstanceOf(WebClientResponseException.Forbidden.class);
+        }
+        verify(problems).observeInstallation(11, true);
+
+        refused.set(false);
+        nanos.addAndGet(Duration.ofMinutes(1).toNanos());
+        assertThat(tokens.installationToken(11)).isEqualTo("ghs_test");
+        verify(problems).observeInstallation(11, false);
+        verifyNoMoreInteractions(problems);
+    }
+
+    @Test
+    void shouldNameNoReasonWhenGitHubDoesNotTellWhyItRefused() {
+        var tokens = answering(
+                new AtomicBoolean(true),
+                () -> ClientResponse.create(HttpStatus.BAD_GATEWAY).build(),
+                () -> 0);
+
+        for (int call = 0; call < 2; call++) {
+            assertThatThrownBy(() -> tokens.installationToken(11))
+                    .isNotInstanceOf(InstallationRefusedException.class)
+                    .satisfies(failure ->
+                            assertThat(TransientFailures.isTransient(failure)).isTrue());
+        }
+        assertThat(mints).as("the next caller asks again").hasValue(2);
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldGiveTheTokenWhenTheAnswerCannotBeRecorded() {
+        doThrow(new IllegalStateException("fixture")).when(problems).observeInstallation(11, false);
+
+        assertThat(service().installationToken(11)).isEqualTo("ghs_test");
     }
 
     /** GitHub sends the event that ends a suspension once, so only one of several servers gets it. */
@@ -181,6 +245,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         }
 
         assertThat(mints).hasValue(1);
+        verifyNoInteractions(problems);
     }
 
     @Test
@@ -212,14 +277,27 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     }
 
     private GitHubAppTokenService suspendable(AtomicBoolean suspended, Ticker ticker) {
-        ExchangeFilterFunction github = (_, _) -> {
+        return answering(suspended, () -> installation(suspended.get()), ticker);
+    }
+
+    private static ClientResponse installation(boolean suspended) {
+        return ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body("{\"id\":11,\"suspended_at\":" + (suspended ? "\"2026-12-01T00:00:00Z\"" : "null") + "}")
+                .build();
+    }
+
+    private GitHubAppTokenService answering(
+            AtomicBoolean refused, Supplier<ClientResponse> installation, Ticker ticker) {
+        ExchangeFilterFunction github = (request, _) -> {
+            if (HttpMethod.GET.equals(request.method())) return Mono.just(installation.get());
             mints.incrementAndGet();
             return Mono.just(
-                    suspended.get()
+                    refused.get()
                             ? ClientResponse.create(HttpStatus.FORBIDDEN).build()
                             : token("ghs_test", Duration.ofHours(1)));
         };
-        return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, Clock.systemUTC()), ticker);
+        return new GitHubAppTokenService(GitHubAppCallsFixture.over(github, Clock.systemUTC()), problems, ticker);
     }
 
     @Test

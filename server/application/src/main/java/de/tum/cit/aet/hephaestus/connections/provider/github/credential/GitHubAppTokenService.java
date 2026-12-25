@@ -10,9 +10,11 @@ import com.github.benmanes.caffeine.cache.Ticker;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.InstallationTokens;
@@ -25,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.TimeoutException;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
@@ -37,6 +40,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * @see <a href="https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app">GitHub Docs - Installation Access Tokens</a>
  */
 @Service
+@Slf4j
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppTokenService implements CapabilityImplementation, GitHubApp, InstallationTokens {
 
@@ -51,12 +55,13 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
     private static final Duration TOKEN_HOLDS = Duration.ofMinutes(55);
 
     /**
-     * Callers repeat by themselves, and GitHub gives a suspended installation no token. A server that does not get the
-     * event for the end of the suspension asks again after this time.
+     * Callers repeat by themselves, and GitHub gives a refused installation no token. No event tells about the end of a
+     * refusal, and only one server gets the event for the end of a suspension, so each asks again after this time.
      */
     private static final Duration REFUSAL_HOLDS = Duration.ofMinutes(1);
 
     private final GitHubAppCalls app;
+    private final ConnectionProblemRecorder problems;
 
     // Cache the last answer for each installation to avoid re-minting on every call. A mint calls GitHub, so it runs
     // outside the cache's lock (CacheLoads).
@@ -64,12 +69,13 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
     private final Cache<Long, Answer> installTokenCache;
 
     @Autowired
-    public GitHubAppTokenService(GitHubAppCalls app) {
-        this(app, Ticker.systemTicker());
+    public GitHubAppTokenService(GitHubAppCalls app, ConnectionProblemRecorder problems) {
+        this(app, problems, Ticker.systemTicker());
     }
 
-    GitHubAppTokenService(GitHubAppCalls app, Ticker ticker) {
+    GitHubAppTokenService(GitHubAppCalls app, ConnectionProblemRecorder problems, Ticker ticker) {
         this.app = app;
+        this.problems = problems;
         this.installTokens = Caffeine.newBuilder()
                 .expireAfter(Expiry.<Long, Answer>writing(
                         (_, answer) -> answer instanceof Refusal ? REFUSAL_HOLDS : TOKEN_HOLDS))
@@ -103,18 +109,15 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
     }
 
     /**
-     * Mint a fresh installation token via REST API. The answer is a refusal if the installation is suspended.
+     * Mint a fresh installation token via REST API. The answer is a refusal if GitHub refuses the installation for good.
      *
      * @throws InstallationNotFoundException if the installation no longer exists (404 from GitHub)
      * @throws ProviderReply.ThrottleException if GitHub limits the App now
      */
     private Answer fetchTokenWithExpiry(Long installationId, Instant end) {
         try {
-            Duration left = Duration.between(Instant.now(), end);
-            if (!left.isPositive())
-                throw new IllegalStateException("No time is left for a token", new TimeoutException());
             var response = app.send(
-                            left.compareTo(LONGEST) < 0 ? left : LONGEST,
+                            timeUntil(end),
                             HttpMethod.POST,
                             InstallationTokenResponse.class,
                             "/app/installations/{installationId}/access_tokens",
@@ -123,6 +126,7 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
             if (response == null || response.token() == null) {
                 throw new IllegalStateException("Empty token response from GitHub for installation " + installationId);
             }
+            observe(installationId, false);
             return new CachedToken(response.token(), response.expiresAt());
         } catch (ProviderReply.ThrottleException e) {
             // GitHub also limits an App with a 403. A limit says nothing about the installation.
@@ -132,11 +136,49 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
             // the installation's token once this exception reaches it.
             throw new InstallationNotFoundException(installationId, e);
         } catch (WebClientResponseException.Forbidden e) {
-            // Any other 403 means suspended.
-            return new Refusal(e);
+            return refusal(installationId, e, end);
         } catch (RuntimeException e) {
             throw mintFailure(installationId, e);
         }
+    }
+
+    /**
+     * GitHub sends the same 403 for a suspension and for any other reason, so the installation itself says which one it
+     * is. A read that fails for a limit or an outage leaves the reason open, and nothing is kept.
+     */
+    private Refusal refusal(long installationId, WebClientResponseException.Forbidden refused, Instant end) {
+        boolean suspended;
+        try {
+            suspended = installation(installationId, timeUntil(end)).suspendedAt() != null;
+        } catch (UncheckedIOException e) {
+            // GitHub refuses the App itself. That is no suspension of the installation.
+            if (!(ProviderReply.refusalOf(e) instanceof WebClientResponseException.Forbidden)
+                    || ProviderReply.causeOf(e, ProviderReply.ThrottleException.class) != null) throw e;
+            suspended = false;
+        }
+        if (!suspended) {
+            log.warn(
+                    "GitHub refuses a token, and the installation is not suspended: installationId={}, requestId={}",
+                    installationId,
+                    refused.getHeaders().getFirst("X-GitHub-Request-Id"));
+            observe(installationId, true);
+        }
+        return new Refusal(refused, suspended);
+    }
+
+    /** The caller must see GitHub's answer, not that this server could not write it down. */
+    private void observe(long installationId, boolean refused) {
+        try {
+            problems.observeInstallation(installationId, refused);
+        } catch (RuntimeException e) {
+            log.warn("Could not record what GitHub answered: installationId={}", installationId, e);
+        }
+    }
+
+    private static Duration timeUntil(Instant end) {
+        Duration left = Duration.between(Instant.now(), end);
+        if (!left.isPositive()) throw new IllegalStateException("No time is left for a token", new TimeoutException());
+        return left.compareTo(LONGEST) < 0 ? left : LONGEST;
     }
 
     /** The cause alone tells whether GitHub was away. An IOException of our own would make a refused key an outage. */
@@ -182,7 +224,10 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
 
         return switch (fresh) {
             case CachedToken token -> token;
-            case Refusal refusal -> throw new InstallationSuspendedException(installationId, refusal.cause());
+            case Refusal refusal ->
+                throw refusal.suspended()
+                        ? new InstallationSuspendedException(installationId, refusal.cause())
+                        : new InstallationRefusedException(installationId, refusal.cause());
         };
     }
 
@@ -217,13 +262,17 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
      * @throws InstallationNotFoundException if the installation no longer exists
      */
     public AppInstallation installation(long installationId) {
+        return installation(installationId, LONGEST);
+    }
+
+    private AppInstallation installation(long installationId, Duration longest) {
         if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
 
         try {
             AppInstallation response = app.read(
-                            LONGEST, AppInstallation.class, "/app/installations/{installationId}", installationId)
+                            longest, AppInstallation.class, "/app/installations/{installationId}", installationId)
                     .getBody();
 
             if (response == null) {
@@ -302,7 +351,7 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
     /** What GitHub answered to the last request for a token of an installation. */
     private sealed interface Answer {}
 
-    private record Refusal(WebClientResponseException cause) implements Answer {}
+    private record Refusal(WebClientResponseException cause, boolean suspended) implements Answer {}
 
     private record CachedToken(String token, Instant expiresAt) implements Answer {
         @Override

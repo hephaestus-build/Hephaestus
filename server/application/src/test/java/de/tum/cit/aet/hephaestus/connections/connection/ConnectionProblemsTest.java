@@ -82,6 +82,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "PROVIDER_SUSPENDED, RESTORE_AT_PROVIDER",
+        "PROVIDER_REFUSED, ASK_OPERATOR",
         "CREDENTIAL_REFUSED, REPLACE_TOKEN",
         "CREDENTIAL_SHARED, REPLACE_TOKEN",
         "CREDENTIAL_EXPIRING, REPLACE_TOKEN",
