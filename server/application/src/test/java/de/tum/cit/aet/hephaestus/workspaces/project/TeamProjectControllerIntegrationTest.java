@@ -431,7 +431,13 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         long second = practice(course, "board-a");
         var teams =
                 Stream.generate(() -> rows.team(id(course), "Cups")).limit(50).toList();
-        for (UUID team : teams) teamSetups.offer(id(course), team, List.of(first, second), UUID.randomUUID());
+        // Each team has a practice of its own, so a statement for each practice shows too.
+        for (int index = 0; index < teams.size(); index++)
+            teamSetups.offer(
+                    id(course),
+                    teams.get(index),
+                    List.of(first, second, practice(course, "board-c-" + index)),
+                    UUID.randomUUID());
 
         var one = reads.measure(() -> standingSetups.standingOf(id(course), teams.subList(0, 1)));
         var fifty = reads.measure(() -> standingSetups.standingOf(id(course), teams));
@@ -439,7 +445,8 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(one.value()).hasSize(1);
         assertThat(fifty.value())
                 .hasSize(50)
-                .allSatisfy((team, setup) -> assertThat(setup.practiceSlugs()).containsExactly("board-a", "board-b"));
+                .allSatisfy((team, setup) -> assertThat(setup.practiceSlugs())
+                        .containsExactly("board-a", "board-b", "board-c-" + teams.indexOf(team)));
         assertThat(fifty.cost().statements())
                 .as("one=%s, fifty=%s", one.cost(), fifty.cost())
                 .isEqualTo(one.cost().statements());

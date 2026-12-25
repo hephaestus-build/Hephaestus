@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.Practice;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -81,19 +82,9 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheCheckedTitlesInTheOrderOfTheSlugsWhenATitleChangesAfterTheReview() {
         // Its slug comes first and its ID comes last.
-        var second = versions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
-                "a-first-slug",
-                scenario.item().getKind(),
-                DefinitionTestFixtures.definition("Checked title", "Checked criteria."),
-                null,
-                0,
-                null));
+        var second = practice("a-first-slug");
         var onScenario = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        var onSecond = data.result(
-                new Scenario(scenario.workspace(), scenario.account(), second, scenario.item()),
-                ResultOutcome.NOT_MET,
-                AT.plusSeconds(1));
+        var onSecond = data.result(with(second), ResultOutcome.NOT_MET, AT.plusSeconds(1));
         var piece = piece(0, onScenario, onSecond);
         var newer = piece(1, onScenario);
         versions.append(second, DefinitionTestFixtures.definition("Later title", "Later criteria."), null);
@@ -129,12 +120,13 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadFiftyPiecesWithTheStatementsOfOne() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        piece(0, result);
+        piece(0, data.result(scenario, ResultOutcome.NOT_MET, AT));
         var service = service();
         long workspaceId = scenario.workspace().getId();
         var one = reads.measure(() -> service.get(workspaceId, URL).feedback());
-        for (int index = 1; index < 50; index++) piece(index, result);
+        // Each piece names another practice, so a statement for each practice shows too.
+        for (int index = 1; index < 50; index++)
+            piece(index, data.result(with(practice("practice-" + index)), ResultOutcome.NOT_MET, AT));
 
         var fifty = reads.measure(() -> service.get(workspaceId, URL).feedback());
 
@@ -143,9 +135,27 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
             assertThat(row.practices()).hasSize(1);
             assertThat(row.copies()).hasSize(1);
         });
+        assertThat(fifty.value())
+                .flatExtracting(DeliveredWorkFeedbackItemDTO::practices)
+                .doesNotHaveDuplicates();
         assertThat(fifty.cost().statements())
                 .as("one=%s, fifty=%s", one.cost(), fifty.cost())
                 .isEqualTo(one.cost().statements());
+    }
+
+    private Practice practice(String slug) {
+        return versions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                slug,
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition("Checked title", "Checked criteria."),
+                null,
+                0,
+                null));
+    }
+
+    private Scenario with(Practice practice) {
+        return new Scenario(scenario.workspace(), scenario.account(), practice, scenario.item());
     }
 
     private List<DeliveredWorkFeedbackItemDTO> read() {
