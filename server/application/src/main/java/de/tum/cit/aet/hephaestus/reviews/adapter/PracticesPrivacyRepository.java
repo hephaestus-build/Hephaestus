@@ -46,6 +46,15 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     List<UUID> reviewsWithOpenJob(long ws, UUID[] reviews);
 
+    /** Every review of the workspace with a job that is active or not settled, in id order. */
+    @Query(value = """
+        SELECT DISTINCT j.review_id FROM review_job j
+         WHERE j.workspace_id=:ws
+           AND (j.status IN ('QUEUED','RUNNING') OR j.processing_status IN ('NONE','PENDING'))
+         ORDER BY j.review_id
+        """, nativeQuery = true)
+    List<UUID> reviewsWithOpenJob(long ws);
+
     @Query(
             value = "SELECT r.id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id WHERE "
                     + ERASED_ITEMS
