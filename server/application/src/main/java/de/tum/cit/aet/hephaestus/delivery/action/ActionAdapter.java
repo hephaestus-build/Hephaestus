@@ -62,7 +62,8 @@ public interface ActionAdapter {
 
     /**
      * Ends the domain row of an action that ended, in the same transaction, whoever ended it: an attempt, expiry or
-     * the reaper. It writes to the database only, and never calls a provider.
+     * the reaper. It writes to the database only, and never calls a provider. That transaction already holds the row of
+     * {@link #holdOwner}, so a step in a transaction of its own would wait for that row until the lock times out.
      */
     default void ended(ActionEnded ended) {}
 }

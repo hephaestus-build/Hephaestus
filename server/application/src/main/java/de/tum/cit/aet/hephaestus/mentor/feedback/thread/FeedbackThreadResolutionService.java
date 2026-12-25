@@ -97,6 +97,6 @@ public class FeedbackThreadResolutionService {
     /** Ends the ask of an action that ended without confirming it, whoever ended it. */
     void ended(long workspaceId, FeedbackThreadResolver.Payload ask, ActionState state) {
         if (state == ActionState.DONE) steps.confirmed(workspaceId, ask);
-        else steps.stop(workspaceId, ask, FeedbackThreadStopReason.FAILED);
+        else steps.failed(workspaceId, ask);
     }
 }
