@@ -622,17 +622,44 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .isZero();
     }
 
-    /** The deletion ended the connection, and nobody can connect GitHub in that workspace again. */
+    /** The end of the connection freed the organization, and nobody can connect GitHub in that workspace again. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Organization", "User"})
+    void shouldGiveTheInstallationItsOwnWorkspaceWhenTheOneBeingDeletedHasNoConnectionLeft(String accountType) {
+        var admin = admin();
+        var account = account(accountType, admin);
+        var deleted = disconnectedWorkspace(admin, account);
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        long next = newId();
+
+        deliver(created(next, account));
+
+        assertThat(installationConnections.findWorkspaceId(next))
+                .isPresent()
+                .get()
+                .isNotEqualTo(deleted.getId());
+        assertThat(connections.findActive(deleted.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+    }
+
     @Test
-    void shouldNotWaitForAnAdminOfAWorkspaceThatIsBeingDeleted() {
+    void shouldRefuseThePersonWhoConnectsAWorkspaceThatAnOwnerDeletedInTheMeantime() {
         var admin = admin();
         var account = account("Organization", admin);
         var workspace = disconnectedWorkspace(admin, account);
-        assertThat(belongsToDisconnectedWorkspace(account)).isTrue();
-
+        long installation = newId();
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
         jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId());
+        deliver(created(installation, account));
 
-        assertThat(belongsToDisconnectedWorkspace(account)).isFalse();
+        URI landing = callback(state, installation, account);
+
+        assertThat(landing.toString()).doesNotContain("status=success");
+        assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
+                .as("the deletion would uninstall it")
+                .isEmpty();
+        assertThat(status(installation)).as("it still can get a workspace").contains(GitHubInstallationStatus.PENDING);
     }
 
     @Test
@@ -721,11 +748,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private void decidePending() {
         ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
         pendingInstallations.decidePending();
-    }
-
-    private boolean belongsToDisconnectedWorkspace(GitHubAccount account) {
-        return Boolean.TRUE.equals(transactions.execute(status -> gitHubInstallations.belongsToDisconnectedWorkspace(
-                account.id(), WorkspaceSetup.AccountType.ORGANIZATION)));
     }
 
     private Workspace reload(Workspace workspace) {

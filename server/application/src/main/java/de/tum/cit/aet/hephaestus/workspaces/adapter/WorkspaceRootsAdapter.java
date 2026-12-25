@@ -89,7 +89,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public Workspace beginConnection(long workspaceId) {
         return workspaces
-                .findUnpurgedByIdForUpdate(workspaceId)
+                .findConnectableByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 
