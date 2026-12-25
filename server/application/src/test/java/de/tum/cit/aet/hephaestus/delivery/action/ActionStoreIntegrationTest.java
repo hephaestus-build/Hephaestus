@@ -1035,6 +1035,17 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("UNKNOWN");
     }
 
+    /** The adapter of another kind would write a second time without a look for the first write. */
+    @Test
+    void shouldRefuseANewRevisionOfAKindThatDoesNotLookFirst() {
+        String key = "once:" + UUID.randomUUID();
+
+        assertThatThrownBy(() -> revisions.enqueueAgain(fileIssue(key, 3), Duration.ZERO, Set.of(ActionState.FAILED)))
+                .hasMessage("FILE_ISSUE actions are wanted once");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, key))
+                .isZero();
+    }
+
     @Test
     void shouldKeepAnActionThatIsLiveOrEndedInAnotherWay() {
         String key = "kept:" + UUID.randomUUID();

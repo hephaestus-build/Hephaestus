@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -13,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -146,7 +146,8 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 linkHosts,
                 mapper,
                 workspaceSummaries,
-                guard);
+                guard,
+                context.getBean(SlackReplyRemoval.class));
         executor = ActionTestSupport.withAdapter(context, adapter);
     }
 
@@ -325,7 +326,11 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("checks", 0);
         checks.runDue();
         assertThat(rows.action(id)).containsEntry("checks", 1).containsEntry("restore_outcome", "PENDING");
-        verify(slack, times(2)).readRestoreMessages(eq(workspace), eq(TEAM), eq(DM), isNull(), eq(SOURCE_TS), any());
+        verify(slack, times(2))
+                .readOwnMessages(
+                        eq(new SlackMessageService.History(workspace, TEAM, DM, null, SOURCE_TS)),
+                        eq(ConnectionPurpose.RESTORE_READBACK),
+                        any());
         assertThat(checks.planStop(previous)).isEmpty();
         var plan = checks.planStop(held.heldSince()).orElseThrow();
         assertThat(plan.checks()).contains(id);
@@ -404,7 +409,10 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private OngoingStubbing<SlackMessageService.Matches> history() {
-        return when(slack.readRestoreMessages(eq(workspace), eq(TEAM), eq(DM), isNull(), eq(SOURCE_TS), any()));
+        return when(slack.readOwnMessages(
+                eq(new SlackMessageService.History(workspace, TEAM, DM, null, SOURCE_TS)),
+                eq(ConnectionPurpose.RESTORE_READBACK),
+                any()));
     }
 
     private void historyWithReply() {

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -275,6 +276,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.SLACK_REPLY_DELETE,
                 SlackReplyDeleteQueue.KEY_PREFIX + reply,
+                Wanted.GONE,
                 state,
                 reason,
                 null,

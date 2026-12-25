@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
@@ -96,12 +98,15 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
             var sends = actions.byKeys(workspace, rows.keySet());
             rows.forEach((key, row) -> {
                 var send = sends.get(key);
+                // A reply that is taken back may be in Slack until Slack confirms that it is gone.
                 boolean possible = send == null
-                        || switch (send.state()) {
-                            case UNCERTAIN, DONE -> true;
-                            case EXECUTING -> send.createdAt().isBefore(overdue);
-                            case ADMITTED, FAILED, CANCELLED -> false;
-                        };
+                        || (send.wanted() == Wanted.GONE
+                                ? send.state() != ActionState.DONE
+                                : switch (send.state()) {
+                                    case UNCERTAIN, DONE -> true;
+                                    case EXECUTING -> send.createdAt().isBefore(overdue);
+                                    case ADMITTED, FAILED, CANCELLED -> false;
+                                });
                 if (possible)
                     dms.computeIfAbsent(
                                     new Dm(

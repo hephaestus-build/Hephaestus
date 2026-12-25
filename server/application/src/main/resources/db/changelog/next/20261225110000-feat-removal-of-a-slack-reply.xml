@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798196400000-1" author="hephaestus">
+        <comment>The removal of a Slack reply is a wish on the row of its post. Each waiting or ended delete of an answer becomes that row, and its own kind goes. An ended post under the same key gives way, because its question is erased.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.agent_action IN ACCESS EXCLUSIVE MODE;
+DO $convert$
+DECLARE
+ deletes CONSTANT bigint := (SELECT count(*) FROM public.agent_action WHERE kind = 'SLACK_ANSWER_DELETE');
+ removals CONSTANT bigint := (SELECT count(*) FROM public.agent_action WHERE kind = 'SLACK_POST' AND wanted = 'GONE');
+BEGIN
+ IF EXISTS (SELECT FROM public.agent_action WHERE kind = 'SLACK_ANSWER_DELETE' AND (
+      NOT starts_with(idempotency_key, 'slack_answer_delete:')
+      OR (ended_at IS NULL AND (payload ->> 'questionDeletedAt' IS NULL OR COALESCE(payload ->> 'locator', '')
+          !~ '^slack:[A-Z0-9]+/[A-Z0-9]+/[0-9]+\.[0-9]+\?question=[0-9a-f-]{36}$')))) THEN
+  RAISE EXCEPTION 'agent_action holds a delete of an answer that names no answer.';
+ END IF;
+ IF EXISTS (SELECT FROM public.agent_action d JOIN public.agent_action p
+      ON p.idempotency_key = 'slack_reply:' || substr(d.idempotency_key, 21)
+     WHERE d.kind = 'SLACK_ANSWER_DELETE' AND p.ended_at IS NULL) THEN
+  RAISE EXCEPTION 'agent_action holds a post that still runs and a delete of the same answer.';
+ END IF;
+ DELETE FROM public.agent_action p USING public.agent_action d
+  WHERE d.kind = 'SLACK_ANSWER_DELETE' AND p.idempotency_key = 'slack_reply:' || substr(d.idempotency_key, 21);
+ -- The lifecycle guard refuses a change of the identity of an action.
+ ALTER TABLE public.agent_action DISABLE TRIGGER agent_action_lifecycle;
+ UPDATE public.agent_action a SET kind = 'SLACK_POST', idempotency_key = 'slack_reply:' || d.question,
+   lane_key = 'slack_reply:' || d.question, seen = CASE WHEN a.seen = 'NOTHING' THEN 'UNKNOWN' ELSE a.seen END,
+   payload = CASE WHEN a.payload IS NOT NULL THEN jsonb_build_object('entryId', d.question, 'turnId', NULL,
+     'reply', NULL, 'removal', jsonb_build_object('team', d.place[1], 'channel', d.place[2], 'threadTs', NULL,
+       'after', d.place[3], 'ts', d.place[3], 'questionDeletedAt', a.payload -> 'questionDeletedAt')) END
+  FROM (SELECT id, substr(idempotency_key, 21) AS question,
+          regexp_match(payload ->> 'locator', '^slack:([A-Z0-9]+)/([A-Z0-9]+)/([0-9]+\.[0-9]+)\?') AS place
+          FROM public.agent_action WHERE kind = 'SLACK_ANSWER_DELETE') d
+  WHERE d.id = a.id;
+ ALTER TABLE public.agent_action ENABLE TRIGGER agent_action_lifecycle;
+ IF (SELECT count(*) FROM public.agent_action WHERE kind = 'SLACK_POST' AND wanted = 'GONE') <> removals + deletes THEN
+  RAISE EXCEPTION 'The number of removals changed during the conversion.';
+ END IF;
+END $convert$;
+ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_kind,
+ ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+  'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+  'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE','REVIEW_COMMAND_REPLY'));
+        ]]></sql>
+        <rollback><stop>The previous release reads a removal as a retired note and never deletes the answer. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

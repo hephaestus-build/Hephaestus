@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -86,7 +87,8 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                EgressGuards.of(() -> true, () -> false));
+                EgressGuards.of(() -> true, () -> false),
+                mock(SlackReplyRemoval.class));
         notices = new SlackNoticeAdapter(
                 posts, beans.getBeanProvider(SlackOnboardingService.class), mock(SlackConnections.class), mapper);
         consent = new SlackConsentAdapter(posts, mock(SlackChannelActivation.class), slack, mapper);
@@ -219,7 +221,10 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     private OngoingStubbing<SlackMessageService.Matches> history(String channel, @Nullable String thread) {
-        return when(client.readRestoreMessages(eq(WORKSPACE), eq(TEAM), eq(channel), eq(thread), eq(SOURCE_TS), any()));
+        return when(client.readOwnMessages(
+                eq(new SlackMessageService.History(WORKSPACE, TEAM, channel, thread, SOURCE_TS)),
+                eq(ConnectionPurpose.RESTORE_READBACK),
+                any()));
     }
 
     private static Message replyMarker(String key) {
@@ -252,7 +257,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     private ActionCheck reply(ConversationSlackReplies.@Nullable ReplyRoute route) {
-        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route);
+        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route, null);
         var check = check(ActionKind.SLACK_POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
         when(replies.payload(check.payload())).thenReturn(payload);
         return check;
