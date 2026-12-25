@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Clock;
 import java.time.Instant;
@@ -54,6 +55,7 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
                 mock(ResultRepository.class),
                 mock(ItemIndexService.class),
                 mock(WorkItems.class),
+                mock(ScanFiles.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ReviewSnapshotQueryService.class),
                 mock(ReviewRuntimeQuery.class),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
+import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +18,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-interface WorkItemReads extends Repository<Item, Long>, WorkItems {
+interface WorkItemReads extends Repository<Item, Long>, WorkItems, ScanFiles {
     @Override
     default Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();

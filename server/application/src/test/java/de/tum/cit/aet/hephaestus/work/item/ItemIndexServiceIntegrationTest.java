@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -27,6 +28,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkItems reads;
+
+    @Autowired
+    private ScanFiles files;
 
     @Autowired
     private ItemRepository items;
@@ -74,10 +78,10 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var repo = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
         var file = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.file"), null, repo.itemId(), "f"));
         Instant before = Instant.now().plusSeconds(1);
-        assertThatThrownBy(() -> reads.lockPreviousFiles(workspace, repo.itemId(), before))
+        assertThatThrownBy(() -> files.lockPreviousFiles(workspace, repo.itemId(), before))
                 .isInstanceOf(IllegalTransactionStateException.class);
         transactions.executeWithoutResult(
-                status -> assertThat(reads.lockPreviousFiles(workspace, repo.itemId(), before))
+                status -> assertThat(files.lockPreviousFiles(workspace, repo.itemId(), before))
                         .containsExactly(file.itemId()));
     }
 

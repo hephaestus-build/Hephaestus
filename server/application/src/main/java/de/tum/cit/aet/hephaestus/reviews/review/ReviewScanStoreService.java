@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Clock;
 import java.util.Comparator;
@@ -46,6 +47,7 @@ public class ReviewScanStoreService implements ReviewScanStore {
     private final ResultRepository results;
     private final ItemIndexService writer;
     private final WorkItems itemRows;
+    private final ScanFiles files;
     private final Clock clock;
     private final ReviewSnapshotQueryService snapshots;
     private final ReviewRuntimeQuery runtime;
@@ -121,9 +123,9 @@ public class ReviewScanStoreService implements ReviewScanStore {
     public void inventory(long workspaceId, UUID reviewId, List<Long> presentItemIds, boolean complete) {
         var review = active(workspaceId, reviewId);
         var present = Set.copyOf(presentItemIds);
-        var previous = itemRows.lockPreviousFiles(workspaceId, review.getItemId(), review.getCreatedAt());
+        var previous = files.lockPreviousFiles(workspaceId, review.getItemId(), review.getCreatedAt());
         if (!present.isEmpty()) {
-            var count = itemRows.countSelectedFiles(workspaceId, review.getItemId(), present);
+            var count = files.countSelectedFiles(workspaceId, review.getItemId(), present);
             if (count != present.size())
                 throw new IllegalArgumentException("The inventory contains another repository's item.");
         }
