@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitHubInstallationDecisionAudit;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -57,11 +56,11 @@ class GitHubInstallationAdoptionServiceTest extends BaseUnitTest {
         when(requests.findStatus(5L)).thenReturn(Optional.of(GitHubInstallationStatus.PENDING));
         when(github.read(5L))
                 .thenReturn(new GitHubInstallationReader.Installation(
-                        5L, 7L, "acme", AccountType.ORGANIZATION, null, RepositorySelection.ALL));
-        when(gate.admit(7L, AccountType.ORGANIZATION)).thenReturn(true);
+                        5L, 7L, "acme", GitHubAccountType.ORGANIZATION, null, RepositorySelection.ALL));
+        when(gate.admit(7L, GitHubAccountType.ORGANIZATION)).thenReturn(true);
         when(requests.findForUpdate(5L)).thenReturn(Optional.of(request));
         when(request.getStatus()).thenReturn(GitHubInstallationStatus.PENDING);
-        when(request.getAccountType()).thenReturn(AccountType.ORGANIZATION);
+        when(request.getAccountType()).thenReturn(GitHubAccountType.ORGANIZATION);
         when(request.getAccountId()).thenReturn(7L);
         when(binding.adopt(any(), any(), anyLong())).thenReturn(Optional.of(3L));
         when(roles.hold(42L)).thenReturn(role);

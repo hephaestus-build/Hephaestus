@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -32,8 +33,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -105,9 +106,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private IdentityProviderRepository identityProviders;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
-
-    @Autowired
     private OrganizationService organizationService;
 
     @Autowired
@@ -129,7 +127,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private ConnectionRepository connections;
 
     @Autowired
-    private InstallationConnector connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLocks locks;
@@ -203,7 +201,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
+        installations = new GitHubInstallationEventHandler(binding, appTokens);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
                         .map(subscription -> new OutlineWebhookSubscription()
@@ -264,6 +262,20 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         long accountId = accountId(workspace);
         binding.reportSuspension(installationId, true);
         handle(installations, installationEvent("installation.deleted", installationId));
+
+        handle(installations, installationEvent("installation.created", newInstallationId(), accountId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    /** An earlier release could leave the pause of a removed installation on the workspace. */
+    @Test
+    void shouldEndAPauseOfAnEarlierInstallationWhenTheOrganizationInstallsTheAppAgain() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        long accountId = accountId(workspace);
+        handle(installations, installationEvent("installation.deleted", installationId));
+        jdbc.update("UPDATE workspace SET suspended_by_provider_at = now() WHERE id = ?", workspace.getId());
 
         handle(installations, installationEvent("installation.created", newInstallationId(), accountId));
 
@@ -736,8 +748,11 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private void bindInstallation(Workspace workspace, long currentId) {
-        transactionTemplate.executeWithoutResult(status -> connect.toInstallation(
-                workspace.getId(), 1L, currentId, workspace.getAccountLogin(), "install-bind-" + currentId));
+        transactionTemplate.executeWithoutResult(status -> connect.withInstallation(
+                workspace.getId(),
+                new GitHubAppConfig(currentId, 1L, null),
+                workspace.getAccountLogin(),
+                "install-bind-" + currentId));
     }
 
     private static long newInstallationId() {

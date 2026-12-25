@@ -12,10 +12,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -34,9 +32,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * How the workspace of a GitHub App installation follows what happens to it: the end, which Connections publishes, and
- * the repository selection and the account rename. {@link GitHubInstallationProvisioning} creates and shapes the
- * workspace.
+ * How the workspace of a GitHub App installation follows the end of the connection, which Connections publishes, and a
+ * rename of the account.
  */
 @Component
 @ConditionalOnServerRole
@@ -45,7 +42,6 @@ public class GitHubInstallationLifecycle {
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationLifecycle.class);
 
     private final WorkspaceRoots workspaces;
-    private final WorkspaceClosing closing;
 
     private final InstallationConnections installations;
     private final WorkspaceLocks workspaceLocks;
@@ -66,8 +62,7 @@ public class GitHubInstallationLifecycle {
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
-            ConnectionQueries connections,
-            WorkspaceClosing closing) {
+            ConnectionQueries connections) {
         this.workspaces = workspaces;
         this.installations = installations;
         this.workspaceLocks = workspaceLocks;
@@ -77,23 +72,6 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.connections = connections;
-        this.closing = closing;
-    }
-
-    /**
-     * GitHub removed the installation that the workspace used, so the workspace closes. It stops like a suspended
-     * workspace and keeps all its data: a new installation on the same account reopens it, and an owner can still
-     * delete it. The closing joins the transaction that ended the connection, before a new installation can reopen it.
-     */
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void onRemovedAtProvider(ConnectionLifecycleEvent.RemovedAtProvider event) {
-        if (event.kind() != IntegrationKind.GITHUB) return;
-        closing.close(event.workspaceId());
-        log.info(
-                "Closed workspace after vendor-side uninstall: workspaceId={}, connectionId={}",
-                event.workspaceId(),
-                event.connectionId());
     }
 
     /** GitHub's pause ends with the connection: no later report of GitHub applies to the workspace. */
@@ -121,26 +99,6 @@ public class GitHubInstallationLifecycle {
                                 workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                         .filter(connection -> connection.state() == ConnectionState.ACTIVE)
                         .isPresent());
-    }
-
-    /**
-     * Update repository selection for a given installation if provided and
-     * different.
-     *
-     * @param installationId the GitHub App installation ID
-     * @param selection      the new repository selection mode
-     * @return the updated workspace, or empty if no workspace exists for the installation
-     */
-    @Transactional
-    public Optional<Workspace> updateRepositorySelection(long installationId, RepositorySelection selection) {
-        var workspaceOpt = lockUsing(installationId);
-        if (workspaceOpt.isEmpty() || selection == null) {
-            return workspaceOpt;
-        }
-
-        Workspace workspace = workspaceOpt.get();
-        workspaces.selectRepositories(workspace.getId(), selection);
-        return Optional.of(workspace);
     }
 
     /**

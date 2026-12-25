@@ -579,7 +579,7 @@ class WorkspaceProvisioningServiceTest {
     }
 
     private WorkspaceRootsAdapter roots() {
-        return new WorkspaceRootsAdapter(workspaceRepository, workspaceMembershipService, mock());
+        return new WorkspaceRootsAdapter(workspaceRepository, workspaceMembershipService);
     }
 
     private WorkspaceRepositoryMonitorsAdapter monitors() {

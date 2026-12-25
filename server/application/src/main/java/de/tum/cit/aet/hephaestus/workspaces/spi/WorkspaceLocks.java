@@ -51,16 +51,6 @@ public interface WorkspaceLocks {
     }
 
     /**
-     * The one workspace that binds the organization, locked, for a new installation on the organization. A workspace
-     * that an earlier uninstall closed reopens; an admin or provider pause stays. While an owner's deletion runs, the
-     * workspace does not reopen.
-     */
-    Optional<OrganizationHolder> lockForNewInstallation(long organizationId);
-
-    /** The workspace that binds an organization. */
-    record OrganizationHolder(long workspaceId, boolean purged, boolean beingDeleted) {}
-
-    /**
      * Share-locks the account's current membership of the workspace until the caller's transaction ends, and says
      * whether it has one. A hidden member has one. Leaving the workspace waits for the caller, and a caller after it
      * finds none. It says nothing about the account's status.

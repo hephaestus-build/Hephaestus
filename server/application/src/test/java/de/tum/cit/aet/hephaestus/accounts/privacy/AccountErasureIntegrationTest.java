@@ -51,11 +51,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceSto
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -1597,8 +1597,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     /** GitHub reports an installation on a personal account; returns the connection of the workspace that it gets. */
     private long reportedInstallation(long nativeId, String login) {
         var reported = installationBinding.report(
-                new InstallationData(
-                        900_000L + nativeId, nativeId, login, WorkspaceSetup.AccountType.USER, null, List.of()),
+                new InstallationData(900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of()),
                 RepositorySelection.ALL);
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -12,17 +13,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -31,8 +32,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationServic
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
@@ -73,10 +75,16 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private InstallationConnector connector;
 
     @Autowired
-    private WorkspaceScopeFilter scopeFilter;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
-    private WorkspaceSetup work;
+    private WorkspaceRoots workspaceRoots;
+
+    @Autowired
+    private SourceProviderNamespaces namespaces;
+
+    @Autowired
+    private ConnectedRepositories repositories;
 
     @Autowired
     private OrganizationService organizations;
@@ -165,15 +173,17 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     /** Everyone may create a workspace here, so no instance admin has to decide. */
     @Test
     void shouldLeaveNoRequestForAFilteredInstallationWhenNoApprovalIsNeeded() {
-        installations.recordFiltered(installationId, accountId, login, AccountType.ORGANIZATION);
+        installations.recordFiltered(installationId, accountId, login, GitHubAccountType.ORGANIZATION);
 
         assertThat(status()).isEmpty();
     }
 
     @Test
     void shouldLeaveNoWorkspaceConnectionOrRecordWhenTheRepositoriesCannotBeAdded() {
-        var failing = mock(WorkspaceSetup.class, delegatesTo(work));
-        doThrow(new IllegalStateException("fixture")).when(failing).addRepositories(anyLong(), any());
+        var failing = mock(ConnectedRepositories.class, delegatesTo(repositories));
+        doThrow(new IllegalStateException("fixture"))
+                .when(failing)
+                .follow(anyLong(), any(), any(), anyBoolean(), any());
         var failingBinding = new GitHubInstallationBinding(
                 appTokens,
                 copies,
@@ -181,11 +191,18 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 workspaceSummaries,
                 accounts,
                 connector,
-                scopeFilter,
+                accountWorkspaces,
                 storedConnections,
                 uninstalls,
                 recorder,
-                failing);
+                new InstalledAccounts(
+                        accountWorkspaces,
+                        workspaceRoots,
+                        workspaceSummaries,
+                        connect,
+                        storedConnections,
+                        namespaces,
+                        failing));
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
                         failingBinding.report(installation(repository("first")), RepositorySelection.SELECTED)))
@@ -205,13 +222,13 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> installations.status(installationId)));
     }
 
-    private InstallationData installation(RepositorySnapshot... repositories) {
+    private InstallationData installation(FirstRepository... repositories) {
         return new InstallationData(
-                installationId, accountId, login, AccountType.ORGANIZATION, null, List.of(repositories));
+                installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of(repositories));
     }
 
-    private RepositorySnapshot repository(String name) {
-        return new RepositorySnapshot(newId(), login + "/" + name, name, false, Instant.now());
+    private FirstRepository repository(String name) {
+        return new FirstRepository(newId(), login + "/" + name, name, false, Instant.now());
     }
 
     private static long newId() {

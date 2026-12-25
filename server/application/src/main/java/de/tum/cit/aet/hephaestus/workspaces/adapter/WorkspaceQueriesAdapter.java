@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks.OrganizationHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
@@ -139,16 +138,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     @Override
     public boolean organizationBound(long organizationId) {
         return workspaces.existsByOrganizationId(organizationId);
-    }
-
-    @Override
-    public Optional<OrganizationHolder> findHolder(long organizationId) {
-        return workspaces
-                .findByOrganizationId(organizationId)
-                .map(workspace -> new OrganizationHolder(
-                        workspace.getId(),
-                        workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
-                        workspace.getDeletionRequestedAt() != null));
     }
 
     @Override

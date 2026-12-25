@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
@@ -25,8 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -104,7 +106,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private ConnectionRepository connections;
 
     @Autowired
-    private InstallationConnector connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -122,7 +124,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private GitHubInstallationBinding binding;
@@ -714,7 +716,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var account = account("Organization", admin());
         long installation = newId();
         transactions.executeWithoutResult(status -> gitHubInstallations.recordPending(
-                installation, account.id(), account.login(), WorkspaceSetup.AccountType.ORGANIZATION));
+                installation, account.id(), account.login(), GitHubAccountType.ORGANIZATION));
         jdbc.update(
                 "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation);
@@ -773,11 +775,11 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private void connectWhile(Runnable other, Workspace workspace, long installation, GitHubAccount account)
             throws Exception {
         var verified = new VerifiedInstallation(
-                new WorkspaceSetup.InstallationData(
+                new InstallationData(
                         installation,
                         account.id(),
                         account.login(),
-                        WorkspaceSetup.AccountType.valueOf(account.type().toUpperCase(Locale.ROOT)),
+                        GitHubAccountType.valueOf(account.type().toUpperCase(Locale.ROOT)),
                         null,
                         List.of()),
                 RepositorySelection.ALL);
@@ -797,10 +799,9 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                                 Boolean.class,
                                 backend));
                     });
-                    connect.toInstallation(
+                    connect.withInstallation(
                             workspace.getId(),
-                            1L,
-                            installation,
+                            new GitHubAppConfig(installation, 1L, null),
                             account.login(),
                             "connected-by-a-person-" + installation);
                     return started;
@@ -897,7 +898,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                                 ? listed
                                 : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
                 .reconcile();
         // The start only logs a failure. It asks this after it reported the installation.
         for (long installation : installations) verify(appTokens).isInstallationSuspended(installation);
@@ -913,10 +914,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     /** The webhook as the inbox delivers it. GitHub reports the installation as active. */
     private void deliver(GitHubInstallationEventDTO event) {
-        handle(
-                new GitHubInstallationEventHandler(binding, workspaceSetup, mock(GitHubAppTokenService.class)),
-                event,
-                Instant.now());
+        handle(new GitHubInstallationEventHandler(binding, mock(GitHubAppTokenService.class)), event, Instant.now());
     }
 
     /** Stores the {@code installation.created} webhook in the inbox, and returns its delivery key. */
