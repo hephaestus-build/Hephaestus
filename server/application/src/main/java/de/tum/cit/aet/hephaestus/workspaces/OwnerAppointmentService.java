@@ -32,12 +32,15 @@ public class OwnerAppointmentService {
                 .findByIdForUpdate(workspaceId)
                 .filter(WorkspaceAdmission::admitsOwnerAppointment)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        var owners = new MembershipRequest.Owners(memberships.findOwnerAccountIds(workspaceId));
         // An account erasure deletes membership rows without the workspace lock, so the row lock keeps it from
         // removing this one between the check and the update. A row it already deleted is not found.
-        var member = memberships.lockMembership(workspaceId, accountId).orElse(null);
+        // An owner refuses the appointment of anybody, and that refusal must not wait for the row.
+        var member = owners.active().isEmpty()
+                ? memberships.lockMembership(workspaceId, accountId).orElse(null)
+                : null;
         var wish = new MembershipRequest.AppointOwner(
-                new MembershipRequest.Owners(memberships.findOwnerAccountIds(workspaceId)),
-                memberships.isActiveMember(workspaceId, accountId));
+                owners, member != null && memberships.isActiveMember(workspaceId, accountId));
         var place = member == null ? null : member.place();
         var change = switch (new MembershipRequest(accountId, place, wish).answer()) {
             case MembershipRequest.Change made -> made;
