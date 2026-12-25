@@ -288,7 +288,7 @@ class MyReportsService {
         switch (result) {
             case ActionResult.Done done -> meters.step("transfer", "ok");
             case ActionResult.Failed failed -> throw conflict("GitHub refused to move the issue.");
-            case ActionResult.NotWritten _, ActionResult.Defer _ ->
+            case ActionResult.NotWritten held ->
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "Silent mode is on, so nothing goes to GitHub. Hephaestus moves the issue when an admin turns silent mode off.");
