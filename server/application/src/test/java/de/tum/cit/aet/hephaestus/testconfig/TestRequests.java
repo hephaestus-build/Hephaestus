@@ -35,7 +35,7 @@ public class TestRequests {
     WebTestClientBuilderCustomizer requestsOfThisTest() {
         return builder -> builder.filter((request, next) -> next.exchange(ClientRequest.from(request)
                 .headers(headers -> {
-                    if (Thread.currentThread() instanceof ForkJoinWorkerThread) {
+                    if (Thread.currentThread() instanceof ForkJoinWorkerThread && !CurrentTest.isIsolated()) {
                         throw new IllegalStateException("A thread of the common pool works for the test that first used"
                                 + " it. Give supplyAsync or runAsync Thread::startVirtualThread.");
                     }

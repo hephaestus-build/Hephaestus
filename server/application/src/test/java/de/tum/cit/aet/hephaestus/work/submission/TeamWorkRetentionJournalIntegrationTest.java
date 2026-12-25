@@ -111,6 +111,8 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
                                 .anyMatch(pair -> "event.name".equals(pair.key)
                                         && "team_work.retention.changed".equals(pair.value)))
                 .map(TeamWorkRetentionJournalIntegrationTest::pairs)
+                // A test beside this one can change the same setting of its own workspace.
+                .filter(line -> Objects.equals(line.get(StructuredLogKeys.WORKSPACE_ID), id()))
                 .toList();
         List<UUID> entryIds = jdbc.query(
                 "SELECT entry_id FROM privacy_journal WHERE kind = 'TEAM_WORK_END_CHANGED'"

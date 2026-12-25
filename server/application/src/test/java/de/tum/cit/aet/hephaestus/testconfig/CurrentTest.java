@@ -36,6 +36,10 @@ public final class CurrentTest implements BeforeAllCallback, BeforeEachCallback,
     private static final String UNNAMED = "unnamed";
 
     private static final InheritableThreadLocal<@Nullable Running> RUNNING = new InheritableThreadLocal<>();
+
+    /** The test that has the application for itself: every thread works for it, also one that an earlier test started. */
+    private static volatile @Nullable Running alone;
+
     private static final InheritableThreadLocal<@Nullable String> SERVED = new InheritableThreadLocal<>();
     private static final Map<String, Running> ACTIVE = new ConcurrentHashMap<>();
     private static final AtomicBoolean ENDED = new AtomicBoolean();
@@ -69,11 +73,13 @@ public final class CurrentTest implements BeforeAllCallback, BeforeEachCallback,
         var running = new Running(context.getUniqueId(), context);
         ACTIVE.put(running.id(), running);
         RUNNING.set(running);
+        if (IsolatedTests.contains(running.testClass())) alone = running;
         context.getRequiredTestInstances().getAllInstances().forEach(OwnDoubles::prepare);
     }
 
     @Override
     public void afterEach(ExtensionContext context) {
+        alone = null;
         ACTIVE.remove(context.getUniqueId());
         DOUBLES.values().forEach(own -> own.remove(context.getUniqueId()));
         OWNERS.values().removeIf(context.getUniqueId()::equals);
@@ -92,11 +98,16 @@ public final class CurrentTest implements BeforeAllCallback, BeforeEachCallback,
         HttpInTransactionCheck.assertNoViolations();
     }
 
+    private static @Nullable Running running() {
+        Running only = alone;
+        return only == null ? RUNNING.get() : only;
+    }
+
     /** The test that this thread works for. */
     public static String id() {
         String served = SERVED.get();
-        if (served != null) return served;
-        Running running = RUNNING.get();
+        if (served != null && alone == null) return served;
+        Running running = running();
         return running == null ? SETUP : running.id();
     }
 
@@ -119,7 +130,7 @@ public final class CurrentTest implements BeforeAllCallback, BeforeEachCallback,
 
     /** Whether the running test has the application and its database for itself. */
     public static boolean isIsolated() {
-        Running running = RUNNING.get();
+        Running running = running();
         return running != null && IsolatedTests.contains(running.testClass());
     }
 
@@ -132,20 +143,20 @@ public final class CurrentTest implements BeforeAllCallback, BeforeEachCallback,
 
     /** The outermost class of the test that this thread works for. */
     static Class<?> testClass() {
-        Running running = RUNNING.get();
+        Running running = running();
         if (running == null) throw new IllegalStateException("Only a test has a class");
         return running.testClass();
     }
 
     /** From now on, a request of this test with the mock token of {@code role} is one of this account. */
     public static void signInAs(String role, long accountId) {
-        Running running = RUNNING.get();
+        Running running = running();
         if (running == null) throw new IllegalStateException("Only a test has people");
         running.people().put(role, accountId);
     }
 
     static @Nullable Long account(String role) {
-        Running running = RUNNING.get();
+        Running running = running();
         return running == null ? null : running.people().get(role);
     }
 
@@ -158,7 +169,7 @@ public final class CurrentTest implements BeforeAllCallback, BeforeEachCallback,
     }
 
     static void use(Class<?> bean, Object own) {
-        Running running = RUNNING.get();
+        Running running = running();
         if (running == null || running.id().equals(SETUP)) throw new IllegalStateException("Only a test has doubles");
         DOUBLES.computeIfAbsent(bean, _ -> new ConcurrentHashMap<>()).put(running.id(), own);
     }
