@@ -69,7 +69,7 @@ Two modules would need this rule twice.
 | --- | --- | --- |
 | Feedback API | Somebody opens the practice page and reads the feedback about their last pull request. | **Yes** |
 | Conversation API | Somebody asks a question in the app and sees the answer grow. | **Yes** |
-| Plan API | An admin publishes a plan. Somebody says yes to it, or "only when I ask". | **Yes** for the admin. The answer of the person: **not built yet** ([#7605](https://github.com/hephaestus-build/Hephaestus/issues/7605)) |
+| Plan API | An admin publishes a plan. Somebody says yes to it, or "only when I ask". | **Yes** for the admin. The answer of the person: **not built yet** ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)) |
 | Memory API | Somebody saves a goal. Somebody reads what Hephaestus remembers, and forgets one sentence. | **Yes** for the goal. The other sentences: **not built yet** ([#7609](https://github.com/hephaestus-build/Hephaestus/issues/7609)) |
 | Event Handling | Somebody writes to Hephaestus in Slack and edits the message before the answer comes. | **Yes** |
 | Provider Calls | Conversation asks Slack about the account of the person who writes. | **Yes** |
@@ -85,8 +85,8 @@ Two modules would need this rule twice.
 | Practice Versions | Feedback asks where feedback about a practice may go. Somebody asks what a practice means. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522), [#7529](https://github.com/hephaestus-build/Hephaestus/issues/7529)) |
 | Work Items | Somebody asks: "Which pull requests do I have open?" | **Changes** ([#7521](https://github.com/hephaestus-build/Hephaestus/issues/7521), [#7515](https://github.com/hephaestus-build/Hephaestus/issues/7515)) |
 | Evidence | Conversation reads a document for an answer and names the version. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
-| Work Item Changed | Somebody resolves the thread under our comment, and Feedback hears it. | **Changes** ([#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)) |
-| Item Erasure | An admin removes a document collection. What rests on its documents goes too. | **Changes** ([#7516](https://github.com/hephaestus-build/Hephaestus/issues/7516)) |
+| Work Item Changed | Somebody resolves the thread under our comment, and Feedback hears it. | **Yes** |
+| Item Erasure | An admin removes a document collection. What rests on its documents goes too. | **Yes** for documents. Slack channels: **changes** ([#7516](https://github.com/hephaestus-build/Hephaestus/issues/7516)) |
 | Feedback Of Results | An admin opens a review and sees which comment came from which result. | **Yes** |
 | Mentor Figures | A study exports the feedback of a workspace, only from people who agreed. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
 | Text Basis | An answer repeats the words of earlier feedback, and Basis records this. When the result behind it is wrong, Basis tells Feedback and Conversation. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)) |

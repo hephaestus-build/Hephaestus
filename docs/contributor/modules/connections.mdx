@@ -25,7 +25,7 @@ Active Connections and Event Handling appear twice: at the border for the other 
 | Workspace of Account | Workspaces | Connection |
 | Connected Provider | Connection | Workspaces |
 | Connections API | Connection | The web app |
-| Connection Events | Connection | Work, Delivery, Mentor, Reviews |
+| Connection Events | Connection | Work, Delivery, Reviews |
 | Active Connections | Connection | Work, Delivery, Mentor, Event Inbox |
 | Followed Repositories | Work | Connection |
 | Data Erasure | Work, Reviews, Mentor | Connection |
@@ -53,15 +53,15 @@ An interface that is not in this table is the same on main.
 | --- | --- | --- |
 | Workspace of Account | An organization installs the GitHub App and has no workspace yet. Connection asks Workspaces to find or create it. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)). Work offers it, and the GitHub adapter asks |
 | Connected Provider | Workspaces asks if the people of a workspace come from this provider. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
-| Followed Repositories | An admin replaces a GitLab token. Connection asks which projects the new token must reach. | **Changes** ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)). Workspaces answers |
+| Followed Repositories | An admin replaces a GitLab token. Connection asks which projects the new token must reach. | **Yes.** The rows are still in Workspaces ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)) |
 | Connections API | An admin connects GitLab, replaces a token, or disconnects. | **Yes.** A part of it goes through Workspaces today ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
 | Active Connections | The sync asks which connections it must read. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)). Many types become one question |
-| Connection Events | An admin connects GitLab, and Work starts to read. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519)). Several types become a few facts |
+| Connection Events | An admin connects GitLab, and Work starts to read. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519)). Several types become a few facts. The Mentor listens too today |
 | Provider Write Guard | A restored copy of the server runs in silent mode. It must not renew a token of the real server. | **Yes.** The renewal asks silent mode directly today |
-| Event Handling | Somebody opens a pull request. The inbox hands the event to Work. | **Changes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501)). The sender and the subject become fields of the event |
-| Stored Events | An admin removes a Slack channel. The inbox erases what it still holds of it. | **Changes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501), [#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). The Mentor asks today |
-| Data Erasure | An admin disconnects Outline, and Work erases the documents. | **Changes** ([#7517](https://github.com/hephaestus-build/Hephaestus/issues/7517)). Each module gets a transaction of its own |
-| Provider Calls | Work reads a pull request. The client adds the token. | **Changes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
+| Event Handling | Somebody opens a pull request. The inbox hands the event to Work. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501)). The sender and the subject become fields of the event |
+| Stored Events | An admin removes a Slack channel. The inbox erases what it still holds of it. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501), [#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). The Mentor asks today |
+| Data Erasure | An admin disconnects Outline, and Work erases the documents. | **Yes** ([#7517](https://github.com/hephaestus-build/Hephaestus/issues/7517)). Each module gets a transaction of its own |
+| Provider Calls | Work reads a pull request. The client adds the token. | **Yes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
 
 ## Two cases, step by step
 
