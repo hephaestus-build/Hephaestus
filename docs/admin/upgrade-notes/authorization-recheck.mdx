@@ -18,7 +18,7 @@ So old and new servers cannot run together.
 - A narrowing raises the generation of the workspace.
   The narrowings are a membership that ends, is left, moves to another workspace or loses a role.
   Claiming an account also counts, because it removes the memberships of the account that it absorbs.
-  Work that the server does itself, without a sandbox, does not start when the generation rose.
+  Work that the server does itself, without a sandbox, does not start while it may not go on.
 - The upgrade also adds the time of the last leave to each membership.
 - A run checks before each source read and each model call if its work may go on.
   It stops with the stop reason `AUTHORITY_CHANGED` in these cases:

@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -57,6 +60,9 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private MembershipService memberships;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -65,6 +71,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     private AnswerHandler handler;
     private AgentRuns runs;
     private long workspace;
+    private long asker;
 
     @BeforeEach
     void setUp() {
@@ -73,9 +80,16 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("server-runs-" + UUID.randomUUID()))
                 .getId();
+        asker = member();
         handler = new AnswerHandler();
         runs = new AgentRuns(
-                repository, contextRuns.capacity(), new SimpleMeterRegistry(), generations, timing, List.of(handler));
+                repository,
+                contextRuns.capacity(),
+                new SimpleMeterRegistry(),
+                generations,
+                members,
+                timing,
+                List.of(handler));
         runs.readAccountGenerations(accountGenerations);
     }
 
@@ -144,15 +158,56 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotClaimAServerRunWhoseWorkspaceOrAccountAuthorityEnded() {
+    void shouldClaimTheRunOfTheAskerWhenAColleagueLeft() {
+        long colleague = member();
+        AgentRunRef run = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:colleague",
+                Instant.now().plus(Duration.ofMinutes(10)));
+
+        memberships.leave(workspace, colleague);
+
+        assertThat(claimServer(run)).isPresent();
+    }
+
+    @Test
+    void shouldNotClaimTheRunOfAnAskerWhoLeftAlsoAfterTheyJoinedAgain() {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
-        AgentRunRef narrowed =
-                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:narrowed", deadline);
-        long suspended = workspaces
-                .save(TestEntities.activeWorkspace("server-runs-" + UUID.randomUUID()))
-                .getId();
-        AgentRunRef ofSuspended =
-                enqueue(new RunScope.Workspace(suspended), AgentRunKind.FEEDBACK, "feedback:suspended", deadline);
+        AgentRunRef run = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:left", deadline);
+
+        memberships.leave(workspace, asker);
+        assertThat(claimServer(run)).as("they left").isEmpty();
+        jdbc.update("UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?", workspace, asker);
+        assertThat(claimServer(run)).as("they joined again").isEmpty();
+        assertThat(column(run.id(), "state")).as("left to its owner").isEqualTo("QUEUED");
+        assertThat(epoch(run.id())).isZero();
+
+        handler.asked = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                .toInstant();
+        AgentRunRef next = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:next", deadline);
+        assertThat(claimServer(next)).as("what they ask after it").isPresent();
+    }
+
+    @Test
+    void shouldLeaveTheRunOfAPausedWorkspaceInTheQueueUntilItIsActiveAgain() {
+        AgentRunRef run = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:paused",
+                Instant.now().plus(Duration.ofMinutes(10)));
+
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        assertThat(claimServer(run)).isEmpty();
+        assertThat(column(run.id(), "state")).isEqualTo("QUEUED");
+
+        jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        assertThat(claimServer(run)).isPresent();
+    }
+
+    @Test
+    void shouldNotClaimAnAccountRunWhenTheAccountGenerationRose() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
         long account = account();
         handler.account = OptionalLong.of(account);
         AgentRunRef ofAccount = enqueue(
@@ -161,21 +216,11 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
                 "place:" + UUID.randomUUID(),
                 deadline);
 
-        jdbc.update("UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?", workspace);
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended);
         jdbc.update("UPDATE account SET authority_generation = authority_generation + 1 WHERE id = ?", account);
 
-        assertThat(claimServer(narrowed)).as("the workspace generation rose").isEmpty();
-        assertThat(claimServer(ofSuspended)).as("the workspace left active").isEmpty();
-        assertThat(claimServer(ofAccount)).as("the account generation rose").isEmpty();
-        for (AgentRunRef run : List.of(narrowed, ofSuspended, ofAccount)) {
-            assertThat(column(run.id(), "state")).as("left to its owner").isEqualTo("QUEUED");
-            assertThat(epoch(run.id())).isZero();
-        }
-
-        AgentRunRef current =
-                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:current", deadline);
-        assertThat(claimServer(current)).as("a run stamped after the narrowing").isPresent();
+        assertThat(claimServer(ofAccount)).isEmpty();
+        assertThat(column(ofAccount.id(), "state")).as("left to its owner").isEqualTo("QUEUED");
+        assertThat(epoch(ofAccount.id())).isZero();
     }
 
     @Test
@@ -487,6 +532,15 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> runs.claimServer(run)));
     }
 
+    private long member() {
+        long account = account();
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                account);
+        memberships.createMembership(workspaces.findById(workspace).orElseThrow(), account, WorkspaceRole.MEMBER);
+        return account;
+    }
+
     private long account() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO account (display_name) VALUES (?) RETURNING id", Long.class, "Server run person"));
@@ -525,10 +579,11 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The owner of answer runs: it records its lock and the reaper's calls, and says whether its lock is held. */
-    private final class AnswerHandler implements AgentRunHandler {
+    private final class AnswerHandler implements WorkspaceRunHandler {
         private final List<String> events = new ArrayList<>();
         private boolean locked = true;
         private OptionalLong account = OptionalLong.empty();
+        private Instant asked = Instant.now();
 
         @Override
         public AgentRunKind kind() {
@@ -544,6 +599,12 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         public void lock(AgentRunRef run) {
             events.add("lock:" + column(run.id(), "state"));
             locked = true;
+        }
+
+        @Override
+        public Optional<Members.Work> work(AgentRunRef run) {
+            return Optional.of(new Members.Work(
+                    run.workspaceId(), new Members.People(Set.of(asker)), ServingUse.PERSONAL_QUESTION, asked));
         }
 
         @Override

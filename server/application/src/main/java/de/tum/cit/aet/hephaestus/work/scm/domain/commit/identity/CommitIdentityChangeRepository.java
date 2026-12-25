@@ -91,6 +91,20 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
             @Param("outcome") String outcome,
             @Param("changedAt") Instant changedAt);
 
+    /**
+     * Deletes the unlinked contributor rows of an email in a role that an erasure emptied. The database refuses such a
+     * row when it is stored, but a row that is linked to another person stays, and an answer can clear that link.
+     */
+    @WorkspaceAgnostic("Instance-wide correction of shared commit rows, bound to one repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        DELETE FROM commit_contributor cc USING git_commit gc
+        WHERE gc.id = cc.commit_id AND gc.repository_id = :repositoryId AND cc.email = :email AND cc.user_id IS NULL
+          AND ((cc.role = 'AUTHOR' AND gc.author_erased) OR (cc.role = 'COMMITTER' AND gc.committer_erased))
+        """, nativeQuery = true)
+    int deleteUnlinkedInErasedRoles(@Param("repositoryId") long repositoryId, @Param("email") String email);
+
     @WorkspaceAgnostic("Instance-wide retention of the correction record")
     @Modifying
     @Transactional
