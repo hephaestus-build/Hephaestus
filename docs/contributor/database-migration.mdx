@@ -527,6 +527,7 @@ The 1.0 cutover dropped every earlier pending contraction.
    The return from a failed link upgrade and the return after a copy keep the old cluster.
    Its dump, configuration files and passwords must not change.
    After a restore into a new cluster, the latest release must run again.
+   Both jobs limit the JVM compiler to tier 1 for the short migration and server processes.
    Each part runs on its own copy of the seeded cluster. Up to three parts run at the same time.
    It measures the space that a link and a copy take on the volume.
    It fails if one takes more than the upgrade reserved.

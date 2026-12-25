@@ -490,6 +490,8 @@ function databaseEnvironment(role: "owner" | "app"): string[] {
 		role === "owner" ? credentials.DATABASE_OWNER_PASSWORD : credentials.DATABASE_APP_PASSWORD;
 	return [
 		"--env",
+		"JDK_JAVA_OPTIONS=-XX:TieredStopAtLevel=1",
+		"--env",
 		"SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/hephaestus",
 		"--env",
 		`SPRING_DATASOURCE_USERNAME=hephaestus_${role}`,

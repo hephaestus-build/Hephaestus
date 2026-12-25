@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { asArray, asRecord, asString } from "./lib/json.ts";
 
 /** The part whose process is killed, as when the runner has no memory left. */
-const KILLED = "4";
+const KILLED = "10";
 
 interface Call {
 	part: string;
@@ -91,6 +91,7 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 let major = "18";
+let attempts = 0;
 const part = process.argv[6] ?? "run";
 const write = fs.writeFileSync;
 const record = (file, line) => write(file, JSON.stringify({ part, ...line }) + "\\n", { flag: "a" });
@@ -107,7 +108,7 @@ childProcess.spawnSync = (executable, args, options = {}) => {
     const binary = options.encoding === undefined;
     return { status, signal: null, stdout: binary ? Buffer.from(stdout) : stdout, stderr: binary ? Buffer.alloc(0) : "" };
   };
-  if (executable === "sh") return done("  -2.00 GiB  link upgrade (databases: 8)");
+  if (executable === "sh") return done("  -2.00 GiB  link upgrade (databases: 8) heph_failed_20261218t000000");
   if (executable !== "docker") throw new Error("Unexpected command: " + executable);
   record(${JSON.stringify(commands)}, { args });
   if (args[0] === "run" && args.includes("--detach")) {
@@ -115,7 +116,14 @@ childProcess.spawnSync = (executable, args, options = {}) => {
   }
   const command = args.join(" ");
   if (args[0] === "ps") return done("container-of-" + args.at(-1).split("^")[1]);
-  if (command.includes("upgrade-cluster.sh")) return done("and 1000 MiB were reserved");
+  if (command.includes("upgrade-cluster.sh")) {
+    if (part === "0" && ++attempts === 1) return done("the upgrade failed, and PostgreSQL 18 is unchanged", 1);
+    if (part === "0") return done("the unfinished link upgrade is undone");
+    if (part === "3" && command.includes("MODE=return") && major === "19") return done("became part of the PostgreSQL 19 cluster in a link upgrade", 1);
+    if (part === "3" && command.includes("MODE=copy")) return done("must allow connections", 1);
+    return done("and 1000 MiB were reserved");
+  }
+  if (part === "4" && args.at(-1) === "new-postgres" && args.includes("--detach")) major = "19";
   if (args[0] === "port") return done("127.0.0.1:18080");
   if (args[0] === "inspect") return done("running");
   // More than a pipe takes at once, so an output that ends early loses the last line.
@@ -181,7 +189,65 @@ syncBuiltinESMExports();
 			const [, results = ""] = result.stdout.split("== Results\n");
 			const named = [...results.matchAll(/^(?<verdict>passed|FAILED): (?<name>.+)$/gmu)];
 			assert.equal(new Set(calls.map(({ part }) => part)).size, named.length + 1, result.stdout);
-			assert.ok(named.length > 3, result.stdout + result.stderr);
+			assert.equal(named.length, 11);
+			const ordered = (part: string, patterns: RegExp[]) => {
+				const steps = calls.filter((call) => call.part === part).map(({ args }) => args.join(" "));
+				let next = 0;
+				for (const pattern of patterns) {
+					const index = steps.findIndex((command, i) => i >= next && pattern.test(command));
+					assert.ok(index >= 0, `Part ${part} must run ${String(pattern)} in order`);
+					next = index + 1;
+				}
+			};
+			ordered("run", [
+				/e2e,migrate .*old-app/u,
+				/e2e .*old-app/u,
+				/INSERT INTO major_upgrade_probe/u,
+				/stop /u,
+				/pg_dump /u,
+				/pg_restore --list/u,
+				/pg_restore --file/u,
+				/pg_dumpall/u,
+				/stop /u,
+			]);
+			ordered("0", [
+				/MODE=link/u,
+				/MODE=return/u,
+				/kill --signal KILL/u,
+				/MODE=return/u,
+				/pg_dumpall/u,
+				/INSERT INTO major_upgrade_probe/u,
+			]);
+			ordered("1", [
+				/MODE=link/u,
+				/MAJOR=19 .*new-postgres/u,
+				/e2e,migrate .*new-app/u,
+				/e2e .*new-app/u,
+				/INSERT INTO major_upgrade_probe/u,
+			]);
+			ordered("3", [
+				/MODE=link/u,
+				/MAJOR=19 .*new-postgres/u,
+				/MODE=return/u,
+				/MAJOR=18 .*old-postgres/u,
+				/pg_restore .*--create/u,
+				/e2e,migrate .*old-app/u,
+				/e2e .*old-app/u,
+				/DROP DATABASE/u,
+			]);
+			ordered("4", [
+				/MODE=copy/u,
+				/MAJOR=19 .*new-postgres/u,
+				/INSERT INTO major_upgrade_probe/u,
+				/MODE=return/u,
+				/pg_dumpall/u,
+				/INSERT INTO major_upgrade_probe/u,
+			]);
+			for (const { args } of calls) {
+				if (args.some((arg) => arg.startsWith("SPRING_PROFILES_ACTIVE="))) {
+					assert.ok(args.includes("JDK_JAVA_OPTIONS=-XX:TieredStopAtLevel=1"));
+				}
+			}
 			// The stub upgrades nothing, so parts fail. Each later part still runs, and a failed part prints its whole log.
 			assert.equal(result.status, 1);
 			const started = [...result.stdout.matchAll(/^Started: /gmu)];

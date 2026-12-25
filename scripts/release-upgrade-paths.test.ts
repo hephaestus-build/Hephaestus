@@ -219,8 +219,9 @@ stubChildProcesses(
 }
 
 // Both upgrade paths, with and without a stopped-upgrade waiver. These stubs prove orchestration; CI runs the
-// PostgreSQL operations. In the last two, the repeated migration changes what it must leave alone.
-const REPLAY_FAULTS = {
+// PostgreSQL operations. Faults must fail at the check that owns them.
+const UPGRADE_FAULTS = {
+	"the fresh schema differs": /The upgraded schema differs from a fresh one/u,
 	"a repeated migration changes the history": /The migration changed the Liquibase history/u,
 	"a repeated migration changes a seeded row":
 		/Expected disposition of conversion seed .+ after the repeated migration failed: the seeded row changed/u,
@@ -228,6 +229,7 @@ const REPLAY_FAULTS = {
 for (const scenario of [
 	"rolling",
 	"stopped",
+	"the fresh schema differs",
 	"a repeated migration changes the history",
 	"a repeated migration changes a seeded row",
 ] as const) {
@@ -253,6 +255,7 @@ const stopped = ${JSON.stringify(stopped)};
 const scenario = ${JSON.stringify(scenario)};
 // The candidate's migration of the seeded database, and the same migration again.
 let candidateMigrations = 0;
+let partialMigrations = 0;
 {
   mock.module(${JSON.stringify(new URL("lib/migration-guide.ts", import.meta.url).href)}, {
     exports: { stopEveryRoleEntries: () => (stopped ? ["#### 🔴 Stop every role for the upgrade"] : []) }
@@ -312,6 +315,10 @@ stubChildProcesses((executable, args, options) => {
   if (args.includes("--file=-")) appendFileSync(fixtures, options.input + "\\n");
   if (args.at(-1) === "target-image" && args.includes("SPRING_PROFILES_ACTIVE=e2e,migrate")
     && args.some((arg) => arg.endsWith("/hephaestus"))) candidateMigrations += 1;
+  if (args.at(-1) === "target-image" && args.includes("SPRING_PROFILES_ACTIVE=e2e,migrate")
+    && args.some((arg) => arg.endsWith("/hephaestus_partial")) && ++partialMigrations === 1) {
+    return { status: 1, stdout: "", stderr: "the upgrade test stops the migration here" };
+  }
   const replayed = candidateMigrations === 2;
   if (replayed && scenario === "a repeated migration changes a seeded row"
     && options?.input?.startsWith("SET TRANSACTION READ ONLY;")) {
@@ -322,7 +329,10 @@ stubChildProcesses((executable, args, options) => {
   else if (args[0] === "inspect") stdout = "running";
   else if (args.includes("--command")) {
     const sql = args.at(-1);
-    if (sql.includes("INSERT INTO")) stdout = "7";
+    if (sql.includes("WITH owned_relation AS")) {
+      stdout = scenario === "the fresh schema differs" && args.includes("--dbname=hephaestus_fresh") ? "extra" : "same";
+    }
+    else if (sql.includes("INSERT INTO")) stdout = "7";
     else if (sql.includes("row_to_json(change)")) {
       stdout = replayed && scenario === "a repeated migration changes the history" ? "again" : "once";
     }
@@ -330,6 +340,9 @@ stubChildProcesses((executable, args, options) => {
       stdout = "account|1\\nidentity|1\\nuser|1\\nworkspace|1\\nmembership|1\\nconnection|1";
     }
     else if (sql.includes("LEFT JOIN practice_version")) stdout = "0";
+    else if (sql === "SELECT count(*) FROM databasechangelog;") {
+      stdout = args.includes("--dbname=hephaestus_partial") ? String(1 + partialMigrations) : candidateMigrations ? "3" : "1";
+    }
     else if (sql.includes("count(*)")) stdout = "1";
   }
   return { status, stdout, stderr };
@@ -359,7 +372,7 @@ stubChildProcesses((executable, args, options) => {
 			);
 			if (scenario !== "rolling" && scenario !== "stopped") {
 				assert.equal(result.status, 1, result.stdout + result.stderr);
-				assert.match(result.stderr, REPLAY_FAULTS[scenario]);
+				assert.match(result.stderr, UPGRADE_FAULTS[scenario]);
 				return;
 			}
 			assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -383,9 +396,55 @@ stubChildProcesses((executable, args, options) => {
 					(call) =>
 						call[0] === "run" && (call.at(-1) === "old-image" || call.at(-1) === "target-image"),
 				);
-				assert.ok(boots.some((call) => call.at(-1) === "old-image"));
-				assert.ok(boots.some((call) => call.at(-1) === "target-image"));
+				const sequence = calls.flatMap((call) => {
+					if (boots.includes(call)) {
+						const database = String(
+							call.find((arg) => String(arg).startsWith("SPRING_DATASOURCE_URL=")),
+						)
+							.split("/")
+							.at(-1);
+						const action = call.includes("SPRING_PROFILES_ACTIVE=e2e,migrate")
+							? "migrate"
+							: "serve";
+						return [`${action} ${String(call.at(-1))} ${String(database)}`];
+					}
+					if (call.includes("--template=hephaestus")) {
+						return [`copy to ${String(call.at(-1))}`];
+					}
+					if (String(call.at(-1)).includes("CREATE EVENT TRIGGER")) {
+						return ["install stop"];
+					}
+					if (String(call.at(-1)).includes("DROP EVENT TRIGGER")) {
+						return ["remove stop"];
+					}
+					if (String(call.at(-1)).includes("WITH owned_relation AS")) {
+						return [`compare ${String(call.find((arg) => String(arg).startsWith("--dbname=")))}`];
+					}
+					return [];
+				});
+				assert.deepEqual(sequence, [
+					"migrate old-image hephaestus",
+					"serve old-image hephaestus",
+					"copy to hephaestus_partial",
+					"migrate target-image hephaestus",
+					"serve target-image hephaestus",
+					"migrate target-image hephaestus",
+					...(stopped ? [] : ["serve old-image hephaestus"]),
+					"install stop",
+					"migrate target-image hephaestus_partial",
+					"remove stop",
+					...(stopped ? [] : ["serve old-image hephaestus_partial"]),
+					"migrate target-image hephaestus_partial",
+					"serve target-image hephaestus_partial",
+					"migrate target-image hephaestus_fresh",
+					"serve target-image hephaestus_fresh",
+					"compare --dbname=hephaestus",
+					"compare --dbname=hephaestus_fresh",
+				]);
+				assert.match(result.stdout, /stopped after 1 of 2 new change sets/u);
+				assert.match(result.stdout, /Fresh and upgraded schemas match/u);
 				for (const call of boots) {
+					assert.ok(call.includes("JDK_JAVA_OPTIONS=-XX:TieredStopAtLevel=1"));
 					for (let index = 0; index < call.length; index += 1) {
 						if (call[index] === "--env") {
 							assert.match(String(call[index + 1]), /^[A-Z_]+=.+/u, JSON.stringify(call));
