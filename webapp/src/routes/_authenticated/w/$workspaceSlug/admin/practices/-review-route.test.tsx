@@ -673,61 +673,54 @@ describe("review route", () => {
 		{
 			refused: "the workspace default",
 			modeStatus: 412,
-			sendingStatus: 200,
-			notice: "The workspace default changed elsewhere",
+			// Another admin chose On request after this page loaded.
+			storedMode: "ON_REQUEST",
 			mode: "On request",
+			sendingStatus: 200,
+			storedStatus: "PAUSED",
 			sending: "false",
+			notice: "The workspace default changed elsewhere",
 		},
 		{
 			refused: "sending feedback",
 			modeStatus: 200,
-			sendingStatus: 412,
-			notice: "The settings for sending feedback changed elsewhere",
+			storedMode: "OFF",
 			mode: "Off",
+			sendingStatus: 412,
+			storedStatus: "ACTIVE",
 			sending: "true",
+			notice: "The settings for sending feedback changed elsewhere",
 		},
-	])(
+	] as const)(
 		"says that only $refused was refused, and keeps the other save",
-		async ({ modeStatus, sendingStatus, notice, mode, sending }) => {
-			// Another admin chose On request after this page loaded.
-			let storedMode = practiceSettings();
-			let storedSending = reviewSettings({ deliveryStatus: "ACTIVE" });
-			const bothSent = deferred();
-			const writes: string[] = [];
-			const wrote = async (group: string) => {
-				writes.push(group);
-				if (writes.length === 2) {
-					bothSent.resolve();
-				}
-				await bothSent.promise;
-			};
+		async ({ modeStatus, storedMode, mode, sendingStatus, storedStatus, sending, notice }) => {
+			let practice = practiceSettings();
+			let review = reviewSettings();
+			const modeSent = deferred();
+			const sendingSent = deferred();
 			stubWorkspace([
 				http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
-					HttpResponse.json(storedMode),
+					HttpResponse.json(practice),
 				),
 				http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
-					HttpResponse.json(storedSending),
+					HttpResponse.json(review),
 				),
+				// Neither save is answered before the other one is sent.
 				http.patch("*/workspaces/:workspaceSlug/practice-settings", async () => {
-					await wrote("mode");
-					const saved = modeStatus === 200 ? "OFF" : "ON_REQUEST";
-					storedMode = practiceSettings({
+					modeSent.resolve();
+					await sendingSent.promise;
+					practice = practiceSettings({
 						etag: '"1"',
-						defaultFeedbackMode: saved,
-						defaultFeedbackModeOverride: saved,
+						defaultFeedbackMode: storedMode,
+						defaultFeedbackModeOverride: storedMode,
 					});
-					return HttpResponse.json(modeStatus === 200 ? storedMode : { status: modeStatus }, {
-						status: modeStatus,
-					});
+					return HttpResponse.json({ ...practice, status: modeStatus }, { status: modeStatus });
 				}),
 				http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async () => {
-					await wrote("sending");
-					if (sendingStatus === 200) {
-						storedSending = { ...storedSending, deliveryStatus: "PAUSED" };
-					}
-					return HttpResponse.json(sendingStatus === 200 ? storedSending : { status: 412 }, {
-						status: sendingStatus,
-					});
+					sendingSent.resolve();
+					await modeSent.promise;
+					review = reviewSettings({ deliveryStatus: storedStatus });
+					return HttpResponse.json({ ...review, status: sendingStatus }, { status: sendingStatus });
 				}),
 			]);
 			renderRouteAt("/w/acme/admin/practices/review");
@@ -739,14 +732,12 @@ describe("review route", () => {
 			const send = screen.getByRole("switch", { name: "Send feedback" });
 
 			await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
-			// The first save has no answer yet, and the other group is still open for a change.
 			await userEvent.click(send);
 
 			await screen.findByText(notice);
 			await screen.findByText("Review settings updated");
 			await within(ladder).findByRole("radio", { name: mode, checked: true });
 			await waitFor(() => expect(send.getAttribute("aria-checked")).toBe(sending));
-			expect(writes.toSorted()).toStrictEqual(["mode", "sending"]);
 		},
 	);
 

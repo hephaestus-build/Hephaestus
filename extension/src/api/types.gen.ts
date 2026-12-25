@@ -6562,11 +6562,7 @@ export type PracticeReleaseProposal = {
 	practiceSlug: string;
 };
 
-export type PracticeReviewField =
-	| "DELIVER_TO_MERGED"
-	| "COOLDOWN_MINUTES"
-	| "REVIEW_SCOPE"
-	| "DEFAULT_FEEDBACK_MODE";
+export type PracticeReviewField = "DELIVER_TO_MERGED" | "COOLDOWN_MINUTES" | "REVIEW_SCOPE";
 
 export type PracticeReviewScopePreview = {
 	/**
@@ -6623,14 +6619,6 @@ export type PracticeReviewSettings = {
 	 */
 	cooldownMinutesOverride: null | number;
 	/**
-	 * The default feedback mode when neither the practice nor its group selects one.
-	 */
-	defaultFeedbackMode: FeedbackMode;
-	/**
-	 * Raw override; null inherits AUTOMATIC with no copy on the work
-	 */
-	defaultFeedbackModeOverride: FeedbackMode | null;
-	/**
 	 * Effective: deliver feedback to merged PRs/MRs
 	 */
 	deliverToMerged: boolean;
@@ -6657,10 +6645,6 @@ export type PracticeReviewSettings = {
 	 */
 	reviewScope: WorkspaceReviewScope;
 	scopeSummary: PracticeReviewScopeSummary;
-	/**
-	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
-	 */
-	workCopyEnabled: boolean;
 };
 
 export type PracticeScriptRun = {
@@ -6687,6 +6671,30 @@ export type PracticeScriptRun = {
 	status: ScriptRunStatus;
 	stopReason: ScriptStopReason | null;
 };
+
+/**
+ * What a workspace sets for all its practices: the default in force and the stored choice
+ */
+export type PracticeSettings = {
+	/**
+	 * The default feedback mode when neither the practice nor its group selects one.
+	 */
+	defaultFeedbackMode: FeedbackMode;
+	/**
+	 * Raw override; null inherits AUTOMATIC with no copy on the work
+	 */
+	defaultFeedbackModeOverride: FeedbackMode | null;
+	/**
+	 * Strong entity tag to send in If-Match when updating these settings
+	 */
+	etag: string;
+	/**
+	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
+	 */
+	workCopyEnabled: boolean;
+};
+
+export type PracticeSettingsField = "DEFAULT_FEEDBACK_MODE";
 
 export type PracticeStanding = {
 	/**
@@ -11089,10 +11097,6 @@ export type UpdatePracticeReviewSettingsRequest = {
 	 */
 	cooldownMinutes?: number;
 	/**
-	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores inheritance.
-	 */
-	defaultFeedbackMode?: FeedbackMode;
-	/**
 	 * Deliver feedback to already-merged PRs/MRs
 	 */
 	deliverToMerged?: boolean;
@@ -11114,6 +11118,20 @@ export type UpdatePracticeReviewSettingsRequest = {
 	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
 	 */
 	reviewScope?: WorkspaceReviewScope;
+};
+
+/**
+ * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' clears to inherit.
+ */
+export type UpdatePracticeSettingsRequest = {
+	/**
+	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores inheritance.
+	 */
+	defaultFeedbackMode?: FeedbackMode;
+	/**
+	 * Fields to reset back to inherit
+	 */
+	reset?: Array<PracticeSettingsField>;
 	/**
 	 * Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.
 	 */
@@ -26810,6 +26828,80 @@ export type GetOwnReviewResponses = {
 };
 
 export type GetOwnReviewResponse = GetOwnReviewResponses[keyof GetOwnReviewResponses];
+
+export type GetPracticeSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-settings";
+};
+
+export type GetPracticeSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticeSettingsError = GetPracticeSettingsErrors[keyof GetPracticeSettingsErrors];
+
+export type GetPracticeSettingsResponses = {
+	/**
+	 * Settings returned
+	 */
+	200: PracticeSettings;
+};
+
+export type GetPracticeSettingsResponse =
+	GetPracticeSettingsResponses[keyof GetPracticeSettingsResponses];
+
+export type UpdatePracticeSettingsData = {
+	body: UpdatePracticeSettingsRequest;
+	headers?: {
+		"If-Match"?: string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-settings";
+};
+
+export type UpdatePracticeSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdatePracticeSettingsError =
+	UpdatePracticeSettingsErrors[keyof UpdatePracticeSettingsErrors];
+
+export type UpdatePracticeSettingsResponses = {
+	/**
+	 * Settings updated
+	 */
+	200: PracticeSettings;
+};
+
+export type UpdatePracticeSettingsResponse =
+	UpdatePracticeSettingsResponses[keyof UpdatePracticeSettingsResponses];
 
 export type StartPracticeTrialData = {
 	body: StartTrialRequest;

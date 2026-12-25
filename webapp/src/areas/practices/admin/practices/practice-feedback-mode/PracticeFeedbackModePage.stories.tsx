@@ -585,14 +585,14 @@ export const WorkspaceDefaultChangedElsewhere = meta.story({
 					practiceSettings={practiceSettings}
 					onSetWorkspaceDefault={(feedbackMode) => {
 						args.onSetWorkspaceDefault(feedbackMode);
-						loadTheOtherAdminsDefault.mockImplementation(() =>
+						loadTheOtherAdminsDefault.mockImplementation(() => {
 							setPracticeSettings({
 								...practiceSettings,
 								etag: '"1"',
 								defaultFeedbackMode: "ON_REQUEST",
 								defaultFeedbackModeOverride: "ON_REQUEST",
-							}),
-						);
+							});
+						});
 					}}
 				/>
 			)}

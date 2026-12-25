@@ -31,7 +31,6 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         admin = ReviewIntegrationData.memberToken(scenario);
     }

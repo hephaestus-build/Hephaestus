@@ -3728,7 +3728,6 @@ export const zPracticeReviewField = z.enum([
 	"DELIVER_TO_MERGED",
 	"COOLDOWN_MINUTES",
 	"REVIEW_SCOPE",
-	"DEFAULT_FEEDBACK_MODE",
 ]);
 
 export const zPracticeReviewScopeSummary = z.object({
@@ -3763,6 +3762,18 @@ export const zPracticeReviewScopePreview = z.object({
 	proposed: zPracticeReviewScopeSummary,
 	widens: z.boolean(),
 });
+
+/**
+ * What a workspace sets for all its practices: the default in force and the stored choice
+ */
+export const zPracticeSettings = z.object({
+	defaultFeedbackMode: zFeedbackMode,
+	defaultFeedbackModeOverride: zFeedbackMode.nullable(),
+	etag: z.string(),
+	workCopyEnabled: z.boolean(),
+});
+
+export const zPracticeSettingsField = z.enum(["DEFAULT_FEEDBACK_MODE"]);
 
 export const zPracticeState = z.enum(["ACTIVE", "STOPPED", "DRAFT"]);
 
@@ -8261,6 +8272,15 @@ export const zUpdatePracticeRequest = z.object({
 	placement: zBindPracticeGroupRequest.nullish(),
 });
 
+/**
+ * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' clears to inherit.
+ */
+export const zUpdatePracticeSettingsRequest = z.object({
+	defaultFeedbackMode: zFeedbackMode.optional(),
+	reset: z.array(zPracticeSettingsField).optional(),
+	workCopyEnabled: z.boolean().optional(),
+});
+
 export const zUpdateProductFeedbackDestinations = z.object({
 	acceptAnotherRepository: z.boolean(),
 	dailyDraftLimit: z.int().gte(0).lte(1000),
@@ -9293,8 +9313,6 @@ export const zPracticeReviewSettings = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
-	defaultFeedbackMode: zFeedbackMode,
-	defaultFeedbackModeOverride: zFeedbackMode.nullable(),
 	deliverToMerged: z.boolean(),
 	deliverToMergedOverride: z.boolean().nullable(),
 	deliveryStatus: zPracticeDeliveryStatus,
@@ -9302,7 +9320,6 @@ export const zPracticeReviewSettings = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
 	scopeSummary: zPracticeReviewScopeSummary,
-	workCopyEnabled: z.boolean(),
 });
 
 /**
@@ -9310,13 +9327,11 @@ export const zPracticeReviewSettings = z.object({
  */
 export const zUpdatePracticeReviewSettingsRequest = z.object({
 	cooldownMinutes: z.int().gte(0).lte(1440).optional(),
-	defaultFeedbackMode: zFeedbackMode.optional(),
 	deliverToMerged: z.boolean().optional(),
 	deliveryStatus: zPracticeDeliveryStatus.optional(),
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
-	workCopyEnabled: z.boolean().optional(),
 });
 
 /**
