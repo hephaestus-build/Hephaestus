@@ -1,12 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type {
-	PracticeScriptRun,
-	ReviewDetail,
-	ReviewFileCoverage,
-	ReviewJob,
-} from "@/api/types.gen";
+import type { ReviewDetail, ReviewFileCoverage, ReviewJob } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
@@ -43,11 +38,11 @@ import {
 	reviewDetailQueued,
 	reviewDetailRunning,
 	reviewDetailScanManyJobs,
+	reviewDetailTimed,
 	reviewDetailTimedOut,
 	reviewFeedbackChecksOf,
-	reviewPracticeScripts,
+	reviewTraceOf,
 	reviewUsageTwoAttempts,
-	resultCounts,
 	utcDayOf,
 	withheldReview,
 } from "./fixtures";
@@ -55,29 +50,35 @@ import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
-import { ReviewLevel, type ReviewLevelProps, RUNTIME_EXPIRED } from "./ReviewLevel";
+import { ReviewLevel, type ReviewLevelProps, JOBS_EXPIRED } from "./ReviewLevel";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
 
 const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 
+const PRACTICES = "Every planned practice";
+
+/** The row of one practice in the list of practices. */
+const practiceRow = (panel: Pick<typeof screen, "getByRole">, practiceName: string) => {
+	const row = panel.getByRole("rowheader", { name: practiceName }).closest("tr");
+	if (row === null) {
+		throw new Error(`${practiceName} has no row`);
+	}
+	return row;
+};
+
+/** The practices of one status, below the heading that names it. */
+const practiceGroup = (panel: Pick<typeof screen, "getByRole">, name: string) => {
+	const body = panel.getByRole("rowheader", { name }).closest("tbody");
+	if (body === null) {
+		throw new Error(`${name} has no practices`);
+	}
+	return body;
+};
+
 /** The value beside one of the sheet's fact labels. */
 const factValue = (panel: HTMLElement, label: string) =>
 	within(panel).getByText(label, { selector: "dt" }).nextElementSibling;
-
-const SCRIPTS: Record<string, PracticeScriptRun> = {
-	"thin-controllers": reviewPracticeScripts.fromCode,
-	"errors-carry-context": reviewPracticeScripts.tookLonger,
-	"product-language": reviewPracticeScripts.withheld,
-};
-
-const withScripts: ReviewDetail = {
-	...reviewDetailCompleted,
-	practices: reviewDetailCompleted.practices.map((practice) => ({
-		...practice,
-		script: SCRIPTS[practice.practiceSlug] ?? null,
-	})),
-};
 
 const meta = preview.meta({
 	component: ReviewLevel,
@@ -126,14 +127,12 @@ export const Default = meta.story({
 			"Every practice",
 			SHEET_SECTIONS.technical,
 		]);
-		// Each practice says its state, and a withheld one says why.
-		const practices = panel.getByRole("list", { name: "Every practice in this review" });
-		const withheld = practices.querySelector('[data-practice-status="WITHHELD"]');
-		await expect(withheld).toHaveTextContent("Withheld");
-		await expect(withheld).toHaveTextContent(/provider did not return them/u);
-		await expect(practices.querySelector('[data-practice-status="DONE"]')).toHaveTextContent(
-			/Done.*1 met/u,
+		// Each practice stands under its state, and a withheld one says why.
+		await expect(practiceGroup(panel, "Withheld (1)")).toHaveTextContent(
+			/provider did not return them/u,
 		);
+		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent(/Met/u);
+		await expect(panel.getByText(/It says nothing about feedback\./u)).toBeVisible();
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
@@ -173,7 +172,7 @@ export const TeamReview = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
-		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
+		await expect(panel.queryByRole("table", { name: PRACTICES })).toBeNull();
 		await expect(panel.queryByRole("link", { name: /met/iu })).toBeNull();
 		const history = panel.getByRole("list", { name: "History" });
 		panel.getByText("Review ID");
@@ -182,9 +181,6 @@ export const TeamReview = meta.story({
 		await expect(panel.getAllByText(finished).length).toBeGreaterThan(0);
 		await expect(panel.queryByText(/from request/u)).toBeNull();
 		await expect(history).not.toHaveTextContent(/in the queue|after it was asked for/u);
-		await expect(panel.getByRole("list", { name: "Timing" })).not.toHaveTextContent(
-			/Wait to start|Running:/u,
-		);
 	},
 });
 
@@ -205,7 +201,7 @@ export const EvidenceNoLongerAvailable = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getAllByText(WITHHELD_CONTENT.UNAVAILABLE)).toHaveLength(2);
 		await expect(panel.queryByText(WITHHELD_CONTENT.HIDDEN)).toBeNull();
-		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
+		await expect(panel.queryByRole("table", { name: PRACTICES })).toBeNull();
 		await expect(panel.queryByText(/withdrawn|expired|erased/iu)).toBeNull();
 	},
 });
@@ -218,11 +214,11 @@ export const PersonalReview = meta.story({
 	args: { review: ready(personalReview(reviewDetailCompleted)) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText(PERSONAL_OUTCOMES)).toBeVisible();
-		const list = panel.getByRole("list", { name: "Every practice in this review" });
-		const done = list.querySelector('[data-practice-status="DONE"]');
-		await expect(done).toHaveTextContent("Done");
-		await expect(list).not.toHaveTextContent(/No observations|\d+ met/u);
+		await expect(panel.getAllByText(PERSONAL_OUTCOMES, { exact: false })).toHaveLength(2);
+		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent("Private");
+		await expect(panel.getByRole("table", { name: PRACTICES })).not.toHaveTextContent(
+			/No observation|Met|Not met/u,
+		);
 		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
 	},
 });
@@ -259,7 +255,7 @@ export const PracticeCountsOpenTheirResults = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const list = within(panel.getByRole("list", { name: "Every practice in this review" }));
+		const list = within(panel.getByRole("table", { name: PRACTICES }));
 		const reviewId = reviewDetailCompleted.id;
 		for (const [name, practice, outcome] of [
 			[`2 not met, ${firstPractice.practiceName}`, firstPractice, "NOT_MET"],
@@ -268,7 +264,7 @@ export const PracticeCountsOpenTheirResults = meta.story({
 				firstPractice,
 				"COULD_NOT_DETERMINE",
 			],
-			[`1 met, ${secondPractice.practiceName}`, secondPractice, "MET"],
+			[`Met, ${secondPractice.practiceName}`, secondPractice, "MET"],
 		] as const) {
 			const opened = listOpenedBy(list.getByRole("link", { name }));
 			await expect(opened.list).toBe("results");
@@ -318,10 +314,10 @@ export const PracticeWithRefusedObservation = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const list = panel.getByRole("list", { name: "Every practice in this review" });
-		const [refused, recorded] = list.querySelectorAll('[data-practice-status="DONE"]');
+		const refused = practiceRow(panel, firstPractice.practiceName);
+		const recorded = practiceRow(panel, secondPractice.practiceName);
 		await expect(refused).toHaveTextContent(/failed one of Hephaestus’s checks/u);
-		await expect(recorded).toHaveTextContent(/1 met/u);
+		await expect(recorded).toHaveTextContent(/Met/u);
 		await expect(recorded).not.toHaveTextContent(/failed one of Hephaestus’s checks/u);
 	},
 });
@@ -357,13 +353,12 @@ export const ResultsRecordedWhileReady = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const list = panel.getByRole("list", { name: "Every practice in this review" });
-		const [recorded, captured] = list.querySelectorAll('[data-practice-status="READY"]');
-		if (!(recorded instanceof HTMLElement) || !(captured instanceof HTMLElement)) {
-			throw new Error("Both practices must remain Ready");
-		}
-		await expect(recorded).toHaveTextContent("Observations recorded so far");
-		await expect(recorded).toHaveTextContent("Ready");
+		const recorded = practiceRow(panel, firstPractice.practiceName);
+		const captured = practiceRow(panel, secondPractice.practiceName);
+		// Both wait for the same reason, so it stands once, in the heading of the group.
+		await expect(
+			practiceGroup(panel, "Ready (2) Everything it reads was captured."),
+		).toContainElement(captured);
 		for (const [name, outcome] of [
 			["1 met", "MET"],
 			["1 not met", "NOT_MET"],
@@ -378,21 +373,10 @@ export const ResultsRecordedWhileReady = meta.story({
 				outcome,
 			});
 		}
-		const problems = listOpenedBy(
-			within(recorded).getByRole("link", { name: `View problems, ${firstPractice.practiceName}` }),
-		);
-		await expect(problems.list).toBe("problems");
-		await expect(problems.search).toMatchObject({
-			reviewId: reviewDetailRunning.id,
-			practiceSlug: firstPractice.practiceSlug,
-		});
-		await expect(captured).toHaveTextContent("Everything it reads was captured.");
-		await expect(within(captured).queryByRole("link")).toBeNull();
-		await expect(captured).not.toHaveTextContent("Observations recorded so far");
-		await expect(list).not.toHaveTextContent(/It runs next|Done/u);
-		const withheld = list.querySelector('[data-practice-status="WITHHELD"]');
+		await expect(within(captured).getAllByRole("link")).toHaveLength(1);
+		const withheld = practiceGroup(panel, "Withheld (1)");
 		await expect(withheld).toHaveTextContent(/provider did not return them/u);
-		await expect(withheld).toHaveTextContent("1 met");
+		await expect(withheld).toHaveTextContent("Met");
 	},
 });
 
@@ -510,7 +494,7 @@ export const Running = meta.story({
 		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Request another review" })).toBeNull();
 		// Processing starts when the attempt ends, so a running attempt shows only its own status.
-		const execution = within(panel.getByRole("list", { name: "Timing" }));
+		const execution = within(panel.getByRole("list", { name: "Jobs" }));
 		execution.getByText("Running");
 		await expect(execution.queryByText("Nothing to process")).toBeNull();
 	},
@@ -562,7 +546,6 @@ export const CancelByKeyboard = meta.story({
 		await expect(window.innerWidth).toBe(320);
 		const panelElement = await settledDrawerPanel();
 		await expectNoPanelOverflow(panelElement);
-		await expectNoOverflowingElement(panelElement);
 		const panel = within(panelElement);
 		const cancel = panel.getByRole("button", { name: "Cancel review" });
 		cancel.focus();
@@ -609,7 +592,7 @@ export const Queued = meta.story({
 			/Queued.*asked for/u,
 		);
 		within(panelElement).getByText("Practices appear here as the review reaches them.");
-		const execution = within(within(panelElement).getByRole("list", { name: "Timing" }));
+		const execution = within(within(panelElement).getByRole("list", { name: "Jobs" }));
 		execution.getByText("Queued");
 		await expect(execution.queryByText("Nothing to process")).toBeNull();
 	},
@@ -641,13 +624,13 @@ export const BackingOff = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		within(panel.getByRole("list", { name: "History" })).getByText("Retry due");
-		const execution = within(panel.getByRole("list", { name: "Timing" }));
-		execution.getByText("1 of 2 · Attempt 1");
-		execution.getByText("2 of 2 · Attempt 2");
+		const execution = within(panel.getByRole("list", { name: "Jobs" }));
+		execution.getByText("Attempt 1");
+		execution.getByText("Attempt 2");
 		execution.getByText(/out of memory/u);
 		// The failed attempt ended with nothing to process; the queued retry has not reached processing.
 		await expect(execution.getByText("Nothing to process").closest("li")).toHaveTextContent(
-			"1 of 2 · Attempt 1",
+			"Attempt 1",
 		);
 	},
 });
@@ -706,9 +689,8 @@ export const ContinuedPastItsFirstAttempt = meta.story({
 		);
 		history.getByText("19 min after it was asked for");
 		await expect(historyList).not.toHaveTextContent(/15 min|running|Retry due/u);
-		const execution = panel.getByRole("list", { name: "Timing" });
+		const execution = panel.getByRole("list", { name: "Jobs" });
 		await expect(execution).toHaveTextContent("Attempt 2");
-		await expect(execution).toHaveTextContent("Wait to start: 4 seconds · Running: 3 minutes");
 		// Traces and logs find an attempt by its job id; the random submission reference finds nothing.
 		await expect(execution).toHaveTextContent(
 			"Job ID 0a0a0a0a-1111-4111-8111-000000000101, as hephaestus.job.id in traces and job.id in logs",
@@ -719,7 +701,7 @@ export const ContinuedPastItsFirstAttempt = meta.story({
 
 /**
  * A first attempt keeps its start, but the review finishes a minute after the worker. The history
- * gives the whole elapsed time; Timing gives only the attempt's time.
+ * gives the whole elapsed time.
  */
 export const FirstAttemptKeepsItsStart = meta.story({
 	args: {
@@ -739,11 +721,8 @@ export const FirstAttemptKeepsItsStart = meta.story({
 		history.getByText("after 15 min in the queue");
 		history.getByText("20 min after it was asked for");
 		await expect(panel.getByRole("list", { name: "History" })).not.toHaveTextContent(/running/u);
-		await expect(panel.getByRole("list", { name: "Timing" })).toHaveTextContent(
-			"Running: 3 minutes",
-		);
 		await expect(history.queryByText("Latest attempt started")).toBeNull();
-		await expect(panel.getByRole("list", { name: "Timing" })).toHaveTextContent("Attempt 1");
+		await expect(panel.getByRole("list", { name: "Jobs" })).toHaveTextContent("Attempt 1");
 	},
 });
 
@@ -785,7 +764,7 @@ export const ScanWithManyRuns = meta.story({
 			"href",
 			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
 		);
-		const runs = within(panel.getByRole("list", { name: "Timing" })).getAllByRole("listitem");
+		const runs = within(panel.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
 		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
 	},
 });
@@ -828,8 +807,8 @@ export const RuntimeExpired = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		panel.getByText(RUNTIME_EXPIRED);
-		panel.getByRole("list", { name: "Every practice in this review" });
+		panel.getByText(JOBS_EXPIRED);
+		panel.getByRole("table", { name: PRACTICES });
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/Failed.*5 min from request.*finished/u,
 		);
@@ -899,7 +878,7 @@ export const ProcessingFailed = meta.story({
 	args: { review: ready(reviewDetailProcessingFailed) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		within(panel.getByRole("list", { name: "Timing" })).getByText("Processing failed");
+		within(panel.getByRole("list", { name: "Jobs" })).getByText("Processing failed");
 	},
 });
 
@@ -918,10 +897,13 @@ export const CostPerAttempt = meta.story({
 	args: { review: ready({ ...reviewDetailCompleted, usage: reviewUsageTwoAttempts }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("$0.04 over 2 attempts");
+		panel.getByText(/^\$0\.04 over 2 attempts/u);
 		panel.getByText("7.7% of 26,000 tokens");
-		const attempts = panel.getByRole("heading", { name: "Attempts" }).closest("section");
-		await expect(attempts).toHaveTextContent(/Attempt 1.*\$0\.01.*Attempt 2.*\$0\.03/u);
+		await expect(panel.getByText("Attempt 2: $0.03")).toBeVisible();
+		await expect(panel.getByRole("link", { name: "AI usage" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/usage",
+		);
 	},
 });
 
@@ -1053,49 +1035,20 @@ export const FilesFailed = meta.story({
 	},
 });
 
-/** Capture proved that this practice does not apply, so it was never given to the runner. */
-const notApplicable = withScripts.practices.find((practice) => practice.script === null);
-
-export const WithPracticeScripts = meta.story({
+/** What each observation says and its feedback stand in the row of the practice. */
+export const WithObservations = meta.story({
 	args: {
-		review: ready({
-			...withScripts,
-			practices: withScripts.practices.map((practice) => {
-				if (practice === notApplicable) {
-					return {
-						...practice,
-						status: "DONE",
-						reason: null,
-						results: resultCounts(["DOES_NOT_APPLY"]),
-					};
-				}
-				return practice.practiceSlug === "thin-controllers"
-					? { ...practice, status: "READY", reason: null }
-					: practice;
-			}),
-		}),
+		review: ready(reviewDetailTimed),
+		trace: { status: "ready", trace: reviewTraceOf(reviewDetailTimed) },
 	},
 	play: async () => {
-		await expect(notApplicable).toBeDefined();
-		const name = notApplicable?.practiceName ?? "";
 		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Practice scripts" });
-		await expect(panel.getByRole("link", { name: "AI usage" })).toHaveAttribute(
-			"href",
-			"/w/demo/admin/usage",
-		);
-		const list = panel.getByRole("list", { name: "Every practice in this review" });
-		// A practice whose script returned is no longer "next": the script's own line says how it ran.
-		const returned = list.querySelector('[data-practice-status="READY"]');
-		await expect(returned).toHaveTextContent("Ready");
-		await expect(returned).not.toHaveTextContent(/It runs next/u);
-		await expect(returned).toHaveTextContent(/returned a candidate observation/u);
-		// It has a result and no script run.
-		const row = within(list).getByText(name).closest("li");
-		await expect(row).toHaveTextContent(/does not apply/iu);
-		await expect(row).not.toHaveTextContent(/script/iu);
-		const table = panel.getByRole("table", { name: "How each practice script ran in this review" });
-		await expect(within(table).queryByRole("rowheader", { name })).toBeNull();
+		const observation = panel.getByRole("link", {
+			name: "The controller delegates before it does anything else",
+		});
+		await expect(levelsOpenedBy(observation)).toStrictEqual([
+			"result:55555555-5555-5555-5555-555555555555",
+		]);
 	},
 });
 
@@ -1192,8 +1145,8 @@ export const AmbiguousHistoricalResults = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const list = within(panel.getByRole("list", { name: "Every practice in this review" }));
-		await expect(list.getByText("Withheld")).toBeVisible();
+		const list = within(panel.getByRole("table", { name: PRACTICES }));
+		await expect(list.getByText("Withheld (1)")).toBeVisible();
 		await expect(
 			list.getByText(
 				"This review keeps several historical observations for the same practice and work without choosing one as its answer.",

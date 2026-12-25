@@ -69,6 +69,10 @@ const CACHE_404 = /A cache miss and a permission failure come back as the same 4
 
 const fixtureReview = reviews.find((review) => review.id === LINEAGE_REVIEW_ID);
 const servedReview = { ...reviewDetail(LINEAGE_REVIEW_ID), id: REVIEW };
+/** Each practice that the review planned opens its definition. */
+const reviewPracticeLevels = servedReview.practices.map(
+	({ practiceSlug }) => `practice:${practiceSlug}`,
+);
 const ITEM = `item:${reviewItem.id}`;
 const servedResult = resultDetail(RESULT);
 const resultFeedbackLevels = servedResult.feedback.map((feedback) => `feedback:${feedback.id}`);
@@ -174,8 +178,8 @@ function linkedLevels(url: URL): string[] {
 /**
  * A sheet links out to the provider or to a setting, and inside Practice reviews only to its own
  * relatives: one result or problem level in its place (a result's problems, a problem's result,
- * the results and problems a feedback rests on), its own feedback or reviews, or one of its own
- * lists scoped to its review. It
+ * the results and problems a feedback rests on), its own feedback, reviews or practices, or one of
+ * its own lists scoped to its review. It
  * never opens a trace: the wider history is told there, not on a sheet.
  */
 function expectNoStrayRecordLinks(sheet: HTMLElement, relatedLevels: readonly string[] = []) {
@@ -531,7 +535,7 @@ describe("a record's sheet", () => {
 		};
 
 		for (const [level, relatedLevels] of [
-			[`review:${REVIEW}`, []],
+			[`review:${REVIEW}`, reviewPracticeLevels],
 			[`result:${RESULT_ROW}`, resultFeedbackLevels],
 			[`feedback:${FEEDBACK_ROW}`, []],
 			[ITEM, itemReviewLevels],

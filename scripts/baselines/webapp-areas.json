@@ -258,12 +258,6 @@
 		"removeWhen": "A route passes the part of practices in, or WorkspacePracticeDetailHoverCard moves to the shared base."
 	},
 	{
-		"id": "reviews>practices:ReviewPracticeScriptTable.stories>practice-definition-fields",
-		"owner": "reviews",
-		"reason": "A story, test or fixture of reviews uses practice-definition-fields from practices.",
-		"removeWhen": "ReviewPracticeScriptTable.stories no longer renders or reads practice-definition-fields."
-	},
-	{
 		"id": "reviews>practices:fixtures>fixtures",
 		"owner": "reviews",
 		"reason": "A story, test or fixture of reviews uses fixtures from practices.",

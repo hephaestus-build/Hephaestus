@@ -6,11 +6,12 @@ import {
 	getReviewFileCoverageOptions,
 	getReviewOptions,
 	getReviewTabCountsQueryKey,
+	getReviewTraceOptions,
 	listReviewFeedbackChecksOptions,
 	listReviewFeedbackOptions,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackCheck, ReviewDetail, ReviewFileCoverage } from "@/api/types.gen";
+import type { FeedbackCheck, ReviewDetail, ReviewFileCoverage, ReviewTrace } from "@/api/types.gen";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
@@ -28,6 +29,8 @@ export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
 	coverage: PanelState<{ coverage: ReviewFileCoverage }>;
+	/** Absent where the review shows no observations, so there is nothing to add to its list. */
+	trace: PanelState<{ trace: ReviewTrace }> | undefined;
 	nothingPosted: string | undefined;
 	onCancel: () => void;
 	cancelPending: boolean;
@@ -54,6 +57,15 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	const checksQuery = useQuery({ ...checksOptions, retry: retryQuery });
 	const coverageOptions = getReviewFileCoverageOptions({ path: { workspaceSlug, reviewId } });
 	const coverageQuery = useQuery({ ...coverageOptions, retry: retryQuery });
+	const traceOptions = getReviewTraceOptions({ path: { workspaceSlug, reviewId } });
+	const hasObservations = reviewQuery.data !== undefined && reviewQuery.data.results !== null;
+	const traceQuery = useQuery({
+		...traceOptions,
+		queryFn: hasObservations ? traceOptions.queryFn : skipToken,
+		retry: retryQuery,
+		refetchInterval:
+			reviewQuery.data !== undefined && isMoving(reviewQuery.data) ? ACTIVE_REVIEW_POLL_MS : false,
+	});
 	const onWorkOptions = listReviewFeedbackOptions({
 		path: { workspaceSlug },
 		query: { reviewId, destination: ["ON_WORK"], size: 100 },
@@ -70,6 +82,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
 		coverageOptions.queryKey,
+		traceOptions.queryKey,
 		onWorkOptions.queryKey,
 		getReviewTabCountsQueryKey({ path: { workspaceSlug } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { reviewId } }),
@@ -93,6 +106,9 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		review: panelState(reviewQuery, (review) => ({ status: "ready" as const, review })),
 		feedbackChecks: panelState(checksQuery, (checks) => ({ status: "ready" as const, checks })),
 		coverage: panelState(coverageQuery, (coverage) => ({ status: "ready" as const, coverage })),
+		trace: hasObservations
+			? panelState(traceQuery, (trace) => ({ status: "ready" as const, trace }))
+			: undefined,
 		// The sentence speaks for all of the feedback, so a page that does not hold all of it says nothing.
 		nothingPosted:
 			onWorkQuery.data?.totalPages === 1

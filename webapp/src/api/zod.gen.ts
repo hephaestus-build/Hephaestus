@@ -6512,6 +6512,7 @@ export const zPracticeScriptRun = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 	scriptKind: zScriptKind,
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	status: zScriptRunStatus,
 	stopReason: zScriptStopReason.nullable(),
 });

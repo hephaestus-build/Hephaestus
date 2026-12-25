@@ -6686,6 +6686,10 @@ export type PracticeScriptRun = {
 	 */
 	reviewModelCalls: null | number;
 	scriptKind: ScriptKind;
+	/**
+	 * When the practice started. Absent when it was cut off before it ended, when no start was recorded, and in the review of a person's own work.
+	 */
+	startedAt: Date | null;
 	status: ScriptRunStatus;
 	stopReason: ScriptStopReason | null;
 };
