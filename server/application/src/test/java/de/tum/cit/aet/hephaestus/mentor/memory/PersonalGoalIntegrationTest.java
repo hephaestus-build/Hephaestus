@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -57,17 +55,14 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private HephaestusJwtIssuer issuer;
 
-    @Autowired
+    @MockitoSpyBean
     private AccountExportRepository exports;
 
     @Autowired
     private ExportGenerationWorker exporter;
 
     @MockitoSpyBean
-    private ExportBundleAssembler assembler;
-
-    @MockitoSpyBean
-    private AccountPersonalGoalExport goalExport;
+    private PersonalGoalExportAdapter goalExport;
 
     @Autowired
     private PersonalGoalRepository goals;
@@ -425,8 +420,8 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                     assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
                     return bundle;
                 })
-                .when(assembler)
-                .assemble(owner);
+                .when(exports)
+                .findStatus(export, owner);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var generating = executor.submit(() -> exporter.generate(export, owner));
             try {

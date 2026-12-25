@@ -51,7 +51,7 @@ public class MentoringPlanPersonDataCatalog implements PersonDataCatalog {
                         388));
     }
 
-    private record Names(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) implements PersonDataContributor {
+    private record Names(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) implements PersonDataCatalog.Store {
         @Override
         public String store() {
             return "mentoring_plan_person";

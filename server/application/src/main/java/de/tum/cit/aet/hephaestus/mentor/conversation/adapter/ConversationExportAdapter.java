@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,11 +18,10 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ConversationExportAdapter implements AccountConversationExport {
+public class ConversationExportAdapter {
     private final ConversationEntryRepository entries;
     private final PendingAnswerRedactions pending;
 
-    @Override
     public List<Message> messages(long accountId) {
         var own = entries.findOwnMessages(accountId);
         var frozen = pending.pendingAmong(
@@ -38,4 +39,14 @@ class ConversationExportAdapter implements AccountConversationExport {
                         m.getEditedAt()))
                 .toList();
     }
+
+    /** @param author {@code USER} for the account's own words, {@code ANSWER} for a reply, {@code DIGEST} for a digest */
+    public record Message(
+            String workspace,
+            UUID conversationId,
+            String surface,
+            String author,
+            String text,
+            Instant writtenAt,
+            @Nullable Instant editedAt) {}
 }

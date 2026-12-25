@@ -1,22 +1,22 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class TeamMessageExportAdapter implements AccountTeamMessageExport {
+public class TeamMessageExportAdapter {
     private final TeamMessageExportRepository messages;
     private final WorkspaceSummaryQuery workspaces;
 
-    @Override
     public List<Message> messages(long accountId) {
         var written = messages.findOwnTeamMessages(accountId);
         var named = workspaces.findAllByIds(written.stream()
@@ -32,4 +32,7 @@ class TeamMessageExportAdapter implements AccountTeamMessageExport {
                         message.writtenAt()))
                 .toList();
     }
+
+    /** @param reviewId the team review whose discussion holds the message */
+    public record Message(String workspace, UUID reviewId, String text, Instant writtenAt) {}
 }

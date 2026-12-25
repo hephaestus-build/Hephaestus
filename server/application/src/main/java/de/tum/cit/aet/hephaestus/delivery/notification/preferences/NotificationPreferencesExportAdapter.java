@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.preferences;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -8,13 +7,14 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class NotificationPreferencesExportAdapter implements NotificationPreferencesExportQuery {
+public class NotificationPreferencesExportAdapter {
     private final NotificationSubscriptionService subscriptions;
 
-    @Override
     public Preferences preferences(long accountId) {
         var preferences = subscriptions.get(accountId);
         return new Preferences(
                 preferences.productFeedback(), preferences.workspaceAlerts(), preferences.productFeedbackUpdates());
     }
+
+    public record Preferences(boolean productFeedback, boolean workspaceAlerts, boolean productFeedbackUpdates) {}
 }

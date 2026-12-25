@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -137,7 +138,9 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
         for (String store : STORES) {
             var contributor = store(store);
-            var records = as(student, () -> contributor.export(contributor.select(scope(student)), scope(student)));
+            var records = as(
+                    student,
+                    () -> PersonDataBundles.records(contributor, contributor.select(scope(student)), scope(student)));
             var exported = new ArrayList<>(owner.queryForList(
                     "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
                             + " AND table_name = ?",
@@ -167,7 +170,9 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, ?, ?, ?)
                 """, workspace, sourceKey, student, own.request(), "slack:v1:" + "d".repeat(40));
         var contributor = store("reply_coverage");
-        var records = as(student, () -> contributor.export(contributor.select(scope(student)), scope(student)));
+        var records = as(
+                student,
+                () -> PersonDataBundles.records(contributor, contributor.select(scope(student)), scope(student)));
         var columns = new ArrayList<>(owner.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
                         + " AND table_name = 'reply_coverage'",
@@ -237,7 +242,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         var store = store("mentor_source");
         var selection = as(student, () -> store.select(scope(student)));
 
-        var records = as(student, () -> store.export(selection, scope(student)));
+        var records = as(student, () -> PersonDataBundles.records(store, selection, scope(student)));
 
         assertThat(records).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(asked.get("mentor_source"));
@@ -247,7 +252,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         });
         var edges = store("mentor_attempt_basis_edge");
         var edgeSelection = as(student, () -> edges.select(scope(student)));
-        assertThat(as(student, () -> edges.export(edgeSelection, scope(student))))
+        assertThat(as(student, () -> PersonDataBundles.records(edges, edgeSelection, scope(student))))
                 .singleElement()
                 .satisfies(record -> {
                     assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
@@ -432,7 +437,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 asked.attempt());
         var store = store("mentor_attempt");
 
-        var records = as(student, () -> store.export(store.select(scope(student)), scope(student)));
+        var records = as(student, () -> PersonDataBundles.records(store, store.select(scope(student)), scope(student)));
 
         assertThat(records)
                 .extracting(record -> record.path("id").asString())
@@ -455,7 +460,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 """, own.attempt());
         var store = store("mentor_attempt");
 
-        var records = as(student, () -> store.export(store.select(scope(student)), scope(student)));
+        var records = as(student, () -> PersonDataBundles.records(store, store.select(scope(student)), scope(student)));
 
         var record = records.stream()
                 .filter(each -> each.path("id").asString().equals(own.get("mentor_attempt")))

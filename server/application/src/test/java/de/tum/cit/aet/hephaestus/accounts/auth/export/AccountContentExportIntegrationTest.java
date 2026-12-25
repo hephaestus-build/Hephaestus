@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -17,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExportAdapter;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -31,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class AccountContentExportIntegrationTest extends BaseIntegrationTest {
@@ -38,13 +43,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     private static final String CARD_WORDS = "Name each test after the behaviour it checks.";
 
     @Autowired
-    private ExportBundleAssembler assembler;
-
-    @Autowired
-    private AccountConversationExport conversations;
-
-    @Autowired
-    private AccountFeedbackExport feedbackExport;
+    private ExportRunner runner;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -66,9 +65,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamStorageData submitted;
-
-    @Autowired
-    private ErasableExportSources erasable;
 
     @Autowired
     private OwnerScope owners;
@@ -121,23 +117,45 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         feedback(result, other.getId(), "DELIVERED", "Feedback for another member.", AT.plusSeconds(3));
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
-        // The worker reads the feedback in a transaction, under the owner's fence.
-        var ownFeedback = Objects.requireNonNull(transactions.execute(status -> feedbackExport.received(account)));
-        ExportBundle bundle = assembler
-                .assemble(account)
-                .withErasableSources(new ExportBundle.ErasableSources(
-                        conversations.messages(account),
-                        List.of(),
-                        ownFeedback,
-                        feedbackExport.responses(account),
-                        null,
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        List.of()));
-
+        var file = export(account);
+        var bundle = mapper.treeToValue(file, Contents.class);
+        assertThat(file.path("schemaVersion").asString()).isEqualTo("2.7");
+        assertThat(file.propertyNames())
+                .containsSubsequence(
+                        "schemaVersion",
+                        "generatedAt",
+                        "account",
+                        "identities",
+                        "workspaceMemberships",
+                        "featureFlags",
+                        "preferences",
+                        "authEvents",
+                        "notificationPreferences",
+                        "passkeys",
+                        "conversationMessages",
+                        "teamMessages",
+                        "feedbackReceived",
+                        "feedbackResponses",
+                        "slackPersonalContext",
+                        "capturedWork",
+                        "privateReviewObservations",
+                        "mentoringPlanMilestones");
+        assertThat(file.path("conversationMessages").path(0).propertyNames())
+                .containsExactly("workspace", "conversationId", "surface", "author", "text", "writtenAt");
+        assertThat(file.path("feedbackReceived").path(0).propertyNames())
+                .containsExactly(
+                        "workspace",
+                        "feedbackId",
+                        "destination",
+                        "body",
+                        "pieces",
+                        "createdAt",
+                        "deliveredAt",
+                        "erasurePending");
+        assertThat(file.path("feedbackResponses").path(0).propertyNames())
+                .containsSubsequence("workspace", "feedbackId", "resolution", "comment", "createdAt");
         assertThat(bundle.conversationMessages())
-                .extracting(AccountConversationExport.Message::author, AccountConversationExport.Message::text)
+                .extracting(ConversationExportAdapter.Message::author, ConversationExportAdapter.Message::text)
                 .containsExactly(
                         tuple("USER", "How do I split this pull request?"),
                         tuple("ANSWER", "Split it by the two features."),
@@ -145,12 +163,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         assertThat(bundle.conversationMessages().getFirst().workspace())
                 .isEqualTo(scenario.workspace().getWorkspaceSlug());
         assertThat(bundle.feedbackReceived())
-                .extracting(AccountFeedbackExport.Received::feedbackId)
+                .extracting(FeedbackExportAdapter.Received::feedbackId)
                 .containsExactly(delivered, withdrawn);
         assertThat(bundle.feedbackReceived().getFirst()).satisfies(received -> {
             assertThat(received.body()).isEqualTo("Name the tests after the behaviour.");
             assertThat(received.pieces())
-                    .extracting(AccountFeedbackExport.Piece::body)
+                    .extracting(FeedbackExportAdapter.Piece::body)
                     .containsExactly("Posted on the work.", CARD_WORDS);
             assertThat(received.withdrawnAt()).isNull();
         });
@@ -164,7 +182,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             assertThat(response.resolution()).isEqualTo("DISAGREE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
         });
-        assertThat(mapper.writeValueAsString(bundle))
+        assertThat(mapper.writeValueAsString(file))
                 .doesNotContain(
                         "someone else's work",
                         "redacted",
@@ -195,10 +213,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", deleted.workId());
         rows.review(data.onOtherWork(scenario), other, "Another member's board", at);
 
-        var bundle = Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofJob(account);
-            return erasable.addTo(assembler.assemble(account), account);
-        }));
+        var file = export(account);
+        var bundle = mapper.treeToValue(file, Contents.class);
 
         assertThat(bundle.capturedWork()).singleElement().satisfies(board -> {
             assertThat(board.versionId()).isEqualTo(own.versionId());
@@ -222,8 +238,22 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "SELECT id FROM result WHERE id IN (?, ?)", UUID.class, expired.resultId(), deleted.resultId()))
                 .as("the hourly job has not deleted the results yet")
                 .hasSize(2);
-        assertThat(mapper.writeValueAsString(bundle))
+        assertThat(mapper.writeValueAsString(file))
                 .doesNotContain("Another member's board", "An ended board", "A deleted board");
+    }
+
+    private record Contents(
+            List<ConversationExportAdapter.Message> conversationMessages,
+            List<FeedbackExportAdapter.Received> feedbackReceived,
+            List<FeedbackExportAdapter.Response> feedbackResponses,
+            List<CapturedWorkExportAdapter.Version> capturedWork,
+            List<PrivateReviewExportAdapter.Observation> privateReviewObservations) {}
+
+    private JsonNode export(long account) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return runner.render(new Current(account), null);
+        }));
     }
 
     private UUID conversation(long workspace, long account) {

@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportWriter.Generation;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -43,8 +45,7 @@ public class ExportGenerationWorker {
 
     private final AccountExportRepository accountExportRepository;
     private final AccountRepository accounts;
-    private final ExportBundleAssembler assembler;
-    private final ErasableExportSources erasable;
+    private final ExportRunner runner;
     private final ObjectMapper objectMapper;
     private final AccountExportWriter writer;
     private final PrivacyJobMetrics metrics;
@@ -54,8 +55,7 @@ public class ExportGenerationWorker {
     public ExportGenerationWorker(
             AccountExportRepository accountExportRepository,
             AccountRepository accounts,
-            ExportBundleAssembler assembler,
-            ErasableExportSources erasable,
+            ExportRunner runner,
             ObjectMapper objectMapper,
             AccountExportWriter writer,
             PrivacyJobMetrics metrics,
@@ -63,8 +63,7 @@ public class ExportGenerationWorker {
             OwnerScope ownerScope) {
         this.accountExportRepository = accountExportRepository;
         this.accounts = accounts;
-        this.assembler = assembler;
-        this.erasable = erasable;
+        this.runner = runner;
         this.objectMapper = objectMapper;
         this.writer = writer;
         this.metrics = metrics;
@@ -137,12 +136,11 @@ public class ExportGenerationWorker {
             // Account erasure is irreversible. A missing account also cannot own a retained export.
             return writer.finish(exportId, accountId, null, "account_unavailable");
         }
-        ExportBundle bundle = assembler.assemble(accountId);
         // The writer runs this under the owner's export fence, after the account lock and before the export row.
         return writer.finish(
                 exportId,
                 accountId,
-                () -> objectMapper.writeValueAsBytes(erasable.addTo(bundle, accountId)),
+                () -> objectMapper.writeValueAsBytes(runner.render(new Current(accountId), null)),
                 "account_unavailable");
     }
 

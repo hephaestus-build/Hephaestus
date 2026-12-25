@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @ErasesColumns({"slack_personal_context_grant.account_id", "slack_personal_context_grant.slack_user_id"})
-class SlackPersonalContextErasureAdapter implements AccountErasureContributor, AccountPersonalContextExport {
+public class SlackPersonalContextErasureAdapter implements AccountErasureContributor {
     private final SlackPersonalContextGrantRepository grants;
     private final WorkspaceSummaryQuery workspaces;
 
@@ -26,7 +27,6 @@ class SlackPersonalContextErasureAdapter implements AccountErasureContributor, A
         var _ = grants.deleteByAccountId(accountId);
     }
 
-    @Override
     @Transactional(readOnly = true)
     public List<Grant> grants(long accountId) {
         return grants.findByAccountId(accountId).stream()
@@ -41,4 +41,12 @@ class SlackPersonalContextErasureAdapter implements AccountErasureContributor, A
                         grant.getRevokedAt()))
                 .toList();
     }
+
+    /** @param revokedAt when the person or Hephaestus ended the grant; null while it is on */
+    public record Grant(
+            @Nullable String workspace,
+            String slackTeamId,
+            int termsVersion,
+            Instant grantedAt,
+            @Nullable Instant revokedAt) {}
 }
