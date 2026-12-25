@@ -11,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
  * What the configuration audit keeps of a practice. {@code sourceCommit} is the commit that the
  * current version was read at, for a version from the time when a repository could hold practices.
  */
-record PracticeDefinitionSnapshot(
+public record PracticeDefinitionSnapshot(
         String slug,
         PracticeState state,
         String kind,
@@ -24,7 +24,7 @@ record PracticeDefinitionSnapshot(
         @Nullable String catalogSlug,
         @Nullable String catalogBaseDigest)
         implements ConfigAuditSnapshot {
-    static PracticeDefinitionSnapshot of(Practice practice, JsonMapper mapper) {
+    public static PracticeDefinitionSnapshot of(Practice practice, JsonMapper mapper) {
         return new PracticeDefinitionSnapshot(
                 practice.getSlug(),
                 practice.getState(),

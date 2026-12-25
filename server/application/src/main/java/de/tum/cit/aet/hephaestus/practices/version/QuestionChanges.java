@@ -12,11 +12,11 @@ import java.util.Set;
 import java.util.function.Function;
 
 /** Finds when a practice first asked something else than one of its versions. */
-final class QuestionChanges {
+public final class QuestionChanges {
     private QuestionChanges() {}
 
     /** @param history every version of the practices that own {@code versionIds}, in any order */
-    static Map<Long, Instant> first(Set<Long> versionIds, Collection<VersionQuestion> history) {
+    public static Map<Long, Instant> first(Set<Long> versionIds, Collection<VersionQuestion> history) {
         var byId = history.stream().collect(toMap(VersionQuestion::id, Function.identity()));
         Map<Long, Instant> changed = new HashMap<>();
         for (long versionId : versionIds) {

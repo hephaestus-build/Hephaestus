@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import org.jspecify.annotations.Nullable;
 
-record PracticeGroupSnapshot(
+public record PracticeGroupSnapshot(
         String slug,
         String name,
         @Nullable String description,
@@ -18,7 +18,7 @@ record PracticeGroupSnapshot(
         @Nullable String catalogSlug,
         @Nullable String catalogBaseDigest)
         implements ConfigAuditSnapshot {
-    static PracticeGroupSnapshot of(PracticeGroup group) {
+    public static PracticeGroupSnapshot of(PracticeGroup group) {
         return new PracticeGroupSnapshot(
                 group.getSlug(),
                 group.getName(),

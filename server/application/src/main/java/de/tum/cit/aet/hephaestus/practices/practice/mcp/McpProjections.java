@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * Projections shared by the practice tools. They carry only the fields of ADR 0110 § Data contract: no
  * text that a developer or a provider wrote, and codes only where the stored value is code-shaped.
  */
-final class McpProjections {
+public final class McpProjections {
 
     private McpProjections() {}
 
@@ -31,7 +31,7 @@ final class McpProjections {
     }
 
     /** One workspace practice with its full definition, as {@code get_practice} and every tool that changes one return it. */
-    record Practice(
+    public record Practice(
             String slug,
             @Nullable String name,
             String kind,
@@ -44,7 +44,7 @@ final class McpProjections {
             List<String> localEdits,
             @Nullable PracticeDefinition definition,
             @Nullable String proposedVersionId) {
-        static Practice of(PracticeDTO practice) {
+        public static Practice of(PracticeDTO practice) {
             return of(practice, null);
         }
 
@@ -76,7 +76,7 @@ final class McpProjections {
                             "workCopyInEffect": {"type": "boolean", "description": "Whether the workspace, the group and the practice all let a copy appear on the work. Only AUTOMATIC posts there"}}}
             """;
 
-    static final String PRACTICE_SCHEMA = """
+    public static final String PRACTICE_SCHEMA = """
             {"type": "object", "additionalProperties": false,
              "required": ["slug", "name", "kind", "groupSlug", "state", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "definition", "proposedVersionId"],
              "properties": {
