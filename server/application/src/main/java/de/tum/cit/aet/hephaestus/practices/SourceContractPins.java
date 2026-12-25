@@ -98,9 +98,9 @@ public class SourceContractPins {
 
     private Stream<PracticeReads> acceptedPins(PracticeReads reads) {
         if (!accepts(reads)) return Stream.of(reads);
-        return Stream.of(
-                        ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE,
-                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
+        return Stream.concat(
+                        ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.stream(),
+                        Stream.of(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE))
                 .map(contract -> new PracticeReads(contract, reads.sources()))
                 .filter(this::accepts);
     }

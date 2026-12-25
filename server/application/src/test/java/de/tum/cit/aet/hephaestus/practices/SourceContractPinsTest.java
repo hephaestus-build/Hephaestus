@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -106,12 +107,20 @@ class SourceContractPinsTest extends BaseUnitTest {
     @Test
     void shouldGiveEachFormOfADefinitionWithAnAcceptedPin() {
         var mixed = pins.forEdit(OLD, practice(READS, OTHER_READS));
-        assertThat(pins.acceptedForms(NEW)).hasSize(4).contains(OLD, NEW).allMatch(form -> pins.same(form, NEW));
+        assertThat(pins.acceptedForms(NEW)).contains(OLD, NEW).allMatch(form -> pins.same(form, NEW));
+        // Each accepted contract for the item with each accepted contract for the scan.
+        var contracts = List.of("3.0.0", "3.1.0", "3.2.0");
+        assertThat(pins.acceptedForms(NEW))
+                .extracting(form -> form.reads().contract() + " "
+                        + Objects.requireNonNull(form.scan()).reads().contract())
+                .containsExactlyInAnyOrderElementsOf(contracts.stream()
+                        .flatMap(item -> contracts.stream().map(scan -> item + " " + scan))
+                        .toList());
         assertThat(pins.acceptedForms(mixed)).contains(mixed);
 
         var changed = pins(SourceCatalogTestRegistries.withChangedSource("scm.pull-request.core"));
         assertThat(changed.acceptedForms(NEW))
-                .hasSize(2)
+                .hasSize(3)
                 .allMatch(form -> form.reads().equals(NEW.reads()));
         assertThat(changed.acceptedForms(OLD)).allMatch(form -> form.reads().equals(OLD.reads()));
     }

@@ -267,8 +267,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 versionWith("{guidance,whatGoodLooksLike}", "\"The description names the purpose.\""),
                 versionWith("{lineNotes}", "false"),
                 versionWith("{reviewOn,events}", "[\"scm.pull_request.merged\"]"),
-                // The other accepted pin of the same sources.
-                versionWith("{reads,contract}", "\"3.0.0\"")))
+                // The earlier accepted pins of the same sources.
+                versionWith("{reads,contract}", "\"3.0.0\""),
+                versionWith("{reads,contract}", "\"3.1.0\"")))
             assertThat(tried(same)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
     }
 
@@ -281,7 +282,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Arguments> changesOfTheQuestion() {
-        var reads = "{\"contract\":\"3.1.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
+        var reads = "{\"contract\":\"3.2.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
         return Stream.of(
                 Arguments.of("{name}", "\"Describe the risk\""),
                 Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
