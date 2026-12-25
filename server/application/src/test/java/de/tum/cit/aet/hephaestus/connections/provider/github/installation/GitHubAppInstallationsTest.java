@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
+package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,9 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
 
     @Mock
     private GitHubAppTokenService app;
+
+    @Mock
+    private GitHubInstallations records;
 
     @Test
     void shouldReadEveryPageOfTheInstallationsAsTheApp() {
@@ -83,7 +87,7 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
             requests.add(request);
             return Mono.just(answers[requests.size() - 1]);
         };
-        return new GitHubAppInstallations(app, GitHubAppCallsFixture.over(github));
+        return new GitHubAppInstallations(app, GitHubAppCallsFixture.over(github), records);
     }
 
     private static ClientResponse answer(HttpStatus status, String body) {

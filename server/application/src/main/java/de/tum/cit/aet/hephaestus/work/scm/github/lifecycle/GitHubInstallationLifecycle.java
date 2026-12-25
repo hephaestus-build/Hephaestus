@@ -82,7 +82,7 @@ public class GitHubInstallationLifecycle {
 
     /**
      * GitHub removed the installation that the workspace used, so the workspace closes. It stops like a suspended
-     * workspace and keeps all its data: a new installation on the same organization reopens it, and an owner can still
+     * workspace and keeps all its data: a new installation on the same account reopens it, and an owner can still
      * delete it. The closing joins the transaction that ended the connection, before a new installation can reopen it.
      */
     @EventListener

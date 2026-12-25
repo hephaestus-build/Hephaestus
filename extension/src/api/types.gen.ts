@@ -11310,7 +11310,7 @@ export type Workspace = {
 	 */
 	accountLogin: string;
 	/**
-	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
 	closingAt?: string;
 	/**
@@ -11447,7 +11447,7 @@ export type WorkspaceListItem = {
 	 */
 	accountLogin: string;
 	/**
-	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same organization, or an owner deletes it. Null if it is not closed
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
 	closingAt?: string;
 	/**

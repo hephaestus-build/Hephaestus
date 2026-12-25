@@ -25,4 +25,10 @@ public interface AppInstallations {
 
     /** Whether the App has an installation on the account with this provider ID, which stays when the login changes. */
     boolean existsOnAccount(long accountId);
+
+    /**
+     * Whether the App has an installation on the personal account whose new installation reopens the closed workspace.
+     * Without such an account the answer is no, and the provider is not asked.
+     */
+    boolean existsOnReopeningPerson(long workspaceId);
 }
