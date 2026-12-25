@@ -52,7 +52,11 @@ public enum FeedbackStopReason {
     WORK_COPY_OFF,
     BACKFILL_QUIET,
     RESULT_MARKED_INCORRECT,
+    /** The result is no longer current, but the available evidence does not establish a specific change. */
     REVIEWED_VERSION_CHANGED,
+    WORK_CHANGED,
+    PRACTICE_CHANGED,
+    WORK_AND_PRACTICE_CHANGED,
     SOURCE_BRANCH_MISSING,
     REVIEW_CANCELLED,
     EVIDENCE_NOT_PERMITTED,
@@ -88,7 +92,7 @@ public enum FeedbackStopReason {
      */
     PRACTICE_STOPPED;
 
-    /** The reasons that say that the work closed, merged or moved to a new version, so a copy on it is out of date. */
+    /** The reasons that make a copy on the work out of date. */
     public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(
             ITEM_GONE,
             ITEM_CLOSED,
@@ -96,6 +100,9 @@ public enum FeedbackStopReason {
             ITEM_STATE_INELIGIBLE,
             ISSUE_SNAPSHOT_CHANGED,
             REVIEWED_VERSION_CHANGED,
+            WORK_CHANGED,
+            PRACTICE_CHANGED,
+            WORK_AND_PRACTICE_CHANGED,
             SOURCE_BRANCH_MISSING));
 
     /**
