@@ -77,6 +77,8 @@ on:
 permissions: {}
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   # Every image this workflow can publish: the one list that each per-image input, check and step
   # follows. Each job selects the images whose input is true.
   IMAGE_NAMES: '["server","agent","postgres"]'
@@ -531,18 +533,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # The registry can still serve the index from before a signature or an attestation, so a failed check
+          # runs again for up to a minute. One that is missing or wrong fails each attempt.
+          retry() {
+            local wait
+            for wait in 10 20 30; do
+              "$@" && return
+              sleep "$wait"
+            done
+            "$@"
+          }
           verify() {
             local reference trust
             # As in the signature step. gh keeps the same metadata in its own cache.
             trust=$(mktemp -d "$RUNNER_TEMP/trust.XXXXXX")
             export TUF_ROOT="$trust/cosign" XDG_CACHE_HOME="$trust/gh"
             reference="$INPUTS_REGISTRY/hephaestus-build/$1@$(jq -er --arg name "$1" '.[$name]' <<< "$DIGESTS")"
-            cosign verify "$reference" \
+            retry cosign verify "$reference" \
               --certificate-identity-regexp '^https://github\.com/${{ github.repository }}/\.github/workflows/reusable-docker-build\.yml@' \
               --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
               --certificate-github-workflow-repository "${{ github.repository }}" \
               > /dev/null
-            gh attestation verify "oci://$reference" --bundle-from-oci --owner "${{ github.repository_owner }}"
+            retry gh attestation verify "oci://$reference" --bundle-from-oci --owner "${{ github.repository_owner }}"
           }
           verifying=()
           for name in $(jq -r '.[]' <<< "$IMAGES"); do

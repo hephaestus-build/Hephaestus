@@ -35,6 +35,11 @@ concurrency:
 
 permissions: {}
 
+env:
+  # Git ends a fetch below 1000 bytes per second for 60 seconds, and actions/checkout then tries it again.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   detect-changes:
     name: Changes
