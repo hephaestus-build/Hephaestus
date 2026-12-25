@@ -8,6 +8,7 @@ import type {
 	MentoringPlanDocument,
 	SaveMentoringPlanDraftRequest,
 	SetMentoringPlanAudienceRequest,
+	SetMentoringPlanContactRequest,
 	SetMentoringPlanStatusRequest,
 } from "@/api/types.gen";
 import {
@@ -116,6 +117,22 @@ function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
 					people: body.accountIds.map((accountId) => ({ accountId, name: "Alan Turing" })),
 				}));
 			},
+		),
+		http.put<never, SetMentoringPlanContactRequest>(
+			`${API}/:planId/contact`,
+			async ({ request }) => {
+				const body = await request.json();
+				return write("contact", body, () => ({
+					contact: { accountId: body.accountId, name: "Ada Lovelace" },
+				}));
+			},
+		),
+		http.delete(`${API}/:planId/contact`, ({ request }) =>
+			write(
+				"no contact",
+				{ revision: Number(new URL(request.url).searchParams.get("revision")) },
+				() => ({ contact: undefined }),
+			),
 		),
 		http.delete(`${API}/:planId`, ({ request }) => {
 			held.writes.push(["delete", new URL(request.url).searchParams.get("revision")]);
@@ -378,6 +395,48 @@ describe("an admin prepares a Mentoring Plan", () => {
 				["audience", { revision: revision + 1 }],
 			]),
 		);
+	});
+
+	it("chooses the person to ask, and removes them", async () => {
+		const held = serve(PUBLISHED_PLAN);
+		const user = userEvent.setup();
+		const { revision } = held.plan;
+		renderRouteAt(PLAN);
+		const contact = within(await byRole("region", { name: "Person to ask" }));
+		await user.click(contact.getByRole("button", { name: "Choose person" }));
+		const dialog = within(await byRole("dialog", { name: "Change the person to ask" }));
+		await user.click(await dialog.findByRole("combobox", { name: "Person to ask" }));
+		// Alan has not signed in, so he could not see that the plan names him.
+		await byRole("option", { name: /Ada Lovelace/u });
+		expect(screen.queryByRole("option", { name: /Alan Turing/u })).toBeNull();
+		await user.click(screen.getByRole("option", { name: /Ada Lovelace/u }));
+		await user.click(dialog.getByRole("button", { name: "Save person" }));
+		await contact.findByText("Ada Lovelace");
+
+		await user.click(contact.getByRole("button", { name: "Change person" }));
+		const again = within(await byRole("dialog", { name: "Change the person to ask" }));
+		await user.click(again.getByRole("combobox", { name: "Person to ask" }));
+		await user.click(await byRole("option", { name: "Nobody" }));
+		await user.click(again.getByRole("button", { name: "Save person" }));
+		await contact.findByText("Nobody is named.");
+		expect(held.writes).toStrictEqual([
+			["contact", { revision, accountId: "1" }],
+			["no contact", { revision: revision + 1 }],
+		]);
+	});
+
+	it("asks again when the named person took their name off while the dialog was open", async () => {
+		const held = serve({ ...PUBLISHED_PLAN, contact: { accountId: "1", name: "Ada Lovelace" } });
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		await user.click(await byRole("button", { name: "Change person" }));
+		const dialog = within(await byRole("dialog", { name: "Change the person to ask" }));
+		await dialog.findByRole("combobox", { name: "Person to ask" });
+		held.plan = { ...held.plan, revision: held.plan.revision + 1, contact: undefined };
+		await user.click(dialog.getByRole("button", { name: "Save person" }));
+
+		await dialog.findByText(/The plan names nobody to ask now\./u);
+		expect(held.plan.contact).toBeUndefined();
 	});
 
 	it("says that the preview failed when the newer plan cannot be read", async () => {

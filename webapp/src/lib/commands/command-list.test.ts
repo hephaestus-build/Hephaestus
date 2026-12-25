@@ -61,6 +61,7 @@ describe("commandList", () => {
 		expect(idsIn(commands, "You")).toStrictEqual([
 			"practice-profile",
 			"activity",
+			"your-mentoring-plans",
 			"ask-hephaestus",
 		]);
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
@@ -171,7 +172,7 @@ describe("commandList", () => {
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 			showConversation: false,
 		});
-		expect(idsIn(commands, "You")).toStrictEqual(["activity"]);
+		expect(idsIn(commands, "You")).toStrictEqual(["activity", "your-mentoring-plans"]);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(["workspace-activity", "teams"]);
 	});
 
@@ -207,6 +208,7 @@ describe("commandList", () => {
 		expect(sequences).toStrictEqual([
 			["practice-profile", "g p"],
 			["activity", "g a"],
+			["your-mentoring-plans", "g m"],
 			["ask-hephaestus", "g h"],
 			["workspace-activity", "g w"],
 			["teams", "g t"],
@@ -233,7 +235,7 @@ describe("shortcutSheet", () => {
 			entries.map((entry) => entry.id),
 		]);
 		expect(sheet).toStrictEqual([
-			["You", ["practice-profile", "activity", "ask-hephaestus"]],
+			["You", ["practice-profile", "activity", "your-mentoring-plans", "ask-hephaestus"]],
 			["Workspace", ["workspace-activity", "teams"]],
 			["Settings", ["user-settings"]],
 			["Actions", ["search", "toggle-sidebar", "send-product-feedback", "keyboard-shortcuts"]],

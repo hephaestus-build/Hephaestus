@@ -10,8 +10,10 @@ import {
 	listMentoringPlansQueryKey,
 	listMentoringPlanVersionsOptions,
 	listMentoringPlanVersionsQueryKey,
+	removeMentoringPlanContactMutation,
 	saveMentoringPlanDraftMutation,
 	setMentoringPlanAudienceMutation,
+	setMentoringPlanContactMutation,
 	setMentoringPlanStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { MentoringPlan } from "@/api/types.gen";
@@ -21,6 +23,7 @@ import {
 	type PlanWrite,
 } from "@/areas/mentor/admin/plans/MentoringPlanPage";
 import { PlanAudienceDialog } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
+import { PlanContactDialog } from "@/areas/mentor/admin/plans/PlanContactDialog";
 import { PlanVersionDialog } from "@/areas/mentor/admin/plans/PlanVersionDialog";
 import { panelState } from "@/components/common/panel-state";
 import { PageBack } from "@/components/layout/PageBack";
@@ -46,9 +49,10 @@ function MentoringPlanRoute() {
 	const path = { workspaceSlug, planId };
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
-	/** The revision whose people the open dialog shows, so a later change by somebody else is refused. */
-	const [peopleRevision, setPeopleRevision] = useState<number | null>(null);
-	const choosingPeople = peopleRevision !== null;
+	/** The open dialog, with the revision that it shows, so a later change by somebody else is refused. */
+	const [choosing, setChoosing] = useState<{ what: "people" | "contact"; revision: number } | null>(
+		null,
+	);
 	const [version, setVersion] = useState<number | null>(null);
 
 	const read = useQuery(getMentoringPlanOptions({ path }));
@@ -60,7 +64,7 @@ function MentoringPlanRoute() {
 		...getMentoringPlanVersionOptions({ path: { ...path, number: version ?? 0 } }),
 		enabled: version !== null,
 	});
-	const members = usePlanMembers(workspaceSlug, choosingPeople);
+	const members = usePlanMembers(workspaceSlug, choosing !== null);
 
 	const listKey = listMentoringPlansQueryKey({ path: { workspaceSlug } });
 	const planKey = getMentoringPlanQueryKey({ path });
@@ -92,21 +96,34 @@ function MentoringPlanRoute() {
 	};
 
 	const save = useMutation({ ...saveMentoringPlanDraftMutation(), ...write });
-	const setAudience = useMutation({
-		...setMentoringPlanAudienceMutation(),
-		...write,
-		onSuccess: async (changed) => {
+	/** A write from a dialog, which stays open until the server took it. */
+	const dialogWrite = (saved: string) => ({
+		onSuccess: async (changed: MentoringPlan) => {
 			await write.onSuccess(changed);
-			setPeopleRevision(null);
-			toast.success("People saved");
+			setChoosing(null);
+			toast.success(saved);
 		},
-		onError: async (error) => {
+		onError: async (error: unknown) => {
 			await write.onError(error);
 			if (planHadChanged(error)) {
-				setPeopleRevision(queryClient.getQueryData<MentoringPlan>(planKey)?.revision ?? null);
+				const now = queryClient.getQueryData<MentoringPlan>(planKey);
+				setChoosing((open) => (open && now ? { ...open, revision: now.revision } : null));
 			}
 		},
 	});
+	const setAudience = useMutation({
+		...setMentoringPlanAudienceMutation(),
+		...dialogWrite("People saved"),
+	});
+	const setContact = useMutation({
+		...setMentoringPlanContactMutation(),
+		...dialogWrite("Person to ask saved"),
+	});
+	const removeContact = useMutation({
+		...removeMentoringPlanContactMutation(),
+		...dialogWrite("The plan names nobody to ask now"),
+	});
+	const contactError = setContact.error ?? removeContact.error;
 	const setStatus = useMutation({
 		...setMentoringPlanStatusMutation(),
 		onSuccess: async (changed, { body }) => {
@@ -167,7 +184,12 @@ function MentoringPlanRoute() {
 					onDelete: async (revision) => remove.mutateAsync({ path, query: { revision } }),
 					onChangeAudience: () => {
 						setAudience.reset();
-						setPeopleRevision(plan.revision);
+						setChoosing({ what: "people", revision: plan.revision });
+					},
+					onChangeContact: () => {
+						setContact.reset();
+						removeContact.reset();
+						setChoosing({ what: "contact", revision: plan.revision });
 					},
 					onReadVersion: setVersion,
 				};
@@ -186,20 +208,42 @@ function MentoringPlanRoute() {
 				state={state}
 			/>
 			<PlanAudienceDialog
-				plan={choosingPeople && plan !== undefined ? plan : null}
+				plan={choosing?.what === "people" && plan !== undefined ? plan : null}
 				members={members}
 				pending={setAudience.isPending}
 				changedElsewhere={planHadChanged(setAudience.error)}
 				error={planHadChanged(setAudience.error) ? undefined : setAudience.error}
 				onSave={(audience, accountIds) => {
-					if (peopleRevision !== null) {
+					if (choosing !== null) {
 						setAudience.mutate({
 							path,
-							body: { revision: peopleRevision, audience, accountIds },
+							body: { revision: choosing.revision, audience, accountIds },
 						});
 					}
 				}}
-				onClose={() => setPeopleRevision(null)}
+				onClose={() => setChoosing(null)}
+			/>
+			<PlanContactDialog
+				plan={choosing?.what === "contact" && plan !== undefined ? plan : null}
+				members={members}
+				pending={setContact.isPending || removeContact.isPending}
+				changedElsewhere={planHadChanged(contactError)}
+				error={planHadChanged(contactError) ? undefined : contactError}
+				onSave={(accountId) => {
+					if (choosing === null) {
+						return;
+					}
+					const { revision } = choosing;
+					// Only the last try counts, whichever of the two it was.
+					setContact.reset();
+					removeContact.reset();
+					if (accountId === null) {
+						removeContact.mutate({ path, query: { revision } });
+					} else {
+						setContact.mutate({ path, body: { revision, accountId } });
+					}
+				}}
+				onClose={() => setChoosing(null)}
 			/>
 			<PlanVersionDialog
 				version={version}

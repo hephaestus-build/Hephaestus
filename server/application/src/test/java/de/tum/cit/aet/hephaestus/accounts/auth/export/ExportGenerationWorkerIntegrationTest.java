@@ -331,6 +331,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                         ignored -> null,
                         ignored -> List.of(),
                         ignored -> List.of(),
+                        ignored -> List.of(),
                         ignored -> List.of()),
                 objectMapper,
                 new AccountExportWriter(repository, accountRepository, clock),
@@ -365,6 +366,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 null,
                 null,
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of());

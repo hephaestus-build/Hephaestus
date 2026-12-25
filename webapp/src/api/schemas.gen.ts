@@ -10984,16 +10984,17 @@ export const OwnMentoringPlanSchema = {
 			type: "string",
 			description: "The person whom you can ask about the plan",
 		},
-		dates: {
-			type: "array",
-			description: "Your date for each milestone of the plan, in the order of the plan",
-			items: {
-				$ref: "#/components/schemas/OwnMilestoneDate",
-			},
-		},
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		ownMilestones: {
+			type: "array",
+			description:
+				"Your dates and your changes for each milestone of the plan, in the order of the plan",
+			items: {
+				$ref: "#/components/schemas/OwnMilestone",
+			},
 		},
 		plan: {
 			$ref: "#/components/schemas/MentoringPlanDocument",
@@ -11003,22 +11004,45 @@ export const OwnMentoringPlanSchema = {
 			description: "True when you are that person",
 		},
 	},
-	required: ["dates", "id", "plan", "youAreContact"],
+	required: ["id", "ownMilestones", "plan", "youAreContact"],
 } as const;
 
-export const OwnMilestoneDateSchema = {
+export const OwnMilestoneSchema = {
 	type: "object",
 	properties: {
 		date: {
 			type: "string",
+			description: "Your date: the date of the plan and your days later",
 			example: {},
+		},
+		daysLater: {
+			type: "integer",
+			format: "int32",
+		},
+		doneAt: {
+			type: "string",
+			format: "date-time",
+			description: "When you marked it as done",
 		},
 		milestone: {
 			type: "string",
 			description: "The key of the milestone",
 		},
+		planDate: {
+			type: "string",
+			description: "The date of the plan",
+			example: {},
+		},
+		status: {
+			$ref: "#/components/schemas/OwnMilestoneStatus",
+		},
 	},
-	required: ["date", "milestone"],
+	required: ["date", "daysLater", "milestone", "planDate", "status"],
+} as const;
+
+export const OwnMilestoneStatusSchema = {
+	type: "string",
+	enum: ["OPEN", "DONE", "LEFT_OUT"],
 } as const;
 
 export const OwnerSchema = {
@@ -21208,6 +21232,26 @@ export const SetMentoringPlanStatusRequestSchema = {
 		},
 	},
 	required: ["revision", "status"],
+} as const;
+
+export const SetOwnMilestoneRequestSchema = {
+	type: "object",
+	description:
+		"Everything that a person says about one milestone. It replaces what they said before.",
+	properties: {
+		daysLater: {
+			type: "number",
+			format: "decimal",
+			description:
+				"How many days after the date of the plan you want to reach it. 0 keeps that date",
+			maximum: 365,
+			minimum: 0,
+		},
+		status: {
+			$ref: "#/components/schemas/OwnMilestoneStatus",
+		},
+	},
+	required: ["daysLater", "status"],
 } as const;
 
 export const SetPracticeStateRequestSchema = {

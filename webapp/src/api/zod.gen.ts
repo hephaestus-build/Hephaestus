@@ -3292,9 +3292,18 @@ export const zOwnItemEvent = z.object({
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
-export const zOwnMilestoneDate = z.object({
+export const zOwnMilestoneStatus = z.enum(["OPEN", "DONE", "LEFT_OUT"]);
+
+export const zOwnMilestone = z.object({
 	date: z.string(),
+	daysLater: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	doneAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	milestone: z.string(),
+	planDate: z.string(),
+	status: zOwnMilestoneStatus,
 });
 
 export const zOwner = z.object({
@@ -6556,6 +6565,14 @@ export const zSetMentoringPlanStatusRequest = z.object({
 });
 
 /**
+ * Everything that a person says about one milestone. It replaces what they said before.
+ */
+export const zSetOwnMilestoneRequest = z.object({
+	daysLater: z.number().gte(0).lte(365),
+	status: zOwnMilestoneStatus,
+});
+
+/**
  * Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
  */
 export const zSetPracticeStateRequest = z.object({
@@ -8857,8 +8874,8 @@ export const zMentoringPlanVersion = z.object({
  */
 export const zOwnMentoringPlan = z.object({
 	contactName: z.string().optional(),
-	dates: z.array(zOwnMilestoneDate),
 	id: z.uuid(),
+	ownMilestones: z.array(zOwnMilestone),
 	plan: zMentoringPlanDocument,
 	youAreContact: z.boolean(),
 });

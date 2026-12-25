@@ -588,6 +588,7 @@ de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.dele
 de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.findHeldBy(long)
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
+de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.findOwnEverywhere(long)
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository

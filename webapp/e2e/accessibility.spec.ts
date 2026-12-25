@@ -50,6 +50,7 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Settings", path: "/settings" },
 	{ name: "Practice profile", path: "/w/e2e/practice-profile" },
 	{ name: "Activity", path: "/w/e2e/activity" },
+	{ name: "Your Mentoring Plans", path: "/w/e2e/mentoring-plans" },
 	{ name: "Workspace activity", path: "/w/e2e/workspace-activity" },
 	{ name: "Practices across the workspace", path: "/w/e2e/practices-across-the-workspace" },
 	{ name: "Teams", path: "/w/e2e/teams" },
