@@ -4,8 +4,10 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -77,10 +79,8 @@ final class TableUses {
      * platform.
      */
     static final Map<String, Set<Use>> PLATFORM_USES = Map.of(
-            READS, Set.of(new Use(BASE_PACKAGE + ".platform.persistence.RowSweepAdmissionKey", "jwt_signing_key")),
-            WRITES,
-                    Set.of(new Use(
-                            BASE_PACKAGE + ".accounts.privacy.CorePrivacyPersonDataCatalog", "event_publication")));
+            READS, Set.of(new Use(RowSweepAdmissionKey.class.getName(), "jwt_signing_key")),
+            WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
