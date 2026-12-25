@@ -87,7 +87,7 @@ class PracticeIdentityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .hasMessageContaining("practice versions are immutable");
         long current = Objects.requireNonNull(practice.getCurrentVersion().getId());
         assertThatThrownBy(() ->
-                        jdbc.update("UPDATE practice_version SET identity_key = ? WHERE id = ?", "local/1/2", current))
+                        jdbc.update("UPDATE practice_version SET identity_key = ? WHERE id = ?", "local/0/0", current))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("practice versions are immutable");
     }

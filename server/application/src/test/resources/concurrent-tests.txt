@@ -123,7 +123,6 @@ de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsControllerIntegrationTes
 de.tum.cit.aet.hephaestus.platform.errors.ExceptionResolverRegistrationIntegrationTest
 de.tum.cit.aet.hephaestus.platform.locks.ClusterLockIntegrationTest
 de.tum.cit.aet.hephaestus.platform.logging.HttpRequestMetricsIntegrationTest
-de.tum.cit.aet.hephaestus.platform.logging.PersonalDataLogScanIntegrationTest
 de.tum.cit.aet.hephaestus.platform.logging.ProblemRequestIdIntegrationTest
 de.tum.cit.aet.hephaestus.platform.persistence.HttpRequestsInTransactionsIntegrationTest
 de.tum.cit.aet.hephaestus.platform.persistence.IdleInTransactionTimeoutIntegrationTest

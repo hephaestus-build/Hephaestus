@@ -204,7 +204,8 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
-        // Spring sets these fields. The first two annotations carry @Autowired, which NullAway does not follow.
+        // Spring sets these fields. The first two annotations carry @Autowired, which NullAway does
+        // not follow.
         option(
             "NullAway:ExcludedFieldAnnotations",
             "de.tum.cit.aet.hephaestus.testconfig.OwnMock,de.tum.cit.aet.hephaestus.testconfig.OwnSpy," +
@@ -619,7 +620,8 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // still ends the test as failed when it returns. The separate-thread mode would end it
             // sooner, but Spring binds a test's transaction and context to the test thread.
             systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
-            // Test classes run beside each other in one process and one database, in another order each
+            // Test classes run beside each other in one process and one database, in another order
+            // each
             // time (IsolatedTests names those that do). Classes with the same configuration
             // share an application. The seed repeats an order.
             systemProperty("junit.jupiter.execution.parallel.enabled", "true")
@@ -645,8 +647,7 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // Four classes beside each other leave G1 no idle core for its concurrent work, and no
             // test needs its short pauses.
             jvmArgs("-XX:+UseParallelGC", "-XX:+UseCompactObjectHeaders")
-            val processorTime =
-                layout.buildDirectory.file("$name-processor-time.txt").get().asFile
+            val processorTime = layout.buildDirectory.file("$name-processor-time.txt").get().asFile
             systemProperty("hephaestus.test.processor-time", processorTime.path)
             doFirst { processorTime.delete() }
             // A failed test ends the task before a doLast, so the finalizer reports.

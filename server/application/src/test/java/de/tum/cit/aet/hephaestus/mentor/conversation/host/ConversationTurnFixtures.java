@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -56,9 +57,15 @@ final class ConversationTurnFixtures {
                 beans.getBean(AgentRunAuthority.class));
     }
 
-    /** Turns whose writes wait for a person erasure of another test, which the server answers with a retry. */
+    /**
+     * Turns whose writes wait for a person erasure of another test, which the server answers with a retry. A test that
+     * runs alone gets the turns of the server, because only the test itself erases.
+     */
     static ConversationTurns turns(ApplicationContext beans, AgentSandboxes sandboxes) {
-        return turns(beans, sandboxes, waitingCopies(beans));
+        return turns(
+                beans,
+                sandboxes,
+                CurrentTest.isIsolated() ? beans.getBean(PersonDataCopyFence.class) : waitingCopies(beans));
     }
 
     /**

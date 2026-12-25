@@ -50,6 +50,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -64,6 +65,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * mock runner's cooperative-cancellation answer (or a start/release latch pair) to control timing.
  */
 @Import(SyncControllerTestConfiguration.class)
+// The default of a deployment, which the other tests change.
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=false")
 class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired

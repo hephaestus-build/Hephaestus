@@ -100,6 +100,7 @@ import jakarta.servlet.ServletResponse;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -250,6 +251,8 @@ public class OwnDoubles {
 
     /** Whether a double can stand for a bean of {@code type}, or of a class that implements it. */
     public static boolean canStandForABeanOf(Class<?> type) {
+        // No proxy can stand before a final class.
+        if (Modifier.isFinal(type.getModifiers())) return false;
         return REPLACEABLE_IN_ITS_PACKAGE.contains(ClassUtils.getUserClass(type).getName())
                 || REPLACEABLE.stream().anyMatch(named -> named.isAssignableFrom(type));
     }
