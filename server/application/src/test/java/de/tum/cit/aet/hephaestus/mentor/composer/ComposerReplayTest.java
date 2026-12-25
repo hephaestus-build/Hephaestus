@@ -93,9 +93,7 @@ class ComposerReplayTest {
                     FeedbackPackage checked = invocation.getArgument(1);
                     for (var piece : checked.composition()) {
                         var refusal = FeedbackTextPolicy.suppliedBy(List.of()).refusal(piece, Set.of());
-                        if (refusal != null)
-                            throw new FeedbackTextRefusedException(
-                                    piece.destination(), refusal.rule().name(), refusal.field(), refusal.kind());
+                        if (refusal != null) throw new FeedbackTextRefusedException(piece.destination(), refusal);
                     }
                     return null;
                 })

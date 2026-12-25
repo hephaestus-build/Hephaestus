@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -131,7 +132,10 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
         var refusal = policy.refusal(
                 Map.of("summary", new FeedbackTextPolicy.ComposedText(text.formatted(TOKEN), List.of())));
 
-        assertThat(refusal).isEqualTo(new FeedbackTextPolicy.Refusal(Rule.CREDENTIAL, "summary", "GitHub token"));
+        assertThat(where(refusal)).isEqualTo("CREDENTIAL (GitHub token) in summary");
+        assertThat(Objects.requireNonNull(refusal).correction())
+                .startsWith("The summary repeats a key, token or password (GitHub token).")
+                .doesNotContain(TOKEN);
     }
 
     @ParameterizedTest
@@ -190,7 +194,10 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
         assertThat(policy.broken(text)).isNull();
     }
 
-    /** GitHub and GitLab issues are {@code #12}, and a GitLab merge request is {@code !12}. */
+    /**
+     * GitHub and GitLab issues are {@code #12}, and a GitLab merge request is {@code !12}. Words that say "none" state no
+     * number, and a zero that says the same needs no source either.
+     */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             The handler in !12 drops the cause.                | true
@@ -200,8 +207,13 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
             The handler in 12 drops the cause.                 | false
             Great! 12 files keep the cause.                    | false
             The 12 handlers in !12 drop the cause.             | false
+            The change has no tests.                           | true
+            The change adds none of the tests.                 | true
+            The change comes without tests.                    | true
+            The change has 0 tests.                            | true
+            The change adds 0 of 5 tests.                      | false
             """)
-    void shouldPermitAnItemReferenceInACommentAndOnACard(String text, boolean permitted) {
+    void shouldReadTheNumbersOfACommentAndOfACardAlike(String text, boolean permitted) {
         var results = List.of(UUID.randomUUID());
         var trace = new FeedbackCompositionTrace(List.of(), List.of(), null, null);
         var comment = new ComposedFeedback(FeedbackDestination.ON_WORK, results, text, List.of(), null, trace, null);
@@ -214,10 +226,12 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 trace,
                 new ComposedFeedback.Page("Keep the cause", text, "Rethrow the cause."));
 
-        assertThat(policy.refusal(comment, Set.of()))
-                .isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "summary", null));
-        assertThat(policy.refusal(card, Set.of()))
-                .isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "page.body", null));
+        assertThat(where(policy.refusal(comment, Set.of()))).isEqualTo(permitted ? null : "COUNT in summary");
+        assertThat(where(policy.refusal(card, Set.of()))).isEqualTo(permitted ? null : "COUNT in page.body");
+    }
+
+    private static @Nullable String where(@Nullable Refusal refusal) {
+        return refusal == null ? null : refusal.toString();
     }
 
     @Test
@@ -256,8 +270,95 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
         texts.put(
                 "notes[0]", new FeedbackTextPolicy.ComposedText("It is in 31 files.", List.of("It sends 12 queries.")));
 
-        assertThat(FeedbackTextPolicy.suppliedBy(List.of()).refusal(texts))
-                .isEqualTo(new FeedbackTextPolicy.Refusal(Rule.COUNT, "notes[0]", null));
+        assertThat(where(FeedbackTextPolicy.suppliedBy(List.of()).refusal(texts)))
+                .isEqualTo("COUNT in notes[0]");
+    }
+
+    /** The model has only a few tries, so one correction names the numbers of all texts, and no supplied number. */
+    @Test
+    void shouldNameEveryUnsuppliedNumberOfEveryTextInOneCorrection() {
+        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+        texts.put("page.title", new FeedbackTextPolicy.ComposedText("Keep the 3 exports apart", List.of()));
+        texts.put(
+                "page.body",
+                new FeedbackTextPolicy.ComposedText(
+                        "Twenty-one handlers wait 7.25 or 8.25 seconds, 7.25 in 31 files and 0 tests, as in #5.",
+                        List.of("The new name is in 31 files.")));
+        texts.put("page.nextStep", new FeedbackTextPolicy.ComposedText("Name the timeout.", List.of()));
+        texts.put("notes[1]", new FeedbackTextPolicy.ComposedText("Five callers use 31 files.", List.of()));
+
+        var refusal = Objects.requireNonNull(
+                FeedbackTextPolicy.suppliedBy(List.of("retry(3, 7, 8)")).refusal(texts, Set.of()));
+
+        assertThat(where(refusal)).isEqualTo("COUNT in page.body");
+        assertThat(refusal.correction())
+                .isEqualTo("Neither a cited quote nor the observation that the text rests on has these numbers. "
+                        + "The card's body: 7.25; 8.25; 21. "
+                        + "Inline note 2: 31; 5. "
+                        + "Leave each number out, or state only a number that one of these has.");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            It waits 2.5 seconds and drops 5 files.          | 2.5; 5
+            It has 1,200 rows in 200 files.                  | 1,200; 200
+            Five handlers wait 2.5 seconds.                  | 2.5; 5
+            The change has 0 tests and waits 0.5 seconds.    | 0.5
+            The handler in #5 waits 2.5 seconds.             | 2.5
+            Pin the action to v1.0 and add 0 tests.          | v1.0
+            """)
+    void shouldNameEachNumberAsTheTextWritesIt(String text, String named) {
+        var refusal = Objects.requireNonNull(FeedbackTextPolicy.suppliedBy(List.of())
+                .refusal(Map.of("summary", new FeedbackTextPolicy.ComposedText(text, List.of()))));
+
+        assertThat(refusal.correction()).contains("The summary: " + named + ". Leave");
+    }
+
+    /** The refusal keeps the rule that is broken first, and the model still learns of every number. */
+    @Test
+    void shouldNameTheNumbersAlsoWhenAnotherRuleIsBrokenFirst() {
+        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+        texts.put("page.title", new FeedbackTextPolicy.ComposedText("Ask @alex", List.of()));
+        texts.put("page.body", new FeedbackTextPolicy.ComposedText("It is in 31 files.", List.of()));
+
+        var refusal =
+                Objects.requireNonNull(FeedbackTextPolicy.suppliedBy(List.of()).refusal(texts, Set.of()));
+
+        assertThat(where(refusal)).isEqualTo("MENTION in page.title");
+        assertThat(refusal.correction())
+                .startsWith("The card's title has an @-mention")
+                .contains("The card's body: 31.");
+    }
+
+    /** The parts of a token can read as numbers, so a text that repeats one gives none. */
+    @Test
+    void shouldNameNoNumberOfATextThatRepeatsACredential() {
+        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+        texts.put("page.title", new FeedbackTextPolicy.ComposedText("Revoke the token", List.of()));
+        texts.put(
+                "page.body",
+                new FeedbackTextPolicy.ComposedText("Revoke xoxb" + "-" + "7919791979-a1B2c3D4e5 today.", List.of()));
+        texts.put("page.nextStep", new FeedbackTextPolicy.ComposedText("Search the 31 files.", List.of()));
+
+        var refusal =
+                Objects.requireNonNull(FeedbackTextPolicy.suppliedBy(List.of()).refusal(texts, Set.of()));
+
+        assertThat(where(refusal)).isEqualTo("CREDENTIAL (Slack token) in page.body");
+        assertThat(refusal.correction())
+                .contains("The card's next step: 31.")
+                .doesNotContain("7919791979", "a1B2c3D4e5");
+    }
+
+    /** The number comes from a person's feedback, and a log can hold a refusal or its exception. */
+    @Test
+    void shouldGiveTheNumberOnlyToTheModel() {
+        var refusal = Objects.requireNonNull(FeedbackTextPolicy.suppliedBy(List.of())
+                .refusal(Map.of("summary", new FeedbackTextPolicy.ComposedText("It waits 7919 seconds.", List.of()))));
+        var refused = new FeedbackTextRefusedException(FeedbackDestination.PRACTICE_PAGE, refusal);
+
+        assertThat(refused.correction()).contains("7919");
+        assertThat(List.of(refusal.toString(), refused.toString(), refused.rule(), refused.field()))
+                .noneMatch(words -> words.contains("7919"));
     }
 
     /** A tens word and a following unit state one count, which a quote of only its tens does not supply (#5487). */
@@ -279,6 +380,68 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
             })
     void shouldReadOneAsNoCountBecauseItIsAlsoAPronoun(String text) {
         assertThat(policy.broken(text)).isNull();
+    }
+
+    /** Words that say "none" state no number, so a zero that says the same needs no source either. */
+    @ParameterizedTest
+    @ValueSource(strings = {"The change has no tests.", "Of the tests, none ran.", "The change comes without tests."})
+    void shouldPermitWordsThatSayNone(String text) {
+        assertThat(FeedbackTextPolicy.suppliedBy(List.of()).broken(text)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "The change has 0 tests.",
+                "Refuse a 0 amount.",
+                "Refuse a zero amount.",
+                "Zero tests ran.",
+                "On failure, print the cause and exit non-zero.",
+                "The script ends with exit code 0.",
+                "The timeout is 0 ms.",
+                "Start at 0, not at the first page.",
+                "The limit is 0 - the export never waits.",
+                "Reset the limit to 0."
+            })
+    void shouldReadALoneZeroAsNoCount(String text) {
+        assertThat(FeedbackTextPolicy.suppliedBy(List.of()).broken(text)).isNull();
+    }
+
+    /** The quote has the 5 and the 1, so only the zero is without a source. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "0 % of the scripts check the exit code.",
+                "0% of the scripts check the exit code.",
+                "Zero percent of the scripts check the exit code.",
+                "0 of 5 scripts check the exit code.",
+                "Zero of five scripts check the exit code.",
+                "0 out of 5 scripts check the exit code.",
+                "0/5 scripts check the exit code.",
+                "0 / 5 scripts check the exit code.",
+                "Wait 0.5 seconds before the next try.",
+                "Wait 0,5 seconds before the next try.",
+                "Wait 1.0 seconds before the next try.",
+                "Wait 0-5 seconds before the next try.",
+                "Wait 0 - 5 seconds before the next try.",
+                "Wait 0 \u2013 5 seconds before the next try.",
+                "Wait 0 to 5 seconds before the next try.",
+                "Wait 0\u20115 seconds before the next try.",
+                "Wait 0\u22125 seconds before the next try.",
+                "Wait 0 to five seconds before the next try.",
+                "Wait zero to five seconds before the next try.",
+                "Allow between 0 and 5 tries.",
+                "The scripts have a 0-out-of-5 score.",
+                "The scripts have 0-percent coverage.",
+                "Count from 5 - 0 before the next try.",
+                "Count from 5- 0 before the next try.",
+                "Count from 5 to 0 before the next try.",
+                "0 out\nof 5 scripts check the exit code.",
+                "Zero per\ncent of the scripts check the exit code."
+            })
+    void shouldRefuseAMeasureWhoseZeroHasNoSource(String text) {
+        assertThat(FeedbackTextPolicy.suppliedBy(List.of("wait(1, 5);")).broken(text))
+                .isEqualTo(Rule.COUNT);
     }
 
     /**
