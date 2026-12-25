@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
@@ -46,7 +46,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
     private final List<ScmCommentReplySink> sinks;
     private final ConnectionQueries.Activity connections;
     private final WorkDeliveryTarget targets;
-    private final ScmFeedbackFormatter formatter;
+    private final RequestAnswerText answerText;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -144,7 +144,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         if (!target.commandPresent()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         // The executor retries exceptions before the fence and schedules a readback for exceptions after it. So a text
         // that cannot be built fails before the fence.
-        String body = formatter.requestAnswer(workspaceId, payload.itemId(), payload.text()) + "\n" + marker;
+        String body = answerText.requestAnswer(workspaceId, payload.itemId(), payload.text()) + "\n" + marker;
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
             return new ActionResult.Done(sink.reply(workspaceId, target, body));

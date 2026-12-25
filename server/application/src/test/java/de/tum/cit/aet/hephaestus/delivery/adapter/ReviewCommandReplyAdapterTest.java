@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
@@ -58,9 +59,15 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private final WorkDeliveryTarget targets = mock(WorkDeliveryTarget.class);
     private final ReviewCommandReplyAdapter adapter = adapter(List.of(sink), ScmFeedbackFixtures.formatter());
 
-    private ReviewCommandReplyAdapter adapter(List<ScmCommentReplySink> sinks, ScmFeedbackFormatter formatter) {
+    private ReviewCommandReplyAdapter adapter(List<ScmCommentReplySink> sinks, RequestAnswerText answerText) {
         return new ReviewCommandReplyAdapter(
-                actions, sinks, connections, targets, formatter, JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC));
+                actions,
+                sinks,
+                connections,
+                targets,
+                answerText,
+                JsonMapper.shared(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static String body(String marker) {
@@ -132,10 +139,10 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, null));
-        var formatter = mock(ScmFeedbackFormatter.class);
-        when(formatter.requestAnswer(2L, 3L, "Answer")).thenThrow(new IllegalStateException("no workspace"));
+        var answerText = mock(RequestAnswerText.class);
+        when(answerText.requestAnswer(2L, 3L, "Answer")).thenThrow(new IllegalStateException("no workspace"));
 
-        assertThatThrownBy(() -> adapter(List.of(sink), formatter).execute(attempt(request, false)))
+        assertThatThrownBy(() -> adapter(List.of(sink), answerText).execute(attempt(request, false)))
                 .hasMessage("no workspace");
         verifyNoInteractions(fence);
         verify(sink, never()).reply(anyLong(), any(), any());
