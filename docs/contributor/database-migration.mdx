@@ -488,6 +488,7 @@ The 1.0 cutover dropped every earlier pending contraction.
 | Object                                                                           | Changelog that stopped writing it | Exclusion to remove               |
 | -------------------------------------------------------------------------------- | --------------------------------- | --------------------------------- |
 | `workspace_practice_repository` | `20261224131559-refactor-practices-live-in-hephaestus.xml` | `table:workspace_practice_repository` |
+| `git_commit.signature_signer_login` | None: the GitHub sync stopped writing it. The erasure, the person export and a trigger still use it. From 1.0.0 on, one release must end that use, and only a later one drops the column. | `column:signature_signer_login` |
 
 ## CI validation
 
