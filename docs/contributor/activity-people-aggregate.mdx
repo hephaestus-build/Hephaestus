@@ -51,7 +51,10 @@ Custom ranges have explicit start and end bounds.
 All time serves full history; there is no range-width cap.
 The OpenAPI contract enumerates the accepted preset values.
 
-The list carries headline counts and a sparse UTC weekly contribution series.
+The list carries headline counts, each person's last work, and a sparse UTC weekly contribution series.
+The last work uses the same event read as the counts. An automation has none.
+The public response has no last work: that page names no work in its list.
+The browser puts equal values in name order.
 It does not carry per-type or per-repository breakdowns.
 `/activity/people/{userId}` supplies weekly counts and breakdowns by type and repository.
 Headline fields and type-breakdown fields have separate homes.

@@ -304,6 +304,24 @@ export const ActivityKindSchema = {
 	],
 } as const;
 
+export const ActivityLastWorkSchema = {
+	type: "object",
+	description: "The latest activity of a person in a time range",
+	properties: {
+		occurredAt: {
+			type: "string",
+			format: "date-time",
+			description: "When it happened",
+		},
+		work: {
+			$ref: "#/components/schemas/ActivityWorkReference",
+			description:
+				"The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream",
+		},
+	},
+	required: ["occurredAt"],
+} as const;
+
 export const ActivityPeopleSchema = {
 	type: "object",
 	properties: {
@@ -370,6 +388,10 @@ export const ActivityPersonSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/ActivityContributorKind",
+		},
+		lastWork: {
+			$ref: "#/components/schemas/ActivityLastWork",
+			description: "The latest activity in the range; only people have it",
 		},
 		person: {
 			$ref: "#/components/schemas/UserInfo",
@@ -585,6 +607,36 @@ export const ActivityWorkListSchema = {
 		},
 	},
 	required: ["content", "coverage", "from", "to", "tooLong"],
+} as const;
+
+export const ActivityWorkReferenceSchema = {
+	type: "object",
+	description: "A pull request or issue, with what a link to it shows",
+	properties: {
+		htmlUrl: {
+			type: "string",
+		},
+		isDraft: {
+			type: "boolean",
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		repository: {
+			$ref: "#/components/schemas/ActivityRepository",
+		},
+		state: {
+			$ref: "#/components/schemas/IssueState",
+		},
+		title: {
+			type: "string",
+		},
+		type: {
+			$ref: "#/components/schemas/WorkItemType",
+		},
+	},
+	required: ["isDraft", "number", "repository", "state", "title", "type"],
 } as const;
 
 export const AdminAccountViewSchema = {
