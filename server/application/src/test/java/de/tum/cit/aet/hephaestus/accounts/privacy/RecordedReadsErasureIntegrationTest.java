@@ -35,6 +35,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -424,7 +426,21 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID result() {
         UUID id = UUID.randomUUID();
-        seed("result", Map.of("id", id, "workspace_id", workspaceId, "evidence_version", 1));
+        seed(
+                "result",
+                Map.of(
+                        "id",
+                        id,
+                        "workspace_id",
+                        workspaceId,
+                        "practice_version_id",
+                        1L,
+                        "item_version",
+                        "1",
+                        "outcome",
+                        "NOT_MET",
+                        "summary",
+                        "Words."));
         return id;
     }
 
@@ -442,7 +458,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "destination",
                         "CONVERSATION",
                         "state",
-                        "DELIVERED"));
+                        "DELIVERED",
+                        "delivered_at",
+                        Timestamp.from(Instant.now())));
         seed(
                 "feedback_copy",
                 Map.of(
@@ -454,6 +472,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "CHAT_TURN",
                         "state",
                         "POSTED",
+                        "posted_at",
+                        Timestamp.from(Instant.now()),
                         "conversation_turn_id",
                         turn.getId(),
                         "conversation_entry_id",
