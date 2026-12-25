@@ -16061,6 +16061,12 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The collection is not registered for this workspace, or the\
             \ workspace has no ACTIVE Outline connection"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The collection was deleted in Outline
         "4XX":
           content:
             application/problem+json:
@@ -33419,7 +33425,8 @@ components:
           description: "Collection name as shown in Outline, if known"
         state:
           $ref: "#/components/schemas/OutlineCollectionMirrorState"
-          description: Mirror lifecycle state (PAUSED freezes sync but keeps documents)
+          description: "Mirror lifecycle state (PAUSED freezes sync but keeps documents;\
+            \ DELETED: deleted in Outline, and its documents are cleared)"
         syncStatus:
           $ref: "#/components/schemas/OutlineCollectionSyncStatus"
           description: Whether a clean full pass has completed since registration
@@ -33479,6 +33486,7 @@ components:
       enum:
       - ENABLED
       - PAUSED
+      - DELETED
     OutlineCollectionSyncStatus:
       type: string
       enum:
@@ -43934,10 +43942,15 @@ components:
         (pause / resume)
       properties:
         state:
-          $ref: "#/components/schemas/OutlineCollectionMirrorState"
+          $ref: "#/components/schemas/UpdateOutlineCollectionStateRequestTarget"
           description: Target mirror state
       required:
       - state
+    UpdateOutlineCollectionStateRequestTarget:
+      type: string
+      enum:
+      - ENABLED
+      - PAUSED
     UpdatePersonalAiSettingsRequest:
       type: object
       description: "Replaces the settings for personal conversations as a whole: null\

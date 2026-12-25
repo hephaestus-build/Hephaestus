@@ -10773,7 +10773,8 @@ export const OutlineCollectionSchema = {
 		},
 		state: {
 			$ref: "#/components/schemas/OutlineCollectionMirrorState",
-			description: "Mirror lifecycle state (PAUSED freezes sync but keeps documents)",
+			description:
+				"Mirror lifecycle state (PAUSED freezes sync but keeps documents; DELETED: deleted in Outline, and its documents are cleared)",
 		},
 		syncStatus: {
 			$ref: "#/components/schemas/OutlineCollectionSyncStatus",
@@ -10841,7 +10842,7 @@ export const OutlineCollectionCandidateSchema = {
 
 export const OutlineCollectionMirrorStateSchema = {
 	type: "string",
-	enum: ["ENABLED", "PAUSED"],
+	enum: ["ENABLED", "PAUSED", "DELETED"],
 } as const;
 
 export const OutlineCollectionSyncStatusSchema = {
@@ -23534,11 +23535,16 @@ export const UpdateOutlineCollectionStateRequestSchema = {
 	description: "Transition a mirrored Outline collection to a target mirror state (pause / resume)",
 	properties: {
 		state: {
-			$ref: "#/components/schemas/OutlineCollectionMirrorState",
+			$ref: "#/components/schemas/UpdateOutlineCollectionStateRequestTarget",
 			description: "Target mirror state",
 		},
 	},
 	required: ["state"],
+} as const;
+
+export const UpdateOutlineCollectionStateRequestTargetSchema = {
+	type: "string",
+	enum: ["ENABLED", "PAUSED"],
 } as const;
 
 export const UpdatePersonalAiSettingsRequestSchema = {

@@ -5765,7 +5765,7 @@ export type OutlineCollection = {
 	 */
 	name: string | null;
 	/**
-	 * Mirror lifecycle state (PAUSED freezes sync but keeps documents)
+	 * Mirror lifecycle state (PAUSED freezes sync but keeps documents; DELETED: deleted in Outline, and its documents are cleared)
 	 */
 	state: OutlineCollectionMirrorState;
 	/**
@@ -5812,7 +5812,7 @@ export type OutlineCollectionCandidate = {
 	urlId?: string;
 };
 
-export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED";
+export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
@@ -11003,8 +11003,10 @@ export type UpdateOutlineCollectionStateRequest = {
 	/**
 	 * Target mirror state
 	 */
-	state: OutlineCollectionMirrorState;
+	state: UpdateOutlineCollectionStateRequestTarget;
 };
+
+export type UpdateOutlineCollectionStateRequestTarget = "ENABLED" | "PAUSED";
 
 /**
  * Replaces the settings for personal conversations as a whole: null clears a value
@@ -25721,6 +25723,10 @@ export type UpdateOutlineCollectionStateErrors = {
 	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
 	 */
 	404: ProblemDetail;
+	/**
+	 * The collection was deleted in Outline
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

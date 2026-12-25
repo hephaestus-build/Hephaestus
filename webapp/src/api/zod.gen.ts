@@ -3226,7 +3226,7 @@ export const zOutlineCollectionCandidate = z.object({
 	urlId: z.string().optional(),
 });
 
-export const zOutlineCollectionMirrorState = z.enum(["ENABLED", "PAUSED"]);
+export const zOutlineCollectionMirrorState = z.enum(["ENABLED", "PAUSED", "DELETED"]);
 
 export const zOutlineCollectionSyncStatus = z.enum(["PENDING", "COMPLETE"]);
 
@@ -8213,11 +8213,13 @@ export const zUpdateOperatorStatementRequest = z.object({
 	supportResources: z.string().min(0).max(4000).nullable(),
 });
 
+export const zUpdateOutlineCollectionStateRequestTarget = z.enum(["ENABLED", "PAUSED"]);
+
 /**
  * Transition a mirrored Outline collection to a target mirror state (pause / resume)
  */
 export const zUpdateOutlineCollectionStateRequest = z.object({
-	state: zOutlineCollectionMirrorState,
+	state: zUpdateOutlineCollectionStateRequestTarget,
 });
 
 /**
