@@ -104,7 +104,7 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         var workspace = createWorkspace("two-installs", "Two installs", "two-installs-org", AccountType.ORG, owner);
 
         var met = meetings.meet(
-                Tx.stopping(() -> installedPractices(workspace.getId()), "insert into practice "),
+                Tx.stopping(() -> installedPractices(workspace.getId()), "INSERT INTO practice("),
                 Tx.running(() -> installedPractices(workspace.getId())));
 
         assertThat(met.secondWaited()).isTrue();

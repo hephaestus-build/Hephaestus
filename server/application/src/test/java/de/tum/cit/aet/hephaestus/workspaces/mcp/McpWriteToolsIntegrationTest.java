@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.mcp.AdoptCatalogGroupTool;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -141,6 +142,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = workspaceRepository.save(workspace);
+        PracticeSettingsFixtures.row(jdbc, workspace.getId());
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -1443,7 +1445,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         other.setAccountLogin("mcp-other-org-" + suffix);
         other.setAccountType(AccountType.ORG);
         other.setRepositorySelection(RepositorySelection.ALL);
-        return workspaceRepository.save(other);
+        other = workspaceRepository.save(other);
+        PracticeSettingsFixtures.row(jdbc, other.getId());
+        return other;
     }
 
     private JsonNode call(String token, String tool, Map<String, Object> arguments) {

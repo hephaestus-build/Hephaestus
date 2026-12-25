@@ -226,7 +226,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isFalse();
         assertThat(PracticeSettingsFixtures.catalogInstallations(promoted.getId()))
                 .as("a workspace that exists already keeps the practices it has")
-                .isEmpty();
+                .containsOnlyNulls();
     }
 
     @Test
