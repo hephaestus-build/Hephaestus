@@ -265,7 +265,7 @@ After each new token, Hephaestus tries the group webhook again. A token that it 
 The project webhooks stay until the group webhook exists. Then Hephaestus removes them.
 
 If GitLab refuses the group webhook again, nothing changes.
-If another webhook check of the same workspace takes more than 1 minute, Hephaestus tries again only after the next new token.
+If this try does not finish, for example because GitLab does not answer, Hephaestus can wait for the next new token.
 To change from project webhooks to a group webhook, enter a token with the Owner role on the group.
 
 If the workspace already has a group webhook, that webhook stays until GitLab accepts a webhook on every monitored project.

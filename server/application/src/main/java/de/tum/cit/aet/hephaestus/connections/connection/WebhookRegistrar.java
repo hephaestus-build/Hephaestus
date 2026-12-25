@@ -211,8 +211,8 @@ public class WebhookRegistrar {
     }
 
     /**
-     * As in {@link #checkLocked}, a change by another writer repeats the try at once. The next one would otherwise wait
-     * for the next credential.
+     * As in {@link #checkLocked}, a change by another writer repeats the try at once. Otherwise, the next try
+     * would wait for the next credential.
      */
     private boolean replacesProjectWebhooks(long workspaceId, WebhookSetup setup, boolean syncFollows) {
         Outcome first = replaceOnce(workspaceId, setup, syncFollows);
