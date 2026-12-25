@@ -76,7 +76,7 @@ public class GitLabGraphQlResponseHandler {
         return new HandleResult(HandleResult.Action.ABORT, null);
     }
 
-    /** What the errors of an answer mean, or null when it has none. It counts each answer with an error. */
+    /** What the errors of an answer mean, or null when it has none. It counts each error except a limit. */
     public @Nullable ProviderReply errorIn(@Nullable ClientGraphQlResponse response) {
         if (response == null || response.getErrors().isEmpty()) return null;
         ProviderReply reply =

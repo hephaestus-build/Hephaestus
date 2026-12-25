@@ -118,11 +118,9 @@ public class GitHubHistoricalBackfillService {
     private static final String PRS_HISTORICAL_QUERY = "GetRepositoryPullRequestsHistorical";
 
     /**
-     * Cooldown period for repositories after 5xx errors.
-     * When a repository experiences 502/504 errors, skip it for this duration
-     * to avoid hammering a failing endpoint and allow GitHub to recover.
+     * How long a repository is left alone after an outage, a timeout or a limit, so that GitHub can recover.
      */
-    private static final Duration COOLDOWN_AFTER_5XX_ERROR = Duration.ofMinutes(5);
+    private static final Duration COOLDOWN_AFTER_TRANSIENT_FAILURE = Duration.ofMinutes(5);
 
     /**
      * Maximum consecutive failures before entering extended cooldown.
@@ -1571,7 +1569,7 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Marks a repository for cooldown after experiencing 5xx errors.
+     * Marks a repository for cooldown after a transient failure.
      * Uses escalating cooldowns based on consecutive failure count.
      *
      * @param syncTargetId the sync target ID
@@ -1589,7 +1587,7 @@ public class GitHubHistoricalBackfillService {
                     safeRepoName,
                     cooldownDuration.toMinutes());
         } else {
-            cooldownDuration = COOLDOWN_AFTER_5XX_ERROR;
+            cooldownDuration = COOLDOWN_AFTER_TRANSIENT_FAILURE;
             log.info(
                     "Repository entering cooldown after transient error: repo={}, failures={}, cooldownMinutes={}",
                     safeRepoName,

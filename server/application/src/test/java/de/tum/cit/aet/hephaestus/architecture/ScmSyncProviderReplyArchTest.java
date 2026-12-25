@@ -14,14 +14,16 @@ import org.junit.jupiter.api.Test;
 class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
 
     private static final Path MAIN = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    // The status itself is the answer here: a collaborator (204), a moved issue (301), and a stored note (2xx).
+    // The status itself is the answer here: a collaborator (204), a moved issue (301),
+    // a stored note (2xx), and a deleted issue (410).
     private static final Map<String, String> MEANT = Map.of(
             "GitHubAccessReader.java", "response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)",
+            "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)",
             "GitHubProductFeedbackApi.java", "answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY)",
             "GitLabNotesApi.java", "answer.getStatusCode().is2xxSuccessful()");
     private static final Pattern RAW_REPLY = Pattern.compile("\\b(?:getStatusCode|statusCode|rawStatusCode)\\s*\\("
-            + "|\\bWebClientResponseException\\.(?:NotFound|Forbidden|Unauthorized|TooManyRequests)\\b"
-            + "|(?i)\\b(?:getFirst|get|header)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"
+            + "|\\bWebClientResponseException\\.[A-Z]\\w*"
+            + "|(?i)\\b(?:getFirst|get|header|containsHeader|containsKey)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"
             + "|(?:HttpHeaders\\.)?RETRY_AFTER|\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\")");
 
     @Test
