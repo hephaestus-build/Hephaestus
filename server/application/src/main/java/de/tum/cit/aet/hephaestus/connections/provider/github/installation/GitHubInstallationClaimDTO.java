@@ -17,6 +17,11 @@ public record GitHubInstallationClaimDTO(
         READY,
         /** An instance admin must adopt the installation before Hephaestus uses it. */
         AWAITING_APPROVAL,
+        /**
+         * The workspace of the installation's organization is being deleted. After that, the installation gets a new one,
+         * or waits for an instance admin.
+         */
+        WAITING_FOR_DELETION,
         /** An instance admin declined the installation. An instance admin can still adopt it. */
         DECLINED,
         /** The workspace follows without an admin: after the webhook, or when nobody is connecting to GitHub any more. */

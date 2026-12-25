@@ -1,5 +1,6 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
+de.tum.cit.aet.hephaestus.accounts.privacy.ErasedAddressHashes
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
@@ -390,6 +391,8 @@ de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.deleteByIssuedAtBefore(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.existsById(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.existsByKindAndIssuedAtAfter(java.lang.String, java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.addressesOf(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.heldBySomeoneNotErased(long, java.lang.String)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.completeActiveJob(long, de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus, java.lang.String, java.lang.Integer, java.lang.Integer, java.util.Map, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findAbandoned(long)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findCancelFlags(java.util.Collection)
@@ -585,6 +588,7 @@ de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.dele
 de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.findHeldBy(long)
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
+de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.findOwnEverywhere(long)
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository

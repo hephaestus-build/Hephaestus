@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,14 +86,6 @@ public class GitHubInstallations {
         return workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
     }
 
-    /**
-     * Whether no installation gets a workspace now without a person: an instance admin decides, or someone is connecting
-     * a workspace to GitHub and the installation can be theirs.
-     */
-    public boolean awaitsDecision() {
-        return requiresApproval() || isSomeoneConnecting();
-    }
-
     /** Whether someone on the instance is connecting a workspace to GitHub. GitHub does not say which installation is theirs. */
     public boolean isSomeoneConnecting() {
         return attempts.exist(IntegrationKind.GITHUB);
@@ -107,7 +101,7 @@ public class GitHubInstallations {
         if (!requiresApproval()) return false;
         return kind != AccountType.USER
                 || accountId == null
-                || lockJoined(accountId).isEmpty();
+                || joined(accountId, workspaces::findStateForUpdate).isEmpty();
     }
 
     /** Whether the workspace's connection to the installation waits for a person to connect it again. */
@@ -184,15 +178,20 @@ public class GitHubInstallations {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> lockWorkspaceOfPerson(long accountId) {
-        return lockJoined(accountId);
+        return joined(accountId, workspaces::findStateForUpdate);
     }
 
-    private Optional<Long> lockJoined(long accountId) {
+    /** Whether {@link #lockWorkspaceOfPerson} would find a workspace now. It locks nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean joinsWorkspaceOfPerson(long accountId) {
+        return joined(accountId, workspaces::findState).isPresent();
+    }
+
+    private Optional<Long> joined(long accountId, LongFunction<Optional<WorkspaceState>> state) {
         GitHubInstallation earlier = latestOfPerson(accountId).orElse(null);
         if (earlier == null) return Optional.empty();
         long workspaceId = Objects.requireNonNull(earlier.getWorkspaceId());
-        boolean joins = workspaces
-                        .findStateForUpdate(workspaceId)
+        boolean joins = state.apply(workspaceId)
                         .filter(workspace -> !WorkspaceStatus.PURGED.name().equals(workspace.status()))
                         .isPresent()
                 && !closing.isBeingDeleted(workspaceId)

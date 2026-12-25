@@ -75,12 +75,13 @@ The exporter renders every output into a temporary directory.
 Only after all outputs render does it write to the repository.
 Thus, a failed or interrupted run leaves the committed assets unchanged.
 
-For the README and docs home images, the exporter builds a static Storybook preview.
-Chromium reads the preview from the staging directory.
+For the README and docs home images, the exporter builds a static Storybook preview in the staging directory.
+With `--storybook <directory>`, it uses a Storybook of the same checkout that is already built. CI does this.
+Chromium reads the preview from that directory.
 
 Images with text include lockups, social cards, and README captures.
 These images rasterize slightly differently on macOS and CI's Linux runners.
-The committed files come from the `webapp-stories` job in `.github/workflows/ci-quality-gates.yml`.
+The committed files come from the `webapp-storybook-build` job in `.github/workflows/ci-quality-gates.yml`.
 That job pins the operating-system version because browser rasterization also differs between Linux versions.
 If a local run changes only those images without an intended change, restore them.
 Do not commit that difference.

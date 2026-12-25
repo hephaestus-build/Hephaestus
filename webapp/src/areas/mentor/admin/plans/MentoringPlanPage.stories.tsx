@@ -25,6 +25,7 @@ const READY: MentoringPlanReady & { status: "ready" } = {
 	onWithdraw: fn(),
 	onDelete: fn().mockResolvedValue(undefined),
 	onChangeAudience: fn(),
+	onChangeContact: fn(),
 	onReadVersion: fn(),
 };
 
@@ -104,11 +105,14 @@ export const Published = meta.story({
 	args: {
 		state: {
 			...READY,
-			plan: PUBLISHED_PLAN,
+			plan: { ...PUBLISHED_PLAN, contact: { accountId: "1", name: "Ada Lovelace" } },
 			versions: { status: "ready", versions: VERSIONS },
 		},
 	},
 	play: async ({ canvas }) => {
+		const contact = within(canvas.getByRole("region", { name: "Person to ask" }));
+		await expect(contact.getByText("Ada Lovelace")).toBeVisible();
+		await expect(contact.getByRole("button", { name: "Change person" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Withdraw plan" })).toBeEnabled();
 		await expect(canvas.queryByRole("button", { name: /Publish/u })).toBeNull();
 		await expect(canvas.getByText(/Version 2, .*published now/u)).toBeVisible();

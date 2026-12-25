@@ -183,7 +183,6 @@ class WaitingWorkTest extends BaseUnitTest {
     @CsvSource(textBlock = """
             FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
             SLACK_REPLY_DELETE,  1, NOW,     NOTHING, DONE,         GONE
-            SLACK_ANSWER_DELETE, 1, NOW,     UNKNOWN, DONE,         GONE
             CLEANUP_ISSUE,       1, NOW,     NOTHING, DONE,         GONE
             RETRACT_FEEDBACK,    1, NOW,     NOTHING, DONE,         PRESENT
             # The provider refused the only write, so nothing is there
@@ -457,10 +456,6 @@ class WaitingWorkTest extends BaseUnitTest {
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.SLACK_REPLY_DELETE, "erasure-reply:<reply>")
-                            .repeats()
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_ANSWER_DELETE, "slack_answer_delete:<question>")
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED))

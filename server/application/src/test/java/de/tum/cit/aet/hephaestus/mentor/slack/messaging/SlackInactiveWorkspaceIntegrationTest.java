@@ -122,7 +122,10 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
                 new EphemeralMessage(List.of(), "Your choice is stored."),
                 ConnectionPurpose.CONSENT_WITHDRAWAL,
                 () -> true);
-        messages.readRestoreMessages(workspace, team, "C1", null, "100.0", _ -> true);
+        messages.readOwnMessages(
+                new SlackMessageService.History(workspace, team, "C1", null, "100.0"),
+                ConnectionPurpose.RESTORE_READBACK,
+                _ -> true);
         assertThat(called).containsExactly("chat.delete", "chat.postEphemeral", "conversations.history");
     }
 

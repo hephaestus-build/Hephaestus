@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -36,9 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -254,6 +258,46 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure).markActors(60L, true, false, false);
             verify(erasure).markActors(61L, true, false, false);
             verify(erasure).removeEmail(1L, "erased@example.com");
+        }
+
+        /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
+        @ParameterizedTest
+        @CsvSource({
+            "none, '', true",
+            "commit1, Could not resolve, true",
+            "commit1, API rate limit exceeded, false",
+            "commit0, Could not resolve, false",
+            "viewer, Could not resolve, false"
+        })
+        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
+                String failed, String message, boolean known) {
+            String sha = "9".repeat(40);
+            commitNeedingEnrichment(sha, 70L);
+            lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
+            lenient().when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
+            var withoutAuthor = new ArrayList<Long>();
+            lenient()
+                    .doAnswer(call -> {
+                        withoutAuthor.add(call.getArgument(0));
+                        return null;
+                    })
+                    .when(erasure)
+                    .markActors(70L, true, false, false);
+            var response = respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "authors",
+                            Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
+            var error = mock(ResponseError.class);
+            lenient().when(error.getParsedPath()).thenReturn(List.of("repository", failed));
+            lenient().when(error.getMessage()).thenReturn(message);
+            when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            assertThat(withoutAuthor).isEqualTo(known ? List.of(70L) : List.of());
         }
 
         @Test

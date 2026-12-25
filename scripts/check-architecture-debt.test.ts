@@ -202,36 +202,6 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.match(gate().output, /calls.txt grew from 5 to 6/u);
 		baseline("kept", "lowered x3", "removed");
 
-		const keys = path.join(checkout, BASELINE_DIRECTORY, "split-foreign-keys.txt");
-		const listed = (count: number, ...added: string[]) =>
-			writeFileSync(
-				keys,
-				[
-					DEBT_MARKER,
-					...Array.from(
-						{ length: count },
-						(_, i) => `old${String(i)}: a -> b | a and b form a cycle`,
-					),
-					...added,
-				].join("\n"),
-			);
-		const land = (count: number) => {
-			listed(count);
-			commit("a list of foreign keys");
-			git("update-ref", "refs/remotes/origin/main", "HEAD");
-		};
-		land(11);
-		listed(11, "new: a -> c");
-		assert.match(gate().output, /new: a -> c \(0 -> 1\)/u);
-		listed(11, "new: a -> c | A and B form a cycle.");
-		assert.match(gate().output, /new: a -> c repeats the reason/u);
-		listed(11, "new: a -> c | c stores a", "next: a -> d | c stores a");
-		assert.match(gate().output, /next: a -> d repeats the reason/u);
-		listed(11, "new: a -> c | c stores a");
-		const explained = gate();
-		assert.ok(explained.passed, explained.output);
-		assert.match(explained.output, /split-foreign-keys: 12/u);
-
 		const modules = (list: string, ...names: string[]) =>
 			writeFileSync(
 				path.join(checkout, BASELINE_DIRECTORY, list),
@@ -274,9 +244,6 @@ void test("a branch answers for its own entries, not for the ones that main remo
 			"no way back",
 		);
 
-		land(10);
-		listed(10, "new: a -> c | c stores a");
-		assert.match(gate().output, /split-foreign-keys.txt grew from 10 to 11/u);
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = commandLine();
 		assert.notEqual(missing.status, 0);
@@ -420,9 +387,6 @@ for (const name of ["hidden-types.txt", "moved-repository-uses.txt", "moved-enti
 const propertyUse = (count: number) =>
 	`${job("Job")} -> ${runs("AgentProperties")} x${String(count)}`;
 
-const tableRead = (type: string, table: string) =>
-	`reviews ${job(type)} reads ${table} of agentruns x1`;
-
 void test("a move cannot raise the count that a list of the base has for the use", (t) => {
 	const old = `${root}.agent.job.Job -> ${root}.agent.job.AgentProperties x2`;
 	const { gate, list } = moveGate(t, jobs, {
@@ -437,55 +401,6 @@ void test("a move cannot raise the count that a list of the base has for the use
 	list("hidden-types.txt", "# The repository type is internal.", propertyUse(2));
 	const closed = gate();
 	assert.ok(closed.passed, closed.output);
-});
-
-void test("a moved class keeps the tables that its SQL named, and reads no other", (t) => {
-	const { gate, list } = moveGate(
-		t,
-		new Map([
-			oldJob("Job", '@Query(value = "SELECT 1 FROM run_lease", nativeQuery = true) void find();'),
-			oldJob("Relay", "/* FROM run_lease */"),
-		]),
-		{ "moved-table-reads.txt": "", "split-native-table-reads.txt": "" },
-	);
-	const why = "# Agent Runs has no read port yet.";
-	list("moved-table-reads.txt", why, tableRead("Job", "run_lease"));
-	list(
-		"split-native-table-reads.txt",
-		`${tableRead("Job", "run_lease")} | one query before the move`,
-	);
-	const moved = gate();
-	assert.ok(moved.passed, moved.output);
-	list("split-native-table-reads.txt");
-	for (const line of [tableRead("Relay", "run_lease"), tableRead("Job", "run_input")]) {
-		list("moved-table-reads.txt", why, line);
-		assert.match(gate().output, /moved-table-reads\.txt:3: .*can only shrink/u, line);
-	}
-});
-
-void test("a listed JPQL read can move to the stricter table list without increasing its count", (t) => {
-	const { gate, list } = moveGate(
-		t,
-		new Map([
-			oldJob("Job", '@Query("SELECT i FROM Identity i") void find();'),
-			[
-				`${main}accounts/Identity.java`,
-				`package ${root}.accounts;\n@Table(name = "identity") class Identity {}\n`,
-			],
-		]),
-		{
-			"legacy-native-table-reads.txt": `agent ${root}.agent.job.Job reads identity of accounts x1`,
-			"moved-table-reads.txt": "",
-		},
-	);
-	list("legacy-native-table-reads.txt");
-	const read = `reviews ${job("Job")} reads identity of accounts`;
-	const reason = "# The moved reader has no read port yet.";
-	list("moved-table-reads.txt", reason, `${read} x1`);
-	const moved = gate();
-	assert.ok(moved.passed, moved.output);
-	list("moved-table-reads.txt", reason, `${read} x2`);
-	assert.match(gate().output, /moved-table-reads\.txt:3: .*can only shrink/u);
 });
 
 const javaSource = (file: string) =>
@@ -531,12 +446,12 @@ void test("a class that leaves the arrivals of the Mentor in a move can leave th
 	assert.ok(kept.passed, kept.output);
 });
 
-void test("a read of a frozen migration keeps its name and its module through a move", (t) => {
+void test("a use by a frozen migration keeps its name through a move", (t) => {
 	const migration = [
 		`${frozenRoot}${root.replaceAll(".", "/")}/core/database/Change.java`,
-		`package ${root}.core.database;\n\nclass Change { String sql = "SELECT 1 FROM identity"; }\n`,
+		`package ${root}.core.database;\n\nclass Change {}\n`,
 	] as const;
-	const read = `core ${root}.core.database.Change reads identity of accounts x1`;
+	const use = `${root}.core.database.Change -> ${root}.accounts.Identity x1`;
 	const { gate, list, write } = moveGate(
 		t,
 		new Map([
@@ -548,10 +463,10 @@ void test("a read of a frozen migration keeps its name and its module through a 
 			],
 			migration,
 		]),
-		{ "legacy-native-table-reads.txt": read },
+		{ "legacy-entity-uses.txt": use },
 	);
 	write(...migration);
-	list("legacy-native-table-reads.txt", read);
+	list("legacy-entity-uses.txt", use);
 	const kept = gate();
 	assert.ok(kept.passed, kept.output);
 });

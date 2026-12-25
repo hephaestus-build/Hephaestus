@@ -3243,10 +3243,18 @@ export type GitHubInstallation = {
 	accountType: GitHubAccountType;
 	decidedAt?: Date;
 	installationId: number;
+	/**
+	 * Whether an adoption continues the workspace that the GitHub account already has, instead of creating one
+	 */
+	joinsWorkspace: boolean;
 	receivedAt: Date;
 	status: GitHubInstallationStatus;
 	/**
-	 * The workspace that the adoption created; absent once that workspace is deleted
+	 * What an undecided installation waits for; absent once an instance admin decided on it
+	 */
+	waitsFor?: GitHubInstallationWait;
+	/**
+	 * The workspace that the adoption created or continued; absent once that workspace is deleted
 	 */
 	workspaceSlug?: string;
 };
@@ -3265,6 +3273,7 @@ export type GitHubInstallationClaim = {
 export type GitHubInstallationClaimOutcome =
 	| "READY"
 	| "AWAITING_APPROVAL"
+	| "WAITING_FOR_DELETION"
 	| "DECLINED"
 	| "SETTING_UP";
 
@@ -3276,6 +3285,8 @@ export type GitHubInstallationClaimRequest = {
 };
 
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
+
+export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
 /**
  * GitLab group accessible to the provided access token
@@ -5859,11 +5870,11 @@ export type OwnMentoringPlan = {
 	 * The person whom you can ask about the plan
 	 */
 	contactName?: string;
-	/**
-	 * Your date for each milestone of the plan, in the order of the plan
-	 */
-	dates: Array<OwnMilestoneDate>;
 	id: string;
+	/**
+	 * Your dates and your changes for each milestone of the plan, in the order of the plan
+	 */
+	ownMilestones: Array<OwnMilestone>;
 	plan: MentoringPlanDocument;
 	/**
 	 * True when you are that person
@@ -5871,13 +5882,28 @@ export type OwnMentoringPlan = {
 	youAreContact: boolean;
 };
 
-export type OwnMilestoneDate = {
+export type OwnMilestone = {
+	/**
+	 * Your date: the date of the plan and your days later
+	 */
 	date: string;
+	daysLater: number;
+	/**
+	 * When you marked it as done
+	 */
+	doneAt?: Date;
 	/**
 	 * The key of the milestone
 	 */
 	milestone: string;
+	/**
+	 * The date of the plan
+	 */
+	planDate: string;
+	status: OwnMilestoneStatus;
 };
+
+export type OwnMilestoneStatus = "OPEN" | "DONE" | "LEFT_OUT";
 
 export type Owner = {
 	connectionId: number;
@@ -6038,6 +6064,10 @@ export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SE
  */
 export type PersonalGoal = {
 	revision: number;
+	/**
+	 * The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.
+	 */
+	usedIn?: UsedIn;
 	words?: string;
 };
 
@@ -9347,6 +9377,10 @@ export type SaveMentoringPlanDraftRequest = {
 export type SavePersonalGoal = {
 	revision: number;
 	words: string;
+	/**
+	 * The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.
+	 */
+	workspaceSlug?: string;
 };
 
 export type ScanAvailability = {
@@ -9557,6 +9591,17 @@ export type SetMentoringPlanStatusRequest = {
 	 * PUBLISHED or WITHDRAWN
 	 */
 	status: MentoringPlanStatus;
+};
+
+/**
+ * Everything that a person says about one milestone. It replaces what they said before.
+ */
+export type SetOwnMilestoneRequest = {
+	/**
+	 * How many days after the date of the plan you want to reach it. 0 keeps that date
+	 */
+	daysLater: number;
+	status: OwnMilestoneStatus;
 };
 
 /**
@@ -11338,6 +11383,14 @@ export type UsageFundingSource = string;
 export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
 
 /**
+ * One workspace of the account, by its address and its name.
+ */
+export type UsedIn = {
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+/**
  * Information about a user from the git provider
  */
 export type UserInfo = {
@@ -13008,7 +13061,7 @@ export type AdoptGitHubInstallationError =
 
 export type AdoptGitHubInstallationResponses = {
 	/**
-	 * The installation and its new workspace
+	 * The installation and its workspace
 	 */
 	200: GitHubInstallation;
 };
@@ -19184,6 +19237,10 @@ export type SavePersonalGoalData = {
 
 export type SavePersonalGoalErrors = {
 	/**
+	 * The person is not a member of the named workspace
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -19197,7 +19254,7 @@ export type SavePersonalGoalError = SavePersonalGoalErrors[keyof SavePersonalGoa
 
 export type SavePersonalGoalResponses = {
 	/**
-	 * OK
+	 * Goal saved
 	 */
 	200: PersonalGoal;
 };
@@ -25114,6 +25171,49 @@ export type LeaveMentoringPlanContactResponses = {
 
 export type LeaveMentoringPlanContactResponse =
 	LeaveMentoringPlanContactResponses[keyof LeaveMentoringPlanContactResponses];
+
+export type SetOwnMilestoneData = {
+	body: SetOwnMilestoneRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		planId: string;
+		/**
+		 * The key of the milestone
+		 */
+		milestone: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}";
+};
+
+export type SetOwnMilestoneErrors = {
+	/**
+	 * No published plan that is for you or names you, or the plan has no such milestone
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetOwnMilestoneError = SetOwnMilestoneErrors[keyof SetOwnMilestoneErrors];
+
+export type SetOwnMilestoneResponses = {
+	/**
+	 * The plan with your change
+	 */
+	200: OwnMentoringPlan;
+};
+
+export type SetOwnMilestoneResponse = SetOwnMilestoneResponses[keyof SetOwnMilestoneResponses];
 
 export type ListModelAssignmentsData = {
 	body?: never;

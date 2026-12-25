@@ -19,6 +19,9 @@ public interface WorkspaceSetup {
      */
     Optional<OrganizationWorkspace> lockForOrganization(long accountId);
 
+    /** The workspace that has the organization now, without a lock and without reopening it. */
+    Optional<OrganizationWorkspace> findForOrganization(long accountId);
+
     /**
      * Shapes the workspace for the installation in the caller's transaction, before the installation is bound to it:
      * the account name, the repository selection and the organization.

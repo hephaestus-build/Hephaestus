@@ -47,7 +47,8 @@ public enum ActionKind {
 
     /**
      * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its entry in its metadata, so an
-     * attempt whose post may have reached Slack reads the history first.
+     * attempt whose post may have reached Slack reads the history first. The same action takes the reply back when the
+     * author of the question deletes it ({@link Wanted#GONE}).
      */
     SLACK_POST(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
@@ -85,13 +86,7 @@ public enum ActionKind {
      * {@code message_not_found} for a reply that an earlier attempt deleted, so an attempt deletes again rather than
      * reading back. The reply and its outcome live on the erasure's request, not in the payload.
      */
-    SLACK_REPLY_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
-
-    /**
-     * Deletes the Slack answer to a question that its author deleted (#5244). It repeats as {@link #SLACK_REPLY_DELETE}
-     * does. No erasure waits for it, so the payload holds the locator, and only the action records the outcome.
-     */
-    SLACK_ANSWER_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED);
+    SLACK_REPLY_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED);
 
     private static final List<String> NAMES =
             Arrays.stream(values()).map(ActionKind::name).toList();
@@ -138,11 +133,17 @@ public enum ActionKind {
         return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
     }
 
+    /**
+     * Whether an ended action of this kind can take a new revision. An adapter of another kind does not look for the
+     * earlier write first ({@link ActionAttempt#lookFirst()}), so a second revision of it could write twice.
+     */
+    boolean canBeWantedAgain() {
+        return this == SLACK_POST || this == SLACK_NOTICE || this == MENTOR_EFFECT;
+    }
+
     /** What an action of this kind wants, unless its request says otherwise ({@link ActionRequest#removing()}). */
     Wanted wanted() {
-        return this == SLACK_REPLY_DELETE || this == SLACK_ANSWER_DELETE || this == CLEANUP_ISSUE
-                ? Wanted.GONE
-                : Wanted.PRESENT;
+        return this == SLACK_REPLY_DELETE || this == CLEANUP_ISSUE ? Wanted.GONE : Wanted.PRESENT;
     }
 
     /** What the restore barrier does with a live action of this kind ({@link RestoreTreatment}). */
@@ -153,6 +154,14 @@ public enum ActionKind {
     /** The restore scope each new action of this kind must supply. */
     public RestoreScopeRule restoreScopeRule() {
         return restoreScopeRule;
+    }
+
+    /**
+     * The restore scope of an action that wants this. The removal of a Slack reply repeats after a restore without a
+     * check ({@link RestoreBarrierRepository#mark}): Slack answers a second delete that the reply is not there.
+     */
+    RestoreScopeRule restoreScopeRule(Wanted wanted) {
+        return this == SLACK_POST && wanted == Wanted.GONE ? RestoreScopeRule.NOT_NEEDED : restoreScopeRule;
     }
 
     /** Whether an action of this kind may belong to no workspace, such as an email to an account. */

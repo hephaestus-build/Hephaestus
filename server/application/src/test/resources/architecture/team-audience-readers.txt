@@ -192,6 +192,7 @@ ReviewItemRepository#pending ALL_ROWS NEVER_SERVED the scan store reads the revi
 ReviewItemRepository#pendingReuse ALL_ROWS NEVER_SERVED listed reuse reads the review's pairs that wait for reuse
 ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a TEAM review the reader may not read
+ReviewItemRepository#practicesReusedInFull ALL_ROWS NEVER_SERVED closure reads which practices of the scan it ends reused every pair, to set their status; ids only
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
 ReviewJobRepository#findReviewedPeople ALL_ROWS NEVER_SERVED the recheck of a running review reads for whom the review is; no row reaches a reader

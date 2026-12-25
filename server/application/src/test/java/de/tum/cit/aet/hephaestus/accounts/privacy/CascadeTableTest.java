@@ -363,10 +363,10 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             WITHDRAW_PROOF,
                             SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
-                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement",
+                            SLACK + "shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement",
                             SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
-                    "A post that ended with an unknown outcome goes in a transaction of its own, after the cause"
-                            + " commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
+                    "A post that ended with an unknown outcome is taken back in a transaction of its own, after"
+                            + " the cause commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
                             + " in the tree that the send admission shares, so the admission refuses and the reply is"
                             + " withdrawn."),
             new Cell(
@@ -640,6 +640,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL GitHub App installations",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
+            "PostgreSQL own changes to a Mentoring Plan",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
@@ -784,6 +785,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_request",
             "mentor_source",
             "mentoring_plan_person",
+            "mentoring_plan_person_milestone",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",

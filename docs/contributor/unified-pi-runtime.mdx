@@ -899,6 +899,12 @@ At the end, the server holds the version and the results and checks access under
 If the source is missing or the asker can no longer read it, the attempt fails with `context_changed`.
 Only the question stays visible.
 
+The situation of a turn in the app also gives the person's goal, if they saved it for the workspace of the turn (`TurnGoal`).
+The handoff reads the goal again. If the person changed or forgot it during the build, the loop asks for its context again.
+An accepted build binds a `GOAL` source with the ID of the goal, and never its words.
+A situation is never stored, so the next turn gets only the current words.
+A Slack turn gets no goal.
+
 The documents archive can hold mirrored Outline documents.
 The handoff of `GET …/context` binds each one to the basis in `basis_source_edge`, with the name of the archive file that holds its words.
 The server sees only the calls.

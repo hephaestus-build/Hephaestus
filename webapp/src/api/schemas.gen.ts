@@ -114,7 +114,6 @@ export const ActionKindSchema = {
 		"CLEANUP_ISSUE",
 		"TRANSFER_ISSUE",
 		"SLACK_REPLY_DELETE",
-		"SLACK_ANSWER_DELETE",
 	],
 } as const;
 
@@ -6275,6 +6274,11 @@ export const GitHubInstallationSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		joinsWorkspace: {
+			type: "boolean",
+			description:
+				"Whether an adoption continues the workspace that the GitHub account already has, instead of creating one",
+		},
 		receivedAt: {
 			type: "string",
 			format: "date-time",
@@ -6282,12 +6286,18 @@ export const GitHubInstallationSchema = {
 		status: {
 			$ref: "#/components/schemas/GitHubInstallationStatus",
 		},
+		waitsFor: {
+			$ref: "#/components/schemas/GitHubInstallationWait",
+			description:
+				"What an undecided installation waits for; absent once an instance admin decided on it",
+		},
 		workspaceSlug: {
 			type: "string",
-			description: "The workspace that the adoption created; absent once that workspace is deleted",
+			description:
+				"The workspace that the adoption created or continued; absent once that workspace is deleted",
 		},
 	},
-	required: ["accountType", "installationId", "receivedAt", "status"],
+	required: ["accountType", "installationId", "joinsWorkspace", "receivedAt", "status"],
 } as const;
 
 export const GitHubInstallationClaimSchema = {
@@ -6308,7 +6318,7 @@ export const GitHubInstallationClaimSchema = {
 
 export const GitHubInstallationClaimOutcomeSchema = {
 	type: "string",
-	enum: ["READY", "AWAITING_APPROVAL", "DECLINED", "SETTING_UP"],
+	enum: ["READY", "AWAITING_APPROVAL", "WAITING_FOR_DELETION", "DECLINED", "SETTING_UP"],
 } as const;
 
 export const GitHubInstallationClaimRequestSchema = {
@@ -6328,6 +6338,11 @@ export const GitHubInstallationClaimRequestSchema = {
 export const GitHubInstallationStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "DECLINED", "ADOPTED"],
+} as const;
+
+export const GitHubInstallationWaitSchema = {
+	type: "string",
+	enum: ["APPROVAL", "CONNECTION", "DELETION"],
 } as const;
 
 export const GitLabGroupSchema = {
@@ -10968,16 +10983,17 @@ export const OwnMentoringPlanSchema = {
 			type: "string",
 			description: "The person whom you can ask about the plan",
 		},
-		dates: {
-			type: "array",
-			description: "Your date for each milestone of the plan, in the order of the plan",
-			items: {
-				$ref: "#/components/schemas/OwnMilestoneDate",
-			},
-		},
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		ownMilestones: {
+			type: "array",
+			description:
+				"Your dates and your changes for each milestone of the plan, in the order of the plan",
+			items: {
+				$ref: "#/components/schemas/OwnMilestone",
+			},
 		},
 		plan: {
 			$ref: "#/components/schemas/MentoringPlanDocument",
@@ -10987,22 +11003,45 @@ export const OwnMentoringPlanSchema = {
 			description: "True when you are that person",
 		},
 	},
-	required: ["dates", "id", "plan", "youAreContact"],
+	required: ["id", "ownMilestones", "plan", "youAreContact"],
 } as const;
 
-export const OwnMilestoneDateSchema = {
+export const OwnMilestoneSchema = {
 	type: "object",
 	properties: {
 		date: {
 			type: "string",
+			description: "Your date: the date of the plan and your days later",
 			example: {},
+		},
+		daysLater: {
+			type: "integer",
+			format: "int32",
+		},
+		doneAt: {
+			type: "string",
+			format: "date-time",
+			description: "When you marked it as done",
 		},
 		milestone: {
 			type: "string",
 			description: "The key of the milestone",
 		},
+		planDate: {
+			type: "string",
+			description: "The date of the plan",
+			example: {},
+		},
+		status: {
+			$ref: "#/components/schemas/OwnMilestoneStatus",
+		},
 	},
-	required: ["date", "milestone"],
+	required: ["date", "daysLater", "milestone", "planDate", "status"],
+} as const;
+
+export const OwnMilestoneStatusSchema = {
+	type: "string",
+	enum: ["OPEN", "DONE", "LEFT_OUT"],
 } as const;
 
 export const OwnerSchema = {
@@ -11357,6 +11396,11 @@ export const PersonalGoalSchema = {
 		revision: {
 			type: "integer",
 			format: "int64",
+		},
+		usedIn: {
+			$ref: "#/components/schemas/UsedIn",
+			description:
+				"The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.",
 		},
 		words: {
 			type: "string",
@@ -20550,6 +20594,13 @@ export const SavePersonalGoalSchema = {
 			maxLength: 500,
 			minLength: 0,
 		},
+		workspaceSlug: {
+			type: "string",
+			description:
+				"The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.",
+			maxLength: 64,
+			minLength: 0,
+		},
 	},
 	required: ["revision", "words"],
 } as const;
@@ -21180,6 +21231,26 @@ export const SetMentoringPlanStatusRequestSchema = {
 		},
 	},
 	required: ["revision", "status"],
+} as const;
+
+export const SetOwnMilestoneRequestSchema = {
+	type: "object",
+	description:
+		"Everything that a person says about one milestone. It replaces what they said before.",
+	properties: {
+		daysLater: {
+			type: "number",
+			format: "decimal",
+			description:
+				"How many days after the date of the plan you want to reach it. 0 keeps that date",
+			maximum: 365,
+			minimum: 0,
+		},
+		status: {
+			$ref: "#/components/schemas/OwnMilestoneStatus",
+		},
+	},
+	required: ["daysLater", "status"],
 } as const;
 
 export const SetPracticeStateRequestSchema = {
@@ -24091,6 +24162,20 @@ export const UsageFundingSourceSchema = {
 export const UsagePricingStateSchema = {
 	type: "string",
 	enum: ["PRICED", "NO_CHARGE", "UNPRICED"],
+} as const;
+
+export const UsedInSchema = {
+	type: "object",
+	description: "One workspace of the account, by its address and its name.",
+	properties: {
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["workspaceName", "workspaceSlug"],
 } as const;
 
 export const UserInfoSchema = {

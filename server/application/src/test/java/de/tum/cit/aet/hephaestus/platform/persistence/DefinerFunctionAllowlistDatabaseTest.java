@@ -75,6 +75,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",
             "public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamp with time zone)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
+            "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 

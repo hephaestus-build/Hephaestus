@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { listOwnMentoringPlansResponseTransformer } from "../transformers.gen.js";
 import type {
 	ListOwnMentoringPlansData,
 	ListOwnMentoringPlansErrors,
@@ -22,6 +23,7 @@ export const listOwnMentoringPlans = <ThrowOnError extends boolean = false>(
 		ListOwnMentoringPlansErrors,
 		ThrowOnError
 	>({
+		responseTransformer: listOwnMentoringPlansResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

@@ -80,7 +80,20 @@ public class GitHubInstallationProvisioning {
         return organizationService
                 .findId(accountId, githubProviderId())
                 .flatMap(workspaceLocks::lockForNewInstallation)
-                .map(holder -> new OrganizationWorkspace(holder.workspaceId(), holder.purged(), holder.beingDeleted()));
+                .map(GitHubInstallationProvisioning::workspaceOf);
+    }
+
+    /** {@link WorkspaceSetup#findForOrganization}. */
+    @Transactional(readOnly = true)
+    public Optional<OrganizationWorkspace> findForOrganization(long accountId) {
+        return organizationService
+                .findId(accountId, githubProviderId())
+                .flatMap(providerAccounts::findHolder)
+                .map(GitHubInstallationProvisioning::workspaceOf);
+    }
+
+    private static OrganizationWorkspace workspaceOf(WorkspaceLocks.OrganizationHolder holder) {
+        return new OrganizationWorkspace(holder.workspaceId(), holder.purged(), holder.beingDeleted());
     }
 
     /** {@link WorkspaceSetup#provision}. */
