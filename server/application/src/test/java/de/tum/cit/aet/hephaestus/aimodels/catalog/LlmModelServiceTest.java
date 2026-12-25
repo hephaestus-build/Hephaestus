@@ -12,7 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmModelAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAssignmentRepository;
@@ -72,7 +73,7 @@ class LlmModelServiceTest extends BaseUnitTest {
     private PersonalModelAssignmentRepository personalModelAssignments;
 
     @Mock
-    private LlmModelAudit llmModelAudit;
+    private AuditLog llmModelAudit;
 
     @Mock
     private ApplicationEventPublisher events;
@@ -161,6 +162,8 @@ class LlmModelServiceTest extends BaseUnitTest {
 
     @Test
     void shouldFillOnlyMissingRatesAndRejectAnyOverwriteEvenOfZero() {
+        when(llmModelAudit.adminAction(any(AdminAction.ModelPriceCompleted.class)))
+                .thenReturn(true);
         var price = new LlmModelPrice();
         price.setPricingMode(PricingMode.PRICED);
         price.setPer1mInputUsd(BigDecimal.ONE);
@@ -184,8 +187,8 @@ class LlmModelServiceTest extends BaseUnitTest {
         assertThat(price.getPer1mInputUsd()).isEqualByComparingTo("1");
         assertThat(price.getPer1mOutputUsd()).isEqualByComparingTo("10");
         assertThat(price.getEffectiveTo()).isNull();
-        verify(llmModelAudit).modelPriceCompleted(7L, 11L, true, false);
-        verify(llmModelAudit).modelPriceCompleted(7L, 11L, false, true);
+        verify(llmModelAudit).adminAction(new AdminAction.ModelPriceCompleted(7L, 11L, true, false));
+        verify(llmModelAudit).adminAction(new AdminAction.ModelPriceCompleted(7L, 11L, false, true));
     }
 
     @Test
@@ -221,7 +224,7 @@ class LlmModelServiceTest extends BaseUnitTest {
 
             // Never the rate itself passed to the audit port — just enough to say what changed, never a
             // value that could be mistaken for credential material.
-            verify(llmModelAudit).modelPriceChanged(7L, "PRICED");
+            verify(llmModelAudit).adminAction(new AdminAction.ModelPriceChanged(7L, "PRICED"));
         }
 
         @Test
@@ -378,7 +381,7 @@ class LlmModelServiceTest extends BaseUnitTest {
             verify(grantRepository, never()).saveAll(anyCollection());
             assertThat(result.getVisibility()).isEqualTo(ModelVisibility.PUBLIC);
 
-            verify(llmModelAudit).modelSharingChanged(7L, "PUBLIC", 0);
+            verify(llmModelAudit).adminAction(new AdminAction.ModelSharingChanged(7L, "PUBLIC", 0));
         }
 
         @Test
@@ -489,8 +492,8 @@ class LlmModelServiceTest extends BaseUnitTest {
             LlmModel result = modelService.update(7L, request);
 
             assertThat(result.getUpstreamModelId()).isEqualTo("gpt-5");
-            verify(llmModelAudit).modelUpdated(7L, 3L, "gpt-5");
-            verify(llmModelAudit, never()).modelCreated(any(), any(), any());
+            verify(llmModelAudit).adminAction(new AdminAction.ModelUpdated(7L, 3L, "gpt-5"));
+            verify(llmModelAudit, never()).adminAction(any(AdminAction.ModelCreated.class));
         }
 
         @Test
@@ -682,7 +685,7 @@ class LlmModelServiceTest extends BaseUnitTest {
             modelService.delete(7L);
 
             verify(modelRepository).delete(model);
-            verify(llmModelAudit).modelDeleted(7L, 3L, "gpt-5");
+            verify(llmModelAudit).adminAction(new AdminAction.ModelDeleted(7L, 3L, "gpt-5"));
         }
 
         @Test

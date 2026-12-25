@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ErasedNamespaceRemedyAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -47,7 +48,7 @@ class ErasedNamespaces {
     private final ConnectionRepository connections;
     private final List<GroupConnections> groups;
     private final WorkspaceSlugService slugs;
-    private final ErasedNamespaceRemedyAudit audit;
+    private final AuditLog audit;
     private final PrivacyJournal journal;
 
     /** Locks the workspace rows that {@link #eraseSelected} locks, in id order, without erasing anything. */
@@ -121,7 +122,7 @@ class ErasedNamespaces {
                     + " connection of this workspace.");
         eraseWorkspace(workspace, confirmed);
         int erased = confirmed.isEmpty() ? 0 : eraseConnections(workspaceId, confirmed);
-        if (!audit.remedied(actingAccountId, workspaceId, erased)) {
+        if (!audit.adminAction(new AdminAction.NamespaceRemedied(actingAccountId, workspaceId, erased))) {
             throw new IllegalStateException("The audit event of a namespace remedy could not be recorded");
         }
         journal.record(

@@ -4,7 +4,8 @@ import static de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
@@ -38,7 +39,8 @@ public class WorkspaceLifecycleService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceLifecycleService.class);
 
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
+    private final PersonalSpaceAuditErasure auditErasure;
     private final WorkspaceRepository workspaceRepository;
 
     /** Absent under webhook profile (server.enabled=false). */
@@ -73,12 +75,14 @@ public class WorkspaceLifecycleService {
             WorkspaceResumption resumption,
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
-            ConfigAuditPort configAudit,
+            AuditLog configAudit,
+            PersonalSpaceAuditErasure auditErasure,
             PrivacyJournal journal,
             WorkspacePurgeAdmission sweepAdmission) {
         this.sweepAdmission = sweepAdmission;
         this.journal = journal;
         this.configAudit = configAudit;
+        this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.stoppedRepositories = stoppedRepositories;
@@ -246,7 +250,7 @@ public class WorkspaceLifecycleService {
         workspaceRepository.suspendPersonalSpace(space.getId());
         deleteWorkspaceData(space.getId());
         // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
-        configAudit.erasePersonalSpaceTrail(space.getId());
+        auditErasure.erasePersonalSpaceTrail(space.getId());
         workspaceRepository.deletePersonalSpace(space.getId());
         slugs.retire(space.getSlug());
     }

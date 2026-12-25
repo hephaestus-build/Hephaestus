@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +34,26 @@ import org.springframework.web.bind.annotation.RestController;
 class AuditByDefaultArchTest extends HephaestusArchitectureTest {
 
     private static final String INSTANCE_ADMIN_AUTHORITY = "app_admin";
+
+    @Test
+    void otherModulesUseTheAuditLogForAdminActions() {
+        var bypasses = classes.stream()
+                .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts."))
+                .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
+                .filter(dependency -> {
+                    JavaClass target = dependency.getTargetClass();
+                    return target.getPackageName().startsWith(BASE_PACKAGE + ".accounts.auth.audit")
+                            || (target.isEquivalentTo(ConfigAuditPort.class)
+                                    && !dependency
+                                            .getOriginClass()
+                                            .getPackageName()
+                                            .startsWith(BASE_PACKAGE + ".practices"));
+                })
+                .map(dependency -> dependency.getDescription())
+                .sorted()
+                .toList();
+        assertThat(bypasses).as("Use AuditLog for admin actions and settings").isEmpty();
+    }
 
     @Test
     void everyAdminMutationEndpointDeclaresItsAuditStatus() {
@@ -97,7 +119,7 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
      * call. Neither is visible in review: the annotation and the call site sit in different files.
      *
      * <p>Only {@code config_audit} values are checked — the other ledgers point outside
-     * {@link ConfigAuditPort} and cannot be resolved from the call graph.
+     * {@link AuditLog} and cannot be resolved from the call graph.
      */
     @Test
     void auditDeclarationsMatchTheCallGraph() {
@@ -118,7 +140,7 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
         String name = method.getOwner().getSimpleName() + "." + method.getName();
         boolean records = reachesRecorder(method);
         if (method.isAnnotatedWith(AuditExempt.class) && records) {
-            return Optional.of(name + " is @AuditExempt but reaches ConfigAuditPort.record");
+            return Optional.of(name + " is @AuditExempt but reaches AuditLog.record");
         }
         boolean namesEntityType = method.tryGetAnnotationOfType(Audited.class)
                 .map(a -> a.ledger() == AuditLedger.CONFIG_AUDIT)
@@ -142,7 +164,8 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
         }
         for (JavaMethodCall call : method.getMethodCallsFromSelf()) {
             JavaClass target = call.getTargetOwner();
-            if (target.getName().equals(ConfigAuditPort.class.getName())
+            if ((target.getName().equals(AuditLog.class.getName())
+                            || target.getName().equals(ConfigAuditPort.class.getName()))
                     && call.getName().equals("record")) {
                 return true;
             }

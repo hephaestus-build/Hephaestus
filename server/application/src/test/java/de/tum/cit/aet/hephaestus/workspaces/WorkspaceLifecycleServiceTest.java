@@ -10,7 +10,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -353,7 +354,8 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 new WorkspaceResumption(List.of(), events),
                 removals,
                 mock(PlatformTransactionManager.class),
-                mock(ConfigAuditPort.class),
+                mock(AuditLog.class),
+                mock(PersonalSpaceAuditErasure.class),
                 journal,
                 admission);
     }
