@@ -193,6 +193,8 @@ public class ConversationTurnService {
         if (turns.countQueuedByWorkspaceIdAndConversationId(workspaceId, conversationId) >= maxFollowUps) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.FOLLOW_UPS_FULL);
         }
+        // It holds the owner's membership, and the time of a leave is at least the one of the database. So the time
+        // below is before the time of every later leave, and the question ends after its owner left and joined again.
         UUID runId = runs.enqueue(workspaceId, conversationId, owner);
         ConversationTurn turn = turns.saveAndFlush(new ConversationTurn(
                 conversation,
@@ -201,7 +203,7 @@ public class ConversationTurnService {
                 asked.pageContext(),
                 ConversationAnchors.stored(asked.anchors()),
                 runId,
-                clock.instant()));
+                turns.databaseClock()));
         ConversationEntry question = entryService.insert(
                 conversation,
                 ConversationEntryDraft.question(

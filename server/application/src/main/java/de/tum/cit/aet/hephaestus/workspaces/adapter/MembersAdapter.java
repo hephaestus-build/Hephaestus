@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Belonging;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Person;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Space;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.SpaceState;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,17 @@ class MembersAdapter implements Members {
         busy |= skipsMembership(work.workspaceId(), people);
         var answer = answer(work, standings);
         return busy ? new ServingAnswer.Wait(WaitReason.BUSY) : answer;
+    }
+
+    /** The last read tells a membership that the lock left out from none. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WorkspaceLocks.Hold tryHold(long workspaceId, long accountId) {
+        if (workspaces.lockStatusForKeyShareOrSkip(workspaceId).isEmpty()) return WorkspaceLocks.Hold.BUSY;
+        boolean held =
+                !memberships.lockForShareOrSkip(workspaceId, Set.of(accountId)).isEmpty();
+        if (!memberships.isCurrentMember(workspaceId, accountId)) return WorkspaceLocks.Hold.INACTIVE;
+        return held ? WorkspaceLocks.Hold.ACTIVE : WorkspaceLocks.Hold.BUSY;
     }
 
     /** A row that a lock leaves out is changing now, or it does not exist. A plain read still finds only the first. */

@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleConfig;
@@ -64,6 +66,9 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
     private AuthorityGenerations generations;
 
     @Autowired
+    private Members members;
+
+    @Autowired
     private AgentRunTiming timing;
 
     @Autowired
@@ -97,11 +102,9 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        runs = new AgentRuns(repository, bean.capacity(), meters, generations, timing, List.of(new AnswerOwner()));
-        for (int i = 0; i < WORKSPACES; i++)
-            tenants.add(workspaces
-                    .save(TestEntities.activeWorkspace("replay-" + UUID.randomUUID()))
-                    .getId());
+        runs = new AgentRuns(
+                repository, bean.capacity(), meters, generations, members, timing, List.of(new AnswerOwner()));
+        for (int i = 0; i < WORKSPACES; i++) tenants.add(tenant());
     }
 
     @Test
@@ -241,8 +244,15 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
                 .value();
     }
 
+    /** Practices are on, because a run that serves nobody goes on only as a review. */
+    private long tenant() {
+        var tenant = TestEntities.activeWorkspace("replay-" + UUID.randomUUID());
+        tenant.getFeatures().setPracticesEnabled(true);
+        return workspaces.save(tenant).getId();
+    }
+
     /** The replay is the only writer of its answers, so their owner lock is always held. */
-    private static final class AnswerOwner implements AgentRunHandler {
+    private static final class AnswerOwner implements WorkspaceRunHandler {
         @Override
         public AgentRunKind kind() {
             return AgentRunKind.ANSWER;
@@ -258,6 +268,13 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public void requireLocked(AgentRunRef run) {}
+
+        /** The queue is measured, not whom it serves. */
+        @Override
+        public Optional<Members.Work> work(AgentRunRef run) {
+            return Optional.of(new Members.Work(
+                    run.workspaceId(), new Members.Nobody(), ServingUse.STARTED_REVIEW, Instant.now()));
+        }
 
         @Override
         public LossOutcome lost(AgentRunFence fence) {

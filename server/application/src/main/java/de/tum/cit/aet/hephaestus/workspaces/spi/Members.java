@@ -6,7 +6,7 @@ import java.util.Set;
 
 /**
  * Asks {@link ServingRequest} for work, with the facts as they are committed now. The caller names the work by ids and
- * compares nothing of a person or a workspace itself.
+ * compares nothing of a person or a workspace itself. It also holds the membership of a person who asks for new work.
  */
 public interface Members {
     /** Whether the work may go on now. It takes no lock, so the facts can change right after it. */
@@ -22,7 +22,16 @@ public interface Members {
     ServingAnswer mayServeHeld(Work work);
 
     /**
-     * Work that somebody asked for. Both questions refuse a use that does not fit the audience with an
+     * As {@link WorkspaceLocks#holdMember}, but it does not wait. {@link WorkspaceLocks.Hold#BUSY} while another
+     * transaction holds the membership row to change it, such as a leave that has not committed, or holds the workspace
+     * row to delete it. A leave that changes the row later has a later time than every time of the database that the
+     * caller takes after this call. It first takes the key of the workspace, as {@link WorkspaceLocks#tryHoldKey} does,
+     * so a caller that then writes rows of the workspace never waits for a transaction that waits for this membership.
+     */
+    WorkspaceLocks.Hold tryHold(long workspaceId, long accountId);
+
+    /**
+     * Work that somebody asked for. Both questions about it refuse a use that does not fit the audience with an
      * {@link IllegalArgumentException}.
      *
      * @param requestedAt when the work was asked for
