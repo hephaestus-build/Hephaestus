@@ -51,6 +51,7 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackRepository feedback;
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopyRepository copies;
+    private final MarkedComments markedComments;
     private final FeedbackResponseService responses;
     private final FeedbackVisibilityService visibility;
     private final FeedbackCompositionContextService composition;
@@ -122,6 +123,14 @@ public class FeedbackStoreService implements FeedbackStore {
             retryWithdrawal(row, send, children);
             return;
         }
+        var marked = markedComments.onWork(row, children, markedComments.of(row));
+        if (row.getDestination() == FeedbackDestination.ON_WORK && !marked.isEmpty()) {
+            // Accepted also while a send runs. A refusal would tell staff of a send that the developer's request
+            // queued, and that send gives these copies another try when it ends.
+            copies.askCorrectionAgain(workspaceId, feedbackId, marked);
+            if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
+            return;
+        }
         if (row.getDestination() != FeedbackDestination.ON_WORK
                 || (row.getState() != FeedbackState.FAILED && row.getState() != FeedbackState.DELIVERED)
                 || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
@@ -129,12 +138,10 @@ public class FeedbackStoreService implements FeedbackStore {
                         .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                                 || (c.getState() == FeedbackCopyState.FAILED
                                         && c.getWriteStartedAt() != null
-                                        && c.getReadback() != FeedbackCopyReadback.ABSENT)))
-            throw conflict("This feedback cannot be retried safely.");
+                                        && c.getReadback() != FeedbackCopyReadback.ABSENT))) throw notRetryable();
         var check = check(row);
-        if (!check.allowed() || stoppedSinceReview(row))
-            throw conflict("Current delivery policy does not permit this retry.");
-        if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw conflict("No absent copy can be retried.");
+        if (!check.allowed() || stoppedSinceReview(row)) throw notRetryable();
+        if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw notRetryable();
         boolean exposed = row.getDeliveredAt() != null;
         outcomes.update(
                 row,
@@ -142,6 +149,14 @@ public class FeedbackStoreService implements FeedbackStore {
                 exposed ? FeedbackStopReason.DELIVERY_UNCONFIRMED : null,
                 row.getDeliveredAt());
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+    }
+
+    /**
+     * One answer for each reason. The reasons differ when the developer asked to remove a comment, and staff must not
+     * learn that.
+     */
+    private static ResponseStatusException notRetryable() {
+        return conflict("This feedback cannot be retried.");
     }
 
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {

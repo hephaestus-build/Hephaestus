@@ -46,6 +46,8 @@ public class FeedbackSendQueue {
     public static final int MAX_ATTEMPTS = 8;
 
     /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
+    private static final String ONLY_MARKED = "onlyMarked";
+
     public static final String COPY_LANE = "copyLane";
 
     private static final String PREFIX = "feedback:";
@@ -67,10 +69,15 @@ public class FeedbackSendQueue {
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
-    /** The newest send that was queued before this time of the database's clock. */
+    /**
+     * The newest send that is no retraction, among those that were queued before this time of the database's clock, or
+     * among all of them without a time.
+     */
     @Transactional
-    public Optional<FeedbackSend> currentBefore(long workspaceId, UUID feedbackId, Instant before) {
-        return actions.newestWithKeyPrefixBefore(workspaceId, ownerPrefix(feedbackId), before)
+    public Optional<FeedbackSend> currentWithoutRetraction(
+            long workspaceId, UUID feedbackId, @Nullable Instant before) {
+        return actions.newestWithKeyPrefixExcept(
+                        workspaceId, ownerPrefix(feedbackId), ":" + FeedbackSendAction.RETRACT.name(), before)
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
@@ -105,6 +112,20 @@ public class FeedbackSendQueue {
     @Transactional
     public void queueBySeal(Feedback row, Instant deadline) {
         enqueue(row, posting(row, FeedbackSendAction.POST), deadline);
+    }
+
+    /**
+     * Queues another try to take back the comments that rest on a result marked as incorrect. It leaves the other
+     * comments alone. The caller holds the lock of the feedback and found no send that waits or runs.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void queueMarkRemoval(Feedback row) {
+        next(row, FeedbackSendAction.RETRACT, null, Optional.empty(), true);
+    }
+
+    /** Whether this send takes back only the comments that rest on a marked result ({@link #queueMarkRemoval}). */
+    public static boolean onlyMarked(ActionAttempt send) {
+        return send.payload().path(ONLY_MARKED).asBoolean(false);
     }
 
     private static FeedbackSendAction posting(Feedback row, FeedbackSendAction action) {
@@ -197,6 +218,15 @@ public class FeedbackSendQueue {
     }
 
     private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
+        next(row, action, deadline, target, false);
+    }
+
+    private void next(
+            Feedback row,
+            FeedbackSendAction action,
+            @Nullable Instant deadline,
+            Optional<String> target,
+            boolean onlyMarked) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         String ownerPrefix = ownerPrefix(feedbackId);
@@ -205,6 +235,7 @@ public class FeedbackSendQueue {
                 : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
         actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
+        if (onlyMarked) payload.put(ONLY_MARKED, true);
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
                 && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);

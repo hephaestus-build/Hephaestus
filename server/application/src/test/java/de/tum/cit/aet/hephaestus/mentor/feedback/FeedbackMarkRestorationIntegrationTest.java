@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -53,6 +54,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -1409,5 +1411,147 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         newSender().send(workspace.getId(), feedbackId);
 
         assertThat(provider.physical).isEmpty();
+    }
+
+    /** Sends until the correction gives up, or the provider refuses it for good. */
+    private void sendUntilItEnds() {
+        for (int attempt = 0; attempt < 8; attempt++) {
+            if (sends.findById(feedbackId).orElseThrow().getState() == FeedbackSendState.DONE) return;
+            due();
+            newSender().send(workspace.getId(), feedbackId);
+        }
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
+    private void providerRefuses(boolean refuses) {
+        provider.updateFailure = refuses ? Failure.BEFORE_CREATE : Failure.NONE;
+        provider.retraction = refuses ? CopyUpdateKind.TRANSIENT : CopyUpdateKind.GONE;
+        provider.deletion = refuses ? CopyUpdateKind.TRANSIENT : CopyUpdateKind.GONE;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTakeAMarkedCommentBackWhenAnAdminRetriesTheRemovalThatEnded(boolean otherAccount) {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        provider.otherAccount = otherAccount;
+        providerRefuses(!otherAccount);
+        mark(supportingResult.getId());
+        sendUntilItEnds();
+        assertThat(provider.physical).doesNotContainValue("This feedback was withdrawn.");
+        assertThat(staff.detail(workspace.getId(), feedbackId).markedComment()).isEqualTo(MarkedCommentState.ON_WORK);
+
+        provider.otherAccount = false;
+        providerRefuses(false);
+        store.retry(workspace.getId(), feedbackId, developerId);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical.values()).containsExactly("This feedback was withdrawn.");
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(staff.detail(workspace.getId(), feedbackId).markedComment())
+                .isEqualTo(MarkedCommentState.TAKEN_BACK);
+    }
+
+    private String refusedRetry() {
+        long queued = Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM agent_action", Long.class));
+        var refusal = catchThrowableOfType(
+                ResponseStatusException.class, () -> store.retry(workspace.getId(), feedbackId, developerId));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action", Long.class))
+                .isEqualTo(queued);
+        return refusal.getMessage();
+    }
+
+    @Test
+    void shouldRefuseARetryWithoutAMarkTheSameWhetherOrNotTheDeveloperAskedToRemoveTheComment() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        String neverAsked = refusedRetry();
+
+        providerRefuses(true);
+        disagree(card(supportingResult), true);
+        String whileTheRemovalRuns = refusedRetry();
+        sendUntilItEnds();
+        String afterItEnded = refusedRetry();
+
+        assertThat(List.of(whileTheRemovalRuns, afterItEnded)).containsOnly(neverAsked);
+        assertThat(staff.detail(workspace.getId(), feedbackId).markedComment()).isNull();
+    }
+
+    @Test
+    void shouldShowStaffAMarkedCommentTheSameWhetherOrNotTheDeveloperAskedToRemoveIt() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(supportingResult);
+        providerRefuses(true);
+        mark(supportingResult.getId());
+        String whileTheEditRuns = detail();
+        sendUntilItEnds();
+        String neverAsked = detail();
+
+        disagree(card, true);
+        String whileTheRemovalRuns = detail();
+        store.retry(workspace.getId(), feedbackId, developerId);
+        sendUntilItEnds();
+        String afterItEnded = detail();
+        providerRefuses(false);
+        store.retry(workspace.getId(), feedbackId, developerId);
+        sendUntilItEnds();
+
+        assertThat(List.of(whileTheEditRuns, whileTheRemovalRuns, afterItEnded)).containsOnly(neverAsked);
+        assertThat(provider.physical).isEmpty();
+    }
+
+    private String detail() {
+        return mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId));
+    }
+
+    /** The first note rests on a marked result. The developer asked to remove the second. Neither left the work. */
+    private UUID markedAndAskedNotesThatStayed() {
+        Result other = negativeResult();
+        prepareSeparateSupport(other);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(other);
+        providerRefuses(true);
+        disagree(card, true);
+        mark(supportingResult.getId());
+        sendUntilItEnds();
+        providerRefuses(false);
+        provider.corrected.clear();
+        return card;
+    }
+
+    /** Staff learn of the retry only what the mark says, so it leaves alone what only the developer asked for. */
+    @Test
+    void shouldTouchOnlyTheMarkedCommentWhenAnAdminRetries() {
+        markedAndAskedNotesThatStayed();
+        // The words of a comment that came back and lost its answer: a correction of all copies would write them again.
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'RETRACTED', readback = 'TRANSIENT', removal_asked_at = NULL,"
+                        + " last_error = NULL, stop_reason = NULL WHERE feedback_id = ? AND position = 0",
+                feedbackId);
+
+        store.retry(workspace.getId(), feedbackId, developerId);
+        sendUntilItEnds();
+
+        assertThat(provider.corrected).containsExactly(children().get(1).getId());
+        assertThat(provider.restored).isEmpty();
+        assertThat(provider.deleted).isEmpty();
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.RETRACTED, FeedbackCopyState.RETRACTED, FeedbackCopyState.POSTED);
+    }
+
+    @Test
+    void shouldTryAFailedRemovalAgainWhenTheDeveloperAsksWhileTheRetryOfAnAdminRuns() {
+        UUID card = markedAndAskedNotesThatStayed();
+        store.retry(workspace.getId(), feedbackId, developerId);
+
+        disagree(card, true);
+        sendUntilItEnds();
+
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
+        assertThat(provider.deleted)
+                .containsExactlyInAnyOrder(
+                        children().get(0).getId(), children().get(2).getId());
     }
 }

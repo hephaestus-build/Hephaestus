@@ -385,8 +385,10 @@ class ActionStore {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
     }
 
-    Optional<LaneAction> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before) {
-        return actions.newestWithKeyPrefixBefore(workspaceId, prefix, before).map(ActionStore::lane);
+    Optional<LaneAction> newestWithKeyPrefixExcept(
+            long workspaceId, String prefix, String suffix, @Nullable Instant before) {
+        return actions.newestWithKeyPrefixExcept(workspaceId, prefix, suffix, before)
+                .map(ActionStore::lane);
     }
 
     void absorbAccount(long claimedAccountId, long unclaimedAccountId) {

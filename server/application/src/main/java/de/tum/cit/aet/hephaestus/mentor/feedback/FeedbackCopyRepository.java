@@ -480,6 +480,21 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         """, nativeQuery = true)
     int retryAbsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
+    /**
+     * Forgets why the last correction of these copies ended, so that a send that runs now gives them another try when it
+     * ends. The readback stays: the comment is where it was.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET last_error=NULL,stop_reason=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id IN (:copyIds)
+          AND state IN ('POSTED','RETRACTED') AND kind <> 'CHAT_TURN'
+        """, nativeQuery = true)
+    void askCorrectionAgain(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyIds") Collection<UUID> copyIds);
+
     /** A refusal says nothing about a previous provider write. Preserve its error and readback. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

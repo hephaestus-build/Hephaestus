@@ -209,7 +209,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(gate.stoppedSinceReview(any())).thenReturn(true);
 
         assertThatThrownBy(() -> store.retry(workspace.getId(), feedbackId, developerId))
-                .hasMessageContaining("does not permit this retry");
+                .hasMessageContaining("cannot be retried");
         withdraw();
         due();
         newSender().send(workspace.getId(), feedbackId);
