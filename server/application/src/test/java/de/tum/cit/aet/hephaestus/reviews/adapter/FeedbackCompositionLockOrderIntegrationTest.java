@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -28,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
@@ -68,10 +67,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private ItemRepository items;
 
     @Autowired
-    private ConversationFeedbackErasure erasure;
-
-    @Autowired
-    private ConversationContextLocks context;
+    private List<ItemErasure> modules;
 
     @Autowired
     private SlackChannelErasure channels;
@@ -121,8 +117,8 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 ROUNDS,
                 hold -> transactions.executeWithoutResult(status -> {
-                    context.exclude(List.of(ws));
-                    erasure.eraseForThreads(ws, List.of(current.get().source()));
+                    modules.forEach(module ->
+                            module.erase(ws, THREAD, List.of(current.get().source()), ItemErasure.Reason.REMOVED_HERE));
                     hold.run();
                 }),
                 hold -> transactions.executeWithoutResult(status -> {

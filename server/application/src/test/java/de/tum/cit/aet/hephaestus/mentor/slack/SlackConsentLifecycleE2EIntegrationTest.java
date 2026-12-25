@@ -76,6 +76,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -164,6 +165,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationFeedbackErasure conversationFeedbackErasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private ConversationContextFence contextFence;
@@ -284,7 +288,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        modules,
                         messageRepository,
                         mock(ConversationEntryService.class),
                         contextFence,
