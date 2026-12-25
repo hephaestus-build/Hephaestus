@@ -64,7 +64,7 @@ env:
 jobs:
   k3d:
     name: k3s 1.37 amd64
-    if: ${{ !inputs.drills-only }}
+    if: ${{ inputs.arm64 }}
     permissions:
       contents: read
       actions: read
