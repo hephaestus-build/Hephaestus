@@ -18,6 +18,8 @@ const PATHS = [
 	"w/$workspaceSlug/admin/members",
 	"w/$workspaceSlug/admin/teams",
 	"w/$workspaceSlug/admin/team-projects",
+	"w/$workspaceSlug/admin/mentoring-plans",
+	"w/$workspaceSlug/admin/mentoring-plans/$planId",
 	"w/$workspaceSlug/admin/onboarding",
 	"w/$workspaceSlug/admin/practices",
 	"w/$workspaceSlug/admin/practices/releases",
@@ -45,6 +47,8 @@ const DESTINATIONS: [path: string, entry: string, section?: string][] = [
 	["/w/acme/admin/teams", "Team setup"],
 	// "teams" and "team-projects" share a prefix, so each must light up only its own entry.
 	["/w/acme/admin/team-projects", "Team projects"],
+	["/w/acme/admin/mentoring-plans", "Mentoring Plans"],
+	["/w/acme/admin/mentoring-plans/6f1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e6f", "Mentoring Plans"],
 	["/w/acme/admin/onboarding", "Member onboarding"],
 	["/w/acme/admin/practices", "Practice setup", "Practices"],
 	["/w/acme/admin/practices/releases", "Practice setup", "Practices"],
