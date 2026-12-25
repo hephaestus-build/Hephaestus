@@ -673,9 +673,9 @@ describe("review route", () => {
 		{
 			refused: "the workspace default",
 			modeStatus: 412,
-			// Another admin chose On request after this page loaded.
-			storedMode: "ON_REQUEST",
-			mode: "On request",
+			// Another admin chose Automatic after this page loaded.
+			storedMode: "AUTOMATIC",
+			mode: "Automatic",
 			sendingStatus: 200,
 			storedStatus: "PAUSED",
 			sending: "false",
@@ -736,6 +736,9 @@ describe("review route", () => {
 
 			await screen.findByText(notice);
 			await screen.findByText("Review settings updated");
+			await waitFor(() =>
+				expect(screen.queryByText("Not chosen yet, so Automatic applies.")).toBeNull(),
+			);
 			await within(ladder).findByRole("radio", { name: mode, checked: true });
 			await waitFor(() => expect(send.getAttribute("aria-checked")).toBe(sending));
 		},

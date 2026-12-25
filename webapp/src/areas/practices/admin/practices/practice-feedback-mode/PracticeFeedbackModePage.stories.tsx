@@ -589,8 +589,7 @@ export const WorkspaceDefaultChangedElsewhere = meta.story({
 							setPracticeSettings({
 								...practiceSettings,
 								etag: '"1"',
-								defaultFeedbackMode: "ON_REQUEST",
-								defaultFeedbackModeOverride: "ON_REQUEST",
+								defaultFeedbackModeOverride: "AUTOMATIC",
 							});
 						});
 					}}
@@ -602,6 +601,7 @@ export const WorkspaceDefaultChangedElsewhere = meta.story({
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
 		await expect(args.onSetWorkspaceDefault).toHaveBeenCalledWith("OFF");
+		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
 		await selectHygiene({ canvas, userEvent });
 		await changeSelected({ canvas, userEvent }, "People");
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -611,8 +611,11 @@ export const WorkspaceDefaultChangedElsewhere = meta.story({
 		loadTheOtherAdminsDefault();
 
 		await waitFor(async () =>
-			expect(within(ladder).getByRole("radio", { name: "On request", hidden: true })).toBeChecked(),
+			expect(canvas.queryByText("Not chosen yet, so Automatic applies.")).not.toBeInTheDocument(),
 		);
+		await expect(
+			within(ladder).getByRole("radio", { name: "Automatic", hidden: true }),
+		).toBeChecked();
 		await expect(dialog.getByLabelText(/Why do people review them\?/u)).toHaveValue(
 			"Mentors review these in class.",
 		);
