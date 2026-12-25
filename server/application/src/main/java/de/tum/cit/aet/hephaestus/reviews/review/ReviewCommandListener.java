@@ -58,11 +58,6 @@ public class ReviewCommandListener {
                     command.workspaceId(),
                     command.itemId());
             if (outcome.status() != ReviewRequestStatus.REFUSED) return;
-            // A comment delivered again replays its review before the policy. Its review can still commit between the
-            // replay check and the policy check of the admission before the workspace lock: then the policy finds it,
-            // and that review answers.
-            if (reviews.findByWorkspaceIdAndRequestKey(command.workspaceId(), key)
-                    .isPresent()) return;
             refusal = refused(outcome.reason(), command.kind());
         } catch (AccessForbiddenException forbidden) {
             refused(command, forbidden);
@@ -79,6 +74,9 @@ public class ReviewCommandListener {
             refused(command, rejected);
             refusal = refused(rejected, command.kind());
         }
+        // The admission looks for the review of a comment delivered again before its policy and its budget. That review
+        // can still commit between the two, and then it can be the reason for this refusal. It answers the comment.
+        if (reviews.findByWorkspaceIdAndRequestKey(command.workspaceId(), key).isPresent()) return;
         if (command.replyAddress() != null)
             replies.reply(
                     command.kind(),
