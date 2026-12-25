@@ -35,8 +35,10 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
     void shouldReadWhatTheDeveloperChoseForTheirFeedback(
             @Nullable String aiChoice, boolean deliveryEnabled, boolean refusesAi) {
         jdbc.update(
-                "UPDATE account SET ai_choice = ?, feedback_delivery_enabled = ? WHERE id = ?",
+                "UPDATE account SET ai_choice = ?, ai_choice_at = CASE WHEN ? THEN now() END,"
+                        + " feedback_delivery_enabled = ? WHERE id = ?",
                 aiChoice,
+                aiChoice != null,
                 deliveryEnabled,
                 developerId);
 
