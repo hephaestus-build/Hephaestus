@@ -41,7 +41,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final String NAME = "[a-z_][a-z0-9_]*";
     private static final String PATH = "(?:" + NAME + "\\.)*";
     private static final String PROVIDER =
-            "(?:provider_id|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
+            "(?:(?:source_)?provider_id|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
     private static final String EQUALITY = "\\s*(?:=(?!=)|\\bin\\b)\\s*";
     private static final Pattern SQL_BLOCK = Pattern.compile("<sql(?:\\s[^>]*?)?>(.*?)</sql>", Pattern.DOTALL);
     private static final Pattern FUNCTION_BODY =
@@ -122,6 +122,8 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
             value = {
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND r.provider.id = :p | 0",
                 "SELECT r FROM Repo r WHERE r.nativeId IN :ids AND r.provider.id = :p | 0",
+                "SELECT id FROM item WHERE source_provider_id = :p AND source_native_id = :id | 0",
+                "SELECT id FROM item WHERE target_provider_id = :p AND source_native_id = :id | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND s.provider.id = :p | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id OR r.provider.id = :p | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND NOT r.provider.id = :p | 1",
