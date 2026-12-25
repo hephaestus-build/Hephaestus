@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -54,6 +55,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Two team projects of one workspace: V (member {@code p1}) and T (member {@code p3}).
  */
+@ResourceLock("the expiry of team versions")
 class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String ROUTE = "/workspaces/{slug}/admin/team-projects/{teamProjectId}/work-end";
@@ -406,7 +408,8 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         var holding =
                 HeldTransaction.holdIn(transactions, jdbc, () -> workEnds.set(id(teamWorkspace), t, endsOn, true));
 
-        var submitting = CompletableFuture.supplyAsync(() -> submit(teamWorkspace, t, p3, "figma-v1.json"));
+        var submitting = CompletableFuture.supplyAsync(
+                () -> submit(teamWorkspace, t, p3, "figma-v1.json"), Thread::startVirtualThread);
         holding.commitAfter(submitting);
 
         assertThat(submitting.get(20, TimeUnit.SECONDS).expiresAt()).isEqualTo(keepUntil(endsOn));

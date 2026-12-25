@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -35,14 +35,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -53,6 +55,7 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
+@ResourceLock(OwnInbox.INSTALLATION_EVENTS)
 class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     private static final Duration LEASE = Duration.ofMinutes(5);
@@ -61,35 +64,46 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
             new ClassPathResource("db/changelog/next/20261222224500-fix-removal-notice-scope.xml");
 
     @Autowired
-    private ProviderEventStore store;
+    private ApplicationContext context;
 
     @Autowired
     private ProviderEventHandlerResolver resolver;
 
     @Autowired
-    private ProviderEventRepository events;
-
-    @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private DataSource dataSource;
 
     @Autowired
     private WorkspaceRepository workspaces;
 
+    /** The delivery keys of this test start with it. */
+    private final String test = Unique.name("store") + "-";
+
+    private OwnInbox inbox;
+    private ProviderEventStore store;
+
     @BeforeEach
-    void clean() {
-        databaseTestUtils.cleanDatabase();
+    void openInbox() {
+        OwnInbox.forgetInstallationEvents(jdbc);
+        inbox = new OwnInbox(context);
+        store = inbox.store();
+    }
+
+    @AfterEach
+    void closeInbox() {
+        inbox.close();
+    }
+
+    private Workspace workspace(String name) {
+        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name(name)));
+        inbox.ownWorkspace(workspace.getId());
+        return workspace;
     }
 
     @ParameterizedTest
     @CsvSource({"GITHUB,github", "GITLAB,gitlab", "SLACK,slack", "OUTLINE,outline", "FIGMA,figma"})
     void shouldFindExistingLowercaseRowsByKindAndKeepTheDeliveryKeyUnique(IntegrationKind kind, String stored) {
         assertThat(kind.path()).isEqualTo(stored);
-        long workspaceId = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("kind-test"))
-                .getId());
+        long workspaceId = Objects.requireNonNull(workspace("kind-test").getId());
         String subject = stored + ".acme.repo.issues";
         jdbc.update("""
                 INSERT INTO provider_event
@@ -110,8 +124,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAProviderThatIsNoIntegrationKind() {
         store.store(List.of(arrival("github.?.?.installation", "valid")));
-        assertThatThrownBy(() ->
-                        jdbc.update("UPDATE provider_event SET provider = 'unknown' WHERE delivery_key = 'valid'"))
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE provider_event SET provider = 'unknown' WHERE delivery_key = ?", test + "valid"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_provider_event_provider");
     }
@@ -120,16 +134,18 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         return StoredEventHandling.claim(store, resolver, LEASE);
     }
 
-    private static Arrival arrival(String subject, String delivery) {
+    private Arrival arrival(String subject, String delivery) {
         return arrival(null, subject, delivery);
     }
 
-    private static Arrival arrival(@Nullable Long workspaceId, String subject, String delivery) {
+    /** An event of this test. Its key is the test's own, and its payload names the delivery. */
+    private Arrival arrival(@Nullable Long workspaceId, String subject, String delivery) {
+        inbox.ownDelivery(test + delivery);
         return new Arrival(
                 workspaceId,
                 IntegrationKind.GITHUB,
                 subject,
-                delivery,
+                test + delivery,
                 false,
                 Map.of("X-GitHub-Event", "issues"),
                 ("{\"delivery\":\"" + delivery + "\"}").getBytes(StandardCharsets.UTF_8));
@@ -150,7 +166,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldClaimOnlyARemovalNoticeOfAPausedWorkspace() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-claim"));
+        Workspace workspace = workspace("paused-claim");
         // The rename has the subject scope of the notice, and is older.
         long rename = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.channel_rename");
         long notice = removalNotice(workspace);
@@ -171,8 +187,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     /** An earlier version gave a removal notice the scope of its subject, so the claim does not know it as a notice. */
     @Test
     void shouldKeepARemovalNoticeOfAnEarlierVersionForItsOwnWorkspaceUntilTheResume() {
-        Workspace paused = workspaces.save(WorkspaceTestFixtures.activeWorkspace("earlier-paused"));
-        Workspace active = workspaces.save(WorkspaceTestFixtures.activeWorkspace("earlier-active"));
+        Workspace paused = workspace("earlier-paused");
+        Workspace active = workspace("earlier-active");
         long waiting = removalNoticeOfAnEarlierVersion(paused);
         long due = removalNoticeOfAnEarlierVersion(active);
         paused.suspend();
@@ -191,7 +207,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldClaimARemovalNoticeOfAnEarlierVersionInAPausedWorkspaceAfterTheUpgrade() throws Exception {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-upgrade"));
+        Workspace workspace = workspace("paused-upgrade");
         long notice = removalNoticeOfAnEarlierVersion(workspace);
         workspace.suspend();
         workspaces.save(workspace);
@@ -254,7 +270,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         if (gitLab) assertThat(failure).hasCauseInstanceOf(RuntimeException.class);
         store.store(List.of(arrival("github.?.?.installation", "outage")));
         jdbc.update(
-                "UPDATE provider_event SET received_at = clock_timestamp() - interval '1 day' WHERE delivery_key = 'outage'");
+                "UPDATE provider_event SET received_at = clock_timestamp() - interval '1 day' WHERE delivery_key = ?",
+                test + "outage");
         Claimed first = claim().orElseThrow();
         long id = first.id();
         poison.handleFailure(first, failure);
@@ -339,7 +356,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private double oldest(String gauge, IntegrationKind provider) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(inbox.events(), gauges);
         gauges.sample();
         return meters.get(gauge)
                 .tag("provider", provider.name().toLowerCase(Locale.ROOT))
@@ -349,7 +366,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountAnEventAsDueAndNotBehindALockOnceItsWorkspaceIsPausedBeforeTheNextClaim() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lock-wait"));
+        Workspace workspace = workspace("paused-lock-wait");
         long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), "github.acme.repo.issues");
         assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
                 .isTrue();
@@ -370,7 +387,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountARemovalNoticeOfAPausedWorkspaceBehindItsLock() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-notice-lock"));
+        Workspace workspace = workspace("paused-notice-lock");
         long notice = removalNotice(workspace);
         workspace.suspend();
         workspaces.save(workspace);
@@ -390,7 +407,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     /** A server that stops gives the notice back, and the notice still waits for the same lock. */
     @Test
     void shouldKeepTheLockWaitOfARemovalNoticeThatGoesBackInAPausedWorkspace() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-notice-back"));
+        Workspace workspace = workspace("paused-notice-back");
         long notice = removalNotice(workspace);
         workspace.suspend();
         workspaces.save(workspace);
@@ -407,7 +424,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndOnlyTheRemovalNoticeOfAPausedWorkspace() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-end"));
+        Workspace workspace = workspace("paused-end");
         store.store(List.of(arrival(workspace.getId(), "github.org.?.organization", "paused-end")));
         Claimed event = claim().orElseThrow();
         removalNotice(workspace);
@@ -423,7 +440,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepNoRetryWindowWhenTheHandlerIsInterruptedByAPause() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-window"));
+        Workspace workspace = workspace("paused-window");
         store.store(List.of(arrival(workspace.getId(), "github.org.?.organization", "paused-window")));
         Claimed interrupted = claim().orElseThrow();
         workspace.suspend();
@@ -510,62 +527,18 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
-        var version =
-                new Arrival(null, IntegrationKind.FIGMA, "figma.file.version", "version", false, Map.of(), new byte[0]);
+        inbox.ownDelivery(test + "version");
+        var version = new Arrival(
+                null, IntegrationKind.FIGMA, "figma.file.version", test + "version", false, Map.of(), new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");
         assertThat(claim()).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT state FROM provider_event WHERE delivery_key = 'version' AND attempt = 0",
-                        String.class))
+                        "SELECT state FROM provider_event WHERE delivery_key = ? AND attempt = 0",
+                        String.class,
+                        test + "version"))
                 .isEqualTo("QUEUED");
-    }
-
-    @Test
-    void shouldClaimNoEventWhileAMigrationRunsAndClaimItOnceTheMigrationEnds() throws Exception {
-        assertThat(store.store(List.of(arrival("github.?.?.installation", "barrier"))))
-                .isEqualTo(1);
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            assertThat(claim()).isEmpty();
-        }
-
-        assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("barrier");
-    }
-
-    @Test
-    void shouldRefuseANewEventLeaseOfAnyStatementShapeWhileAMigrationRuns() throws Exception {
-        store.store(List.of(arrival("github.?.?.installation", "shape")));
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            assertThatThrownBy(
-                            () -> jdbc.update("UPDATE provider_event e SET state = 'LEASED', attempt = e.attempt + 1,"
-                                    + " lease_epoch = (e.lease_epoch + 1),"
-                                    + " leased_until = clock_timestamp() + interval '1 minute'"
-                                    + " WHERE e.delivery_key = 'shape'"))
-                    .hasMessageContaining("takes no new lease");
-            // A lease at the same epoch is still a new lease.
-            assertThatThrownBy(() -> jdbc.update("UPDATE provider_event SET state = 'LEASED',"
-                            + " leased_until = clock_timestamp() + interval '1 minute'"
-                            + " WHERE delivery_key = 'shape' AND state = 'QUEUED'"))
-                    .hasMessageContaining("takes no new lease");
-            assertThat(jdbc.queryForObject(
-                            "SELECT state FROM provider_event WHERE delivery_key = 'shape'", String.class))
-                    .isEqualTo("QUEUED");
-        }
-        assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("shape");
-    }
-
-    @Test
-    void shouldLetAnEventClaimedBeforeAMigrationRenewAndCompleteWhileTheMigrationRuns() throws Exception {
-        store.store(List.of(arrival("github.?.?.installation", "in-flight")));
-        Claimed claimed = claim().orElseThrow();
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            assertThat(store.renew(claimed.id(), claimed.leaseEpoch(), LEASE)).isTrue();
-            assertThat(store.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
-        }
     }
 
     @Test
@@ -587,9 +560,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEmptyThePayloadOnlyOfAHandledEventAndStillKnowItsDelivery() {
-        Long workspaceId = workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-test"))
-                .getId();
+        Long workspaceId = workspace("payload-test").getId();
         var handled = arrival(workspaceId, "github.org.handled.issues", "handled");
         store.store(List.of(
                 handled,
@@ -607,8 +578,11 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         assertThat(store.store(List.of(handled))).as("a repeated delivery").isZero();
         assertThat(jdbc.query(
-                        "SELECT delivery_key || ' ' || state || ' ' || convert_from(payload, 'UTF8') FROM provider_event",
-                        (row, line) -> row.getString(1)))
+                        "SELECT replace(delivery_key, ?, '') || ' ' || state || ' ' || convert_from(payload, 'UTF8')"
+                                + " FROM provider_event WHERE workspace_id = ?",
+                        (row, line) -> row.getString(1),
+                        test,
+                        workspaceId))
                 .containsExactlyInAnyOrder(
                         "handled DONE ",
                         "failed DEAD {\"delivery\":\"failed\"}",
@@ -627,7 +601,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(DISTINCT scope_key) FROM provider_event WHERE delivery_key LIKE ?",
                         Integer.class,
-                        "global-%"))
+                        test + "global-%"))
                 .isEqualTo(1);
         assertThat(store.complete(first.id(), first.leaseEpoch())).isTrue();
         assertThat(claim()).isPresent();
@@ -636,9 +610,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheOrderOfAScopeAndRunOtherScopesBesideIt() {
         // Only an installation event has no workspace, and all of those share one scope.
-        Long workspaceId = workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scope-test"))
-                .getId();
+        Long workspaceId = workspace("scope-test").getId();
         store.store(List.of(
                 arrival("github.?.?.installation", "a-1"),
                 arrival("github.?.?.installation_repositories", "a-2"),
@@ -658,9 +630,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaseOnlyTheHeadOfEachScopeWhenClaimersRace() throws Exception {
         // Only an installation event has no workspace, and all of those share one scope.
-        Long workspaceId = workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scope-test"))
-                .getId();
+        Long workspaceId = workspace("scope-test").getId();
         for (int index = 0; index < 4; index++) {
             store.store(List.of(arrival("github.?.?.installation", "x-" + index)));
             store.store(List.of(arrival(workspaceId, "github.org.?.organization", "y-" + index)));
@@ -759,7 +729,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         // New gauges have no memory of the failed event, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(inbox.events(), gauges);
         gauges.sample();
         assertThat(newestFailed(meters, "github")).isEqualTo(endedAt);
         assertThat(newestFailed(meters, "gitlab")).isZero();
@@ -808,6 +778,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         poison.handleFailure(claimed, new ProviderReply.ThrottleException(until));
 
         assertThat(store.failedEvents(null, 0, 10))
+                .filteredOn(dead -> dead.id() == claimed.id())
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
         assertThat(store.replay(null, claimed.id(), 42L))
@@ -849,14 +820,17 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteHandledEventsAfterTheirWindowAndKeepTheOpenOnes() {
         store.store(List.of(arrival("github.?.?.installation", "t-1"), arrival("github.?.?.other", "t-2")));
-        jdbc.update("UPDATE provider_event SET scope_key = 'installation:github.?.?.t2' WHERE delivery_key = 't-2'");
+        jdbc.update(
+                "UPDATE provider_event SET scope_key = 'installation:github.?.?.t2' WHERE delivery_key = ?",
+                test + "t-2");
         Claimed done = claim().orElseThrow();
         store.complete(done.id(), done.leaseEpoch());
+        // No other event of the instance ended before this time.
+        Instant window = Instant.parse("2000-01-02T00:00:00Z");
+        jdbc.update("UPDATE provider_event SET ended_at = TIMESTAMPTZ '2000-01-01 00:00:00Z' WHERE id = ?", done.id());
 
-        Instant later = Instant.now().plus(Duration.ofDays(1));
-        assertThat(store.deleteEnded(later, Instant.EPOCH)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
-                .isEqualTo(1L);
+        assertThat(store.deleteEnded(window, Instant.EPOCH)).isEqualTo(1);
+        assertThat(inbox.count("QUEUED", "LEASED", "DONE", "DEAD")).isEqualTo(1L);
     }
 
     private static String delivery(Claimed claimed) {

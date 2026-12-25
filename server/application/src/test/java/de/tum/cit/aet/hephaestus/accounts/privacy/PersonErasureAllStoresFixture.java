@@ -45,7 +45,8 @@ final class PersonErasureAllStoresFixture {
             UUID review,
             UUID job,
             UUID result,
-            UUID feedback) {}
+            UUID feedback,
+            String slackTeam) {}
 
     private record SeededRow(String table, Map<String, Object> keys) {}
 
@@ -248,7 +249,7 @@ final class PersonErasureAllStoresFixture {
                 "workspace_id",
                 workspace,
                 "slack_team_id",
-                "T1",
+                person.slackTeam(),
                 "slack_channel_id",
                 "C1",
                 "channel_name",
@@ -277,7 +278,7 @@ final class PersonErasureAllStoresFixture {
                 "connection_id",
                 connection,
                 "team_id",
-                "T1",
+                person.slackTeam(),
                 "slack_user_id",
                 "UTARGET",
                 "generation",

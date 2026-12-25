@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -22,6 +23,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Exercises the persisted policy, including SQL isolation and concurrent recheck reservations. */
 class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    /** The one repository that every workspace of a test monitors. */
+    private final long repository = Unique.id();
+
+    private final String repositoryPath = Unique.name("course/project");
+
     @Autowired
     private RepositoryObservationStore observations;
 
@@ -48,13 +54,13 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("""
                 INSERT INTO repository(provider_id, native_id, name, name_with_owner, html_url,
                     visibility, is_archived, is_disabled, is_private)
-                VALUES (?, 123, 'project', 'course/project', 'https://example.test/course/project',
+                VALUES (?, ?, 'project', ?, 'https://example.test/' || ?,
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
-                """, source.getId());
+                """, source.getId(), repository, repositoryPath, repositoryPath);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspace(workspace);
-        monitor.setNameWithOwner("course/project");
-        monitor.setNativeId(123L);
+        monitor.setNameWithOwner(repositoryPath);
+        monitor.setNativeId(repository);
         monitor.setIssueBackfillCheckpoint(17);
         return monitors.saveAndFlush(monitor);
     }
@@ -143,8 +149,10 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                         + " - interval '1 second' WHERE workspace_id = ? AND id = ?",
                 scope,
                 id);
-        var first = CompletableFuture.supplyAsync(() -> provider.deferUnavailableRepository(scope, id));
-        var second = CompletableFuture.supplyAsync(() -> provider.deferUnavailableRepository(scope, id));
+        var first = CompletableFuture.supplyAsync(
+                () -> provider.deferUnavailableRepository(scope, id), Thread::startVirtualThread);
+        var second = CompletableFuture.supplyAsync(
+                () -> provider.deferUnavailableRepository(scope, id), Thread::startVirtualThread);
         assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(false, true);
     }
 
@@ -169,7 +177,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(reload(first).getUnavailableSince()).isNull();
         assertThat(reload(first).getUnavailableRetryAt()).isNull();
         assertThat(reload(first).getSyncErrorSummary()).isNull();
-        assertThat(reload(first).getNativeId()).isEqualTo(123L);
+        assertThat(reload(first).getNativeId()).isEqualTo(repository);
         assertThat(reload(first).getIssueBackfillCheckpoint()).isEqualTo(17);
         assertThat(provider.isRepositoryUnavailable(otherScope, second.getId())).isTrue();
     }
@@ -208,8 +216,8 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(repositories.followedIds(empty.getId())).isEmpty();
         assertThat(repositories.reachableIds(empty.getId())).isEmpty();
-        assertThat(repositories.names(empty.getId(), Set.of(123L))).isEmpty();
-        assertThat(repositories.workspacesFollowing("course/project")).doesNotContain(empty.getId());
+        assertThat(repositories.names(empty.getId(), Set.of(repository))).isEmpty();
+        assertThat(repositories.workspacesFollowing(repositoryPath)).doesNotContain(empty.getId());
     }
 
     @Test
@@ -222,11 +230,11 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         lose(scope, missing.getId());
 
         assertThat(repositories.reachableIds(scope)).containsExactly(456L);
-        assertThat(repositories.followedIds(scope)).containsExactlyInAnyOrder(123L, 456L);
-        assertThat(repositories.names(scope, Set.of(456L, 123L, 789L)))
-                .containsExactly("course/another", "course/project");
-        assertThat(repositories.names(scope, Set.of(123L))).containsExactly("course/project");
-        assertThat(repositories.workspacesFollowing("course/project")).containsExactly(scope);
+        assertThat(repositories.followedIds(scope)).containsExactlyInAnyOrder(repository, 456L);
+        assertThat(repositories.names(scope, Set.of(456L, repository, 789L)))
+                .containsExactly("course/another", repositoryPath);
+        assertThat(repositories.names(scope, Set.of(repository))).containsExactly(repositoryPath);
+        assertThat(repositories.workspacesFollowing(repositoryPath)).containsExactly(scope);
     }
 
     /** An event of one repository reaches each workspace that follows it. Admission decides later about a paused one. */
@@ -239,16 +247,17 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", paused);
 
         for (int call = 0; call < 2; call++) {
-            assertThat(repositories.workspacesFollowing("course/project")).containsExactly(active, paused);
-            assertThat(repositories.workspacesFollowing("Course/Project")).isEmpty();
-            assertThat(repositories.followedIds(paused)).containsExactly(123L);
+            assertThat(repositories.workspacesFollowing(repositoryPath)).containsExactly(active, paused);
+            assertThat(repositories.workspacesFollowing(repositoryPath.replace("course", "Course")))
+                    .isEmpty();
+            assertThat(repositories.followedIds(paused)).containsExactly(repository);
         }
 
         monitors.deleteById(first.getId());
-        assertThat(repositories.workspacesFollowing("course/project")).containsExactly(paused);
+        assertThat(repositories.workspacesFollowing(repositoryPath)).containsExactly(paused);
         assertThat(repositories.followedIds(active)).isEmpty();
         assertThat(repositories.reachableIds(active)).isEmpty();
-        assertThat(repositories.names(active, Set.of(123L))).isEmpty();
-        assertThat(repositories.followedIds(paused)).containsExactly(123L);
+        assertThat(repositories.names(active, Set.of(repository))).isEmpty();
+        assertThat(repositories.followedIds(paused)).containsExactly(repository);
     }
 }

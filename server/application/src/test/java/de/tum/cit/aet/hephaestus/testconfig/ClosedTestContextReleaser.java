@@ -42,7 +42,7 @@ public class ClosedTestContextReleaser implements ApplicationListener<Applicatio
             children.add(child);
         } else if (event instanceof ContextClosedEvent && context.getParent() == null) {
             children.forEach(ConfigurableApplicationContext::close);
-            // Test contexts close between tests on the one test thread, so no Liquibase run is using this map.
+            // Another application may start meanwhile. Its Liquibase then reads its history again.
             Scope.getCurrentScope()
                     .getSingleton(ChangeLogHistoryServiceFactory.class)
                     .resetAll();

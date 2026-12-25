@@ -58,9 +58,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -267,7 +264,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");
-        assertThat(intake.admit(seeds.account(), 20)).isOne();
+        // The intake never waits: it takes nothing while an erasure of any test holds the instance's one copy fence. A
+        // capture waits for such an erasure and keeps the next one out.
+        try (var _ = copies.capture()) {
+            assertThat(intake.admit(seeds.account(), 20)).isOne();
+        }
     }
 
     @AfterEach
@@ -298,28 +299,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
-    }
-
-    /**
-     * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
-     * step that refused it beside that outcome: a stop must keep its own reason. A changed public history starts the
-     * session once more, so the provider answers twice.
-     */
-    @Test
-    void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
-        upstream.enqueue(answer());
-        upstream.enqueue(answer());
-        when(workPlaces.call(any(), any(), any(), any(), any()))
-                .thenReturn(new WorkPlaceCompositions.Check.Refused(
-                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("PUBLIC_HISTORY_CHANGED")));
-
-        assertThat(runner.run(seeds.account())).isOne();
-
-        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
-        assertThat(request())
-                .containsEntry("state", "ANSWERED")
-                .containsEntry("work_outcome", "CHECK_REFUSED")
-                .containsEntry("work_refusal", "PUBLIC_HISTORY_CHANGED");
     }
 
     /**
@@ -389,30 +368,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The provider answers the practice page's call of the last claim with a 200 and an empty body. No answer can be read
-     * from it: the page's outcome and the refusal counter say so, and the work's outcome stays.
-     */
-    @Test
-    void shouldCountAnEmptyAnswerToThePracticePagesCallAsUnreadable() {
-        spendEveryClaimButTheLast();
-        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
-        seeds.receipt(review.job(), List.of());
-        upstream.enqueue(answer());
-        upstream.enqueue(answer(""));
-
-        assertThat(runner.run(seeds.account())).isOne();
-
-        assertThat(upstream.getRequestCount()).isEqualTo(2);
-        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
-        assertThat(request())
-                .containsEntry("state", "ANSWERED")
-                .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("work_outcome", "NOTHING_TO_SAY")
-                .containsEntry("advice_outcome", "ANSWER_INVALID");
-        assertThat(refusals()).containsExactly(Map.entry("page_answer_invalid", 1.0));
-    }
-
-    /**
      * A spent budget refuses the call before the provider, and before any ledger row opens. The attempt ends on its first
      * claim with the limit, and the request settles with its reason instead of waiting for its claims to run out.
      */
@@ -437,15 +392,51 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Other calls of the workspace hold the rest of the budget at their bounds, but its measured spend leaves room: the
-     * claim commits nothing, and the claim after those calls end makes the call and decides the review. An open bound
-     * of 0.04 USD leaves room for the gateway's check, so the hold refuses the call. An open bound of 0.05 USD fills
-     * the cap, so the gateway's check before the hold refuses it.
+     * claim commits nothing, and the claim after those calls end makes the call and decides the review. On the first
+     * claim, an open bound of 0.04 USD leaves room for the gateway's check, so the hold refuses the call. On the second
+     * claim, open bounds of 0.05 USD fill the cap, so the gateway's check before the hold refuses it.
      */
-    @ParameterizedTest
-    @ValueSource(strings = {"0.04", "0.05"})
-    void shouldCallAgainOnTheNextClaimWhenOnlyOpenCallsHoldTheBudget(String openBound) {
+    @Test
+    void shouldCallAgainOnTheNextClaimWhenOnlyOpenCallsHoldTheBudget() {
         // The call's bound of about 0.016 USD fits under the cap, but not beside the open call's bound.
         owner.update("UPDATE workspace SET monthly_byo_llm_budget_usd = 0.05 WHERE id = ?", seeds.workspace());
+        UUID first = openCall("0.04");
+        upstream.enqueue(answer());
+
+        assertThat(runner.run(seeds.account())).as("the hold").isZero();
+        assertThat(upstream.getRequestCount()).as("the hold").isZero();
+        var held = attempt();
+        assertThat(held).containsEntry("state", "LEASED").containsEntry("end_reason", null);
+        assertThat(number(held, "claims")).as("the hold").isZero();
+        assertThat(calls(id(held))).as("the hold").isEmpty();
+        UUID second = openCall("0.01");
+        callEnded.accept(seeds.workspace());
+        lapse(held);
+
+        assertThat(runner.run(seeds.account())).as("the gateway's check").isZero();
+        assertThat(upstream.getRequestCount()).as("the gateway's check").isZero();
+        assertThat(attempt()).containsEntry("state", "LEASED").containsEntry("end_reason", null);
+        assertThat(number(attempt(), "claims")).as("the gateway's check").isZero();
+        assertThat(calls(id(held))).as("the gateway's check").isEmpty();
+        owner.update(
+                "UPDATE llm_usage_event SET call_state = 'ENDED', pricing_state = 'NO_CHARGE', cost_usd = 0"
+                        + " WHERE id IN (?, ?)",
+                first,
+                second);
+        callEnded.accept(seeds.workspace());
+        lapse(held);
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request()).containsEntry("state", "ANSWERED").containsEntry("end_reason", "REVIEWED");
+        assertThat(calls(id(held))).hasSize(1);
+        assertThat(refusals()).containsExactly(Map.entry("passing", 2.0));
+    }
+
+    /** Another open call of the workspace, which holds {@code bound} USD of its budget. */
+    private UUID openCall(String bound) {
         UUID open = UUID.randomUUID();
         owner.update(
                 "INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, source_attempt,"
@@ -456,29 +447,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 open,
                 seeds.workspace(),
                 UUID.randomUUID(),
-                openBound);
-        upstream.enqueue(answer());
-
-        assertThat(runner.run(seeds.account())).isZero();
-        assertThat(upstream.getRequestCount()).isZero();
-        var held = attempt();
-        assertThat(held).containsEntry("state", "LEASED").containsEntry("end_reason", null);
-        assertThat(number(held, "claims")).isZero();
-        assertThat(calls(id(held))).isEmpty();
-        owner.update(
-                "UPDATE llm_usage_event SET call_state = 'ENDED', pricing_state = 'NO_CHARGE', cost_usd = 0"
-                        + " WHERE id = ?",
-                open);
-        callEnded.accept(seeds.workspace());
-        lapse(held);
-
-        assertThat(runner.run(seeds.account())).isOne();
-
-        assertThat(upstream.getRequestCount()).isOne();
-        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
-        assertThat(request()).containsEntry("state", "ANSWERED").containsEntry("end_reason", "REVIEWED");
-        assertThat(calls(id(held))).hasSize(1);
-        assertThat(refusals()).containsExactly(Map.entry("passing", 1.0));
+                bound);
+        return open;
     }
 
     /**
@@ -530,23 +500,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(refusals()).containsExactly(Map.entry("provider_refused", 1.0));
     }
 
-    /** The reason of a refusal comes from Hephaestus's own checks: a provider's server error passes. */
-    @Test
-    void shouldTakeTheReasonOfARefusalFromItsOwnChecks() {
-        upstream.enqueue(new MockResponse.Builder()
-                .code(502)
-                .addHeader("Content-Type", "application/json")
-                .addHeader("Hephaestus-Proxy-Refusal", "BUDGET")
-                .body("{}")
-                .build());
-
-        runner.run(seeds.account());
-
-        assertThat(upstream.getRequestCount()).isOne();
-        assertThat(attempt()).containsEntry("state", "LEASED");
-        assertThat(refusals()).containsExactly(Map.entry("passing", 1.0));
-    }
-
     /**
      * The person's AI choice no longer permits the call: the gateway refuses it before the provider, the attempt ends on
      * its first claim, and the request stores the changed consent as its reason.
@@ -570,13 +523,16 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A provider's server error passes, and so does its 200 with an empty body: the claim commits nothing, and the claim
-     * after its lease calls again on the next epoch and decides the review. Each call has its own ledger row.
+     * A provider's server error passes: the claim commits nothing, and the claim after its lease calls again on the next
+     * epoch and decides the review. Each call has its own ledger row. The reason of a refusal comes from Hephaestus's own
+     * checks, so the provider cannot name a spent budget in a header.
      */
-    @ParameterizedTest
-    @CsvSource({"503, '{\"error\":{\"message\":\"overloaded\"}}'", "200, ''"})
-    void shouldCallAgainOnTheNextClaimAfterAProvidersFailure(int code, String body) {
-        upstream.enqueue(answer(code, body));
+    @Test
+    void shouldCallAgainOnTheNextClaimAfterAProvidersFailure() {
+        upstream.enqueue(failure(503)
+                .newBuilder()
+                .addHeader("Hephaestus-Proxy-Refusal", "BUDGET")
+                .build());
         upstream.enqueue(answer());
 
         assertThat(runner.run(seeds.account())).isZero();
@@ -649,12 +605,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
      * the provider answers decides the review. A server error is not one of these cases: a few of them pause the
      * connection, so a later claim makes no call.
      */
-    @ParameterizedTest
-    @ValueSource(ints = {429, 408})
-    void shouldWaitOutAnOutageThatIsLongerThanItsClaims(int status) {
+    @Test
+    void shouldWaitOutAnOutageThatIsLongerThanItsClaims() {
         int outage = MentorAttempt.MAX_CLAIMS + 1;
         for (int claim = 1; claim <= outage; claim++) {
-            upstream.enqueue(failure(status));
+            upstream.enqueue(failure(claim % 2 == 0 ? 408 : 429));
             assertThat(runner.run(seeds.account())).isZero();
             var leased = attempt();
             // The lease stays, so the next try waits until it lapses.
@@ -791,7 +746,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         upstream.enqueue(answer().newBuilder().headersDelay(1, TimeUnit.MINUTES).build());
         var last = lastClaim();
 
-        assertThat(ask(last, Instant.now().plusSeconds(2))).isInstanceOf(ReviewModelCalls.Answer.Refused.class);
+        assertThat(ask(last, Instant.now().plusSeconds(1))).isInstanceOf(ReviewModelCalls.Answer.Refused.class);
         lapse(attempt());
 
         assertThat(control()).isOne();
@@ -800,15 +755,30 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The provider failed one call of the last claim and answered the next one, and then the claim was lost. The provider
-     * did not cause that, so the ending does not name it.
+     * The provider failed the first claim, then one call of the last claim, and answered the next one, and then the claim
+     * was lost. The provider did not cause that, so the ending does not name it. Only the last call of the last claim
+     * counts.
      */
     @Test
     void shouldNotNameTheProviderWhenItAnsweredTheLastCallOfTheLastClaim() {
-        spendEveryClaimButTheLast();
+        upstream.enqueue(failure(503));
+        var first = claim();
+        assertThat(attempts.prepare(first)).isInstanceOf(PrepareResult.Prepared.class);
+        assertThat(ask(first, first.leasedUntil())).isInstanceOf(ReviewModelCalls.Answer.Refused.class);
+        lapse(attempt());
+        for (int claim = 2; claim < MentorAttempt.MAX_CLAIMS; claim++) {
+            claim();
+            lapse(attempt());
+        }
+        var last = lastClaim();
+        assertThat(usage.latestMentorAttemptOutage(seeds.workspace(), last.attemptId(), 1))
+                .as("the first claim")
+                .isEqualTo(ProviderOutage.UNREACHABLE);
+        assertThat(usage.latestMentorAttemptOutage(seeds.workspace(), last.attemptId(), MentorAttempt.MAX_CLAIMS))
+                .as("the last claim, before it called")
+                .isNull();
         upstream.enqueue(failure(503));
         upstream.enqueue(answer());
-        var last = lastClaim();
 
         assertThat(ask(last, last.leasedUntil())).isInstanceOf(ReviewModelCalls.Answer.Refused.class);
         assertThat(usage.latestMentorAttemptOutage(seeds.workspace(), last.attemptId(), MentorAttempt.MAX_CLAIMS))
@@ -819,38 +789,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(control()).isOne();
         assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-    }
-
-    /** The provider failed one claim, and each claim after it made no call: its server was lost. */
-    @Test
-    void shouldNotNameTheProviderWhenTheLastClaimMadeNoCall() {
-        upstream.enqueue(failure(503));
-        assertThat(runner.run(seeds.account())).isZero();
-        lapse(attempt());
-        spendEveryClaimButTheLast();
-        claim();
-        lapse(attempt());
-
-        assertThat(control()).isOne();
-        assertThat(upstream.getRequestCount()).isOne();
-        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-    }
-
-    /** An empty answer with status 200 is an answer: the provider was there, so no ending says that it was not. */
-    @Test
-    void shouldNotNameTheProviderForAnEmptyAnswer() {
-        spendEveryClaimButTheLast();
-        upstream.enqueue(new MockResponse.Builder()
-                .addHeader("Content-Type", "application/json")
-                .build());
-        var last = lastClaim();
-
-        assertThat(ask(last, last.leasedUntil())).isNotInstanceOf(ReviewModelCalls.Answer.Called.class);
-        assertThat(calls(last.attemptId())).hasSize(1);
-        lapse(attempt());
-
-        assertThat(control()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
     }
 

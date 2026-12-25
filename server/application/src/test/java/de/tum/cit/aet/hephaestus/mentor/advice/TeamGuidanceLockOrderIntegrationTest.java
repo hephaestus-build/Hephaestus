@@ -7,10 +7,12 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -30,13 +32,18 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Team guidance redactions take the team redaction lock in the one order (TEAM-GUIDANCE § 6 v2): every version and
  * result lock before the first redaction, the lock before the first revision lock, and only when a revision with text
  * rests on what is going. Each race runs in two database sessions.
+ *
+ * <p>The instance has the lock once, and other tests take it for a moment. So a test here asks about its own sessions,
+ * and none holds the lock for as long as another session waits for one ({@code lock_timeout}).
  */
 class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
 
@@ -44,6 +51,9 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -64,7 +74,7 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -76,7 +86,6 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
         student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
@@ -95,15 +104,16 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID cited = teams.version(course, board, student);
         UUID revision = sourced(cited);
 
-        try (var ender = session();
-                var other = session()) {
+        try (var ender = session()) {
             end(ender, bare);
-            assertThat(free(other))
+            assertThat(holdsTheLock(ender))
                     .as("an end that redacts nothing takes no lock")
-                    .isTrue();
+                    .isFalse();
 
             end(ender, cited);
-            assertThat(free(other)).as("an end that redacts takes the lock").isFalse();
+            assertThat(holdsTheLock(ender))
+                    .as("an end that redacts takes the lock")
+                    .isTrue();
             ender.commit();
         }
         assertThat(text(revision)).isNull();
@@ -122,7 +132,7 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
                 var observer = dataSource.getConnection()) {
             end(a, first);
             long bSession = number(b, "SELECT pg_backend_pid()");
-            var waiting = CompletableFuture.runAsync(() -> run(() -> end(b, second)));
+            var waiting = CompletableFuture.runAsync(() -> run(() -> end(b, second)), Thread::startVirtualThread);
 
             awaitWaiting(observer, bSession, "advisory");
             assertThat(waiting).isNotDone();
@@ -143,21 +153,19 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
             // A job that ends a version holds it, and its redaction holds the lock.
             end(expiry, ended);
             assertThat(text(revision)).as("not committed yet").isNotNull();
-            var purge = CompletableFuture.runAsync(() -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()));
+            var purge = CompletableFuture.runAsync(
+                    () -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()), Thread::startVirtualThread);
 
             // The purge waits for the version row, before it locks a result or takes the redaction lock.
+            long ending = number(expiry, "SELECT pg_backend_pid()");
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> number(
                                     observer,
                                     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
                                             + " AND wait_event IN ('transactionid', 'tuple')"
-                                            + " AND query LIKE '%team_item_version%FOR UPDATE%'")
+                                            + " AND query LIKE '%team_item_version%FOR UPDATE%'"
+                                            + " AND " + ending + " = ANY(pg_blocking_pids(pid))")
                             == 1);
-            assertThat(number(
-                            observer,
-                            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                                    + " AND wait_event = 'advisory'"))
-                    .isZero();
             expiry.commit();
             purge.get(30, TimeUnit.SECONDS);
         }
@@ -172,18 +180,17 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID revision = teams.revision(course, team, advice);
         teams.source(course, team, revision, result, null, version);
 
-        try (var deleter = session();
-                var other = session()) {
+        try (var deleter = session()) {
             execute(deleter, "DELETE FROM result WHERE id = '" + result + "'");
-            assertThat(free(other))
+            assertThat(holdsTheLock(deleter))
                     .as("a result delete that redacts takes the lock")
-                    .isFalse();
+                    .isTrue();
             deleter.rollback();
 
             execute(deleter, "DELETE FROM team_item_version WHERE id = '" + version + "'");
-            assertThat(free(other))
+            assertThat(holdsTheLock(deleter))
                     .as("a version delete that redacts takes the lock")
-                    .isFalse();
+                    .isTrue();
             deleter.rollback();
         }
         assertThat(text(revision)).isEqualTo(TeamStorageData.GUIDANCE);
@@ -195,7 +202,11 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
 
         try (var holder = session()) {
             number(holder, "SELECT 1 FROM (SELECT public.lock_team_redaction()) taken");
-            assertThatThrownBy(() -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()))
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        // The holder never releases, so a shorter limit only ends the same wait sooner.
+                        jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+                        lifecycle.purgeWorkspace(course.getWorkspaceSlug());
+                    }))
                     .isInstanceOf(ConcurrencyFailureException.class);
             holder.rollback();
         }
@@ -214,12 +225,15 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
         try (var blocker = session();
                 var observer = dataSource.getConnection()) {
             execute(blocker, "SELECT 1 FROM result WHERE id = '" + result + "' FOR UPDATE");
-            var purge = CompletableFuture.runAsync(() -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()));
+            var purge = CompletableFuture.runAsync(
+                    () -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()), Thread::startVirtualThread);
+            long blocking = number(blocker, "SELECT pg_backend_pid()");
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> number(
                                     observer,
                                     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                                            + " AND query LIKE '%FROM result%FOR UPDATE%'")
+                                            + " AND query LIKE '%FROM result%FOR UPDATE%'"
+                                            + " AND " + blocking + " = ANY(pg_blocking_pids(pid))")
                             == 1);
             observer.setAutoCommit(false);
             assertThatThrownBy(() -> execute(
@@ -236,36 +250,45 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndTheErasurePassAtThePoolBoundAndRemoveTheTextInALaterPass() throws Exception {
+    void shouldEndTheErasurePassAtTheLockBoundAndRemoveTheTextInALaterPass() throws Exception {
         UUID revision = sourced(teams.version(course, board, student));
-        UUID request = admitErasure();
+        // A pass with this store alone, and a shorter bound than the redactions of other tests that wait for the lock.
+        var patient = TestErasure.of(beans).only("team_advice_revision").build();
+        var impatient = TestErasure.of(beans)
+                .only("team_advice_revision")
+                .lockLimit(Duration.ofMillis(300))
+                .build();
+        UUID request = admitErasure(patient);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
 
         List<Map<String, Object>> deferred;
         try (var holder = session()) {
             number(holder, "SELECT 1 FROM (SELECT public.lock_team_redaction()) taken");
-            // The pass gives up on the lock at the pool's lock bound, and the holder never ends during it.
+            // The holder never ends during the pass, so only the bound ends its wait.
             deferred = LoggedEvents.during(
                     PersonDataService.class,
                     "person_data.erasure.deferred",
-                    () -> assertThat(CompletableFuture.runAsync(() -> personData.run(request)))
+                    () -> assertThat(CompletableFuture.runAsync(
+                                    () -> impatient.run(request), Thread::startVirtualThread))
                             .succeedsWithin(Duration.ofSeconds(30)));
-            assertThat(text(revision)).as("the step applied nothing").isEqualTo(TeamStorageData.GUIDANCE);
             holder.rollback();
         }
 
+        assertThat(text(revision)).as("the step applied nothing").isEqualTo(TeamStorageData.GUIDANCE);
         assertThat(deferred)
+                .filteredOn(event -> request.equals(event.get("person_data.request.id")))
                 .singleElement()
                 .satisfies(event -> assertThat(event).containsEntry("person_data.store", "team_advice_revision"));
         assertThat(jdbc.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", request))
                 .containsEntry("state", "ERASING")
                 .containsEntry("failure_code", null);
-        personData.run(request);
+        patient.run(request);
         assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id = ?", String.class, request))
                 .isEqualTo("COMPLETE");
         assertThat(text(revision)).isNull();
     }
 
-    private UUID admitErasure() {
+    private UUID admitErasure(PersonDataService personData) {
         var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -304,11 +327,15 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Whether another session could take the lock now; a taken probe lock ends with that session's rollback. */
-    private boolean free(Connection other) throws SQLException {
-        boolean taken = number(other, "SELECT CASE WHEN pg_try_advisory_xact_lock(" + KEY + ") THEN 1 ELSE 0 END") == 1;
-        other.rollback();
-        return taken;
+    /** Whether the session's own transaction holds the lock. Other tests take the same lock for their redactions. */
+    private static boolean holdsTheLock(Connection session) throws SQLException {
+        try (var statement = session.createStatement();
+                var result = statement.executeQuery("SELECT EXISTS (SELECT FROM pg_locks WHERE pid = pg_backend_pid()"
+                        + " AND locktype = 'advisory' AND objsubid = 1 AND mode = 'ExclusiveLock' AND granted"
+                        + " AND (classid::bigint << 32) + objid::bigint = " + KEY + ")")) {
+            result.next();
+            return result.getBoolean(1);
+        }
     }
 
     private void awaitWaiting(Connection observer, long session, String waitEvent) {

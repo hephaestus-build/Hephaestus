@@ -41,11 +41,16 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** GitHub reports an installation on an organization. The workspace, the connection and the record are one change. */
+@ResourceLock(
+        value = "github.connect.attempts",
+        mode = ResourceAccessMode.READ) // An open one holds every installation back.
 class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

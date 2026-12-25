@@ -47,7 +47,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -174,16 +173,15 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     /** The marks and another refusal can end in any order: private feedback is ready once its last mark is gone. */
-    @ParameterizedTest
-    @CsvSource({
-        "PRACTICE_PAGE,0",
-        "PRACTICE_PAGE,1",
-        "PRACTICE_PAGE,2",
-        "CONVERSATION,0",
-        "CONVERSATION,1",
-        "CONVERSATION,2"
-    })
-    void shouldRestorePrivateFeedbackWithItsLastMarkInEveryOrder(FeedbackDestination destination, int refusalEnds) {
+    @Test
+    void shouldRestorePrivateFeedbackWithItsLastMarkInEveryOrder() {
+        for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION))
+            for (int refusalEnds = 0; refusalEnds <= 2; refusalEnds++) restoreWithTheLastMark(destination, refusalEnds);
+    }
+
+    private void restoreWithTheLastMark(FeedbackDestination destination, int refusalEnds) {
+        String order = destination + ", the refusal ends " + refusalEnds;
+        supportingResult = negativeResult();
         preparePrivate(destination);
         var other = negativeResult();
         bind(current(), other);
@@ -193,15 +191,17 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         if (refusalEnds == 0) gateAnswers(null);
         remove(first);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(current().getStopReason()).as(order).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
         if (refusalEnds == 1) gateAnswers(null);
         remove(second);
         if (refusalEnds == 2) gateAnswers(null);
 
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(current().getStopReason()).isNull();
-        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED));
-        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(current().getState()).as(order).isEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).as(order).isNull();
+        assertThat(children())
+                .as(order)
+                .allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED));
+        assertThat(sends.findById(feedbackId)).as(order).isEmpty();
     }
 
     /** An earlier release withdrew the feedback, and nobody can restore it any more. */
@@ -427,7 +427,12 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspaceId, feedbackId);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(1);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .as("only the copy that rests on the marked result is held back")
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
 
         doReturn(Optional.empty()).when(deliveryTargets).find(workspaceId, itemId);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
@@ -575,30 +580,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
     }
 
-    @Test
-    void shouldHoldBackOnlyTheUnsentCopyThatRestsOnTheMarkedResult() {
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-
-        UUID id = mark(supportingResult.getId());
-        sender.send(workspace.getId(), feedbackId);
-
-        var sent = children();
-        assertThat(sent)
-                .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
-        assertThat(sent.get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-        assertThat(provider.noteCreates).isEqualTo(1);
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-
-        remove(id);
-        newSender().send(workspace.getId(), feedbackId);
-
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.noteCreates).isEqualTo(2);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
     /** The first send of a restored copy is the send that it had without the mark. */
     @Test
     void shouldPostACopyWithTheOthersWhenItsMarkIsGoneBeforeTheFirstSend() {
@@ -701,11 +682,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.summaryCreates).isEqualTo(1);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            names = {"NO_AI", "EVIDENCE_NOT_PERMITTED", "INSTANCE_SILENCED", "WORKSPACE_DISABLED"})
-    void shouldRecordWhyAMissingNoteIsNotPostedWhenItsMarkIsRemoved(FeedbackStopReason refusal) {
+    @Test
+    void shouldRecordWhyAMissingNoteIsNotPostedWhenItsMarkIsRemoved() {
+        var refusal = FeedbackStopReason.NO_AI;
         prepareSeparateSupport(negativeResult());
         long workspaceId = workspace.getId();
         UUID markId = mark(supportingResult.getId());

@@ -36,6 +36,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,6 +46,7 @@ import tools.jackson.databind.ObjectMapper;
  * registered, as on the deployment where this happened, keeps its row and is skipped, because an item's parent
  * never changes.
  */
+@ResourceLock("github.misfiled.work") // Both classes read how far this counter of the server rises.
 class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

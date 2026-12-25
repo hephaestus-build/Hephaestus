@@ -353,6 +353,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldKeepAnOffPracticeInTheTenantKindQuery() {
         Practice practice = create("query");
+        Practice foreign = create("query-foreign");
         practice.setFeedbackMode(FeedbackMode.OFF);
         practices.saveAndFlush(practice);
         long workspace = practice.getWorkspace().getId();
@@ -363,8 +364,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(practices.findByWorkspaceIdAndKind(practice.getWorkspace().getId(), practice.getKind()))
                 .extracting(Practice::getId)
                 .contains(practice.getId());
-        assertThat(practices.findByWorkspaceIdAndKind(practice.getWorkspace().getId() + 1, practice.getKind()))
-                .isEmpty();
+        assertThat(practices.findByWorkspaceIdAndKind(foreign.getWorkspace().getId(), practice.getKind()))
+                .extracting(Practice::getId)
+                .contains(foreign.getId())
+                .doesNotContain(practice.getId());
     }
 
     @Test

@@ -45,6 +45,7 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,6 +58,7 @@ import tools.jackson.databind.ObjectMapper;
  * Both retention limits of a conversation on real rows: every entry goes after the conversation retention, and a tool
  * result that could have copied a channel message goes with the Slack retention.
  */
+@ResourceLock("the retention of conversations")
 class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -316,6 +318,20 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         return new ConversationRedaction(entryRepository, historyRemoval, reporting(), mapper, basis);
     }
 
+    /**
+     * The erasure of this conversation's owner gives up on a held lock after 200 ms. The holder never releases during
+     * the run, so the limit only ends the same wait sooner; every other owner keeps the pool's limit.
+     */
+    private ConversationRedaction redactionThatWaitsBrieflyFor(Conversation held) {
+        return new ConversationRedaction(entryRepository, historyRemoval, reporting(), mapper, basis) {
+            @Override
+            public boolean removeHistory(long workspaceId, long accountId, List<UUID> entryIds) {
+                if (accountId == held.getAccountId()) jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+                return super.removeHistory(workspaceId, accountId, entryIds);
+            }
+        };
+    }
+
     private ApplicationEventPublisher reporting() {
         return reporting(new ConcurrentHashMap<>());
     }
@@ -474,7 +490,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldEraseTheOtherPeopleOfAWorkspaceWhileOnePersonsTreeIsLocked() throws Exception {
         List<UUID> locked = backlog(main, 12, Instant.parse("1971-03-01T00:00:00Z"));
         List<UUID> other = backlog(colleagueMain, 6, Instant.parse("1971-03-02T00:00:00Z"));
-        ConversationRetentionSweeper sweeper = sweeper(reportingRedaction(), 5, 10);
+        ConversationRetentionSweeper sweeper = sweeper(redactionThatWaitsBrieflyFor(main), 5, 10);
 
         ConversationRetentionSweeper.Run run;
         try (java.sql.Connection holder = dataSource.getConnection()) {
@@ -690,7 +706,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         List<UUID> locked = copyBacklog(main, 6, written);
         List<UUID> colleague = copyBacklog(colleagueMain, 6, written.plusSeconds(60));
         List<UUID> elsewhere = copyBacklog(otherMain, 6, written.plusSeconds(120));
-        ConversationRetentionSweeper sweeper = sweeper(reportingRedaction(), 5, 10);
+        ConversationRetentionSweeper sweeper = sweeper(redactionThatWaitsBrieflyFor(main), 5, 10);
 
         ConversationRetentionSweeper.Run run;
         try (java.sql.Connection holder = dataSource.getConnection()) {

@@ -3,11 +3,16 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
@@ -21,12 +26,18 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -35,12 +46,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -60,6 +71,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -67,6 +79,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -85,7 +98,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     ProfileOverviewRepository profiles;
 
     @Autowired
-    ResultRetentionService retention;
+    ApplicationContext beans;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -224,13 +237,45 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         .isNotEqualTo(trial.review().getId()));
     }
 
+    /**
+     * The retention run of this test's workspace. The run of the application takes each workspace, and would also delete
+     * the old results and trial reports that a test beside this one still reads.
+     */
+    private void purge() {
+        long workspace = scenario.workspace().getId();
+        var reviews = beans.getBean(ReviewRepository.class);
+        var ownReviews = mock(ReviewRepository.class, delegatesTo(reviews));
+        doAnswer(call -> reviews.workspacesWithExpiredProof(call.getArgument(0), call.getArgument(1)).stream()
+                        .filter(id -> id == workspace)
+                        .toList())
+                .when(ownReviews)
+                .workspacesWithExpiredProof(any(), any());
+        var erasure = beans.getBean(FeedbackErasure.class);
+        var ownErasure = mock(FeedbackErasure.class, delegatesTo(erasure));
+        doAnswer(call -> erasure.workspacesWithExpired(call.getArgument(0)).stream()
+                        .filter(id -> id == workspace)
+                        .toList())
+                .when(ownErasure)
+                .workspacesWithExpired(any());
+        new ResultRetentionService(
+                        ownReviews,
+                        beans.getBean(ResultRepository.class),
+                        ownErasure,
+                        beans.getBean(ScanReportService.class),
+                        beans.getBean(ScanReportRepository.class),
+                        beans.getBean(FeedbackRetentionProperties.class),
+                        beans.getBean(PracticeTrialProperties.class),
+                        beans.getBean(PlatformTransactionManager.class),
+                        beans.getBean(Clock.class))
+                .purge();
+    }
+
     @Test
     void shouldClearTheReportOfATrialThatEndedBeforeItsRetention() {
         var expired = endedTrial(Instant.now().minus(Duration.ofDays(31)));
         var recent = endedTrial(Instant.now().minus(Duration.ofDays(1)));
 
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
-        retention.purge();
+        purge();
 
         assertThat(getTrial(expired).outcomeRemoved()).isTrue();
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, expired))
@@ -246,8 +291,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long version = currentVersion();
         var trial = trialEnded("COMPLETE", "DONE", Instant.now().minus(Duration.ofDays(40)));
 
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
-        retention.purge();
+        purge();
 
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
                 .isTrue();

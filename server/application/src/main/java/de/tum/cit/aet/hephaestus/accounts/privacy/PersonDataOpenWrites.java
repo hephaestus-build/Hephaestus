@@ -45,7 +45,7 @@ final class PersonDataOpenWrites {
     static final Duration LIMIT = PersonDataReplyDeletions.LIMIT;
 
     /** How long the pass that records the bound looks for its end, because most writers end in milliseconds. */
-    private static final Duration FIRST_LOOK = Duration.ofSeconds(2);
+    static final Duration FIRST_LOOK = Duration.ofSeconds(2);
 
     private static final Duration POLL = Duration.ofMillis(50);
 
@@ -58,13 +58,16 @@ final class PersonDataOpenWrites {
      * for its next check, or it stopped at the limit. When another pass or a Resume moved the request on meanwhile, this
      * pass goes on to the copy fence, which lets one pass work at a time. Call it outside a transaction and before that
      * fence, so that a wait holds up no capture.
+     *
+     * @param firstLook how long the pass that records the bound looks for its end
      */
     static boolean holdUp(
             UUID id,
             PersonDataRequestRepository requests,
             TransactionTemplate tx,
             JdbcTemplate jdbc,
-            Counter failures) {
+            Counter failures,
+            Duration firstLook) {
         Bound bound = tx.execute(status -> {
             var r = requests.lock(id).orElseThrow();
             if (needsNoWait(r)) return null;
@@ -78,7 +81,7 @@ final class PersonDataOpenWrites {
             requests.saveAndFlush(r);
             return new Bound(current, true);
         });
-        if (bound == null || ended(bound, jdbc)) return false;
+        if (bound == null || ended(bound, jdbc, firstLook)) return false;
         Boolean stopped = tx.execute(status -> {
             var r = requests.lock(id).orElseThrow();
             if (needsNoWait(r)) return null;
@@ -157,8 +160,8 @@ final class PersonDataOpenWrites {
                 "SELECT ?::xid8>=pg_snapshot_xmax(pg_current_snapshot())", Boolean.class, recorded));
     }
 
-    private static boolean ended(Bound bound, JdbcTemplate jdbc) {
-        long deadline = System.nanoTime() + (bound.recordedNow() ? FIRST_LOOK.toNanos() : 0);
+    private static boolean ended(Bound bound, JdbcTemplate jdbc, Duration firstLook) {
+        long deadline = System.nanoTime() + (bound.recordedNow() ? firstLook.toNanos() : 0);
         while (true) {
             if (passed(bound.transaction(), jdbc)) return true;
             if (System.nanoTime() - deadline >= 0) return false;

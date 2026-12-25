@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,7 +54,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspacePersonDataCatalog personData;
 
     @Autowired
-    private PersonDataService personDataService;
+    private ApplicationContext beans;
 
     @Autowired
     private WorkspaceMemberships workspaceMemberships;
@@ -105,7 +108,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseMovingAnotherMembershipIntoThePersonalSpace() {
         long otherId = Objects.requireNonNull(persistAccount("Team member").getId());
         long teamId = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("team-of-the-member"))
+                .save(WorkspaceTestFixtures.activeWorkspace(Unique.name("team-of-the-member")))
                 .getId();
         jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, otherId);
 
@@ -130,7 +133,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseAChangedOwnerOrKind() {
         long otherId = Objects.requireNonNull(persistAccount("Someone else").getId());
         long teamId = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("team-stays-team"))
+                .save(WorkspaceTestFixtures.activeWorkspace(Unique.name("team-stays-team")))
                 .getId();
 
         assertRefused(
@@ -195,7 +198,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSelectTeamMembershipsAndNameThePersonalSpaceOnlyByItsSlugAndCreationTime() {
         long teamId = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("team-of-the-subject"))
+                .save(WorkspaceTestFixtures.activeWorkspace(Unique.name("team-of-the-subject")))
                 .getId();
         jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, ownerId);
         var memberships = personData.contributors().stream()
@@ -231,14 +234,17 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldEndThePersonalSpaceAndKeepOnlyATokenOfItsAddressWhenTheAccountIsErased() {
         UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, ownerId);
-        var team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
+        var team = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("team-beside-the-space")));
         String teamSlug = team.getWorkspaceSlug();
         assertThat(reserved(slug)).isTrue();
         // An audit row holds its workspace: its key has no delete action, so the teardown must remove it.
         long spaceTrail = auditRow(spaceId);
         long teamTrail = auditRow(team.getId());
 
-        personDataService.eraseForAccount(ownerId);
+        var erasures = TestErasure.of(beans)
+                .only("conversation_entry", "conversation_turn", "conversation", "membership", "workspace", "account")
+                .build();
+        ErasureFixtures.eraseAccount(erasures, ownerId);
 
         assertThat(workspaces.findById(spaceId)).isEmpty();
         for (String table :

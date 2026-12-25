@@ -109,9 +109,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -134,6 +136,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
+@Isolated("a recovery sets the one restore date of the instance")
 class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
@@ -142,7 +145,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     Path directory;
 
     @Autowired
+    private PersonDataService everyStore;
+
+    /** The stores of an account and of its reviews. A test that loses a whole erasure takes {@link #everyStore}. */
     private PersonDataService service;
+
+    /** The stores that recovery asks whether they hold rows of a person at an earlier address of their team. */
+    private PersonDataRegistry registry;
 
     @Autowired
     private PersonIdentityResolver resolver;
@@ -161,6 +170,23 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The unfinished requests that a test's restored database holds. */
     private final Set<UUID> resumable = new HashSet<>();
+
+    @BeforeEach
+    void eraseOnlyTheAccountAndItsReviews() {
+        service = accountStores().build();
+        registry = accountStores().registry();
+    }
+
+    private TestErasure accountStores() {
+        return TestErasure.of(beans).only("user", "identity", "pull_request_review", "account");
+    }
+
+    /** The stores of a post by the mentor and of the account, whose erasure waits for the retract of the post. */
+    private PersonDataService mentorStores() {
+        return TestErasure.of(beans)
+                .only("user", "identity", "mentor_effect", "mentor_request", "mentor_source", "account")
+                .build();
+    }
 
     @Test
     void shouldKeepProcessingStoppedWhenTheRecoveryManifestIsMissing() {
@@ -333,7 +359,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Path manifest = manifest(
                 "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
-        try (var _ = new RefusingTrigger("\"user\"", "UPDATE", "id", userId);
+        try (var _ = RowTrigger.refusing("\"user\"", "UPDATE", "OLD.id = " + userId);
                 var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh).hasStackTraceContaining("ERASURE_INCOMPLETE");
             assertThat(processing)
@@ -611,9 +637,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
     }
 
-    /** Nothing of the person is there, so no administrator has to authorize anything, and a later sync stores nothing. */
+    /**
+     * Nothing of the person is there, so no administrator has to authorize anything, and a later sync stores nothing.
+     * Every store of the product is asked for their rows.
+     */
     @Test
     void shouldOnlyRestrictThePersonAtAnAddressThatHasNothingOfThem() throws Exception {
+        registry = beans.getBean(PersonDataRegistry.class);
         String host = UUID.randomUUID() + ".example.test";
         long former = Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
@@ -685,7 +715,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (inventory
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty())
-            inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+            IdentityProviderFixtures.provider(inventory, IdentityProviderType.GITHUB, "https://github.com");
         long accountId = accountRestored ? account("Restored account with an unlinked identity") : absentAccount();
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
@@ -1338,12 +1368,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(PrivacyJournal.class));
         replies.add(workspace, locator);
         var stopped = stoppedErasure(service, "ERASING", null);
-        service.run(stopped.request());
+        ErasureFixtures.run(service, stopped.request());
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET outcome = 'DELETED' WHERE request_id = ?", stopped.request());
 
         replies.failNextErase();
-        service.run(stopped.request());
+        ErasureFixtures.run(service, stopped.request());
 
         assertThat(settledFacts(stopped.request()))
                 .as("the failed pass rolled back its fact")
@@ -1351,7 +1381,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(stopped.request()).request().getState()).isNotEqualTo(PersonDataRequest.State.COMPLETE);
 
         service.requestErasure(stopped.request(), stopped.administrator(), false, false);
-        service.run(stopped.request());
+        ErasureFixtures.run(service, stopped.request());
 
         assertThat(service.get(stopped.request()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(settledFacts(stopped.request())).isEqualTo(1);
@@ -1366,7 +1396,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(PrivacyJournal.class));
         var stopped = stoppedErasure(service, "ERASING", null);
 
-        service.run(stopped.request());
+        ErasureFixtures.run(service, stopped.request());
 
         assertThat(service.get(stopped.request()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(settledFacts(stopped.request())).isZero();
@@ -1446,7 +1476,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (inventory
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty())
-            inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+            IdentityProviderFixtures.provider(inventory, IdentityProviderType.GITHUB, "https://github.com");
         long provider = Objects.requireNonNull(inventory
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
@@ -1684,7 +1714,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (inventory
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty())
-            inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+            IdentityProviderFixtures.provider(inventory, IdentityProviderType.GITHUB, "https://github.com");
         return Objects.requireNonNull(inventory
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
@@ -2634,7 +2664,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var shipping =
                 new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), beans.getBean(MeterRegistry.class));
         var journal = new DatabasePrivacyJournal(jdbc, mapper, Optional.of(resolver), shipping);
-        var recoveryService = advisedService(beans.getBean(PersonDataRegistry.class), List.of(), journal, shipping);
+        var recoveryService = advisedService(accountStores().registry(), List.of(), journal, shipping);
         Path manifest = manifest(personFacts(
                 administratorId,
                 mapper.writeValueAsString(
@@ -2660,6 +2690,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReapplyAnErasureLostByARestoreBeforeProcessingStarts() throws Exception {
+        service = everyStore;
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -2670,7 +2701,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         // Save the journal fact outside the transaction, then restore the database state from before admission.
         var transactions = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
         var recovery = Objects.requireNonNull(transactions.execute(status -> {
-            var service = beans.getBean(PersonDataService.class);
             var id = service.preview(administratorId, personId, List.of())
                     .request()
                     .getId();
@@ -2720,6 +2750,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldWriteTheMentorRetractOfADeliveredPostAgainBeforeProcessingStarts() throws Exception {
+        service = mentorStores();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
@@ -2791,6 +2822,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldKeepStartingWhenAWaitingErasureCarriesTheRetryCodeOfAnEarlierPass() throws Exception {
+        service = mentorStores();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
@@ -2804,7 +2836,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID id =
                 service.preview(administratorId, personId, List.of()).request().getId();
         service.requestErasure(id, administratorId, false, false);
-        service.run(id);
+        ErasureFixtures.run(service, id);
         var refs = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT refs::text FROM privacy_journal WHERE entry_id = ? AND kind = 'PERSON_ERASED'",
                 String.class,
@@ -3033,6 +3065,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldTakeAnErasedPersonOffARestoredOutlineDocumentAndKeepTheTeamsWords() throws Exception {
+        service = TestErasure.of(beans)
+                .only("outline_document", "outline_document_editor", "outline_document_collaborator")
+                .build();
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -3504,7 +3539,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
                                 beans.getBean(PersonDataScopeResolver.class),
-                                beans.getBean(PersonDataRegistry.class),
+                                registry,
                                 beans.getBean(RestoredPeople.class)) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override

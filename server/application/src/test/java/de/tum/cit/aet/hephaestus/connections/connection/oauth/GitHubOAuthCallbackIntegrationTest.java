@@ -5,7 +5,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +25,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallations;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -34,6 +37,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
 import java.time.Duration;
@@ -49,27 +53,32 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriBuilder;
 
-@TestPropertySource(properties = "hephaestus.workspace.creation-policy=ADMIN_ONLY")
+@ResourceLock("github.connect.attempts") // An open one holds every installation of the instance back.
 class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A spy, because the server's start matches the bean to GitHub's declaration. */
-    @MockitoSpyBean
+    @OwnSpy
     private GitHubAppTokenService appTokens;
+
+    @Autowired
+    private ApplicationContext application;
+
+    @Autowired
+    private GitHubInstallations installations;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -83,7 +92,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private IdentityRepository identityLinks;
 
-    @Autowired
+    @OwnMock
     private GitHubAppUserAuthorizationClient userAuthorization;
 
     @Autowired
@@ -110,14 +119,13 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @BeforeEach
     void setUp() {
+        OwnDoubles.useWith(
+                application,
+                installations,
+                new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY));
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         organization = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
         login = "acme-" + organization;
-    }
-
-    @AfterEach
-    void tearDown() {
-        reset(userAuthorization);
     }
 
     @Test

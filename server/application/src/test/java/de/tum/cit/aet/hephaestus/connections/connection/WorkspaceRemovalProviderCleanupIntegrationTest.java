@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -47,9 +47,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -59,14 +60,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /** The owner's workspace removal removes the GitLab webhooks it registered, with GitLab's webhook API faked in memory. */
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
 
-    /** The shared test double of the base context: no new context for this class. */
-    @Autowired
+    @OwnMock
     private GitLabWebhookClient gitLabWebhookClient;
 
-    @Autowired
+    @OwnMock
     private GitLabTokenRotationClient tokens;
 
     @Autowired
@@ -98,11 +101,6 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
     /** GitLab's webhooks by project, each a map from webhook id to URL. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
-
-    @AfterEach
-    void forgetGitLab() {
-        reset(gitLabWebhookClient, tokens);
-    }
 
     @BeforeEach
     void fakeGitLab() {

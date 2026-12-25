@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -27,6 +26,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +37,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The API lists the failed events of the inbox and queues one again on a replay. */
+@ResourceLock(OwnInbox.INSTALLATION_EVENTS)
 class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -50,9 +51,6 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
-
-    @Autowired
-    private AuthEventRepository authEvents;
 
     @Autowired
     private WebTestClient client;
@@ -74,8 +72,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void setUp() {
         String unique = UUID.randomUUID().toString().substring(0, 8);
         var owner = persistUser("admin");
-        slug = "failed-events-a-" + unique;
-        workspace = createWorkspace(slug, "Events A", "events-a-" + unique, AccountType.ORG, owner);
+        workspace =
+                createWorkspace("failed-events-a-" + unique, "Events A", "events-a-" + unique, AccountType.ORG, owner);
+        slug = workspace.getWorkspaceSlug();
         other = createWorkspace("failed-events-b-" + unique, "Events B", "events-b-" + unique, AccountType.ORG, owner);
     }
 
@@ -213,12 +212,12 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(Void.class);
 
         Long actor = jdbc.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id);
-        assertThat(authEvents.findAll().stream()
-                        .filter(event -> event.getEventType() == AuthEvent.EventType.INSTANCE_EVENT_REPLAYED
-                                && ("{\"failedEventId\":" + id + "}").equals(event.getDetails()))
-                        .toList())
-                .singleElement()
-                .satisfies(event -> assertThat(event.getAccountId()).isEqualTo(actor));
+        assertThat(jdbc.queryForList(
+                        "SELECT account_id FROM auth_event WHERE event_type = ? AND details = ?",
+                        Long.class,
+                        AuthEvent.EventType.INSTANCE_EVENT_REPLAYED.name(),
+                        "{\"failedEventId\":" + id + "}"))
+                .containsExactly(actor);
     }
 
     @Test

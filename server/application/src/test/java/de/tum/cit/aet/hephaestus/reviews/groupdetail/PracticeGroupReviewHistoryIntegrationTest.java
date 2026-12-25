@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.stream.Collectors;
@@ -17,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
@@ -27,7 +27,7 @@ class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     WebTestClient http;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization evidenceAuthorization;
 
     @BeforeEach

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.UserContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
@@ -59,7 +61,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,8 +78,6 @@ import tools.jackson.databind.ObjectMapper;
  * hides from contributions. The developer is an account; its provider identities decide which work is theirs.
  */
 class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    private static final String INSTANCE = "https://gitlab.context.example";
 
     @Autowired
     private MergeReadinessContentSource mergeReadiness;
@@ -137,9 +136,9 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
 
-    private final AtomicLong nativeIds = new AtomicLong(140_000);
     private final Instant yesterday = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
 
+    private final String instanceUrl = "https://" + Unique.name("gitlab") + ".example.test";
     private IdentityProvider instance;
     private Workspace workspace;
     private Repository course;
@@ -149,15 +148,12 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @BeforeEach
     void setUp() {
-        instance = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, INSTANCE)
-                .orElseGet(
-                        () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, INSTANCE)));
-        student = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "learner", instance));
-        tutor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "coach", instance));
+        instance = IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, instanceUrl);
+        student = userRepository.save(TestUserFactory.createUser(Unique.id(), "learner", instance));
+        tutor = userRepository.save(TestUserFactory.createUser(Unique.id(), "coach", instance));
         workspace = createWorkspace("work-context", "Work context", "work-context", AccountType.ORG, student);
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(INSTANCE, 42L, null));
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(instanceUrl, 42L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         course = monitored("context/course");
@@ -168,7 +164,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldGiveThePullRequestsReviewersCommitsAndFileTotalsAndSayWhenFilesWereNotCaptured() {
         PullRequest pr = pullRequest(course, 3, student);
-        User mentor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "mentor", instance));
+        User mentor = userRepository.save(TestUserFactory.createUser(Unique.id(), "mentor", instance));
         Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
         reviewers.put(tutor, RequestedReviewer.ReviewState.UNREVIEWED);
         reviewers.put(mentor, RequestedReviewer.ReviewState.APPROVED);
@@ -202,7 +198,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .containsExactly("Add the parser", "Fix the parser test");
         assertThat(change.path("commits").get(0).path("url").asString())
                 .isEqualTo(first.getHtmlUrl())
-                .startsWith(INSTANCE + "/context/course/-/commit/");
+                .startsWith(instanceUrl + "/context/course/-/commit/");
         assertThat(change.path("files")
                         .valueStream()
                         .map(f -> f.path("path").asString() + " +"
@@ -377,7 +373,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .containsExactly(66);
         assertThat(issue.path("subIssues").path("items").get(0).path("url").asString())
                 .as("a related item carries its whole link")
-                .isEqualTo(INSTANCE + "/context/course/-/issues/65");
+                .isEqualTo(instanceUrl + "/context/course/-/issues/65");
         assertThat(issue.path("closingPullRequests")
                         .valueStream()
                         .map(pr -> pr.path("url").asString()))
@@ -392,13 +388,12 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
      * account also holds an identity there.
      */
     private long workOnAPreviousInstance() {
-        IdentityProvider previous = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.previous.example")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.previous.example")));
-        User former = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "former", previous));
-        User colleague =
-                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "colleague", previous));
+        IdentityProvider previous = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITLAB,
+                "https://" + Unique.name("previous-gitlab") + ".example.test");
+        User former = userRepository.save(TestUserFactory.createUser(Unique.id(), "former", previous));
+        User colleague = userRepository.save(TestUserFactory.createUser(Unique.id(), "colleague", previous));
         Repository samePath = repository(previous, "context/course");
         listed(samePath, former);
         PullRequest own = pullRequest(samePath, 81, former);
@@ -483,7 +478,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(given.path("pullRequest").path("author").asString()).isEqualTo("coach");
         assertThat(given.path("submittedAt").asString()).isEqualTo(yesterday.toString());
         assertThat(given.path("words").asString()).isEqualTo("Please add a test for the empty input.");
-        assertThat(given.path("url").asString()).isEqualTo(INSTANCE + "/context/course/-/merge_requests/21#review");
+        assertThat(given.path("url").asString()).isEqualTo(instanceUrl + "/context/course/-/merge_requests/21#review");
         assertThat(payload.path("comments")
                         .valueStream()
                         .map(c -> c.path("words").asString()))
@@ -530,7 +525,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                         .map(pr -> pr.path("number").asInt()))
                 .containsExactly(41);
         assertThat(payload.path("pullRequests").get(0).path("url").asString())
-                .isEqualTo(INSTANCE + "/context/course/-/merge_requests/41");
+                .isEqualTo(instanceUrl + "/context/course/-/merge_requests/41");
         assertThat(detail.path("status").asString()).isEqualTo("NOT_FOUND");
     }
 
@@ -740,7 +735,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Repository repository(IdentityProvider provider, String path) {
         Repository repository = new Repository();
-        repository.setNativeId(nativeIds.incrementAndGet());
+        repository.setNativeId(Unique.id());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -756,12 +751,12 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     /** A team setting hiding the repository from contributions, which every developer surface leaves out. */
     private void hide(Repository repository) {
         Team team = new Team();
-        team.setNativeId(nativeIds.incrementAndGet());
+        team.setNativeId(Unique.id());
         team.setProviderId(Objects.requireNonNull(instance.getId()));
         team.setOrganizationMissingSince(Instant.now());
         team.setName("Hidden work");
         team.setSlug("hidden-work-" + team.getNativeId());
-        team.setHtmlUrl(INSTANCE + "/groups/context/hidden-work");
+        team.setHtmlUrl(instanceUrl + "/groups/context/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         WorkspaceTeamRepositorySettings settings =
                 new WorkspaceTeamRepositorySettings(workspace, teamRepository.save(team), repository);
@@ -771,7 +766,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private PullRequest pullRequest(Repository repository, int number, User author) {
         PullRequest pr = new PullRequest();
-        pr.setNativeId(nativeIds.incrementAndGet());
+        pr.setNativeId(Unique.id());
         pr.setProviderId(repository.getProviderId());
         pr.setRepository(repository);
         pr.setNumber(number);
@@ -788,7 +783,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Issue issue(Repository repository, int number, User author, String body) {
         Issue issue = new Issue();
-        issue.setNativeId(nativeIds.incrementAndGet());
+        issue.setNativeId(Unique.id());
         issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(number);
@@ -804,7 +799,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private void comment(Issue issue, User author, String body) {
         IssueComment comment = new IssueComment();
-        comment.setNativeId(nativeIds.incrementAndGet());
+        comment.setNativeId(Unique.id());
         comment.setProviderId(issue.getProviderId());
         comment.setIssue(issue);
         comment.setAuthor(author);
@@ -817,7 +812,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private void review(PullRequest pr, User reviewer, String body) {
         PullRequestReview review = new PullRequestReview();
-        review.setNativeId(nativeIds.incrementAndGet());
+        review.setNativeId(Unique.id());
         review.setProviderId(pr.getProviderId());
         review.setPullRequest(pr);
         review.setAuthor(reviewer);
@@ -830,7 +825,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Commit commit(Repository repository, User author, String message, Instant at, @Nullable PullRequest of) {
         Commit commit = new Commit();
-        commit.setSha(String.format(Locale.ROOT, "%040x", nativeIds.incrementAndGet()));
+        commit.setSha(String.format(Locale.ROOT, "%040x", Unique.id()));
         commit.setMessage(message);
         commit.setHtmlUrl(repository.getHtmlUrl() + "/-/commit/" + commit.getSha());
         commit.setAuthoredAt(at);

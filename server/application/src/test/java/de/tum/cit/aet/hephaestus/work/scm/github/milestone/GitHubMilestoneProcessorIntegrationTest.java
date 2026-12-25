@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
@@ -65,23 +68,25 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Repository testRepository;
     private Workspace testWorkspace;
     private IdentityProvider githubProvider;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
     private void setupTestData() {
         // Create GitHub provider
-        githubProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A server of its own, so the recorded names and ids belong to this test alone.
+        githubProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("github") + ".example.test");
 
         // Create organization matching fixture data
         Organization org = new Organization();
@@ -112,7 +117,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("hephaestus-test");
+        testWorkspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         testWorkspace.setDisplayName("Hephaestus Test");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);
@@ -313,7 +318,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNativeId()).isEqualTo(existingId); // keeps original nativeId
             assertThat(result.getTitle()).isEqualTo("Updated Title");
             assertThat(result.getDescription()).isEqualTo("new description");
-            assertThat(milestoneRepository.count()).isEqualTo(1);
+            assertThat(stored("milestone")).isEqualTo(1);
         }
 
         @Test
@@ -397,7 +402,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             eventListener.clear();
             processor.process(dto, testRepository, null, createContext());
 
-            assertThat(milestoneRepository.count()).isEqualTo(1);
+            assertThat(stored("milestone")).isEqualTo(1);
             assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
                     .hasSize(1);
             assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, testRepository.getId()))
@@ -750,6 +755,12 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneDeleted.class, testRepository.getId()))
                     .isEmpty();
         }
+    }
+
+    /** The rows of the table on the GitHub server of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, githubProvider.getId()));
     }
 
     private Long providerId() {

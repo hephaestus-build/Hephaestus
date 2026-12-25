@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -29,11 +30,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
 
+    private final long versions = Unique.id();
+
     /** The version a writer takes first. */
-    private static final UUID FIRST = new UUID(0, 1);
+    private final UUID first = new UUID(versions, 1);
 
     /** The version a writer takes second. It is written first, so a scan reaches it before the other. */
-    private static final UUID SECOND = new UUID(0, 2);
+    private final UUID second = new UUID(versions, 2);
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -57,7 +60,6 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         Workspace course = data.scenario().workspace();
         workspace = Objects.requireNonNull(course.getId());
         student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
@@ -79,8 +81,8 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldNoLaterVersionWhileAnItemRemovalWaits() throws Exception {
-        version(SECOND, board, 1);
-        version(FIRST, board, 2);
+        version(second, board, 1);
+        version(first, board, 2);
 
         assertWaitsAtTheFirstVersion(() -> jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board));
     }
@@ -89,8 +91,8 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLockEveryVersionOfARemovedTeamBeforeItEndsOne() throws Exception {
         long design = item();
-        version(SECOND, board, 1);
-        version(FIRST, design, 1);
+        version(second, board, 1);
+        version(first, design, 1);
 
         assertWaitsAtTheFirstVersion(
                 () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team));
@@ -98,8 +100,8 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldNoLaterVersionWhileAnEndedMembershipWaits() throws Exception {
-        version(SECOND, board, 1);
-        version(FIRST, board, 2);
+        version(second, board, 1);
+        version(first, board, 2);
 
         assertDepartureWaitsAtTheFirstVersion(() -> memberships.leave(workspace, student));
     }
@@ -118,16 +120,16 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 other,
                 student);
-        version(SECOND, board, 1);
-        version(FIRST, item(other), 1);
+        version(second, board, 1);
+        version(first, item(other), 1);
 
         assertDepartureWaitsAtTheFirstVersion(() -> memberships.leave(workspace, student));
     }
 
     @Test
     void shouldHoldNoLaterVersionWhileADeletedTeamMembershipWaits() throws Exception {
-        version(SECOND, board, 1);
-        version(FIRST, board, 2);
+        version(second, board, 1);
+        version(first, board, 2);
 
         assertDepartureWaitsAtTheFirstVersion(() ->
                 jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
@@ -143,15 +145,15 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.queryForList(
                         "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR SHARE",
-                        FIRST,
+                        first,
                         workspace));
-        var removing = CompletableFuture.runAsync(removal);
+        var removing = CompletableFuture.runAsync(removal, Thread::startVirtualThread);
 
         writer.commitAfter(removing, () -> {
             assertThat(removing).as("the removal waits for the writer").isNotDone();
             transactions.executeWithoutResult(status -> jdbc.queryForList(
                     "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR SHARE NOWAIT",
-                    SECOND,
+                    second,
                     workspace));
         });
         removing.get(20, TimeUnit.SECONDS);
@@ -172,15 +174,15 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.queryForList(
                         "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR UPDATE",
-                        FIRST,
+                        first,
                         workspace));
-        var departing = CompletableFuture.runAsync(departure);
+        var departing = CompletableFuture.runAsync(departure, Thread::startVirtualThread);
 
         writer.commitAfter(departing, () -> {
             assertThat(departing).as("the departure waits for the writer").isNotDone();
             transactions.executeWithoutResult(status -> jdbc.queryForList(
                     "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR UPDATE NOWAIT",
-                    SECOND,
+                    second,
                     workspace));
         });
         departing.get(20, TimeUnit.SECONDS);

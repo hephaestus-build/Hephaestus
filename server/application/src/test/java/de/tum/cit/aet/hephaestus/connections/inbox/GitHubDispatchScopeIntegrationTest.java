@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -22,13 +26,20 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -36,15 +47,18 @@ import tools.jackson.databind.node.ObjectNode;
 
 class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
 
-    private static final String LOGIN = "HephaestusTest";
-    private static final String REPOSITORY = LOGIN + "/TestRepository";
+    private static final String RECORDED_LOGIN = "HephaestusTest";
     private static final long REPOSITORY_NATIVE_ID = 998279771L;
 
-    @Autowired
-    private ProviderEventConsumer consumer;
+    private final String login = Unique.name(RECORDED_LOGIN);
+    private final String repositoryName = login + "/TestRepository";
 
     @Autowired
-    private ProviderEventStore store;
+    private ApplicationContext context;
+
+    /** A GitHub server of its own, so the recorded names and ids belong to this test alone. */
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -82,20 +96,18 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder events;
 
+    private IdentityProvider provider;
     private Repository repository;
+    private OwnInbox inbox;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        events.clear();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        inbox = new OwnInbox(context);
+        provider = IdentityProviderFixtures.ownGitHub(providers, identityProviders);
         var organization = new Organization();
         organization.setNativeId(215361191L);
-        organization.setLogin(LOGIN);
-        organization.setName(LOGIN);
+        organization.setLogin(login);
+        organization.setName(login);
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
         organization.setAvatarUrl("https://example.invalid/avatar");
@@ -105,8 +117,8 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         var row = new Repository();
         row.setNativeId(REPOSITORY_NATIVE_ID);
         row.setName("TestRepository");
-        row.setNameWithOwner(REPOSITORY);
-        row.setHtmlUrl("https://github.com/" + REPOSITORY);
+        row.setNameWithOwner(repositoryName);
+        row.setHtmlUrl("https://github.com/" + repositoryName);
         row.setVisibility(Repository.Visibility.PUBLIC);
         row.setDefaultBranch("main");
         row.setCreatedAt(Instant.now());
@@ -117,10 +129,15 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(row);
     }
 
+    @AfterEach
+    void closeInbox() {
+        inbox.close();
+    }
+
     @Test
     void shouldUseTheDispatchWorkspaceWhenTwoWorkspacesShareAnAccountLogin() throws Exception {
-        var other = workspace("dispatch-a", LOGIN);
-        var target = workspace("dispatch-b", LOGIN);
+        var other = workspace("dispatch-a", login);
+        var target = workspace("dispatch-b", login);
 
         dispatchIssue(target);
         dispatchIssue(other);
@@ -145,24 +162,18 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTeamEventsInTheDispatchWorkspaceWhenAnAccountLoginIsShared() throws Exception {
-        var target = workspace("dispatch-a", LOGIN);
-        workspace("dispatch-b", LOGIN);
+        var target = workspace("dispatch-a", login);
+        workspace("dispatch-b", login);
         Team team = new Team();
         team.setProviderId(repository.getProviderId());
         team.setNativeId(14170707L);
         team.setOrganization(Objects.requireNonNull(repository.getOrganization()));
         team.setName("Moved");
         team.setSlug("moved");
-        team.setHtmlUrl("https://github.com/orgs/" + LOGIN + "/teams/moved");
+        team.setHtmlUrl("https://github.com/orgs/" + login + "/teams/moved");
         long teamId = teams.saveAndFlush(team).getId();
 
-        assertThat(StoredEventHandling.handle(
-                        store,
-                        consumer,
-                        jdbc,
-                        target.getId(),
-                        "github.HephaestusTest.?.team",
-                        new ClassPathResource("github/team.org.deleted.json").getContentAsByteArray()))
+        assertThat(handle(target.getId(), "github." + login + ".?.team", recorded("team.org.deleted")))
                 .isEqualTo("DONE");
 
         assertThat(teams.findById(teamId)).isEmpty();
@@ -180,15 +191,10 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         monitor(target);
         monitor(other);
 
-        var payload = (ObjectNode) mapper.readTree(new ClassPathResource("github/push.json").getContentAsByteArray());
+        var payload = (ObjectNode) mapper.readTree(recorded("push"));
         payload.put("ref", "refs/heads/main");
-        assertThat(StoredEventHandling.handle(
-                        store,
-                        consumer,
-                        jdbc,
-                        target.getId(),
-                        "github.HephaestusTest.TestRepository.push",
-                        mapper.writeValueAsBytes(payload)))
+        assertThat(handle(
+                        target.getId(), "github." + login + ".TestRepository.push", mapper.writeValueAsBytes(payload)))
                 .isEqualTo("DONE");
 
         assertThat(commits.findByShaAndRepositoryId("5e25fac12d5c56488a01b1e4375828fe7d30d64e", repository.getId()))
@@ -202,16 +208,25 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @ResourceLock(OwnInbox.INSTALLATION_EVENTS)
     void shouldNotInferAWorkspaceForAnUnscopedDispatch() throws Exception {
-        workspace("dispatch-a", LOGIN);
-        workspace("dispatch-b", LOGIN);
-        assertThat(StoredEventHandling.handle(
-                        store,
-                        consumer,
-                        jdbc,
+        workspace("dispatch-a", login);
+        workspace("dispatch-b", login);
+        OwnInbox.forgetInstallationEvents(jdbc);
+        String delivery = Unique.name("delivery");
+        inbox.ownDelivery(delivery);
+        inbox.store()
+                .store(List.of(new InboxArrivals.Arrival(
                         null,
-                        "github.HephaestusTest.TestRepository.issues",
-                        new ClassPathResource("github/issues.opened.json").getContentAsByteArray()))
+                        IntegrationKind.GITHUB,
+                        "github." + login + ".TestRepository.issues",
+                        delivery,
+                        false,
+                        Map.of(),
+                        recorded("issues.opened"))));
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery))
                 .isEqualTo("DONE");
 
         var issue = issues.findByRepositoryIdAndNumber(repository.getId(), 20).orElseThrow();
@@ -227,13 +242,13 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldScopeARelatedIssueOnlyWhenTheDeliveringWorkspaceMonitorsItsRepository(boolean monitoredHere)
             throws Exception {
-        var target = workspace("dispatch-a", LOGIN);
-        var other = workspace("dispatch-b", LOGIN);
+        var target = workspace("dispatch-a", login);
+        var other = workspace("dispatch-b", login);
         var related = new Repository();
         related.setNativeId(REPOSITORY_NATIVE_ID + 1);
         related.setName("Related");
-        related.setNameWithOwner(LOGIN + "/Related");
-        related.setHtmlUrl("https://github.com/" + LOGIN + "/Related");
+        related.setNameWithOwner(login + "/Related");
+        related.setHtmlUrl("https://github.com/" + login + "/Related");
         related.setVisibility(Repository.Visibility.PUBLIC);
         related.setCreatedAt(Instant.now());
         related.setUpdatedAt(Instant.now());
@@ -246,18 +261,14 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
             monitors.save(
                     WorkspaceTestFixtures.repositoryMonitor(target, related.getNameWithOwner(), related.getNativeId()));
         }
-        var payload = (ObjectNode) mapper.readTree(
-                new ClassPathResource("github/sub_issues.sub_issue_added.json").getContentAsByteArray());
+        var payload = (ObjectNode) mapper.readTree(recorded("sub_issues.sub_issue_added"));
         var relatedRef = (ObjectNode) payload.path("sub_issue_repo");
         relatedRef.put("id", related.getNativeId());
         relatedRef.put("full_name", related.getNameWithOwner());
 
-        assertThat(StoredEventHandling.handle(
-                        store,
-                        consumer,
-                        jdbc,
+        assertThat(handle(
                         target.getId(),
-                        "github.HephaestusTest.TestRepository.sub_issues",
+                        "github." + login + ".TestRepository.sub_issues",
                         mapper.writeValueAsBytes(payload)))
                 .isEqualTo("DONE");
 
@@ -278,31 +289,38 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(monitoredHere ? 1L : 0L);
     }
 
+    /** The recorded payload with the login of this test. */
+    private byte[] recorded(String event) throws IOException {
+        return new ClassPathResource("github/" + event + ".json")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replace(RECORDED_LOGIN, login)
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String handle(Long workspaceId, String subject, byte[] payload) {
+        return StoredEventHandling.handle(inbox.store(), inbox.consumer(), jdbc, workspaceId, subject, payload);
+    }
+
     private Workspace workspace(String slug, String login) {
-        long installation = slug.equals("dispatch-a") ? 10001L : 10002L;
-        return WorkspaceTestFixtures.persistInstallationWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.installationWorkspace(installation, login).withSlug(slug),
-                installation);
+        long installation = Unique.id();
+        var workspace = workspaces.save(WorkspaceTestFixtures.installationWorkspace(installation, login)
+                .withSlug(Unique.name(slug))
+                .build());
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, installation, provider.getServerUrl());
+        inbox.ownWorkspace(workspace.getId());
+        return workspace;
     }
 
     private void monitor(Workspace workspace) {
         var row = new RepositoryToMonitor();
         row.setWorkspace(workspace);
         row.setNativeId(REPOSITORY_NATIVE_ID);
-        row.setNameWithOwner(REPOSITORY);
+        row.setNameWithOwner(repositoryName);
         monitors.save(row);
     }
 
     private void dispatchIssue(Workspace workspace) throws Exception {
-        assertThat(StoredEventHandling.handle(
-                        store,
-                        consumer,
-                        jdbc,
-                        workspace.getId(),
-                        "github.HephaestusTest.TestRepository.issues",
-                        new ClassPathResource("github/issues.opened.json").getContentAsByteArray()))
+        assertThat(handle(workspace.getId(), "github." + login + ".TestRepository.issues", recorded("issues.opened")))
                 .isEqualTo("DONE");
     }
 

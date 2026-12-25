@@ -40,14 +40,14 @@ final class MentorAttemptLeaseWait {
      * The other transaction takes the row that {@code hold} locks, and commits without a row change after the waiter
      * sees the lease run out.
      *
-     * <p>The lease runs for 4 seconds: the setup must block the waiter in that time, and the test then waits for the
+     * <p>The lease runs for 1.5 seconds: the setup must block the waiter in that time, and the test then waits for the
      * lapse. The statements under test read the database's {@code clock_timestamp()}, which a test cannot move, so a
      * wider window adds its full length to every run of each test that uses it.
      */
     static void assertRefused(JdbcTemplate owner, UUID attempt, String action, Runnable hold, Supplier<Boolean> check)
             throws Exception {
         Timestamp leasedUntil = owner.queryForObject("""
-                UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '4 seconds'
+                UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '1500 milliseconds'
                 WHERE id = ? RETURNING leased_until
                 """, Timestamp.class, attempt);
         var holder = HeldTransaction.holdIn(
@@ -55,7 +55,7 @@ final class MentorAttemptLeaseWait {
                         new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource()))),
                 owner,
                 hold);
-        var waiting = CompletableFuture.supplyAsync(check);
+        var waiting = CompletableFuture.supplyAsync(check, Thread::startVirtualThread);
         holder.commitAfter(waiting, () -> {
             assertThat(waiting).as("the %s waits for the held row", action).isNotDone();
             assertThat(owner.queryForObject(

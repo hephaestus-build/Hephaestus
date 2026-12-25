@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
@@ -248,10 +248,8 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
     }
 
     private long provider(IdentityProviderType type, String url) {
-        return Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(type, url)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, url)))
-                .getId());
+        return Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, type, url).getId());
     }
 
     private Identity linked(long provider, @Nullable String team, @Nullable AiChoice choice) {

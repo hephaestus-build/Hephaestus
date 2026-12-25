@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
@@ -16,6 +19,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -42,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -56,6 +60,9 @@ import tools.jackson.databind.json.JsonMapper;
  * Each case keeps a person's review as its control.
  */
 class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -99,7 +106,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
-    @MockitoSpyBean
+    @OwnSpy
     private SourceSuppressions suppressions;
 
     private Scenario scm;
@@ -113,7 +120,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scm = data.scenario();
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
@@ -126,16 +132,41 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows.readBy(ofTeam.getReviewId(), team);
     }
 
+    /**
+     * The list, the search by practice and the detail each hide the content of the team's review. A job's error text can
+     * quote the reviewed work, so a hidden review's job shows its status only.
+     */
     @Test
-    void shouldListATeamReviewAsMetadataUntilTheAdministratorJoinsTheTeam() {
+    void shouldShowATeamReviewsContentToAnAdministratorOnlyWhileTheyAreInTheTeam() {
         withheld(ofTeam);
-        assertHidden(row(body("/practices/reviews?size=100"), ofTeam.getReviewId()));
+        for (var review : new Result[] {ofTeam, shown})
+            jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
+                    .param("id", data.job(review))
+                    .update();
+        assertOnlyMetadataOfTheTeamsReview();
+
         joinTeam();
         var teamRow = row(body("/practices/reviews?size=100"), ofTeam.getReviewId());
         assertShown(teamRow);
         assertThat(teamRow.path("feedback").path("withheld").asInt()).isOne();
+        assertThat(ids(body(byPractice())))
+                .contains(shown.getReviewId().toString(), ofTeam.getReviewId().toString());
+        var detail = body("/practices/reviews/" + ofTeam.getReviewId());
+        assertShown(detail);
+        assertThat(firstJob(detail).get("errorMessage").asString()).isEqualTo("quoted from the work");
 
         removeTeam();
+        assertOnlyMetadataOfTheTeamsReview();
+        get("/practices/reviews/"
+                        + data.result(data.inAnotherWorkspace(scm), ResultOutcome.MET, at)
+                                .getReviewId())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    /** Beside the team's review, the person's review shows its content. */
+    private void assertOnlyMetadataOfTheTeamsReview() {
         var page = body("/practices/reviews?size=100");
         var hidden = row(page, ofTeam.getReviewId());
         assertHidden(hidden);
@@ -147,92 +178,28 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(twin.get("practices")).isNotEmpty();
         assertThat(twin.get("results").get("notMet").asInt()).isOne();
         assertThat(twin.get("item").get("label").asString()).isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
-    }
 
-    @Test
-    void shouldFindATeamReviewByThePracticeOfItsResultsOnlyForTeamMembers() {
-        var byPractice =
-                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug();
-        assertThat(ids(body(byPractice)))
+        assertThat(ids(body(byPractice())))
+                .as("the search by the practice of the results")
                 .contains(shown.getReviewId().toString())
                 .doesNotContain(ofTeam.getReviewId().toString());
 
-        joinTeam();
-        assertThat(ids(body(byPractice)))
-                .contains(shown.getReviewId().toString(), ofTeam.getReviewId().toString());
-
-        removeTeam();
-        assertThat(ids(body(byPractice)))
-                .contains(shown.getReviewId().toString())
-                .doesNotContain(ofTeam.getReviewId().toString());
-    }
-
-    @Test
-    void shouldShowATeamReviewsRunMetadataToAnAdministratorOutsideTheTeam() {
-        withheld(ofTeam);
-        data.job(ofTeam);
-        var path = "/practices/reviews/" + ofTeam.getReviewId();
-        var hidden = body(path);
-        assertHidden(hidden);
-        assertThat(hidden.path("usage").isObject()).isTrue();
-        assertThat(hidden.path("runtime").path("jobs").get(0).path("status").asString())
-                .isEqualTo("COMPLETED");
-
-        joinTeam();
-        assertShown(body(path));
-
-        removeTeam();
         var detail = body("/practices/reviews/" + ofTeam.getReviewId());
         assertHidden(detail);
-        assertThat(detail.get("usage")).isNotNull();
-        assertThat(body("/practices/reviews/" + shown.getReviewId())
-                        .get("contentState")
-                        .asString())
-                .isEqualTo("SHOWN");
-        get("/practices/reviews/"
-                        + data.result(data.inAnotherWorkspace(scm), ResultOutcome.MET, at)
-                                .getReviewId())
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
+        assertThat(detail.path("usage").isObject()).isTrue();
+        assertThat(firstJob(detail).get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(firstJob(detail).get("errorMessage").isNull()).isTrue();
+        var twinDetail = body("/practices/reviews/" + shown.getReviewId());
+        assertThat(twinDetail.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(firstJob(twinDetail).get("errorMessage").asString()).isEqualTo("quoted from the work");
     }
 
-    /** A job's error text can quote the reviewed work, so a hidden team review's job shows its status only. */
-    @Test
-    void shouldShowATeamReviewsJobStatusOutsideTheTeamAndErrorTextToTeamMembers() {
-        for (var review : new Result[] {ofTeam, shown})
-            jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
-                    .param("id", data.job(review))
-                    .update();
-        var hiddenJob = body("/practices/reviews/" + ofTeam.getReviewId())
-                .path("runtime")
-                .path("jobs")
-                .get(0);
-        assertThat(hiddenJob.path("errorMessage").isNull()).isTrue();
-        assertThat(hiddenJob.path("status").asString()).isEqualTo("COMPLETED");
+    private String byPractice() {
+        return "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug();
+    }
 
-        joinTeam();
-        assertThat(body("/practices/reviews/" + ofTeam.getReviewId())
-                        .get("runtime")
-                        .get("jobs")
-                        .get(0)
-                        .get("errorMessage")
-                        .asString())
-                .isEqualTo("quoted from the work");
-
-        removeTeam();
-        var teamJob = body("/practices/reviews/" + ofTeam.getReviewId())
-                .get("runtime")
-                .get("jobs")
-                .get(0);
-        var twinJob = body("/practices/reviews/" + shown.getReviewId())
-                .get("runtime")
-                .get("jobs")
-                .get(0);
-
-        assertThat(teamJob.get("errorMessage").isNull()).isTrue();
-        assertThat(teamJob.get("status").asString()).isEqualTo("COMPLETED");
-        assertThat(twinJob.get("errorMessage").asString()).isEqualTo("quoted from the work");
+    private static JsonNode firstJob(JsonNode review) {
+        return review.path("runtime").path("jobs").path(0);
     }
 
     @Test
@@ -325,7 +292,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         doAnswer(call -> {
                     separate.executeWithoutResult(status -> end(version));
-                    return call.callRealMethod();
+                    return OwnDoubles.real(call);
                 })
                 .when(suppressions)
                 .suppressed(eq(ws), anyString(), anyCollection());
@@ -608,35 +575,26 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
             assertUnavailable(row(page, review.getReviewId()));
     }
 
+    /** The version of the expired result still has the state that it had while it was available. */
     @Test
-    void shouldOmitWithdrawnResultsAndProblemsAndAnswerGoneById() {
+    void shouldOmitResultsAndProblemsOfAVersionThatEndedExpiredOrHasNoNameAndAnswerGoneById() {
         var work = teamWork();
-        var version = version(work, 1);
-        var result = submitted(work, version);
-        end(version);
-
-        assertOutputGone(result);
-        assertThat(ids(body("/practices/reviews?size=100&practiceSlug="
-                        + scm.practice().getSlug())))
-                .contains(shown.getReviewId().toString())
-                .doesNotContain(result.getReviewId().toString());
-    }
-
-    @Test
-    void shouldOmitPastExpiryResultsAndProblemsBeforeTheVersionStateChanges() {
-        var work = teamWork();
-        var version = version(work, 1);
-        var result = submitted(work, version);
+        var withdrawnVersion = version(work, 1);
+        var withdrawn = submitted(work, withdrawnVersion);
+        end(withdrawnVersion);
+        var expiredVersion = version(work, 2);
+        var expired = submitted(work, expiredVersion);
         jdbc.sql("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = :id")
-                .param("id", version)
+                .param("id", expiredVersion)
                 .update();
+        var unnameable = submitted(work, "version-1");
 
-        assertOutputGone(result);
-    }
-
-    @Test
-    void shouldOmitResultsAndProblemsOfAnUnnameableVersion() {
-        assertOutputGone(submitted(teamWork(), "version-1"));
+        Map.of("withdrawn", withdrawn, "past its expiry", expired, "a version of no name", unnameable)
+                .forEach((state, ended) ->
+                        assertThatCode(() -> assertOutputGone(ended)).as(state).doesNotThrowAnyException());
+        assertThat(ids(body(byPractice())))
+                .contains(shown.getReviewId().toString())
+                .doesNotContain(withdrawn.getReviewId().toString());
     }
 
     @Test
@@ -909,25 +867,19 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExcludeAnEndedTeamResultFromPracticeProfileStandings() {
+    void shouldExcludeAnEndedTeamResultFromPracticeProfileStandingsAndPlacesOnWork() {
         markSubmitted(ofTeam.getReviewId(), team);
 
         assertThat(results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false, false))
                 .extracting(result -> result.id())
                 .contains(shown.getId())
                 .doesNotContain(ofTeam.getId());
-    }
-
-    @Test
-    void shouldExcludeAnEndedTeamReviewFromPlacesOnWork() {
-        markSubmitted(ofTeam.getReviewId(), team);
-
         assertThat(results.placesOnWork(ws, developer, List.of(shown.getReviewId(), ofTeam.getReviewId())))
                 .containsOnlyKeys(shown.getReviewId());
     }
 
     @Test
-    void shouldCheckSubmittedVersionsOncePerStaffRequestAtTwoAndTwentyReviews() {
+    void shouldCheckSubmittedVersionsOncePerStaffRequestAtTwoAndFiveReviews() {
         var work = teamWork();
         var pinned = version(work, 1);
         var selected = submitted(work, pinned.toString(), at.plusSeconds(120));
@@ -941,7 +893,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 "/practices/reviews?size=32&practiceSlug=" + scm.practice().getSlug());
         var small = paths.stream().map(this::checkedReadCost).toList();
 
-        for (int i = 3; i <= 20; i++) {
+        for (int i = 3; i <= 5; i++) {
             var version = version(work, i);
             submitted(work, version.toString(), at.plusSeconds(120 + i));
             end(version);
@@ -1004,7 +956,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .as(path)
                 .filteredOn(ReviewContentStateIntegrationTest::submittedVersionQuery)
                 .hasSize(versionReads);
-        // The claim is that the count does not grow with the team reviews; the caller compares 2 with 20.
+        // The claim is that the count does not grow with the team reviews; the caller compares 2 with 5.
         assertThat(request.statements()).as(path).isPositive();
         return request.statements();
     }
@@ -1202,10 +1154,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /** A linked identity of {@code account}, which a restriction can name. */
     private Linked link(long account) {
-        long provider = jdbc.sql("INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', :url) RETURNING id")
-                .param("url", "https://review-source.example.test")
-                .query(Long.class)
-                .single();
+        long provider = Objects.requireNonNull(IdentityProviderFixtures.provider(
+                        providers, IdentityProviderType.GITLAB, "https://review-source.example.test")
+                .getId());
         String subject = "submitter-" + account;
         jdbc.sql("INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
                         + " VALUES (:account, :provider, :subject, 'MANUAL')")

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pipeline;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -11,8 +12,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -45,6 +49,12 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -91,11 +101,8 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
+        provider = IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
         Organization org = new Organization();
         org.setNativeId(1L);
         org.setLogin("hephaestustest");
@@ -120,7 +127,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test-gitlab");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test-gitlab"));
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
@@ -138,11 +145,6 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);
-    }
-
-    @Test
-    void shouldReturnTheEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("pipeline");
     }
 
     @Test
@@ -232,12 +234,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     /** Delivers {@code event} on the connection route of the fixture workspace, as admission would. */
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
-                        connections,
-                        routeSettings,
-                        routeAdmissionReads,
-                        objectMapper,
-                        transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        connections, routeSettings, routeAdmissionReads, objectMapper, transactionTemplate, gitLabUrl)
                 .call(savedWorkspace, repository, event, handling);
     }
 

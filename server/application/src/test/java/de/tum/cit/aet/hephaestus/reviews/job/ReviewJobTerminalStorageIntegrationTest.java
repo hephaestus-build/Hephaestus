@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.Admissio
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -61,7 +62,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJob running(String slug) {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.slug(slug)));
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
         job.setConfigSnapshot(new JsonMapper().createObjectNode());

@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The anonymous reads of the public usage page (ADR 0153 decisions 10 to 16): off means 404, every read checks the
  * withdrawals, a response may be cached for 5 minutes with a strong ETag, and an error is never cached.
  */
+@ResourceLock("the public usage page of the instance")
 class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String ADMIN = "mock-jwt-token-for-admin-user";
@@ -54,11 +56,23 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     @BeforeEach
     void releaseTwoPeriods() {
         persistUser("admin");
+        startWithThePageOffAndNoRelease();
         release(
                 "2025-04-01",
                 "{\"status\":\"PUBLISHED\",\"figures\":{\"WORKSPACES\":40,\"REVIEWED_PEOPLE\":1200,"
                         + "\"REVIEWED_WORK\":18400,\"PRACTICE_REVIEWS\":96400,\"FEEDBACK_DELIVERED\":null}}");
         release("2025-10-01", "{\"status\":\"NOT_ENOUGH_ACTIVITY\",\"figures\":{}}");
+    }
+
+    /** The other settings of the instance stay as they are, because tests beside this one use them. */
+    private void startWithThePageOffAndNoRelease() {
+        transactions.executeWithoutResult(status -> {
+            // The database refuses to delete a release.
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update("DELETE FROM usage_release");
+        });
+        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, true, 0)"
+                + " ON CONFLICT (id) DO UPDATE SET public_usage_allowed = NULL, public_usage_withdrawn = '[]'::jsonb");
     }
 
     private void release(String start, String figures) {
@@ -244,25 +258,31 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectBody(Void.class);
     }
 
-    /** The newest audit event so far, so that a test reads only the events it caused. */
-    private long auditBoundary() {
-        return Objects.requireNonNull(jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM auth_event", Long.class));
+    /** The audit events of this page so far. Other tests store events with high ids, so an id says nothing about time. */
+    private Long[] earlierAuditEvents() {
+        return jdbc.query(
+                        "SELECT id FROM auth_event WHERE event_type LIKE 'PUBLIC_USAGE_%'",
+                        (row, number) -> row.getLong(1))
+                .toArray(Long[]::new);
     }
 
-    private long auditEventsSince(long boundary, String... types) {
+    private long auditEventsSince(Long[] earlier, String... types) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM auth_event WHERE id > ? AND event_type = ANY (?)", Long.class, boundary, types));
+                "SELECT count(*) FROM auth_event WHERE id <> ALL (?) AND event_type = ANY (?)",
+                Long.class,
+                earlier,
+                types));
     }
 
     @Test
     void shouldHideAWithdrawnPeriodOrFigureAtTheNextRead() {
         turn(true);
-        long boundary = auditBoundary();
+        Long[] earlier = earlierAuditEvents();
         withdraw(Map.of("period", "2025-04", "figure", UsageFigure.REVIEWED_PEOPLE.name()));
         assertThat(jdbc.queryForObject(
-                        "SELECT details::text FROM auth_event WHERE id > ? AND event_type = 'PUBLIC_USAGE_WITHDRAWN'",
+                        "SELECT details::text FROM auth_event WHERE id <> ALL (?) AND event_type = 'PUBLIC_USAGE_WITHDRAWN'",
                         String.class,
-                        boundary))
+                        (Object) earlier))
                 .contains("\"period\":\"2025-04\"")
                 .contains("\"figure\":\"REVIEWED_PEOPLE\"");
 
@@ -463,7 +483,7 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldLetOnlyAnInstanceAdminChangeThePage() {
-        long boundary = auditBoundary();
+        Long[] earlier = earlierAuditEvents();
         webTestClient
                 .put()
                 .uri("/admin/settings/public-usage")
@@ -515,10 +535,10 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                         "SELECT count(*) FROM instance_settings WHERE public_usage_withdrawn <> '[]'::jsonb",
                         Long.class))
                 .isZero();
-        assertThat(auditEventsSince(boundary, "PUBLIC_USAGE_CHANGED", "PUBLIC_USAGE_WITHDRAWN"))
+        assertThat(auditEventsSince(earlier, "PUBLIC_USAGE_CHANGED", "PUBLIC_USAGE_WITHDRAWN"))
                 .isZero();
         turn(true);
-        assertThat(auditEventsSince(boundary, "PUBLIC_USAGE_CHANGED")).isOne();
+        assertThat(auditEventsSince(earlier, "PUBLIC_USAGE_CHANGED")).isOne();
     }
 
     private void withdraw(Map<String, Object> body) {

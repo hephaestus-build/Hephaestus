@@ -46,7 +46,9 @@ public class ApiWebTestClient {
 
     @Bean
     WebTestClientBuilderCustomizer apiBaseUri(ApplicationContext context) {
-        return builder -> builder.uriBuilderFactory(LocalTestWebServer.obtain(context)
+        // A list of all workspaces also holds those of the tests before.
+        return builder -> builder.codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))
+                .uriBuilderFactory(LocalTestWebServer.obtain(context)
                         .withPath(ApiPath.PREFIX)
                         .uriBuilderFactory())
                 .filter(COMPARISON);

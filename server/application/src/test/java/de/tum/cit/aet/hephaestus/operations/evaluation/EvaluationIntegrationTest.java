@@ -31,6 +31,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
+import de.tum.cit.aet.hephaestus.testconfig.OwnApplication;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -65,20 +67,22 @@ import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -87,23 +91,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "hephaestus.evaluation.controlled-clock.enabled=true",
-            "hephaestus.auth.assurance-enforced=false",
-            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation",
-            "hephaestus.integration.slack.signing-secret-previous="
-        })
-@ActiveProfiles("test")
-@AutoConfigureWebTestClient(timeout = "30s")
-@Import({
-    EvaluationIntegrationTest.EventHandlerConfiguration.class,
-    TestSecurityConfig.class,
-    TestAsyncConfiguration.class
-})
+/**
+ * The whole application with a controlled clock and a database of its own. The class starts it outside Spring's cache of
+ * test applications, because that cache holds one lock while it starts any application.
+ */
 @Tag("integration")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@ResourceLock(providers = IsolatedTests.class)
 class EvaluationIntegrationTest {
 
     private static final PostgreSQLTestContainer.TestDatabase DATABASE =
@@ -111,6 +104,7 @@ class EvaluationIntegrationTest {
     private static final MockWebServer COLLECTOR = new MockWebServer();
     private static final AtomicReference<@Nullable CountDownLatch> COLLECTOR_ACK = new AtomicReference<>();
     private static final String SUBJECT = "evaluation-event";
+    private static @Nullable ConfigurableApplicationContext application;
 
     @Autowired
     private WebTestClient http;
@@ -168,37 +162,23 @@ class EvaluationIntegrationTest {
 
     private long adminId;
 
-    @DynamicPropertySource
-    static void configureScenario(DynamicPropertyRegistry registry) {
-        registry.add("spring.liquibase.enabled", () -> false);
-        registry.add("spring.datasource.url", DATABASE::jdbcUrl);
-        registry.add("spring.datasource.username", DATABASE::username);
-        registry.add("spring.datasource.password", DATABASE::password);
-        COLLECTOR.setDispatcher(new Dispatcher() {
-            @Override
-            public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
-                var ack = COLLECTOR_ACK.get();
-                int status = ack == null || ack.await(10, TimeUnit.SECONDS) ? 204 : 503;
-                return new MockResponse.Builder().code(status).build();
-            }
-        });
-        try {
-            COLLECTOR.start();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-        registry.add(
-                "hephaestus.evaluation.controlled-clock.collector-url",
-                () -> COLLECTOR.url("/events").toString());
+    @BeforeAll
+    static void startTheApplication() {
+        application = OwnApplication.start(Server.class);
     }
 
     @AfterAll
-    static void closeCollector() throws IOException {
-        COLLECTOR.close();
+    static void closeTheApplication() throws IOException {
+        try {
+            if (application != null) application.close();
+        } finally {
+            COLLECTOR.close();
+        }
     }
 
     @BeforeEach
     void createAdministrator() {
+        Objects.requireNonNull(application).getAutowireCapableBeanFactory().autowireBean(this);
         assertThat(jdbc.sql("SELECT current_database()").query(String.class).single())
                 .isEqualTo("controlled_evaluation");
         var administrator = new Account("Evaluation administrator");
@@ -231,12 +211,10 @@ class EvaluationIntegrationTest {
                 .expectBody()
                 .jsonPath("$.settled")
                 .isEqualTo(false)
-                .jsonPath("$.blocking[0].id")
-                .isEqualTo(Long.toString(id))
-                .jsonPath("$.blocking[0].queue")
-                .isEqualTo("provider_event")
-                .jsonPath("$.blocking[0].state")
-                .isEqualTo("QUEUED");
+                .jsonPath("$.blocking[?(@.queue == 'provider_event')].id")
+                .isEqualTo(List.of(Long.toString(id)))
+                .jsonPath("$.blocking[?(@.queue == 'provider_event')].state")
+                .isEqualTo(List.of("QUEUED"));
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var awaiting = CompletableFuture.supplyAsync(() -> settle(10_000), executor);
@@ -276,10 +254,8 @@ class EvaluationIntegrationTest {
                     .expectBody()
                     .jsonPath("$.settled")
                     .isEqualTo(false)
-                    .jsonPath("$.blocking[0].id")
-                    .isEqualTo(lease.fence().runId().toString())
-                    .jsonPath("$.blocking[0].state")
-                    .isEqualTo("LEASED");
+                    .jsonPath("$.blocking[?(@.state == 'LEASED')].id")
+                    .isEqualTo(List.of(lease.fence().runId().toString()));
             assertThat(awaiting).isNotDone();
 
             transactions.executeWithoutResult(tx -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
@@ -487,6 +463,45 @@ class EvaluationIntegrationTest {
                 .headers(h -> h.setBearerAuth("mock-jwt-admin-" + adminId))
                 .bodyValue(Map.of("timeoutMillis", timeoutMillis))
                 .exchange();
+    }
+
+    /** The settings of the application, in the form that Spring reads from a test class. */
+    @SpringBootTest(
+            webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+            properties = {
+                "hephaestus.evaluation.controlled-clock.enabled=true",
+                "hephaestus.auth.assurance-enforced=false",
+                "hephaestus.integration.slack.signing-secret=hephaestus-evaluation",
+                "hephaestus.integration.slack.signing-secret-previous="
+            })
+    @ActiveProfiles("test")
+    @AutoConfigureWebTestClient(timeout = "30s")
+    @Import({EventHandlerConfiguration.class, TestSecurityConfig.class, TestAsyncConfiguration.class})
+    static class Server {
+
+        @DynamicPropertySource
+        static void configureScenario(DynamicPropertyRegistry registry) {
+            registry.add("spring.liquibase.enabled", () -> false);
+            registry.add("spring.datasource.url", DATABASE::jdbcUrl);
+            registry.add("spring.datasource.username", DATABASE::username);
+            registry.add("spring.datasource.password", DATABASE::password);
+            COLLECTOR.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
+                    var ack = COLLECTOR_ACK.get();
+                    int status = ack == null || ack.await(10, TimeUnit.SECONDS) ? 204 : 503;
+                    return new MockResponse.Builder().code(status).build();
+                }
+            });
+            try {
+                COLLECTOR.start();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+            registry.add(
+                    "hephaestus.evaluation.controlled-clock.collector-url",
+                    () -> COLLECTOR.url("/events").toString());
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)

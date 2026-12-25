@@ -26,12 +26,15 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
-        var suites =
-                discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
-        var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
-        var deliveries =
-                discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
-        var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
+        var contracts = discoverContracts(
+                IntegrationManifestContractTest.class,
+                InlineFeedbackContract.class,
+                InboundDeliveryContract.class,
+                ListingContract.class);
+        var suites = only(IntegrationManifestContractTest.class, contracts);
+        var inline = only(InlineFeedbackContract.class, contracts);
+        var deliveries = only(InboundDeliveryContract.class, contracts);
+        var listings = only(ListingContract.class, contracts);
         assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
         assertThat(tools.connectableKinds())
                 .as("a workspace can connect these tools, also when this instance turns one off")
@@ -81,13 +84,19 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private static <T> List<T> discoverSuites(Class<T> base, String root) throws ReflectiveOperationException {
+    private static <T> List<T> only(Class<T> base, List<Object> contracts) {
+        return contracts.stream().filter(base::isInstance).map(base::cast).toList();
+    }
+
+    /** One scan of the test classes for all contracts: it reads a file for each class. */
+    private static List<Object> discoverContracts(Class<?>... bases) throws ReflectiveOperationException {
         var scan = new ClassPathScanningCandidateComponentProvider(false);
-        scan.addIncludeFilter(new AssignableTypeFilter(base));
-        var contracts = new ArrayList<T>();
-        for (var candidate : scan.findCandidateComponents(root)) {
+        scan.setResourcePattern("**/*Test.class");
+        for (var base : bases) scan.addIncludeFilter(new AssignableTypeFilter(base));
+        var contracts = new ArrayList<>();
+        for (var candidate : scan.findCandidateComponents("de.tum.cit.aet.hephaestus")) {
             var type = ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null);
-            var constructor = type.asSubclass(base).getDeclaredConstructor();
+            var constructor = type.getDeclaredConstructor();
             // A test class is package-private, and the listing contract is implemented beside each sweep.
             constructor.setAccessible(true);
             contracts.add(constructor.newInstance());

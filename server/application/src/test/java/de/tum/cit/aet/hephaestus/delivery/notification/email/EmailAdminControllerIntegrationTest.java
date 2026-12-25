@@ -24,18 +24,16 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailAuthenticationException;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+@Isolated("a migration stops the actions of the instance, which also has one silent mode and one last email")
 class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -66,8 +64,9 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @BeforeEach
-    void releaseSilentMode() {
+    void startWithAnEmptyMailbox() {
         setSilentMode(false);
+        mailSender.sent().clear();
     }
 
     @AfterEach

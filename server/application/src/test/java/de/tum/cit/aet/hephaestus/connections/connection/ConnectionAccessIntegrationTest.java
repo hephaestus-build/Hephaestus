@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -29,7 +30,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -38,12 +38,15 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * Who may call each operation that sets up, reads or cleans up a connection. The table holds every operation of
  * {@link #PACKAGES}, so a new one there fails here until it names its role.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String WORKSPACE = "/workspaces/{workspaceSlug}";
     private static final String CONNECTION = WORKSPACE + "/connections/{connectionId}";
     private static final String UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+
+    /** No row has it, so an admitted request changes nothing that another test made. */
+    private static final long UNKNOWN_NUMBER = Unique.id();
+
     private static final String RELEASE = "{\"confirmedGone\": true, \"identityHash\": \"" + "a".repeat(64) + "\"}";
 
     /** An operation and a body that its validation accepts, because validation answers before authorization. */
@@ -123,7 +126,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(
                     HttpMethod.POST,
                     "/admin/person-data/erased-namespaces",
-                    "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
+                    "{\"workspaceId\": " + UNKNOWN_NUMBER + ", \"connectionIds\": [" + UNKNOWN_NUMBER + "]}"));
 
     /** Reads of the workspace that every member has. */
     private static final List<Operation> MEMBER = List.of(
@@ -327,7 +330,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .replace("{workspaceSlug}", slug)
                         .replace("{cleanupId}", UNKNOWN_ID)
                         .replace("{slackChannelId}", "C012345678")
-                        .replaceAll("\\{[^}]*}", "1")
+                        .replaceAll("\\{[^}]*}", Long.toString(UNKNOWN_NUMBER))
                 + operation.query();
         var request = webTestClient.method(operation.method()).uri(uri).headers(caller);
         String body = operation.body();

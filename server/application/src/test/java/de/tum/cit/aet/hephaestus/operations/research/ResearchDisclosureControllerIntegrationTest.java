@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
@@ -16,8 +17,6 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureControlle
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ReserveResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -35,33 +34,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real signed browser/client tokens, native assurance and the actual disclosure/consent database. */
-@Import(ReviewIntegrationData.class)
-@TestPropertySource(
-        properties = {
-            "hephaestus.consent.research-organization=AET",
-            "hephaestus.auth.passkeys.instance-admin-required=false"
-        })
+@ResourceLock(ResearchConsentTestSupport.REMOVAL_CHECK)
 class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTest {
     private static final String BASE = "/admin/research-disclosures";
     /** ADR 0141 decision 2: the smallest dataset that a release may hold. */
@@ -86,9 +78,6 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private ResearchDisclosureService service;
 
     @Autowired
-    private PracticeVersionService versions;
-
-    @Autowired
     private ResearchDisclosureRepository disclosures;
 
     @Autowired
@@ -106,8 +95,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private Scenario course;
     private Account admin;
     private LocalDate day;
-    private UUID existingDataset;
-    private String participantKey;
+    /** The dataset of {@link #releaseDataset()} and the key of the course account in it. */
+    private UUID existingDataset = new UUID(0, 0);
+
+    private String participantKey = "";
     private final List<Account> members = new ArrayList<>();
 
     enum Entry {
@@ -126,18 +117,35 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         admin = new Account("Research administrator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         admin = accounts.saveAndFlush(admin);
-        grant(course.account(), true);
-        Instant recorded = Instant.now().minus(2, ChronoUnit.DAYS);
-        day = recorded.atOffset(ZoneOffset.UTC).toLocalDate();
-        data.result(course, ResultOutcome.NOT_MET, recorded);
-        // The course account and FLOOR - 1 more consenting members: the smallest dataset a release may hold.
-        for (int i = 1; i < FLOOR; i++) {
-            Account member = data.member(workspaceId());
-            members.add(member);
-            grant(member, true);
-            data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
-        }
+        day = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    }
 
+    /** The course account and FLOOR - 1 more consenting members: the smallest dataset a release may hold. */
+    private void createParticipants() {
+        grant(course.account(), true);
+        members.add(course.account());
+        while (members.size() < FLOOR) {
+            Account member = data.member(workspaceId());
+            grant(member, true);
+            members.add(member);
+        }
+    }
+
+    private void recordResults(LocalDate on, List<Account> developers) {
+        Instant recorded = on.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
+        // A person has one current result of a practice for each piece of work, so each day has its own work.
+        var work = data.onOtherWork(course).item();
+        for (var developer : developers) {
+            data.result(
+                    new Scenario(course.workspace(), developer, course.practice(), work),
+                    ResultOutcome.NOT_MET,
+                    recorded);
+        }
+    }
+
+    private void releaseDataset() {
+        createParticipants();
+        recordResults(day, members);
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
         existingDataset = released.datasetId();
         participantKey = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
@@ -146,28 +154,6 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .findFirst()
                 .orElseThrow()
                 .getParticipantKey();
-    }
-
-    /** A second release needs its own day, including for the HTTP success paths. */
-    private void prepareAdjacentDay() {
-        day = day.minusDays(1);
-        Instant recorded = day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
-        data.result(forPractice(course.account()), ResultOutcome.NOT_MET, recorded);
-        for (var member : members) {
-            data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
-        }
-    }
-
-    private Scenario forPractice(Account developer) {
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                course.workspace().getId(),
-                "research-" + UUID.randomUUID(),
-                course.item().getKind(),
-                DefinitionTestFixtures.definition(),
-                null,
-                0,
-                developer.getId()));
-        return new Scenario(course.workspace(), developer, practice, course.item());
     }
 
     /**
@@ -211,18 +197,12 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
      */
     @Test
     void shouldRefuseNineteenParticipantsWithRowsWhenATwentiethOnlyHoldsAGrant() {
-        Instant other =
-                day.minusDays(3).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
-        LocalDate otherDay = day.minusDays(3);
-        data.result(forPractice(course.account()), ResultOutcome.NOT_MET, other);
-        for (Account member : members.subList(0, FLOOR - 2)) {
-            data.result(forPractice(member), ResultOutcome.NOT_MET, other);
-        }
-        long before = releasedIn(workspaceId());
+        createParticipants();
+        recordResults(day, members.subList(0, FLOOR - 1));
 
-        assertThatThrownBy(() -> service.release(workspaceId(), otherDay, otherDay, useUntil(), adminId()))
+        assertThatThrownBy(() -> service.release(workspaceId(), day, day, useUntil(), adminId()))
                 .isInstanceOf(ResearchTooFewParticipantsException.class);
-        assertThat(releasedIn(workspaceId())).isEqualTo(before);
+        assertThat(releasedIn(workspaceId())).isZero();
     }
 
     /**
@@ -231,13 +211,11 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
      */
     @Test
     void shouldKeepDatasetTotalsOutOfTheFileAndTheAudit() {
-        prepareAdjacentDay();
+        createParticipants();
         Account oneMore = data.member(workspaceId());
         grant(oneMore, true);
-        data.result(
-                forPractice(oneMore),
-                ResultOutcome.NOT_MET,
-                day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
+        members.add(oneMore);
+        recordResults(day, members);
 
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
 
@@ -262,45 +240,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(details.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
     }
 
-    /**
-     * ADR 0125 decision 14: the staff audit carries no figure of fewer than 5 people. Recording the removal of one
-     * participant must not write that the removal concerned one person.
-     */
-    @Test
-    void shouldAuditARemovalWithoutCountingThePeopleItConcerns() {
-        withdraw();
-        assertThat(service.removalManifest())
-                .anySatisfy(open -> assertThat(open.removals()).isNotEmpty());
-
-        assertThat(service.recordRemoved(existingDataset, List.of(participantKey), adminId()))
-                .isOne();
-
-        var details = researchAuditDetails(existingDataset);
-        assertThat(details).singleElement().satisfies(entry -> {
-            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
-            assertThat(entry.path("closure").isNull()).isTrue();
-        });
-    }
-
-    /**
-     * ADR 0125 decision 14: closing a dataset must not audit its exact number of participants, which two closures of
-     * overlapping windows could subtract.
-     */
-    @Test
-    void shouldAuditAClosureWithoutTheDatasetsExactParticipantTotal() {
-        service.close(existingDataset, ResearchDisclosure.Closure.DESTROYED, adminId());
-
-        var details = researchAuditDetails(existingDataset);
-        assertThat(details).singleElement().satisfies(entry -> {
-            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
-            assertThat(entry.path("closure").asString()).isEqualTo("DESTROYED");
-        });
-    }
-
     private List<JsonNode> researchAuditDetails(UUID datasetId) {
         return jdbc.queryForList("""
                         SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_REMOVAL_RECORDED'
-                         AND CAST(details AS jsonb)->>'disclosureId'=?
+                         AND CAST(details AS jsonb)->>'disclosureId'=? ORDER BY id
                         """, String.class, workspaceId(), datasetId.toString()).stream()
                 .map(mapper::readTree)
                 .toList();
@@ -311,68 +254,60 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspaceId));
     }
 
-    @ParameterizedTest
-    @EnumSource(Entry.class)
-    void shouldRequireTheOperatorsOwnFreshPasskeyOnEveryEntry(Entry entry) {
-        withdraw();
-        long before = researchAuditCount();
-        for (String token :
-                List.of(token(admin, null), token(admin, Instant.now().minusSeconds(600)))) {
-            send(entry, request(entry, token))
-                    .expectStatus()
-                    .isForbidden()
-                    .expectHeader()
-                    .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                    .expectHeader()
-                    .value(HttpHeaders.CACHE_CONTROL, v -> assertThat(v).contains("no-store"))
-                    .expectBody()
-                    .jsonPath("$.type")
-                    .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
-        }
-        assertUnchanged(before);
-    }
-
-    @ParameterizedTest
-    @EnumSource(Entry.class)
-    void shouldRejectAnUnauthenticatedCallerBeforeAnyResearchWrite(Entry entry) {
+    /** Each caller asks each entry. No refusal carries a file, and none of them writes. */
+    @Test
+    void shouldRefuseEveryEntryToACallerWithoutTheOperatorsOwnFreshPasskey() {
+        releaseDataset();
         withdraw();
         long before = researchAuditCount();
         String csrf = csrf();
-        send(
-                        entry,
-                        client.method(method(entry))
-                                .uri(path(entry))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .cookie("__Host-XSRF-TOKEN", csrf)
-                                .header("X-XSRF-TOKEN", csrf))
-                .expectStatus()
-                .isUnauthorized()
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody(Void.class);
-        assertUnchanged(before);
-    }
-
-    @ParameterizedTest
-    @EnumSource(Entry.class)
-    void shouldRejectAWorkspaceOwnerWhoIsNotAnInstanceAdmin(Entry entry) {
-        withdraw();
-        long before = researchAuditCount();
         // The fixture participant owns this workspace but has only the USER instance role.
-        send(entry, request(entry, token(course.account(), Instant.now())))
-                .expectStatus()
-                .isForbidden()
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody(Void.class);
+        var callers = List.of(
+                new Refused("nobody", null, 401, false),
+                new Refused("a workspace owner", token(course.account(), Instant.now()), 403, false),
+                new Refused("an operator without a passkey", token(admin, null), 403, true),
+                new Refused(
+                        "an operator with an old passkey",
+                        token(admin, Instant.now().minusSeconds(600)),
+                        403,
+                        true),
+                new Refused("an installed client with a passkey claim", installedClientToken(), 403, true));
+
+        assertAll(callers.stream()
+                .flatMap(caller -> Stream.of(Entry.values())
+                        .<Executable>map(entry -> () -> assertAll(caller.name() + " at " + entry, () -> {
+                            var request = client.method(method(entry))
+                                    .uri(path(entry))
+                                    .contentType(MediaType.APPLICATION_JSON);
+                            String token = caller.token();
+                            if (token == null)
+                                request.cookie("__Host-XSRF-TOKEN", csrf).header("X-XSRF-TOKEN", csrf);
+                            else request.headers(h -> h.setBearerAuth(token));
+                            var answer = send(entry, request)
+                                    .expectStatus()
+                                    .isEqualTo(caller.status())
+                                    .expectHeader()
+                                    .doesNotExist(HttpHeaders.CONTENT_DISPOSITION);
+                            if (!caller.needsPasskey()) {
+                                answer.expectBody(Void.class);
+                                return;
+                            }
+                            answer.expectHeader()
+                                    .value(
+                                            HttpHeaders.CACHE_CONTROL,
+                                            v -> assertThat(v).contains("no-store"))
+                                    .expectBody()
+                                    .jsonPath("$.type")
+                                    .isEqualTo(
+                                            ProblemType.PASSKEY_REQUIRED.uri().toString());
+                        }))));
         assertUnchanged(before);
     }
 
-    @ParameterizedTest
-    @EnumSource(Entry.class)
-    void shouldRejectAnInstalledClientEvenWithAnIssuerSignedPasskeyClaim(Entry entry) {
-        withdraw();
-        long before = researchAuditCount();
+    private record Refused(String name, @Nullable String token, int status, boolean needsPasskey) {}
+
+    /** An issuer-signed token of an installed client that claims a fresh passkey. */
+    private String installedClientToken() {
         Instant now = Instant.now();
         UUID sid = UUID.randomUUID();
         // Retain a real client-session parent for the native issued_jwt foreign key.
@@ -381,23 +316,18 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 INSERT INTO client_session(id,account_id,client_kind,client_id,session_expires_at,auth_time,created_at)
                 VALUES (?,?,'BROWSER_EXTENSION','research-test-client',?,?,?)
                 """, sid, adminId(), Timestamp.from(now.plusSeconds(3600)), Timestamp.from(now), Timestamp.from(now));
-        String installed = issuer.issueForClientSession(
-                        adminId(), new TokenConstraints(now.plusSeconds(3600), now, sid, now), "a".repeat(64), null)
+        return issuer.issueForClientSession(
+                        adminId(),
+                        new TokenConstraints(now.plusSeconds(3600), now, sid, now),
+                        UUID.randomUUID().toString(),
+                        null)
                 .value();
-        send(entry, request(entry, installed))
-                .expectStatus()
-                .isForbidden()
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
-        assertUnchanged(before);
     }
 
     @Test
     void shouldDownloadOnlyTheSelectedWorkspacesConsentedDataWithAnAtomicReceiptAndAudit() {
-        prepareAdjacentDay();
+        createParticipants();
+        recordResults(day, members);
         Account nonParticipant = data.member(workspaceId());
         grant(nonParticipant, false);
         var unconsented = data.result(
@@ -456,16 +386,19 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
     @Test
     void shouldRefuseOnlyTheDaysReservedByARecoveredRelease() {
-        prepareAdjacentDay();
-        LocalDate after = day;
-        prepareAdjacentDay();
-        long before = researchAuditCount();
+        LocalDate reserved = day.minusDays(1);
+        LocalDate earlier = day.minusDays(2);
+        createParticipants();
+        recordResults(earlier, members);
+        recordResults(day, members);
         jdbc.update(
                 "UPDATE workspace SET recovered_research_periods = ? WHERE id = ?",
-                "{[" + day + "," + day.plusDays(1) + ")}",
+                "{[" + reserved + "," + reserved.plusDays(1) + ")}",
                 workspaceId());
 
-        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
+        request(Entry.RELEASE, token(admin, Instant.now()))
+                .bodyValue(release(Long.toString(workspaceId()), reserved, reserved))
+                .exchange()
                 .expectStatus()
                 .isEqualTo(409)
                 .expectHeader()
@@ -473,23 +406,24 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.RESEARCH_WINDOW_OVERLAP.uri().toString());
-        assertUnchanged(before);
+        assertThat(disclosureCount()).isZero();
+        assertThat(researchAuditCount()).isZero();
 
-        prepareAdjacentDay();
-        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
-                .expectStatus()
-                .isOk();
-
-        day = after;
-        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
-                .expectStatus()
-                .isOk();
+        for (LocalDate free : List.of(earlier, day)) {
+            request(Entry.RELEASE, token(admin, Instant.now()))
+                    .bodyValue(release(Long.toString(workspaceId()), free, free))
+                    .exchange()
+                    .expectStatus()
+                    .isOk();
+        }
     }
 
     /** A journal entry without dates reserves every earlier day. The dataset file says which days it really covers. */
     @Test
     void shouldNarrowAnUndatedReservationToTheDaysOfTheMissingExport() {
-        prepareAdjacentDay();
+        releaseDataset();
+        day = day.minusDays(1);
+        recordResults(day, members);
         LocalDate missing = day.minusDays(3);
         restoreReserved("{(," + day.plusDays(1) + ")}");
         send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
@@ -499,28 +433,28 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         narrow(days(null, day), days(missing, missing)).expectStatus().isNoContent();
 
         assertThat(reservedPeriods()).isEqualTo("{[" + missing + "," + missing.plusDays(1) + ")}");
-        send(Entry.LIST_RESERVED, request(Entry.LIST_RESERVED, token(admin, Instant.now())))
-                .expectStatus()
-                .isOk()
-                .expectHeader()
-                .value(HttpHeaders.CACHE_CONTROL, v -> assertThat(v).contains("no-store", "private"))
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(2)
-                .jsonPath("$[0].workspaceId")
-                .isEqualTo(Long.toString(workspaceId()))
-                .jsonPath("$[0].datasetId")
-                .doesNotHaveJsonPath()
-                .jsonPath("$[0].days.firstDay")
-                .isEqualTo(missing.toString())
-                .jsonPath("$[0].days.lastDay")
-                .isEqualTo(missing.toString())
-                .jsonPath("$[1].datasetId")
-                .isEqualTo(existingDataset.toString())
-                .jsonPath("$[1].days.firstDay")
-                .isEqualTo(day.plusDays(1).toString())
-                .jsonPath("$[1].days.lastDay")
-                .isEqualTo(day.plusDays(1).toString());
+        assertThat(listedReservations())
+                .satisfiesExactly(
+                        withoutRecord -> {
+                            assertThat(withoutRecord.has("datasetId")).isFalse();
+                            assertThat(withoutRecord
+                                            .path("days")
+                                            .path("firstDay")
+                                            .asString())
+                                    .isEqualTo(missing.toString());
+                            assertThat(withoutRecord
+                                            .path("days")
+                                            .path("lastDay")
+                                            .asString())
+                                    .isEqualTo(missing.toString());
+                        },
+                        recorded -> {
+                            assertThat(recorded.path("datasetId").asString()).isEqualTo(existingDataset.toString());
+                            assertThat(recorded.path("days").path("firstDay").asString())
+                                    .isEqualTo(day.plusDays(1).toString());
+                            assertThat(recorded.path("days").path("lastDay").asString())
+                                    .isEqualTo(day.plusDays(1).toString());
+                        });
         assertThat(reservedDaysAudits()).singleElement().satisfies(details -> {
             assertThat(details.path("before").path("firstDay").isNull()).isTrue();
             assertThat(details.path("before").path("lastDay").asString()).isEqualTo(day.toString());
@@ -543,14 +477,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         narrow(days(null, day), days(null, last)).expectStatus().isNoContent();
 
         assertThat(reservedPeriods()).isEqualTo("{(," + last.plusDays(1) + ")}");
-        send(Entry.LIST_RESERVED, request(Entry.LIST_RESERVED, token(admin, Instant.now())))
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$[0].days.firstDay")
-                .doesNotHaveJsonPath()
-                .jsonPath("$[0].days.lastDay")
-                .isEqualTo(last.toString());
+        JsonNode days = listedReservations().getFirst().path("days");
+        assertThat(days.has("firstDay")).isFalse();
+        assertThat(days.path("lastDay").asString()).isEqualTo(last.toString());
         assertThat(reservedDaysAudits())
                 .singleElement()
                 .satisfies(details -> assertThat(
@@ -619,6 +548,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     /** Only days without an export record can become available. The export's own days stay used. */
     @Test
     void shouldNeverFreeTheDaysOfARecordedExport() {
+        releaseDataset();
         narrow(days(day, day)).expectStatus().isEqualTo(409);
         restoreReserved("{[" + day + "," + day.plusDays(1) + ")}");
         narrow(days(day, day)).expectStatus().isNoContent();
@@ -712,33 +642,16 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     @Test
-    void shouldReturnConflictWithoutAnAttachmentOrAnotherReceiptForAnOverlappingWindow() {
-        long before = researchAuditCount();
-        request(Entry.RELEASE, token(admin, Instant.now()))
-                .bodyValue(new ReleaseResearchDatasetDTO(
-                        Long.toString(workspaceId()), day.minusDays(1), day.plusDays(1), useUntil()))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(409)
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.RESEARCH_WINDOW_OVERLAP.uri().toString());
-        assertUnchanged(before);
-    }
-
-    @Test
     void shouldRequireCsrfForAFreshCookieSessionAndAllowTheProtectedDownload() {
-        prepareAdjacentDay();
+        createParticipants();
+        recordResults(day, members);
         String token = token(admin, Instant.now());
-        long before = disclosureCount();
         var noCsrf = client.post()
                 .uri(BASE)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.COOKIE, cookieName + "=" + token);
         send(Entry.RELEASE, noCsrf).expectStatus().isForbidden().expectBody(Void.class);
-        assertThat(disclosureCount()).isEqualTo(before);
+        assertThat(disclosureCount()).isZero();
 
         String csrf = csrf();
         var protectedRequest = client.post()
@@ -752,11 +665,12 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectHeader()
                 .value(HttpHeaders.CONTENT_DISPOSITION, v -> assertThat(v).contains("attachment"))
                 .expectBody(byte[].class);
-        assertThat(disclosureCount()).isEqualTo(before + 1);
+        assertThat(disclosureCount()).isOne();
     }
 
     @Test
     void shouldDetectRemovalsOnlyByPostThenRecordTheOperatorsAttestations() {
+        releaseDataset();
         withdraw();
         String fresh = token(admin, Instant.now());
         client.get()
@@ -769,24 +683,35 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(subjects.findForDisclosure(workspaceId(), existingDataset))
                 .allSatisfy(subject -> assertThat(subject.getRemovalReason()).isNull());
 
+        // The answer names every open dataset of the instance.
+        String own = "$[?(@.datasetId == '" + existingDataset + "')]";
         send(Entry.CHECK_REMOVALS, request(Entry.CHECK_REMOVALS, fresh))
                 .expectStatus()
                 .isOk()
                 .expectHeader()
                 .value(HttpHeaders.CACHE_CONTROL, v -> assertThat(v).contains("no-store", "private"))
                 .expectBody()
-                .jsonPath("$[0].datasetId")
-                .isEqualTo(existingDataset.toString())
-                .jsonPath("$[0].workspaceId")
+                .jsonPath(own + ".workspaceId")
                 .isEqualTo(Long.toString(workspaceId()))
-                .jsonPath("$[0].removals[0].participantKey")
+                .jsonPath(own + ".removals[0].participantKey")
                 .isEqualTo(participantKey)
-                .jsonPath("$[0].removals[0].reason")
+                .jsonPath(own + ".removals[0].reason")
                 .isEqualTo("CONSENT_WITHDRAWN")
-                .jsonPath("$[0].removals[0].accountId")
+                .jsonPath(own + ".removals[0].accountId")
                 .doesNotExist()
-                .jsonPath("$[0].removals[0].grantDecisionId")
+                .jsonPath(own + ".removals[0].grantDecisionId")
                 .doesNotExist();
+
+        // One unknown key refuses the whole receipt.
+        request(Entry.RECORD_REMOVED, fresh)
+                .bodyValue(new RecordResearchRemovalsDTO(List.of(participantKey, "not-a-participant")))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        assertThat(subjects.findForDisclosure(workspaceId(), existingDataset))
+                .allSatisfy(subject -> assertThat(subject.getRemovedAt()).isNull());
+        assertThat(researchAuditDetails(existingDataset)).isEmpty();
 
         send(Entry.RECORD_REMOVED, request(Entry.RECORD_REMOVED, fresh))
                 .expectStatus()
@@ -801,7 +726,12 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(removed.getRemovedAt()).isNotNull();
         assertThat(removed.getAccountId()).isNull();
         assertThat(removed.getGrantDecisionId()).isNull();
-        assertThat(auditCount(existingDataset, "RESEARCH_REMOVAL_RECORDED")).isOne();
+        // ADR 0125 decision 14: the staff audit says neither how many people a removal concerned nor how many a closed
+        // dataset held, because two closures of overlapping windows could be subtracted.
+        assertThat(researchAuditDetails(existingDataset)).singleElement().satisfies(entry -> {
+            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
+            assertThat(entry.path("closure").isNull()).isTrue();
+        });
 
         send(Entry.CLOSE, request(Entry.CLOSE, fresh))
                 .expectStatus()
@@ -812,7 +742,12 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(disclosures.findById(existingDataset).orElseThrow().getClosure())
                 .isEqualTo(ResearchDisclosure.Closure.DESTROYED);
         assertThat(subjects.findForDisclosure(workspaceId(), existingDataset)).isEmpty();
-        assertThat(auditCount(existingDataset, "RESEARCH_REMOVAL_RECORDED")).isEqualTo(2);
+        assertThat(researchAuditDetails(existingDataset))
+                .hasSize(2)
+                .allSatisfy(
+                        entry -> assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure"))
+                .last()
+                .satisfies(entry -> assertThat(entry.path("closure").asString()).isEqualTo("DESTROYED"));
         send(Entry.CLOSE, request(Entry.CLOSE, fresh))
                 .expectStatus()
                 .isEqualTo(409)
@@ -821,79 +756,63 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     @Test
-    void shouldRefuseAnUnknownParticipantKeyWithoutPartiallyRecordingRemovals() {
-        withdraw();
+    void shouldRefuseARequestThatNamesNoReleasableDataWithoutAnAttachmentOrAWrite() {
+        releaseDataset();
         String fresh = token(admin, Instant.now());
-        send(Entry.CHECK_REMOVALS, request(Entry.CHECK_REMOVALS, fresh))
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-        request(Entry.RECORD_REMOVED, fresh)
-                .bodyValue(new RecordResearchRemovalsDTO(List.of(participantKey, "not-a-participant")))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody(Void.class);
-        assertThat(subjects.findForDisclosure(workspaceId(), existingDataset))
-                .allSatisfy(subject -> assertThat(subject.getRemovedAt()).isNull());
-        assertThat(auditCount(existingDataset, "RESEARCH_REMOVAL_RECORDED")).isZero();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "-1", "not-an-id", "9999999999999999999"})
-    void shouldRefuseInvalidWorkspaceIdsWithoutCreatingAnAttachmentOrReceipt(String workspaceId) {
-        long before = disclosureCount();
-        request(Entry.RELEASE, token(admin, Instant.now()))
-                .bodyValue(new ReleaseResearchDatasetDTO(workspaceId, day, day, useUntil()))
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody(Void.class);
-        assertThat(disclosureCount()).isEqualTo(before);
-    }
-
-    @Test
-    void shouldRefuseMissingWorkspacesAndInvalidWindowsWithoutAnAttachment() {
-        String fresh = token(admin, Instant.now());
-        request(Entry.RELEASE, fresh)
-                .bodyValue(new ReleaseResearchDatasetDTO(Long.toString(Long.MAX_VALUE), day, day, useUntil()))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody(Void.class);
-        request(Entry.RELEASE, fresh)
-                .bodyValue(
-                        new ReleaseResearchDatasetDTO(Long.toString(workspaceId()), day, day.minusDays(1), useUntil()))
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
-                .expectBody(Void.class);
-        assertThat(disclosureCount()).isOne();
-    }
-
-    @Test
-    void shouldRejectAnUnknownClosureAndEmptyRemovalReceiptWithoutAWrite() {
-        String fresh = token(admin, Instant.now());
+        String here = Long.toString(workspaceId());
         long before = researchAuditCount();
-        request(Entry.CLOSE, fresh)
-                .bodyValue(Map.of("closure", "NOT_A_CLOSURE"))
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        request(Entry.RECORD_REMOVED, fresh)
-                .bodyValue(new RecordResearchRemovalsDTO(List.of()))
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
+
+        assertAll(
+                () -> refuse("workspace 0", fresh, Entry.RELEASE, release("0", day, day), 400),
+                () -> refuse("a negative workspace", fresh, Entry.RELEASE, release("-1", day, day), 400),
+                () -> refuse(
+                        "a workspace that is no number", fresh, Entry.RELEASE, release("not-an-id", day, day), 400),
+                () -> refuse(
+                        "a workspace past a long", fresh, Entry.RELEASE, release("9999999999999999999", day, day), 400),
+                () -> refuse(
+                        "a missing workspace",
+                        fresh,
+                        Entry.RELEASE,
+                        release(Long.toString(Long.MAX_VALUE), day, day),
+                        404),
+                () -> refuse(
+                        "a window that ends before it starts",
+                        fresh,
+                        Entry.RELEASE,
+                        release(here, day, day.minusDays(1)),
+                        400),
+                () -> refuse(
+                                "a window that overlaps a release",
+                                fresh,
+                                Entry.RELEASE,
+                                release(here, day.minusDays(1), day.plusDays(1)),
+                                409)
+                        .jsonPath("$.type")
+                        .isEqualTo(ProblemType.RESEARCH_WINDOW_OVERLAP.uri().toString()),
+                () -> refuse("an unknown closure", fresh, Entry.CLOSE, Map.of("closure", "NOT_A_CLOSURE"), 400),
+                () -> refuse(
+                        "an empty removal receipt",
+                        fresh,
+                        Entry.RECORD_REMOVED,
+                        new RecordResearchRemovalsDTO(List.of()),
+                        400));
+
         assertUnchanged(before);
+    }
+
+    private WebTestClient.BodyContentSpec refuse(String request, String token, Entry entry, Object body, int status) {
+        var answer = request(entry, token)
+                .bodyValue(body)
+                .exchange()
+                .expectHeader()
+                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
+                .expectBody();
+        assertThat(answer.returnResult().getStatus().value()).as(request).isEqualTo(status);
+        return answer;
+    }
+
+    private static ReleaseResearchDatasetDTO release(String workspace, LocalDate from, LocalDate to) {
+        return new ReleaseResearchDatasetDTO(workspace, from, to, useUntil());
     }
 
     private WebTestClient.RequestBodySpec request(Entry entry, String token) {
@@ -957,6 +876,23 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         return request(Entry.NARROW, token(admin, Instant.now()))
                 .bodyValue(new NarrowResearchReservedDaysDTO(Long.toString(workspaceId()), reserved, List.of(keep)))
                 .exchange();
+    }
+
+    /** What the answer says of the test's workspace: it names the reserved days of the whole instance. */
+    private List<JsonNode> listedReservations() {
+        byte[] answer = send(Entry.LIST_RESERVED, request(Entry.LIST_RESERVED, token(admin, Instant.now())))
+                .expectStatus()
+                .isOk()
+                .expectHeader()
+                .value(HttpHeaders.CACHE_CONTROL, v -> assertThat(v).contains("no-store", "private"))
+                .expectBody()
+                .returnResult()
+                .getResponseBody();
+        return mapper.readTree(Objects.requireNonNull(answer))
+                .valueStream()
+                .filter(row -> Long.toString(workspaceId())
+                        .equals(row.path("workspaceId").asString()))
+                .toList();
     }
 
     private List<JsonNode> reservedDaysAudits() {

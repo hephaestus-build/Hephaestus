@@ -75,7 +75,7 @@ void test("only the class consumers in tests follow the exact type and retain an
 			`classNamed("${old}"); private static Class<?> classNamed(String name) { try { return Class.forName(name); } }`,
 		],
 		[
-			"core/runtime/RuntimeRoleContextIntegrationTest",
+			"core/logging/ScrapeContractIntegrationTest",
 			`private static final List<String> LISTENERS = List.of("${old}"); for (String type : LISTENERS) { ClassUtils.forName(type, loader); }`,
 		],
 		[

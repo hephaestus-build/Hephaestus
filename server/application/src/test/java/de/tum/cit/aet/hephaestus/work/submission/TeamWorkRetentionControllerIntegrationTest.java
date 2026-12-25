@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkRetentionDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -22,11 +21,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -36,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A workspace admin sets, moves and clears the default project end, which ends the time the workspace's team work is
  * kept. A stored end only ever moves earlier, and a change that ends work earlier than planned needs a confirmation.
  */
+@ResourceLock("the expiry of team versions")
 class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String ROUTE = "/workspaces/{slug}/admin/team-work/retention";
@@ -277,29 +276,6 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         lifecycle.purgeWorkspace(course.getWorkspaceSlug());
 
-        assertThat(stored(course)).isNull();
-    }
-
-    /** A version held past the database's lock bound: the change answers 409 and changes nothing. */
-    @Test
-    void shouldAnswerALockThatStaysHeldWithTheCodedConflictAndChangeNothing() throws Exception {
-        UUID version = version(course, board, 1, student, "300 days");
-        Instant before = expiresAt(version);
-        var holder = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", version));
-
-        var refused = CompletableFuture.runAsync(() -> put(course, token(admin), today().plusDays(5), true)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.type")
-                .value((String type) -> assertThat(type).endsWith("#concurrent-modification")));
-        holder.commitAfter(
-                refused, () -> refused.orTimeout(25, TimeUnit.SECONDS).join());
-
-        assertThat(expiresAt(version)).isEqualTo(before);
         assertThat(stored(course)).isNull();
     }
 

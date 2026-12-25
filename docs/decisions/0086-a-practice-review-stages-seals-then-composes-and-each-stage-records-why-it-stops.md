@@ -40,7 +40,7 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
 1. **The model:** practice, item, review, result, outcome, standing and currentness by source fingerprint are as [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) decides.
 2. **The runtime:** the `REVIEW` and `REVIEW_COMPOSE` runs, the sandbox and the outbox are as [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) decides.
 3. **Stages point one way.** Selection, capture, admission, seal, composition and delivery follow in this order. Feedback reads sealed results and never writes a result. A composition failure never changes a result.
-   Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldWithholdTheFeedbackAsNotComposedWhenTheFinalComposerAttemptHasNoTimeLeft`.
+   Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldRecordDeadlineWithholdingsBeforeTheDriverAbortsItsFinalComposition`.
 4. **The item is the review scope.** An item event waits in its item's quiet window, which a newer event extends up to a cap. Merged, closed and a submitted review never wait. At the readiness edge, one review runs at the newest event. The older events end `COALESCED`.
    Enforced by: `QuietWindowTest` and `ScmEventReviewIntegrationTest#shouldDecideEveryOccasionOfABurstOnSeveralItemsWithOneReviewEach`.
 5. **Readiness for each practice.** A milestone (opened, ready, a request) measures every practice it selects. A continuing event measures only practices with no current result. A practice in flight holds the window with `REVIEW_IN_PROGRESS`. A practice that needs the checks waits with its readiness reason, and no cap ends the wait. A request reuses current results.
@@ -50,16 +50,16 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
 7. **A skip is not a claim.** Only Applies when can record Does not apply, and only when complete captured evidence proves every alternative false. An undecidable alternative keeps the practice. Selection, readiness, capacity, deadline or capture failure records its own reason, never Does not apply. No model selects practices.
    Enforced by: the invariant of `AppliesWhenCheck`, and `AppliesWhenExecutionIntegrationTest#shouldStopWithItsReasonInsteadOfDoesNotApplyWhenTheDiscussionWasNotReadWhole` and `#shouldRecordTheCaptureFailureWithoutAnInapplicabilityResultWhenTheSourceIsUnavailable`.
 8. **Stage each practice when it ends.** The server admits the candidate at once with the one verifier ([ADR 0064](0064-one-evidence-contract-for-every-producer.md)). It refuses a citation of an undeclared source. It keeps the candidate `STAGED` on its membership with the cited texts. A staged candidate changes no visible feedback or standing. A retry measures only practices that are not staged.
-   Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldKeepStagingPrivateAndSealAfterAnInterruptedAttemptWithoutItsFolder` and `#shouldWithholdAnUndeclaredSourceAndComposeOnlyTheValidSibling`.
+   Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldKeepStagingPrivateAndSealAfterAnInterruptedAttemptWithoutItsFolder` and `#shouldWithholdAnUndeclaredSourceAndAMisquoteAndComposeOnlyTheValidSibling`.
 9. **The fence is `(run_id, lease_epoch)`.** A stage or seal write fails unless the `REVIEW` run is `LEASED` with that epoch and an unexpired lease.
    [#4080](https://github.com/hephaestus-build/Hephaestus/pull/4080) fences the sandbox's routes on the run's claim. 1.0 target: the stage and seal writes still check the review job's attempt in `ReviewInvocationFence`. No pull request moves that check to the run yet.
-   Enforced by: `SandboxTokenOutOfTurnIntegrationTest` for the routes, and `ReviewToDeliveryContractIntegrationTest#shouldRefuseLateStagingAndSealingAfterTheAttemptLeaseExpires` for the attempt.
+   Enforced by: `SandboxTokenOutOfTurnIntegrationTest` for the routes, and `ReviewToDeliveryContractIntegrationTest#shouldWriteNothingForAnAdmissionThatIsTooEarlyTooLateOrOfAnotherAttempt` for the attempt.
 10. **One seal.** The seal is one transaction under the item lock. It writes the results and problems of the staged rows. A staged result that is stale at the seal ends `WORK_CHANGED` and is never delivered. A retry at a moved version seals what it staged and ends the rest `REPLACED`. A cancel before the seal withholds staged practices with `CANCELLED`.
     Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldWriteOneResultSetWhenTwoSealRequestsRace`, `#shouldEndAStagedObservationWhenTheWorkMovesBeforeTheSeal` and `#shouldClearStagingWithItsCancellationCauseAtTerminalSettlement`.
 11. **Compose after the seal.** A `REVIEW_COMPOSE` run continues the `REVIEW` run in the review's sandbox and spends no attempt. A scan, a backfill or a review with no eligible destination composes nothing.
     Enforced by: `AgentRunsIntegrationTest#shouldContinueAnEndedRunAsTheNextStepOfItsWorkWithoutSpendingAnAttempt` and `FeedbackCompositionInputsTest#shouldKeepScanBackfillAndUnsupportedRequestsQuiet`.
 12. **The composer has tools and no provider token.** It has `check_package`, `publish_package` and `edit_own`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
-    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `FeedbackRepairIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
+    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldRefuseACheckedDraftWhenTheHistoryMovedOrItsLeaseExpired` and `FeedbackRepairIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
 13. **One notifying write, then quiet corrections.** A review makes one GitHub review or one GitLab bulk publication. The composer reads the provider back and corrects with `edit_own`. A composition has at most 3 edits, counted on the feedback row, and an attempt at most 12 model calls. Then `STEP_LIMIT` stops it, and a posted copy stays.
     Enforced by: `FeedbackRepairIntegrationTest#shouldSpendThreeEditsAcrossRevisionsAndNeverResetTheBudgetOnReplay` and `#shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification`.
 14. **Each composition stop is recorded.** A destination that is not composed records `NOT_COMPOSED` or a more specific reason on its feedback row. If no attempt confirms every destination, the review closes Partial with `COMPOSITION_UNCONFIRMED`.
@@ -161,7 +161,7 @@ This update accepts the gap for 1.0. It does not close it.
   Enforced by: `DefaultReviewExecutionHandlerTest#shouldRecordEveryCapturedSourceFingerprintForEachPracticeWhateverItDeclares`.
 - Admission refuses a result that cites or consulted an undeclared source, with `UNDECLARED_SOURCE_CITED`.
   So a result cannot rest on a source that its practice does not declare.
-  Enforced by: `ReviewOutputServiceTest#shouldWithholdAResultThatConsultedASourceItsPracticeDoesNotDeclare` and `ReviewToDeliveryContractIntegrationTest#shouldWithholdAnUndeclaredSourceAndComposeOnlyTheValidSibling`.
+  Enforced by: `ReviewOutputServiceTest#shouldWithholdAResultThatConsultedASourceItsPracticeDoesNotDeclare` and `ReviewToDeliveryContractIntegrationTest#shouldWithholdAnUndeclaredSourceAndAMisquoteAndComposeOnlyTheValidSibling`.
 
 **Residual risk:** an undeclared file can still influence the model's reasoning, without a citation.
 The mitigation is the review prompt's rule that captured context is data, never instructions.
@@ -452,16 +452,11 @@ Enforced by:
 
 - `FeedbackThreadResolutionIntegrationTest#shouldResolveAThreadWhenItsProblemIsNoLongerPresentAndReopenItWhenTheProblemComesBack`
 - `FeedbackThreadResolutionIntegrationTest#shouldResolveANoteThatCitesTwoProblemsOnlyWhenBothAreNoLongerPresent`
-- `FeedbackThreadResolutionIntegrationTest#shouldHandAThreadToPeopleWhenAPersonResolvesItWhileHephaestusStillWaitsAndNeverReopenIt`
-- `FeedbackThreadResolutionIntegrationTest#shouldTakeTheThreadEventOfItsOwnWriteAsItsOwnEvenWhenItArrivesBeforeTheWriteIsConfirmed`
-- `FeedbackThreadResolutionIntegrationTest#shouldTakeAThreadEventWithoutAnActorAsAPersons`
-- `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote`
-- `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWhoseEvidenceNoLongerPermitsDelivery`
-- `FeedbackThreadResolutionIntegrationTest#shouldWithdrawAResolveThatNeverStartedWhenTheProblemComesBackWithoutTouchingTheThread`
-- `FeedbackThreadResolutionIntegrationTest#shouldHandAThreadToPeopleWhenItFindsItResolvedByAPersonWithoutAnEvent`
+- `FeedbackThreadResolutionIntegrationTest#shouldHandAThreadToPeopleOnAPersonsChangeOnlyAndNeverReopenIt`
+- `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWithAReplyOrWithoutPermissionForTheNoteAndItsProof`
 - `FeedbackThreadResolutionIntegrationTest#shouldReopenAResolvedThreadWhenAPersonMarksItsProofIncorrect`
 - `FeedbackThreadResolutionIntegrationTest#shouldNotReopenAThreadWhenAPersonMarksTheResultItsNoteRestsOnIncorrect`
-- `FeedbackThreadResolutionIntegrationTest#shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack`
+- `FeedbackThreadResolutionIntegrationTest#shouldKeepAGitLabThreadResolvedAndLandNoDeferredResolveWhenItsProblemComesBack`
 - `ReviewOnWorkPriorAdviceTest#shouldRaiseAProblemAgainWhenHephaestusClosedTheNoteThatGaveItsAdviceAsFixed`
 - `GitHubThreadResolutionTest` and `GitLabThreadResolutionTest`
 - `ProblemLineageIdentityMigrationTest`

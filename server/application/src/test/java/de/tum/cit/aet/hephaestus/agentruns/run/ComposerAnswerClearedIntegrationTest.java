@@ -199,7 +199,14 @@ class ComposerAnswerClearedIntegrationTest extends BaseIntegrationTest {
             @Override
             public void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason) {}
         };
-        new AgentRunReaper(repository, transactions, List.of(handler), new SimpleMeterRegistry(), timing).reap();
+        new AgentRunReaper(
+                        AgentRunsFixtures.rowsOf(
+                                repository, jdbc, run -> run.id().equals(lease.runId())),
+                        transactions,
+                        List.of(handler),
+                        new SimpleMeterRegistry(),
+                        timing)
+                .reap();
     }
 
     private void assertCleared(AgentRunLease lease) {

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -66,7 +67,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
     void shouldReadConnectionMetadataOnceWhenBuildingWorkspaceDetails() {
         var workspace = workspace(owner, 0);
         var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("TREADCOST", "Read cost", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(Unique.name("TREADCOST"), "Read cost", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
 
@@ -191,7 +192,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldIgnoreNewerInactiveScmConnections() {
         var workspace = workspace(owner, 0);
-        long installation = workspace.getId() + 20000;
+        long installation = Unique.id();
         var recent = new Connection(
                 workspace.getId(),
                 IntegrationKind.GITHUB,
@@ -239,10 +240,10 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         zeta.setDisplayName("zeta");
         var second = workspace(owner, 1);
         second.setDisplayName("ALPHA");
-        second.setWorkspaceSlug("z-space");
+        second.setWorkspaceSlug(Unique.name("z-space"));
         var first = workspace(owner, 2);
         first.setDisplayName("alpha");
-        first.setWorkspaceSlug("a-space");
+        first.setWorkspaceSlug(Unique.name("a-space"));
         workspaces.saveAllAndFlush(List.of(zeta, second, first));
 
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems).value())
@@ -252,15 +253,15 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
 
     private Workspace workspace(Account account, int index) {
         var workspace = new Workspace();
-        workspace.setWorkspaceSlug("connection-read-" + index);
+        workspace.setWorkspaceSlug(Unique.slug("connection-read-" + index));
         workspace.setDisplayName("Connection read " + index);
-        workspace.setAccountLogin("connection-read-" + index);
+        workspace.setAccountLogin(Unique.name("connection-read-" + index));
         workspace.setAccountType(AccountType.ORG);
         workspace.resume();
         workspace = workspaces.saveAndFlush(workspace);
         workspaceMembershipService.createMembership(
                 workspace, Objects.requireNonNull(account.getId()), Membership.WorkspaceRole.OWNER);
-        long installation = workspace.getId() + 10000;
+        long installation = Unique.id();
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, "https://api.github.com"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

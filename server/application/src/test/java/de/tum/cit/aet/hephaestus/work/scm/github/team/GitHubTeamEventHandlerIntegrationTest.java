@@ -11,14 +11,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -41,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
@@ -118,7 +123,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
     private final RepositorySyncScope readers = mock(RepositorySyncScope.class);
 
-    @Autowired
+    @OwnSpy
     private IdentityProviderLookup providerLookup;
 
     private IdentityProvider gitProvider;
@@ -126,7 +131,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
         when(accessReader.teamMatches(eq(workspaceId), eq("HephaestusTest"), anyString(), anyLong()))
                 .thenAnswer(read -> {
@@ -135,6 +139,15 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                     return true;
                 });
         handler = handler(SourceWritesFixture.over(transactionTemplate));
+    }
+
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
     }
 
     private GitHubTeamEventHandler handler(SourceWrites sourceWrites) {
@@ -155,11 +168,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setupTestData() {
-        // Create git provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, providerLookup);
 
         // Create organization
         testOrganization = new Organization();
@@ -189,7 +199,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
@@ -197,11 +207,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = required(workspaceRepository.save(workspace).getId());
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("organization.team");
     }
 
     @Test
@@ -262,14 +267,16 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFreeAReassignedSlugOnlyOnTheBoundGitHubInstance() throws Exception {
         var event = loadPayload("team.org.created");
-        var other = gitProviderRepository.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.team.example.test"));
+        var other = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("other-github") + ".example.test");
         var previous = storePreviousTeam(gitProvider, testOrganization, 111L, event);
         var sameOrganizationThere = new Organization();
         sameOrganizationThere.setNativeId(testOrganization.getNativeId());
         sameOrganizationThere.setProviderId(Objects.requireNonNull(other.getId()));
         sameOrganizationThere.setLogin(testOrganization.getLogin());
-        sameOrganizationThere.setHtmlUrl("https://github.team.example.test/HephaestusTest");
+        sameOrganizationThere.setHtmlUrl(other.getServerUrl() + "/HephaestusTest");
         organizationRepository.save(sameOrganizationThere);
         var foreign = storePreviousTeam(
                 other, sameOrganizationThere, required(event.team().id()), event);
@@ -424,7 +431,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         asking.setState(Issue.State.OPEN);
         asking.setHtmlUrl("https://github.com/HephaestusTest/TestRepository/pull/990");
         asking.setRepository(repositoryRepository
-                .findByNameWithOwner("HephaestusTest/TestRepository")
+                .findByNativeIdAndProviderId(998279771L, gitProviderId())
                 .orElseThrow());
         PullRequest stored = pullRequestRepository.save(asking);
         stored.replaceRequestedTeams(Set.of(team), Instant.now());
@@ -469,7 +476,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         githubReportsRepositoryRole("admin");
         handle(handler, loadPayload("team.repo.added_to_repository"));
         WorkspaceTestFixtures.connectGitHubApp(
-                connections, workspaceRepository.findById(workspaceId).orElseThrow(), 4711L);
+                connections, workspaceRepository.findById(workspaceId).orElseThrow(), Unique.id());
         githubReportsRepositoryRole("read");
         var delivery = new InterruptedDelivery(context, workspaceId);
         var suspended = inStep

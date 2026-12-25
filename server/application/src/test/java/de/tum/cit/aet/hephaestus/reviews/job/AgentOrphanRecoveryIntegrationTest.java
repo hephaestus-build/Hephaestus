@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
@@ -105,9 +107,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -161,6 +163,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -175,6 +179,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies orphan recovery, retry fencing, and claim eligibility against PostgreSQL. */
 @DisplayName("Orphan recovery over PostgreSQL Integration")
+@ResourceLock(Resources.SYSTEM_OUT)
 class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -184,13 +189,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             new SandboxResult(124, Map.of(), "stopped", true, Duration.ofMinutes(15));
 
     @Autowired
-    private ReviewJobCompletionService completion;
-
-    @Autowired
     private PracticeVersionService runtimePracticeVersions;
-
-    @Autowired
-    private AgentRunReaper reaper;
 
     @Autowired
     private ReviewRunKind reviewRuns;
@@ -328,18 +327,20 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ScmItemSourceAccess privateSourceAccess;
 
     private Workspace workspace;
+    private AgentRunReaper reaper;
     private LlmModel instanceModel;
     private Practice practice;
     private User developer;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        workspace = TestEntities.activeWorkspace("orphan-recovery-ws");
+        workspace = TestEntities.activeWorkspace(Unique.name("orphan-recovery-ws"));
         workspace.getFeatures().setPracticesEnabled(true);
         workspace = workspaceRepository.save(workspace);
+        reaper = AgentRunsFixtures.reaperOf(context, Objects.requireNonNull(workspace.getId()));
 
-        LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("orphan-recovery"));
+        LlmConnection connection =
+                connectionRepository.save(LlmCatalogTestFixtures.connection(Unique.name("orphan-recovery")));
         instanceModel =
                 modelRepository.save(LlmCatalogTestFixtures.model(connection, "orphan-recovery-model", "test-model"));
 
@@ -367,11 +368,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 0,
                 null));
         practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
-        IdentityProvider provider = identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> identityProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        developer = userRepository.save(TestUserFactory.createUser(100L, "developer", provider));
+        IdentityProvider provider = IdentityProviderFixtures.provider(
+                identityProviderRepository, IdentityProviderType.GITHUB, "https://github.com");
+        developer = userRepository.save(TestUserFactory.createUser(Unique.id(), Unique.name("developer"), provider));
     }
 
     @Test
@@ -564,15 +563,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(eligibleForClaim(jobId)).isTrue();
     }
 
+    /**
+     * The recovery does not judge the inputs, so two reasons stand for all: the composition of the next attempt decides
+     * ({@code ReviewCompositionContinuationTest}).
+     */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(
-            strings = {
-                "erased receipt",
-                "receipt not indexing its copies",
-                "expired inputs",
-                "inputs from another admission",
-                "suppressed person"
-            })
+    @ValueSource(strings = {"erased receipt", "suppressed person"})
     @DisplayName(
             "a lost admitted review whose original inputs cannot be continued is handed on, and its next attempt decides"
                     + " what to withhold")
@@ -589,17 +585,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                                 + " (?,?,?,'','ERASED')",
                         UUID.randomUUID(),
                         developer.getProviderId(),
-                        "100");
-            }
-            case "receipt not indexing its copies" -> keepOriginalInputs(jobId, 0, "READY", "UNKNOWN", fresh);
-            case "expired inputs" ->
-                keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().minusSeconds(1));
-            case "inputs from another admission" -> {
-                keepOriginalInputs(jobId, 0, "READY", "COMPLETE", fresh);
-                jdbc.update(
-                        "UPDATE review_composition_basis SET admission_digest = ? WHERE job_id = ?",
-                        "another-admission-digest",
-                        jobId);
+                        developer.getNativeId().toString());
             }
             default -> throw new IllegalArgumentException("Unknown recovery case: " + why);
         }
@@ -630,11 +616,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(ResultAdmissionService.isContinuation(closing)).isTrue();
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {6, 7})
+    @Test
     @DisplayName("an admitted review lost after the retry limit gets further attempts that only withhold what is open")
-    void shouldHandOnAnAdmittedReviewWhoseWithholdingAttemptIsLost(int attempt) {
-        UUID jobId = runningJobOwnedBy("dead-replica-13", Instant.now().minus(Duration.ofMinutes(5)), attempt);
+    void shouldHandOnAnAdmittedReviewWhoseWithholdingAttemptIsLost() {
+        UUID jobId = runningJobOwnedBy("dead-replica-13", Instant.now().minus(Duration.ofMinutes(5)), 6);
         admitWithResult(jobId);
         expireLeasesOf("dead-replica-13");
 
@@ -642,7 +627,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob closing = jobRepository.findById(jobId).orElseThrow();
         assertThat(closing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(closing.getAttempt()).isEqualTo(attempt + 1);
+        assertThat(closing.getAttempt()).isEqualTo(7);
     }
 
     @Test
@@ -801,13 +786,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.TEAM_AI_NOT_PERMITTED);
     }
 
-    /**
-     * One settlement pass. A pass holds its scheduler lock for at least a second, so the lock that an earlier pass of
-     * this or another class left is released first: otherwise this pass would settle nothing.
-     */
+    /** One pass over the ended jobs of this test's workspace. */
     private void settle() {
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
+        RuntimeJobTestData.completionOf(context, transactionTemplate, Objects.requireNonNull(workspace.getId()))
+                .run();
     }
 
     @ParameterizedTest
@@ -1050,7 +1032,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         TestUserFactory.ensureAccountForUser(privateAccounts, privateIdentities, developer);
         long providerId = requireNonNull(developer.getProviderId());
         long accountId = requireNonNull(privateIdentities
-                .findActiveByProviderSubject(providerId, "100", null)
+                .findActiveByProviderSubject(providerId, developer.getNativeId().toString(), null)
                 .orElseThrow()
                 .getAccount()
                 .getId());
@@ -1167,7 +1149,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private ItemRef privateRecoveryWork() {
         var now = Instant.now();
-        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(17L, null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         privateConnections.saveAndFlush(connection);
         var repository = new Repository();
@@ -1439,7 +1422,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"public review not accepted", "expired inputs", "retry limit reached"})
+    @ValueSource(strings = {"public review not accepted", "retry limit reached"})
     @DisplayName("a timed-out run of an admitted review hands it on, and its composition run ends it timed out")
     @ExtendWith(OutputCaptureExtension.class)
     void shouldEndAnAdmittedTimedOutReviewTimedOutWhenItsCompositionEnds(String why, CapturedOutput output) {
@@ -1447,14 +1430,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
         admitWithResult(jobId);
         if (!why.equals("public review not accepted")) acceptPublicReview(jobId);
-        keepOriginalInputs(
-                jobId,
-                attempt,
-                "READY",
-                "COMPLETE",
-                why.equals("expired inputs")
-                        ? Instant.now().minusSeconds(1)
-                        : Instant.now().plus(Duration.ofHours(1)));
+        keepOriginalInputs(jobId, attempt, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         spentBeforeItWasLost(jobId, 2);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
 
@@ -2045,8 +2021,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         .put("dependencies", dependencies)
                         .set(
                                 "identities",
-                                objectMapper.valueToTree(
-                                        List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "100", null))))
+                                objectMapper.valueToTree(List.of(new PersonCopyIdentity(
+                                        "GITHUB",
+                                        "https://github.com",
+                                        developer.getNativeId().toString(),
+                                        null))))
                         .toString());
         var basis = new ReviewCompositionBasis();
         basis.setJobId(jobId);

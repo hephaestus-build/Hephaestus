@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
@@ -18,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,6 +30,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * message that goes with its team or review needs no redaction; one that stays must not keep a quote.
  */
 class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private PersonDataService personData;
@@ -46,10 +52,17 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         position = 0;
     }
 
+    /**
+     * The erasure of a person empties what rests on their message. K3: it keeps the version that they submitted, so
+     * what rests on its results and review stands.
+     */
     @Test
-    void shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased() {
+    void shouldEmptyWhatRestsOnAnErasedMembersMessageAndKeepWhatRestsOnAnErasedSubmittersVersion() {
         var seen = teamProblem(place, team, classmate);
         UUID question = question();
+        var kept = teamProblem(place, team, classmate);
+        UUID onResult = answerResting(kept, "RESULT", kept.result());
+        UUID onReview = answerResting(kept, "REVIEW", kept.review());
         var feedback = withChoice(composed("REVIEW_FEEDBACK", ++position), seen);
         UUID message = Objects.requireNonNull(transactions.execute(status -> {
             UUID id = insertRow(with(feedback, "revisits", "[]"));
@@ -63,7 +76,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         }));
 
         deleting(author);
-        personData.eraseForAccount(author);
+        ErasureFixtures.eraseAccount(TestErasure.of(beans).only("team_message").build(), author);
 
         assertRedacted(message);
         assertThat(row(message))
@@ -77,20 +90,39 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
                         Long.class,
                         message))
                 .isZero();
+        assertStands(onResult, onReview);
+
+        deleting(classmate);
+        // Every store, because none of them may reach the version.
+        ErasureFixtures.eraseAccount(personData, classmate);
+
+        assertStands(onResult, onReview);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id = ?", Long.class, kept.result()))
+                .as("the result of the erased submitter's version")
+                .isOne();
     }
 
     @Test
-    void shouldFollowEveryStepOfAChainAndEndInACycle() {
+    void shouldFollowEveryStepOfAChainThroughARedactedMessageAndEndInACycle() {
         UUID question = question();
         UUID first = answerOn("MESSAGE", question);
         UUID second = answerOn("MESSAGE", first);
         UUID third = answerOn("MESSAGE", second);
         // Two messages that name each other.
         insertSource(source(second, 1, "MESSAGE", third));
+        UUID redacted = answerOn("MESSAGE", question);
+        UUID later = answerOn("MESSAGE", redacted);
+        redact(redacted);
+        var before = row(redacted);
+        var notComposed = with(composed("REVIEW_FEEDBACK", ++position), "status", "NOT_COMPOSED");
+        UUID empty = insert(with(with(notComposed, "body", null), "body_digest", null));
 
         tombstone(question);
 
         assertRedacted(first, second, third);
+        assertRedacted(later);
+        assertThat(row(redacted)).as("a message that was already redacted").isEqualTo(before);
+        assertThat(row(empty)).as("a message that was not composed").containsEntry("redacted_at", null);
     }
 
     @Test
@@ -116,20 +148,6 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
     }
 
     @Test
-    void shouldPassThroughAMessageThatIsAlreadyRedactedWithoutChangingIt() {
-        UUID question = question();
-        UUID redacted = answerOn("MESSAGE", question);
-        UUID later = answerOn("MESSAGE", redacted);
-        redact(redacted);
-        var before = row(redacted);
-
-        tombstone(question);
-
-        assertRedacted(later);
-        assertThat(row(redacted)).isEqualTo(before);
-    }
-
-    @Test
     void shouldRedactWhenASubmittedVersionEndsInAnyWayButNotWhenItStaysAvailable() {
         for (String end : new String[] {
             "state = 'WITHDRAWN', title = NULL",
@@ -148,8 +166,9 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         }
     }
 
+    /** A problem, a result, a review, and a review after its results go in turn, and each takes only what rests on it. */
     @Test
-    void shouldRedactOnlyWhatRestsOnTheResultThatGoes() {
+    void shouldRedactOnlyWhatRestsOnTheProblemResultOrReviewThatGoes() {
         var gone = teamProblem(place, team, classmate);
         var stays = teamProblem(place, team, classmate);
         UUID onResult = answerResting(gone, "RESULT", gone.result());
@@ -165,53 +184,51 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         var answer = with(with(composed("ANSWER", 1), "workspace_id", elsewhere.id()), "team_id", theirTeam);
         UUID theirs = insert(with(answer, "thread_id", theirThread));
 
-        jdbc.update("DELETE FROM result WHERE id = ?", gone.result());
-
-        assertRedacted(onResult, onProblem);
-        assertStands(bystander, unrelated, bare, theirs);
-    }
-
-    @Test
-    void shouldRedactWhenAProblemGoesFromAResultThatStays() {
-        var seen = teamProblem(place, team, classmate);
+        var narrowed = teamProblem(place, team, classmate);
         jdbc.update("""
                 INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
                   'id', gen_random_uuid(), 'position', 1, 'key', 'problem-2'))).*
                 FROM problem p WHERE p.id = ?
-                """, seen.problem());
-        UUID onProblem = answerResting(seen, "PROBLEM", seen.problem());
-        UUID onResult = answerResting(seen, "RESULT", seen.result());
+                """, narrowed.problem());
+        UUID onNarrowedProblem = answerResting(narrowed, "PROBLEM", narrowed.problem());
+        UUID onNarrowedResult = answerResting(narrowed, "RESULT", narrowed.result());
 
-        jdbc.update("DELETE FROM problem WHERE id = ?", seen.problem());
+        jdbc.update("DELETE FROM problem WHERE id = ?", narrowed.problem());
 
-        assertRedacted(onProblem);
-        assertStands(onResult);
-    }
+        assertRedacted(onNarrowedProblem);
+        assertStands(onNarrowedResult, onResult, onProblem);
 
-    @Test
-    void shouldRedactWhenAReviewGoesAlsoThroughAMessageOfItsThread() {
-        var seen = teamProblem(place, team, classmate);
-        UUID review = earlierReview(seen);
+        jdbc.update("DELETE FROM result WHERE id = ?", gone.result());
+
+        assertRedacted(onResult, onProblem);
+        assertStands(bystander, unrelated, bare, theirs, onNarrowedResult);
+
+        var reviewed = teamProblem(place, team, classmate);
+        UUID review = earlierReview(reviewed);
         UUID earlier = thread(place, team, review);
         UUID inItsThread = insert(with(composed("ANSWER", ++position), "thread_id", earlier));
-        UUID onReview = answerResting(seen, "REVIEW", review);
+        UUID onReview = answerResting(reviewed, "REVIEW", review);
         UUID onItsMessage = answerOn("MESSAGE", inItsThread);
 
         jdbc.update("DELETE FROM review WHERE id = ?", review);
 
-        assertThat(count("thread_id", earlier)).isZero();
+        assertThat(count("thread_id", earlier)).as("the thread of the review").isZero();
         assertRedacted(onReview, onItsMessage);
-    }
 
-    @Test
-    void shouldLeaveAMessageThatWasNotComposed() {
-        UUID question = question();
-        var notComposed = with(composed("REVIEW_FEEDBACK", ++position), "status", "NOT_COMPOSED");
-        UUID message = insert(with(with(notComposed, "body", null), "body_digest", null));
+        var deleted = teamProblem(place, team, classmate);
+        UUID discussion = thread(place, team, deleted.review());
+        UUID inDiscussion = insert(with(composed("ANSWER", ++position), "thread_id", discussion));
+        UUID onDeletedResult = answerResting(deleted, "RESULT", deleted.result());
+        UUID onDiscussion = answerOn("MESSAGE", inDiscussion);
 
-        tombstone(question);
+        jdbc.update("DELETE FROM result WHERE review_id = ?", deleted.review());
+        jdbc.update("DELETE FROM review WHERE id = ?", deleted.review());
 
-        assertThat(row(message)).containsEntry("redacted_at", null);
+        assertThat(count("thread_id", discussion))
+                .as("the thread of the review whose results went first")
+                .isZero();
+        assertRedacted(onDeletedResult, onDiscussion);
+        assertStands(bystander, unrelated, bare, theirs, onNarrowedResult);
     }
 
     @Test
@@ -222,7 +239,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
             // The writer cites the message that rests on the target, and has not committed when the target goes.
             var writing = HeldTransaction.holdIn(transactions, jdbc, () -> added.add(answerOn("MESSAGE", citer)));
 
-            var changing = CompletableFuture.runAsync(cause.change());
+            var changing = CompletableFuture.runAsync(cause.change(), Thread::startVirtualThread);
             writing.commitAfter(changing, () -> assertThat(changing).isNotDone());
             changing.join();
 
@@ -237,7 +254,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
             var writing = HeldTransaction.holdIn(
                     transactions, jdbc, () -> added.add(answerResting(cause.seen(), cause.kind(), cause.target())));
 
-            var changing = CompletableFuture.runAsync(cause.change());
+            var changing = CompletableFuture.runAsync(cause.change(), Thread::startVirtualThread);
             writing.commitAfter(changing, () -> assertThat(changing).isNotDone());
             changing.join();
 
@@ -262,30 +279,16 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         var deleting = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("DELETE FROM result WHERE id = ?", first.result()));
 
-        var beside = CompletableFuture.runAsync(() -> jdbc.update("DELETE FROM result WHERE id = ?", second.result()));
+        var beside = CompletableFuture.runAsync(
+                () -> jdbc.update("DELETE FROM result WHERE id = ?", second.result()), Thread::startVirtualThread);
         deleting.commitAfter(beside, () -> assertThat(beside).isNotDone());
         beside.join();
 
         assertRedacted(message, later);
     }
 
-    /** K3: the submitter's erasure keeps the version, so what rests on its results and review stands. */
     @Test
-    void shouldKeepResultAndReviewCitersWhenTheSubmitterIsErased() {
-        var seen = teamProblem(place, team, classmate);
-        UUID onResult = answerResting(seen, "RESULT", seen.result());
-        UUID onReview = answerResting(seen, "REVIEW", seen.review());
-
-        deleting(classmate);
-        personData.eraseForAccount(classmate);
-
-        assertStands(onResult, onReview);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id = ?", Long.class, seen.result()))
-                .isOne();
-    }
-
-    @Test
-    void shouldRefuseToRedactAboveReadCommitted() {
+    void shouldRefuseToRedactAboveReadCommittedOrPlainlyButLeaveADeleteOfAPersonsOwnWork() {
         var seen = teamProblem(place, team, classmate);
         UUID question = question();
         UUID answer = answerOn("MESSAGE", question);
@@ -304,16 +307,24 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
 
         assertStands(answer);
         assertThat(row(question)).containsEntry("redacted_at", null);
-    }
 
-    @Test
-    void shouldLeaveADeleteOfAPersonsOwnWorkAtAnyIsolation() {
+        // A plain redaction after the function ran in the same transaction takes the whole transaction back.
+        UUID other = insert(composed("ANSWER", ++position));
+
+        assertRefused(() -> transactions.executeWithoutResult(status -> {
+            tombstone(question);
+            set(other, "body = NULL, body_digest = NULL, redacted_at = now()");
+        }));
+
+        assertStands(answer, other);
+
+        // A delete of a person's own work redacts nothing of a team, so it runs at any isolation.
         var personal = data.result(data.onOtherWork(place.scenario()), ResultOutcome.NOT_MET, Instant.now());
         UUID review = review(place, "PERSONAL", null, "ITEM_REVISION");
-        var higher = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        higher.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var repeatable = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 
-        higher.executeWithoutResult(status -> {
+        repeatable.executeWithoutResult(status -> {
             // The review's listed item restricts a delete of its result.
             jdbc.update("DELETE FROM review_item WHERE result_id = ?", personal.getId());
             jdbc.update("DELETE FROM result WHERE id = ?", personal.getId());
@@ -325,46 +336,25 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
                 .isZero();
     }
 
+    /** K1: a leave keeps the member's versions, so what rests on them stands. A team removal withdraws them. */
     @Test
-    void shouldRefuseAPlainRedactionAfterTheFunctionRanInTheSameTransaction() {
-        UUID question = question();
-        UUID cited = answerOn("MESSAGE", question);
-        UUID other = insert(composed("ANSWER", ++position));
-
-        assertRefused(() -> transactions.executeWithoutResult(status -> {
-            tombstone(question);
-            set(other, "body = NULL, body_digest = NULL, redacted_at = now()");
-        }));
-
-        assertStands(cited, other);
-    }
-
-    /** K1: a leave keeps the member's versions, so what rests on them stands. */
-    @Test
-    void shouldKeepWhatRestsOnTheVersionsOfAMemberWhoLeaves() {
+    void shouldKeepWhatRestsOnTheVersionsOfAMemberWhoLeavesUntilTheTeamIsRemoved() {
         var theirs = teamProblem(place, team, classmate);
         var mine = teamProblem(place, team, author);
         UUID question = question();
         UUID onTheirs = answerResting(theirs, "RESULT", theirs.result());
         UUID onMine = answerResting(mine, "RESULT", mine.result());
+        UUID onQuestion = answerOn("MESSAGE", question);
         var before = row(question);
 
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate);
 
-        assertStands(onTheirs, onMine);
+        assertStands(onTheirs, onMine, onQuestion);
         assertThat(row(question)).isEqualTo(before);
-    }
-
-    @Test
-    void shouldRedactWhatRestsOnTheVersionsThatATeamRemovalWithdraws() {
-        var seen = teamProblem(place, team, classmate);
-        UUID question = question();
-        UUID onResult = answerResting(seen, "RESULT", seen.result());
-        UUID onQuestion = answerOn("MESSAGE", question);
 
         remove(team);
 
-        assertRedacted(onResult);
+        assertRedacted(onMine);
         assertStands(onQuestion);
         assertThat(row(question)).containsEntry("body", "We keep it");
     }
@@ -390,21 +380,6 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug());
 
         assertThat(count("workspace_id", place.id())).isZero();
-    }
-
-    @Test
-    void shouldRedactTheCitersOfADeletedReviewsResultsAndThenDropItsThread() {
-        var seen = teamProblem(place, team, classmate);
-        UUID discussion = thread(place, team, seen.review());
-        UUID inDiscussion = insert(with(composed("ANSWER", ++position), "thread_id", discussion));
-        UUID onResult = answerResting(seen, "RESULT", seen.result());
-        UUID onDiscussion = answerOn("MESSAGE", inDiscussion);
-
-        jdbc.update("DELETE FROM result WHERE review_id = ?", seen.review());
-        jdbc.update("DELETE FROM review WHERE id = ?", seen.review());
-
-        assertThat(count("thread_id", discussion)).isZero();
-        assertRedacted(onResult, onDiscussion);
     }
 
     /** Messages of two threads of the team that cite each other and a result, with a decision and a member's words. */

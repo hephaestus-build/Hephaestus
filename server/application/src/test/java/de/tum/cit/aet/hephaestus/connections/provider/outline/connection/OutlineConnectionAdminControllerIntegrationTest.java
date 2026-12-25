@@ -11,7 +11,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
@@ -48,8 +48,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -85,10 +87,10 @@ import java.util.function.Consumer;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.awaitility.Awaitility;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -99,7 +101,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -115,11 +116,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * The key replacement is proved here end to end, on the rows it writes; the probe's behaviour lives in
  * {@link OutlineConnectionAdminServiceTest}.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
-        })
+@ResourceLock("instance.public.address") // A test here stores another address of the instance.
+@ResourceLock(OwnInbox.OUTLINE_WEBHOOKS)
 class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String SERVER_URL = "https://wiki.example.com";
@@ -142,13 +140,13 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Autowired
     private CredentialBundleConverter credentialConverter;
 
-    @Autowired
+    @OwnMock
     private OutlineApiKeyClient outlineApiClient;
 
-    @Autowired
+    @OwnMock
     private OutlineContentClient outlineContentClient;
 
-    @Autowired
+    @OwnMock
     private OutlineWebhookClient outlineWebhookClient;
 
     @Autowired
@@ -187,19 +185,16 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Autowired
     private ApplicationContext context;
 
+    /** A webhook that another connection to the same server still holds is never removed there. */
+    private final String subscription = Unique.name("subscription");
+
     private Workspace workspace;
 
     private Connection connection;
 
-    @AfterEach
-    void resetOutlineClient() {
-        reset(outlineApiClient, outlineContentClient, outlineWebhookClient);
-    }
-
     @BeforeEach
     void setUp() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        reset(outlineApiClient, outlineContentClient, outlineWebhookClient);
         User owner = persistUser("outline-conn-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "outline-conn-" + System.nanoTime(),
@@ -507,6 +502,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     void shouldRemoveALateSubscriptionAtTheOldAddressBeforeTheTeamConnectsAtTheNewOne() {
         ensureAdminMembership(workspace);
         acceptTeam(NEW_SERVER_URL, "team-1");
+        String lateSubscription = Unique.name("subscription");
         String url = publicApiUrls
                 .originUri("/webhooks/outline/{keyId}/{routeId}", "key-1", "late-route")
                 .toString();
@@ -536,10 +532,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
-                .thenReturn(List.of(OutlineClientModels.webhookSubscription(
-                        "late-subscription", "Hephaestus", url, true, List.of())));
+                .thenReturn(List.of(
+                        OutlineClientModels.webhookSubscription(lateSubscription, "Hephaestus", url, true, List.of())));
         lenient()
-                .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription"))
+                .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-token", lateSubscription))
                 .thenReturn(true);
         boolean adopted = registrations.completeRegistration(
                 workspace.getId(),
@@ -550,15 +546,15 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         SERVER_URL,
                         ResourceType.SUBSCRIPTION,
                         "",
-                        "late-subscription",
+                        lateSubscription,
                         ownership),
                 hooks -> ConnectionWebhookFixtures.subscription(
                         UUID.randomUUID(),
-                        new WebhookSet.Hook(UUID.randomUUID(), null, "late-subscription", ownership),
+                        new WebhookSet.Hook(UUID.randomUUID(), null, lateSubscription, ownership),
                         "key-1/late-route"));
 
         assertThat(adopted).isFalse();
-        verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription");
+        verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-token", lateSubscription);
         assertThat(operations.progressOf(workspace.getId(), connection.getId())).isEmpty();
         connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
                 .expectStatus()
@@ -640,10 +636,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .isOk()
                 .expectBody(Void.class);
 
-        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 AWAITING_CONFIRMATION");
+        assertThat(removalsAtTheOldAddress()).containsExactly(subscription + " AWAITING_CONFIRMATION");
         retryRemovalsAtTheOldAddress();
         // No key of this connection works there any more, so an admin must confirm the removal.
-        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 NEEDS_AUTHORIZATION");
+        assertThat(removalsAtTheOldAddress()).containsExactly(subscription + " NEEDS_AUTHORIZATION");
 
         lenient()
                 .when(outlineApiClient.validateToken(NEW_SERVER_URL, "outline-new-token"))
@@ -651,7 +647,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
         retryRemovalsAtTheOldAddress();
 
-        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 NEEDS_AUTHORIZATION");
+        assertThat(removalsAtTheOldAddress()).containsExactly(subscription + " NEEDS_AUTHORIZATION");
         for (String newKey : List.of("team-1-key", "outline-new-token")) {
             verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, newKey);
             verify(outlineWebhookClient, never()).deleteWebhookSubscription(eq(SERVER_URL), eq(newKey), anyString());
@@ -678,18 +674,18 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
                 .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
         replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 AWAITING_CONFIRMATION");
+        assertThat(removalsAtTheOldAddress()).containsExactly(subscription + " AWAITING_CONFIRMATION");
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-new-token"))
                 .thenReturn(List.of(
-                        OutlineClientModels.webhookSubscription("subscription-1", "Hephaestus", url, true, List.of())));
+                        OutlineClientModels.webhookSubscription(subscription, "Hephaestus", url, true, List.of())));
         lenient()
-                .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-new-token", "subscription-1"))
+                .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-new-token", subscription))
                 .thenReturn(true);
 
         retryRemovalsAtTheOldAddress();
 
-        verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-new-token", "subscription-1");
+        verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-new-token", subscription);
         assertThat(removalsAtTheOldAddress()).isEmpty();
     }
 
@@ -764,6 +760,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     void shouldStoreOnlyDeliveriesOfTheNewSubscriptionAfterTheTeamConnectsAgain() throws GeneralSecurityException {
         ensureAdminMembership(workspace);
         String oldRoute = routes.issue().route();
+        String newSubscription = Unique.name("subscription");
         holdSubscription(oldRoute);
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
@@ -774,8 +771,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         var whileRegistering = new AtomicReference<HttpStatusCode>();
         doAnswer(call -> {
                     // The connection is active again and holds no subscription yet.
-                    whileRegistering.set(deliver("subscription-1", oldRoute, "old-1"));
-                    return "subscription-2";
+                    whileRegistering.set(deliver(subscription, oldRoute, "old-1"));
+                    return newSubscription;
                 })
                 .when(outlineWebhookClient)
                 .createWebhookSubscription(anyString(), anyString(), anyString(), anyString(), anyString(), anyList());
@@ -783,16 +780,16 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // Tests run the listener of the new connection in the request, so it has its subscription after the answer.
         connectRequest("team-1").expectStatus().isOk().expectBody(Void.class);
         assertThat(ConnectionWebhookFixtures.nativeIds(connectionWebhooks.find(workspace.getId(), connection.getId())))
-                .containsExactly("subscription-2");
+                .containsExactly(newSubscription);
         String newRoute = Objects.requireNonNull(
                 connectionWebhooks.find(workspace.getId(), connection.getId()).route());
 
         assertThat(whileRegistering.get()).isEqualTo(HttpStatus.ACCEPTED);
-        assertThat(deliver("subscription-1", oldRoute, "old-2")).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(deliver(subscription, oldRoute, "old-2")).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(deliveriesWithoutSubscription()).isEqualTo(refused + 2);
         assertThat(storedEvents()).isEmpty();
 
-        assertThat(deliver("subscription-2", newRoute, "new-1")).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(deliver(newSubscription, newRoute, "new-1")).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(storedEvents()).containsExactly("new-1");
     }
 
@@ -953,9 +950,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .exchange();
     }
 
-    /** The connection holds the webhook {@code subscription-1}, which posts to {@code route}. */
+    /** The connection holds the webhook {@link #subscription}, which posts to {@code route}. */
     private WebhookSet holdSubscription(String route) {
-        WebhookSet held = ConnectionWebhookFixtures.subscription("subscription-1", route);
+        WebhookSet held = ConnectionWebhookFixtures.subscription(subscription, route);
         ConnectionWebhookFixtures.store(
                 transactions, connectionRepository, connectionWebhooks, workspace.getId(), connection.getId(), held);
         return held;

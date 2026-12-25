@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -125,9 +125,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void link(Account account, IdentityProviderType type, String url, String key) {
-        var provider = providers
-                .findByTypeAndServerUrl(type, url)
-                .orElseGet(() -> providers.save(new IdentityProvider(type, url)));
+        var provider = IdentityProviderFixtures.provider(providers, type, url);
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

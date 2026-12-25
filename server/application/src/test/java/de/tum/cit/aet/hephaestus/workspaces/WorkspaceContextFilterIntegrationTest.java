@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers;
@@ -319,57 +320,61 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void oldSlugRespondsWithPermanentRedirect() {
+        String oldSlug = Unique.slug("old-space");
+        String newSlug = Unique.slug("new-space");
         User owner = persistUser("redirect-owner");
-        Workspace workspace = createWorkspace("old-space", "Old", "old", AccountType.ORG, owner);
+        Workspace workspace = createWorkspace(oldSlug, "Old", "old", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
-        history.setOldSlug("old-space");
-        history.setNewSlug("new-space");
+        history.setOldSlug(oldSlug);
+        history.setNewSlug(newSlug);
         history.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(history);
 
-        workspace.setWorkspaceSlug("new-space");
+        workspace.setWorkspaceSlug(newSlug);
         workspaceRepository.save(workspace);
 
-        try (var records = new LogCapture(WorkspaceContextFilter.class, Level.DEBUG)) {
+        try (var records = LogCapture.ofThisTest(WorkspaceContextFilter.class, Level.DEBUG)) {
             webTestClient
                     .get()
-                    .uri("/workspaces/{workspaceSlug}/context-echo?foo=bar", "old-space")
+                    .uri("/workspaces/{workspaceSlug}/context-echo?foo=bar", oldSlug)
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isPermanentRedirect()
                     .expectHeader()
-                    .valueEquals(HttpHeaders.LOCATION, "/api/workspaces/new-space/context-echo?foo=bar")
+                    .valueEquals(HttpHeaders.LOCATION, "/api/workspaces/" + newSlug + "/context-echo?foo=bar")
                     .expectBody()
                     .isEmpty();
 
-            assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "old-space");
+            assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, oldSlug);
         }
     }
 
     @Test
     @WithAdminUser
     void oldSlugRedirectsOnPostPreservingLocation() {
+        String oldSlug = Unique.slug("old-space-post");
+        String newSlug = Unique.slug("new-space-post");
         User owner = persistUser("redirect-owner-post");
-        Workspace workspace = createWorkspace("old-space-post", "Old", "old", AccountType.ORG, owner);
+        Workspace workspace = createWorkspace(oldSlug, "Old", "old", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
-        history.setOldSlug("old-space-post");
-        history.setNewSlug("new-space-post");
+        history.setOldSlug(oldSlug);
+        history.setNewSlug(newSlug);
         history.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(history);
 
-        workspace.setWorkspaceSlug("new-space-post");
+        workspace.setWorkspaceSlug(newSlug);
         workspaceRepository.save(workspace);
 
         webTestClient
                 .post()
-                .uri("/workspaces/{workspaceSlug}/context-echo?payload=yes", "old-space-post")
+                .uri("/workspaces/{workspaceSlug}/context-echo?payload=yes", oldSlug)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"hello\":true}")
@@ -377,29 +382,31 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
                 .expectStatus()
                 .isPermanentRedirect()
                 .expectHeader()
-                .valueEquals(HttpHeaders.LOCATION, "/api/workspaces/new-space-post/context-echo?payload=yes")
+                .valueEquals(HttpHeaders.LOCATION, "/api/workspaces/" + newSlug + "/context-echo?payload=yes")
                 .expectBody()
                 .isEmpty();
     }
 
     @Test
     void shouldRejectAnonymousRequestsBeforeResolvingOldSlugs() {
+        String oldSlug = Unique.slug("secret-space");
+        String newSlug = Unique.slug("renamed-space");
         User owner = persistUser("redirect-owner-private");
-        Workspace workspace = createWorkspace("secret-space", "Secret", "secret", AccountType.ORG, owner);
+        Workspace workspace = createWorkspace(oldSlug, "Secret", "secret", AccountType.ORG, owner);
 
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
-        history.setOldSlug("secret-space");
-        history.setNewSlug("renamed-space");
+        history.setOldSlug(oldSlug);
+        history.setNewSlug(newSlug);
         history.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(history);
 
-        workspace.setWorkspaceSlug("renamed-space");
+        workspace.setWorkspaceSlug(newSlug);
         workspaceRepository.save(workspace);
 
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/context-echo", "secret-space")
+                .uri("/workspaces/{workspaceSlug}/context-echo", oldSlug)
                 .exchange()
                 .expectStatus()
                 .isUnauthorized()
@@ -408,22 +415,24 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldRejectAnonymousRequestsWhenRedirectHistoryIsOld() {
+        String oldSlug = Unique.slug("old-private");
+        String newSlug = Unique.slug("new-private");
         User owner = persistUser("redirect-owner-private");
-        Workspace workspace = createWorkspace("old-private", "Private", "private", AccountType.ORG, owner);
+        Workspace workspace = createWorkspace(oldSlug, "Private", "private", AccountType.ORG, owner);
 
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
-        history.setOldSlug("old-private");
-        history.setNewSlug("new-private");
+        history.setOldSlug(oldSlug);
+        history.setNewSlug(newSlug);
         history.setChangedAt(Instant.now().minus(365, ChronoUnit.DAYS));
         workspaceSlugHistoryRepository.save(history);
 
-        workspace.setWorkspaceSlug("new-private");
+        workspace.setWorkspaceSlug(newSlug);
         workspaceRepository.save(workspace);
 
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/context-echo", "old-private")
+                .uri("/workspaces/{workspaceSlug}/context-echo", oldSlug)
                 .exchange()
                 .expectStatus()
                 .isUnauthorized()
@@ -435,7 +444,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     void shouldNameOnlyTheWorkspaceIdInTheRecordOfAServedRequest() {
         Workspace workspace = workspaceOfTheAdmin("logged-space");
 
-        try (var records = new LogCapture(WorkspaceEchoControllers.class, Level.INFO)) {
+        try (var records = LogCapture.ofThisTest(WorkspaceEchoControllers.class, Level.INFO)) {
             requestContextEcho(workspace.getWorkspaceSlug());
 
             assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "admin");
@@ -447,7 +456,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     void shouldNameOnlyTheWorkspaceIdInTheRecordOfAFailedRequest() {
         Workspace workspace = workspaceOfTheAdmin("failing-space");
 
-        try (var records = new LogCapture(GlobalControllerAdvice.class)) {
+        try (var records = LogCapture.ofThisTest(GlobalControllerAdvice.class)) {
             webTestClient
                     .post()
                     .uri("/workspaces/{workspaceSlug}/context-echo", workspace.getWorkspaceSlug())
@@ -471,7 +480,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         Workspace workspace = createWorkspace(
                 "refusing-space", "Refusing title", "refusing", AccountType.ORG, persistUser("refusing-owner"));
 
-        try (var records = new LogCapture(WorkspaceContextFilter.class, Level.DEBUG)) {
+        try (var records = LogCapture.ofThisTest(WorkspaceContextFilter.class, Level.DEBUG)) {
             ProblemDetail refused = notFound(workspace.getWorkspaceSlug());
 
             assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "refusing-owner");

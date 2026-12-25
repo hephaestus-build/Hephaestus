@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -72,9 +73,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
+    /** Only one workspace of the instance can use a token. */
+    private final String token = Unique.name("ghp_dummy_token_for_test");
+
+    private User instanceAdmin;
+
     @BeforeEach
     void setUpAdminIdentity() {
-        persistUser("admin");
+        instanceAdmin = persistUser("admin");
     }
 
     @Autowired
@@ -156,15 +162,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithAdminUser
     void shouldRefuseADisplayNameWithADirectionOverrideAndStoreNoWorkspace() {
         var request = new CreateWorkspaceRequestDTO(
-                "override-name",
-                "Cups\u202E",
-                "override-org",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+                "override-name", "Cups\u202E", "override-org", null, IntegrationKind.GITHUB, token, null, null, null);
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -222,16 +220,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void anyAuthenticatedUserCanCreateWorkspace() {
         persistUser("mentor");
 
+        String slug = Unique.slug("mentor-space");
         var request = new CreateWorkspaceRequestDTO(
-                "mentor-space",
-                "Mentor Space",
-                "mentor-org",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+                slug, "Mentor Space", Unique.name("mentor-org"), null, IntegrationKind.GITHUB, token, null, null, null);
 
         webTestClient
                 .post()
@@ -244,7 +235,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
+        assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isPresent();
     }
 
     /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
@@ -261,11 +252,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.detail")
                 .value(detail -> assertThat(detail).asString().startsWith("GitHub does not accept this token"));
-        createGitHubWorkspace("account-unknown", "no-such-org", "ghp_dummy_token_for_test", null)
+        createGitHubWorkspace("account-unknown", "no-such-org", token, null)
                 .expectStatus()
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
                 .expectBody(Void.class);
-        createGitHubWorkspace("other-server", "org", "ghp_dummy_token_for_test", "https://github.example.com")
+        createGitHubWorkspace("other-server", "org", token, "https://github.example.com")
                 .expectStatus()
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
                 .expectBody(Void.class);
@@ -280,14 +271,16 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithMentorUser
     void shouldStoreAPersonAsAPersonWhateverTheRequestSays() {
         persistUser("mentor");
-        gitHub.person("octo-person");
+        String login = Unique.name("octo-person");
+        gitHub.person(login);
+        String slug = Unique.slug("person-space");
 
-        createGitHubWorkspace("person-space", "octo-person", "ghp_dummy_token_for_test", null)
+        createGitHubWorkspace(slug, login, token, null)
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("person-space"))
+        assertThat(workspaceRepository.findByWorkspaceSlug(slug))
                 .get()
                 .extracting(Workspace::getAccountType)
                 .isEqualTo(AccountType.USER);
@@ -310,13 +303,14 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void createWorkspaceEndpointAssignsOwnerMembershipAndListsWorkspace() {
         User owner = persistUser("mentor");
 
+        String slug = Unique.slug("controller-space");
         var request = new CreateWorkspaceRequestDTO(
-                "controller-space",
+                slug,
                 "Controller Space",
-                "controller",
+                Unique.name("controller"),
                 null,
                 IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
+                token,
                 null,
                 null,
                 null);
@@ -335,7 +329,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getResponseBody();
 
         WorkspaceDTO workspace = Objects.requireNonNull(created, "Workspace creation response was null");
-        assertThat(workspace.workspaceSlug()).isEqualTo("controller-space");
+        assertThat(workspace.workspaceSlug()).isEqualTo(slug);
         assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         assertThat(workspace.providerType()).isEqualTo(IdentityProviderType.GITHUB);
         assertThat(workspace.serverUrl()).isEqualTo("https://github.com");
@@ -406,12 +400,13 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .returnResult()
                 .getResponseBody();
 
+        var sorted = List.of(
+                workspaceAlpha.getWorkspaceSlug(), workspaceBravo.getWorkspaceSlug(), workspaceZulu.getWorkspaceSlug());
         assertThat(workspaces)
                 .isNotNull()
-                .filteredOn(workspace ->
-                        List.of("sorted-zulu", "sorted-alpha", "sorted-bravo").contains(workspace.workspaceSlug()))
                 .extracting(WorkspaceListItemDTO::workspaceSlug)
-                .containsExactly("sorted-alpha", "sorted-bravo", "sorted-zulu");
+                .filteredOn(sorted::contains)
+                .containsExactlyElementsOf(sorted);
     }
 
     @Test
@@ -492,7 +487,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private void seedGitHubAppConnection(Workspace workspace) {
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null));
         connection.setDisplayName("app-token");
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.save(connection);
@@ -523,15 +518,15 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithAdminUser
     void duplicateWorkspaceSlugReturnsConflictProblemDetail() {
         User owner = persistUser("duplicate-owner");
-        createWorkspace("duplicate-space", "Duplicate", "duplicate", AccountType.ORG, owner);
+        Workspace existing = createWorkspace("duplicate-space", "Duplicate", "duplicate", AccountType.ORG, owner);
 
         var request = new CreateWorkspaceRequestDTO(
-                "duplicate-space",
+                existing.getWorkspaceSlug(),
                 "Duplicate",
                 "duplicate",
                 null,
                 IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
+                token,
                 null,
                 null,
                 null);
@@ -553,9 +548,12 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(problem).isNotNull();
         assertThat(problem.getTitle()).isEqualTo("Workspace slug conflict");
-        assertThat(problem.getDetail()).contains("duplicate-space");
+        assertThat(problem.getDetail()).contains(existing.getWorkspaceSlug());
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("duplicate-space")).isPresent();
+        assertThat(workspaceRepository.findByWorkspaceSlug(existing.getWorkspaceSlug()))
+                .get()
+                .extracting(Workspace::getId)
+                .isEqualTo(existing.getId());
     }
 
     @Test
@@ -588,7 +586,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(alphaUsers).isNotNull();
         List<String> alphaLogins = alphaUsers.stream()
                 .map(UserTeamsDTO::login)
-                .filter(login -> !"admin".equals(login))
+                .filter(login -> !instanceAdmin.getLogin().equals(login))
                 .toList();
         assertThat(alphaLogins).containsExactlyInAnyOrder(ownerAlpha.getLogin(), contributor.getLogin());
 
@@ -605,7 +603,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(betaUsers).isNotNull();
         List<String> betaLogins = betaUsers.stream()
                 .map(UserTeamsDTO::login)
-                .filter(login -> !"admin".equals(login))
+                .filter(login -> !instanceAdmin.getLogin().equals(login))
                 .toList();
         assertThat(betaLogins).containsExactly(ownerBeta.getLogin());
     }
@@ -621,7 +619,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 new GitHubPatConfig(null),
                 "repo-conflict",
-                "ghp_dummy_token_for_test",
+                token,
                 "repo-conflict-" + workspace.getId());
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
@@ -675,7 +673,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldKeepCurrentMonitorsWhenAnOwnerSwitchesAGitLabWorkspaceToSelectedProjects() {
         Workspace workspace = seedActiveGitLabWorkspace("selection-narrow", 7201L);
         RepositoryToMonitor monitor = repositoryToMonitorRepository
-                .findByWorkspaceIdAndNameWithOwner(workspace.getId(), "selection-narrow/kept-project")
+                .findByWorkspaceIdAndNameWithOwner(workspace.getId(), keptProject(workspace))
                 .orElseThrow();
 
         webTestClient
@@ -707,7 +705,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         RepositoryToMonitor kept =
                 repositoryToMonitorRepository.findById(monitor.getId()).orElseThrow();
-        assertThat(kept.getNameWithOwner()).isEqualTo("selection-narrow/kept-project");
+        assertThat(kept.getNameWithOwner()).isEqualTo(keptProject(workspace));
         assertThat(kept.getNativeId()).isEqualTo(7201L);
 
         String[] monitored = webTestClient
@@ -720,7 +718,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody(String[].class)
                 .returnResult()
                 .getResponseBody();
-        assertThat(monitored).containsExactly("selection-narrow/kept-project");
+        assertThat(monitored).containsExactly(keptProject(workspace));
     }
 
     @Test
@@ -758,7 +756,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getRepositorySelection())
                 .isEqualTo(RepositorySelection.ALL);
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(
-                        workspace.getId(), "selection-audit/kept-project"))
+                        workspace.getId(), keptProject(workspace)))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(7301L));
         // The repeated narrowing changed nothing, so it recorded nothing.
         AuditedRequestCheck.acceptUnchanged(ScmWorkspaceController.class, "updateGitLabRepositorySelection");
@@ -788,8 +786,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
         connectActivitySource(
                 joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
-        Connection slack =
-                new Connection(joined.getId(), IntegrationKind.SLACK, new SlackConfig("T-answer", "Engineering", null));
+        Connection slack = new Connection(
+                joined.getId(), IntegrationKind.SLACK, new SlackConfig(Unique.name("T-answer"), "Engineering", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.save(slack);
 
@@ -965,12 +963,14 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithMentorUser
     void shouldAllowListingAndRemovalOnlyWhenTheCallerAdministersTheProjectsWorkspace() {
         User mentor = persistUser("mentor");
-        Workspace joined = seedActiveGitLabWorkspace("stopped-member", 7701L);
+        long joinedProject = Unique.id();
+        long administeredProject = Unique.id();
+        Workspace joined = seedActiveGitLabWorkspace("stopped-member", joinedProject);
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
-        Workspace administered = seedActiveGitLabWorkspace("stopped-administered", 7702L);
+        Workspace administered = seedActiveGitLabWorkspace("stopped-administered", administeredProject);
         ensureMembership(administered, mentor, Membership.WorkspaceRole.ADMIN);
-        long joinedRoot = stopKeptProject(joined, 7701L);
-        long administeredRoot = stopKeptProject(administered, 7702L);
+        long joinedRoot = stopKeptProject(joined, joinedProject);
+        long administeredRoot = stopKeptProject(administered, administeredProject);
         String workspaceRef = administered.getId().toString();
         assertThat(jdbc.queryForList(
                         "SELECT entry_id FROM privacy_journal WHERE kind='REPOSITORY_REMOVED' AND refs->>'workspaceId'=?",
@@ -1031,7 +1031,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertNotNull(listed);
         assertThat(listed).singleElement().satisfies(project -> {
             assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(administeredRoot));
-            assertThat(project.pathWithNamespace()).isEqualTo("stopped-administered/kept-project");
+            assertThat(project.pathWithNamespace()).isEqualTo(keptProject(administered));
         });
         webTestClient
                 .delete()
@@ -1057,14 +1057,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(kept(joined, joinedRoot)).isTrue();
         assertThat(stoppedProjectRemovals(administered))
                 .containsExactly(new ConfigAuditRows.Row(
-                        "7702", "DELETED", "{\"gitlabProjectId\":7702}", null, accountId(mentor)));
+                        Long.toString(administeredProject),
+                        "DELETED",
+                        "{\"gitlabProjectId\":" + administeredProject + "}",
+                        null,
+                        accountId(mentor)));
     }
 
     @Test
     @WithAdminUser
     void shouldReturnAConflictAndKeepStoppedWorkWhenAnotherTransactionClaimsItsSource() throws Exception {
-        Workspace workspace = seedActiveGitLabWorkspace("stopped-conflict", 7901L);
-        long root = stopKeptProject(workspace, 7901L);
+        long project = Unique.id();
+        Workspace workspace = seedActiveGitLabWorkspace("stopped-conflict", project);
+        long root = stopKeptProject(workspace, project);
         long repositoryId = Objects.requireNonNull(itemRepository
                 .findByIdAndWorkspaceId(root, workspace.getId())
                 .orElseThrow()
@@ -1134,7 +1139,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     /** Indexes the seeded project through its monitor, then stops it, so the workspace keeps its repository item. */
     private long stopKeptProject(Workspace workspace, long nativeId) {
-        String name = workspace.getWorkspaceSlug() + "/kept-project";
+        String name = keptProject(workspace);
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
         repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
@@ -1182,6 +1187,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         return ConfigAuditRows.of(jdbc, workspace.getId(), "PROJECT_SELECTION");
     }
 
+    private static String keptProject(Workspace workspace) {
+        return workspace.getWorkspaceSlug() + "/kept-project";
+    }
+
     // GitLab creation follows every project of the group unless the creator selects projects.
     private Workspace seedActiveGitLabWorkspace(String slug, long projectNativeId) {
         User owner = persistUser(slug + "-owner");
@@ -1190,7 +1199,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspace.setRepositorySelection(RepositorySelection.ALL);
 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNameWithOwner(slug + "/kept-project");
+        monitor.setNameWithOwner(keptProject(workspace));
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspace(workspace);
         monitor = repositoryToMonitorRepository.save(monitor);
@@ -1395,10 +1404,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(listed)
                 .extracting(WorkspaceListItemDTO::workspaceSlug, WorkspaceListItemDTO::status)
                 .contains(
-                        tuple("listing-admin", Workspace.WorkspaceStatus.SUSPENDED),
-                        tuple("listing-owned", Workspace.WorkspaceStatus.SUSPENDED),
-                        tuple("listing-active", Workspace.WorkspaceStatus.ACTIVE));
-        assertThat(listed).extracting(WorkspaceListItemDTO::workspaceSlug).doesNotContain("listing-member");
+                        tuple(administered.getWorkspaceSlug(), Workspace.WorkspaceStatus.SUSPENDED),
+                        tuple(owned.getWorkspaceSlug(), Workspace.WorkspaceStatus.SUSPENDED),
+                        tuple(active.getWorkspaceSlug(), Workspace.WorkspaceStatus.ACTIVE));
+        assertThat(listed).extracting(WorkspaceListItemDTO::workspaceSlug).doesNotContain(joined.getWorkspaceSlug());
 
         // The admin can open the administration: their own role answers, the workspace's data does not.
         webTestClient
@@ -1441,7 +1450,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(7001L, null));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
         recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
@@ -1800,7 +1809,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(workspaces).isNotNull();
         WorkspaceListItemDTO item = workspaces.stream()
-                .filter(ws -> "feature-list".equals(ws.workspaceSlug()))
+                .filter(ws -> workspace.getWorkspaceSlug().equals(ws.workspaceSlug()))
                 .findFirst()
                 .orElseThrow();
 

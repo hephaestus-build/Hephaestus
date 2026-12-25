@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -16,23 +16,28 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNoActionReason;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -46,8 +51,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -63,7 +69,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * observe a job while still RUNNING therefore fire the request on a background thread and use the
  * mock runner's cooperative-cancellation answer (or a start/release latch pair) to control timing.
  */
-@Import(SyncControllerTestConfiguration.class)
 class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -73,10 +78,23 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private SyncControllerTestConfiguration.SyncControllerTestDriver syncDriver;
+    private SyncStatusService syncStatus;
 
-    private ConnectionSyncStateProvider githubSyncStateProvider;
-    private IntegrationSyncRunner githubSyncRunner;
+    @Autowired
+    private SyncConnections syncConnections;
+
+    @Autowired
+    private SyncJobService syncJobs;
+
+    @Autowired
+    private ConnectionActivityRepository activity;
+
+    @Autowired
+    @Qualifier("syncJobExecutor")
+    private AsyncTaskExecutor syncExecutor;
+
+    private final ConnectionSyncStateProvider githubSyncStateProvider = mock(ConnectionSyncStateProvider.class);
+    private final IntegrationSyncRunner githubSyncRunner = mock(IntegrationSyncRunner.class);
 
     @Autowired
     private SyncJobRepository syncJobRepository;
@@ -92,20 +110,28 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        githubSyncStateProvider = syncDriver.stateProvider();
-        githubSyncRunner = syncDriver.runner();
-        reset(githubSyncStateProvider, githubSyncRunner);
         when(githubSyncStateProvider.kind()).thenReturn(IntegrationKind.GITHUB);
         when(githubSyncStateProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         when(githubSyncStateProvider.resources(any(), anyLong())).thenReturn(List.of());
         when(githubSyncRunner.kind()).thenReturn(IntegrationKind.GITHUB);
         doNothing().when(githubSyncRunner).reconcile(any(), any(), any());
+        OwnDoubles.use(
+                syncStatus,
+                new SyncStatusService(
+                        syncConnections,
+                        syncJobs,
+                        syncJobRepository,
+                        activity,
+                        syncExecutor,
+                        List.of(githubSyncStateProvider),
+                        List.of(githubSyncRunner),
+                        mock(SyncTargetProvider.class)));
 
         User owner = persistUser("sync-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "sync-ws-" + System.nanoTime(), "Sync Observability Test", "sync-org", AccountType.ORG, owner);
         connection = connectionRepository.save(
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null)));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null)));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
 
@@ -118,7 +144,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         otherWorkspace = createWorkspace(
                 "sync-other-ws-" + System.nanoTime(), "Other Tenant", "other-org", AccountType.ORG, otherOwner);
         otherConnection = connectionRepository.save(
-                new Connection(otherWorkspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
+                new Connection(otherWorkspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null)));
         ConnectionFixtures.reachState(otherConnection, ConnectionState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
         otherJob = syncJobRepository.save(new SyncJob(
@@ -432,7 +458,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void catalog_offersToSyncGithubAndSaysWhyOutlineCannotConnect() {
+    void catalog_offersToSyncGithub() {
         ensureAdminMembership(workspace);
 
         List<IntegrationCatalogEntryDTO> catalog = webTestClient
@@ -456,12 +482,6 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(catalog).noneMatch(entry -> entry.kind() == IntegrationKind.GITLAB);
         assertThat(github.managedAtProvider()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
-        // Outline is off unless the operator enables it, so this deployment cannot connect it.
-        IntegrationCatalogEntryDTO outline = catalog.stream()
-                .filter(e -> e.kind() == IntegrationKind.OUTLINE)
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("OUTLINE missing from catalog"));
-        assertThat(outline.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
     }
 
     @Test

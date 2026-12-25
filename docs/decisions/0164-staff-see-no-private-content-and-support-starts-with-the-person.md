@@ -91,7 +91,7 @@ Option 4.
 - `StaffRoutesReturnNoPrivateContentTest` fails when a staff route returns a type that a person's own conversation, Practice profile or support share routes return, or a `@PrivateContent` type. The support share read is its one exception. It also fails when a class named for View as user, Per-person results for admins or impersonation exists.
 - `StepUpGateIntegrationTest.shouldRefuseARequestThatStillCarriesTheRemovedUserViewHeaders` fails when the old headers reach a page.
 - `SupportShareIntegrationTest` fails when a share serves after its expiry or revocation, serves another recipient, shows changed or deleted text, or does not count a read.
-- `AccountErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient.
+- `EveryStoreErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient.
 - `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
 - `FeedbackReviewControllerIntegrationTest` and `PracticeReviewOutputControllerIntegrationTest` fail when a disagreement's explanation shows after 30 days.
 

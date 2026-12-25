@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -123,10 +124,11 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
 
     private long item(long workspaceId, String kind) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,?,43,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,?,?,?) RETURNING id",
                 Long.class,
                 workspaceId,
                 kind,
+                Unique.id(),
                 Timestamp.from(AT)));
     }
 

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -134,11 +135,9 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
             names = {"GITHUB", "GITLAB"})
     void shouldKeepFactsUnknownUntilTheRetainedPullRequestVersionIsAvailable(IdentityProviderType type) {
         String origin = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
-        var provider = providers
-                .findByTypeAndServerUrl(type, origin)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
+        var provider = IdentityProviderFixtures.provider(providers, type, origin);
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new GitHubAppConfig(123L, null)
+                ? new GitHubAppConfig(Unique.id(), null)
                 : new GitLabConfig(origin, 42L, null);
         var connection = new Connection(
                 scenario.workspace().getId(), Objects.requireNonNull(IntegrationKind.of(provider.getType())), config);

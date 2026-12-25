@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.RowTrigger;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -17,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -36,8 +40,11 @@ import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,13 +56,14 @@ import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -113,24 +121,25 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
     }
 
     private void setupTestData() {
+        String organization = Unique.name("test-org");
+
         // Create workspace
         testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("test-workspace");
+        testWorkspace.setWorkspaceSlug(Unique.name("test-workspace"));
         testWorkspace.setDisplayName("Test Workspace");
-        testWorkspace.setAccountLogin("test-org");
+        testWorkspace.setAccountLogin(organization);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);
 
-        // Create git provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A server of this test alone, so its people and work need no IDs of their own.
+        gitProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("github") + ".example.test");
 
         // Create user
         testUser = new User();
@@ -145,8 +154,9 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         testUser.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testUser = userRepository.save(testUser);
 
-        testRepository = repositoryRepository.save(repository(67890L, "test-org/test-repo"));
-        connection = new Connection(testWorkspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        testRepository = repositoryRepository.save(repository(67890L, organization + "/test-repo"));
+        connection = new Connection(
+                testWorkspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(gitProvider.getServerUrl()));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         jdbc.update(
@@ -154,6 +164,14 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                 testWorkspace.getId(),
                 testRepository.getNameWithOwner(),
                 testRepository.getNativeId());
+    }
+
+    /** The activity of the workspace of this test: other tests record theirs meanwhile. */
+    private List<ActivityEvent> recorded() {
+        return activityEventRepository.findAllById(jdbc.query(
+                "SELECT id FROM activity_event WHERE workspace_id = ?",
+                (row, _) -> row.getObject("id", UUID.class),
+                testWorkspace.getId()));
     }
 
     private Repository repository(long nativeId, String nameWithOwner) {
@@ -192,8 +210,6 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
     /** The act and the change it is about are one transaction: both are stored, or neither is. */
     @Nested
     class WithItsChange {
-        private static final String FAILURE_CONSTRAINT = "test_activity_record_failure";
-
         /** The kind, its moment, its actor and what it is about; then the source key, where the kind has one. */
         private static final String ACTS = """
             PULL_REQUEST_OPENED created author pull_request
@@ -277,18 +293,13 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepNeitherTheChangeNorTheActWhenAnActCannotBeWrittenAndStoreBothWhenTheEventComesAgain() {
-            schemaOwner.execute("ALTER TABLE activity_event ADD CONSTRAINT " + FAILURE_CONSTRAINT
-                    + " CHECK (workspace_id <> " + testWorkspace.getId() + ")");
-            try {
+            try (var _ =
+                    RowTrigger.refusing("activity_event", "INSERT", "NEW.workspace_id = " + testWorkspace.getId())) {
                 for (var type : ActivityEventType.values()) {
-                    assertThatThrownBy(() -> change(type))
-                            .as(type.name())
-                            .isInstanceOf(DataIntegrityViolationException.class);
+                    assertThatThrownBy(() -> change(type)).as(type.name()).hasMessageContaining("refused by a test");
                 }
                 assertThat(titleOfTheWork()).isEqualTo("Before");
                 assertThat(acts()).isEmpty();
-            } finally {
-                schemaOwner.execute("ALTER TABLE activity_event DROP CONSTRAINT " + FAILURE_CONSTRAINT);
             }
 
             change(ActivityEventType.PULL_REQUEST_MERGED);
@@ -466,6 +477,15 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         private static final String NAME = "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFact";
         private static final String OLD_NAME = "de.tum.cit.aet.hephaestus.activity" + ".ActivityFact";
         private static final String OTHER_EVENT = "test.OtherEvent";
+        private final String listener = Unique.name("test");
+        private final List<UUID> requests = new ArrayList<>();
+
+        /** No server knows these events, and the open requests are of nobody. */
+        @AfterEach
+        void removeTheRowsThatNoServerWrote() {
+            jdbc.update("DELETE FROM event_publication WHERE listener_id=?", listener);
+            requests.forEach(id -> jdbc.update("DELETE FROM person_data_request WHERE id=?", id));
+        }
 
         @Test
         void shouldWriteTheActOfEachWaitingEventAndRemoveTheEvents() throws Exception {
@@ -505,7 +525,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             "pull_request.ready:1:1:ready",
                             "issue.closed:2:1768014000500",
                             "issue.deleted:3:1768032000000");
-            assertThat(activityEventRepository.findAll())
+            assertThat(recorded())
                     .filteredOn(act -> act.getEventType() == ActivityEventType.PULL_REQUEST_MERGED)
                     .singleElement()
                     .satisfies(act -> {
@@ -634,8 +654,10 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             upgrade();
 
             assertThat(jdbc.queryForList(
-                            "SELECT concat_ws(' ',state,selections_json,counts_json,completed_json) FROM person_data_request",
-                            String.class))
+                            "SELECT concat_ws(' ',state,selections_json,counts_json,completed_json) FROM person_data_request"
+                                    + " WHERE id = ANY(?)",
+                            String.class,
+                            (Object) requests.toArray(UUID[]::new)))
                     .containsExactlyInAnyOrder(
                             "PREVIEW {} {\"activity_event\": 2} {}",
                             "ERASING {} {\"activity_event\": 2} {}",
@@ -672,11 +694,14 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         }
 
         private void request(String state, @Nullable String selections) {
+            UUID id = UUID.randomUUID();
+            requests.add(id);
             jdbc.update(
                     """
                     INSERT INTO person_data_request(id,state,selections_json,counts_json,completed_json,created_at,expires_at,version)
-                    VALUES (gen_random_uuid(),?,?,?,?,now(),now(),0)
+                    VALUES (?,?,?,?,?,now(),now(),0)
                     """,
+                    id,
                     state,
                     selections,
                     "{\"activity_event\":2,\"activity_publication\":1}",
@@ -703,17 +728,13 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         private void event(String name, boolean completed, String json) {
             jdbc.update("""
                     INSERT INTO event_publication(id,listener_id,event_type,serialized_event,publication_date,completion_date)
-                    VALUES (gen_random_uuid(),'test',?,?,now(),CASE WHEN ? THEN now() END)
-                    """, name, json, completed);
+                    VALUES (gen_random_uuid(),?,?,?,now(),CASE WHEN ? THEN now() END)
+                    """, listener, name, json, completed);
         }
 
         private List<@Nullable String> storedEvents() {
             return jdbc.queryForList(
-                    "SELECT event_type FROM event_publication WHERE event_type IN (?,?,?)",
-                    String.class,
-                    NAME,
-                    OLD_NAME,
-                    OTHER_EVENT);
+                    "SELECT event_type FROM event_publication WHERE listener_id=?", String.class, listener);
         }
 
         private List<@Nullable String> keys() {
@@ -721,8 +742,22 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     "SELECT event_key FROM activity_event WHERE workspace_id=?", String.class, testWorkspace.getId());
         }
 
-        /** Runs the change sets of the changelog again, as its owner: the test database already has them. */
-        private void upgrade() throws Exception {
+        /**
+         * Runs the change sets of the changelog again, as its owner: the test database already has them. The change
+         * gives up when an open transaction of another test holds a table for too long. Then it has changed nothing.
+         */
+        private void upgrade() {
+            await().atMost(Duration.ofSeconds(60))
+                    .ignoreExceptionsMatching(
+                            refused -> NestedExceptionUtils.getMostSpecificCause(refused) instanceof SQLException locked
+                                    && "55P03".equals(locked.getSQLState()))
+                    .until(() -> {
+                        upgradeOnce();
+                        return true;
+                    });
+        }
+
+        private void upgradeOnce() throws Exception {
             var files = new PathMatchingResourcePatternResolver()
                     .getResources("classpath*:db/changelog/next/*-refactor-activity-with-its-change.xml");
             assertThat(files).hasSize(1);
@@ -757,7 +792,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result).isTrue();
 
-            List<ActivityEvent> events = activityEventRepository.findAll();
+            List<ActivityEvent> events = recorded();
             assertThat(events).hasSize(1);
 
             ActivityEvent event = events.get(0);
@@ -783,7 +818,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result).isTrue();
 
-            List<ActivityEvent> events = activityEventRepository.findAll();
+            List<ActivityEvent> events = recorded();
             assertThat(events).hasSize(1);
             assertThat(events.get(0).getActorId()).isNull();
             assertThat(events.get(0).getRepositoryId()).isNull();
@@ -819,7 +854,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
             assertThat(first).isTrue();
             assertThat(second).isFalse();
-            assertThat(activityEventRepository.findAll()).hasSize(1);
+            assertThat(recorded()).hasSize(1);
         }
 
         @Test
@@ -847,7 +882,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
             assertThat(first).isTrue();
             assertThat(second).isTrue();
-            assertThat(activityEventRepository.findAll()).hasSize(2);
+            assertThat(recorded()).hasSize(2);
         }
     }
 
@@ -1037,7 +1072,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         }
 
         private long rows(ActivityEventType type, long targetId) {
-            return activityEventRepository.findAll().stream()
+            return recorded().stream()
                     .filter(row -> row.getEventType() == type && row.getTargetId() == targetId)
                     .count();
         }
@@ -1048,17 +1083,21 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void returnsFalseForNonExistentWorkspace() {
+            long targetId = Unique.id();
+
             boolean result = activityEventService.record(
-                    999999L, // Non-existent workspace ID
+                    Long.MAX_VALUE, // Non-existent workspace ID
                     ActivityEventType.PULL_REQUEST_OPENED,
                     Instant.now(),
                     testUser.getId(),
                     testRepository.getId(),
                     ActivityTargetType.PULL_REQUEST,
-                    100L);
+                    targetId);
 
             assertThat(result).isFalse();
-            assertThat(activityEventRepository.findAll()).isEmpty();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM activity_event WHERE target_id = ?", Long.class, targetId))
+                    .isZero();
         }
     }
 
@@ -1078,7 +1117,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     ActivityTargetType.PULL_REQUEST,
                     42L);
 
-            List<ActivityEvent> events = activityEventRepository.findAll();
+            List<ActivityEvent> events = recorded();
             assertThat(events).hasSize(1);
 
             String expectedKey = String.format("pull_request.opened:42:%d", occurredAt.toEpochMilli());

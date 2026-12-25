@@ -23,11 +23,13 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -51,7 +53,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -86,7 +87,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     SqlStatementCounter statements;
 
-    @MockitoSpyBean
+    @OwnSpy
     ResultVisibilityPolicy resultVisibility;
 
     /**
@@ -545,9 +546,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
                                           payload, attempts, max_attempts, lease_epoch, next_attempt_at,
                                           created_at, updated_at, wanted, seen)
-                SELECT gen_random_uuid(), ?, 'EMAIL', 'other:' || n, 'other:' || n, 'other:' || n, 'ADMITTED',
+                SELECT gen_random_uuid(), w.id, 'EMAIL', other.key, other.key, other.key, 'ADMITTED',
                        '{}'::jsonb, 0, 3, 0, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING'
-                  FROM generate_series(1, 2000) n
+                  FROM workspace w, generate_series(1, 2000) n,
+                       LATERAL (SELECT 'other:' || w.id || ':' || n AS key) other
+                 WHERE w.id = ?
                 """, workspace.getId());
         schemaOwner.execute("ANALYZE agent_action");
 
@@ -902,9 +905,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(problems.get(0).path("label").asString()).isEqualTo("Cover the failure case.");
     }
 
-    /** The source ID of the next other work; the fixture's own work has 42. */
-    private long nextSourceId = 43;
-
     /**
      * A card on work of its own, whose copy a newer send replaced before its first write. Cards on one work would share
      * the one copy, and only one of them reads it.
@@ -915,7 +915,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),
-                nextSourceId++,
+                Unique.id(),
                 Timestamp.from(AT))));
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var replaced = onWork(reviewId, FeedbackState.REPLACED, null, null);

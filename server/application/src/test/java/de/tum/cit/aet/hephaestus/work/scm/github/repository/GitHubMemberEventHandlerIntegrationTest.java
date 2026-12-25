@@ -11,13 +11,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -41,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
@@ -74,7 +78,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
     private final RepositorySyncScope readers = mock(RepositorySyncScope.class);
 
-    @Autowired
+    @OwnSpy
     private IdentityProviderLookup providerLookup;
 
     private GitHubMemberEventHandler handler;
@@ -135,13 +139,22 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private IdentityProvider gitProvider;
     private Repository testRepository;
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
         handler = handler(SourceWritesFixture.over(transactionTemplate));
         githubReportsCollaborator("write");
+    }
+
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
     }
 
     /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
@@ -172,15 +185,12 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setupTestData() {
-        // Create git provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, providerLookup);
 
         // Create organization
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(Unique.id());
         org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
@@ -206,7 +216,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
@@ -214,16 +224,12 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
+        workspaceId = Objects.requireNonNull(workspace.getId());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
         monitor.setWorkspace(workspace);
         repositoryToMonitorRepository.save(monitor);
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.member");
     }
 
     @Test
@@ -324,9 +330,8 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldStoreTheLowerPermissionAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep)
             throws Exception {
         handle(handler, loadPayload("member.added"));
-        Workspace workspace =
-                workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, Unique.id());
         githubReportsCollaborator("read");
         var delivery = new InterruptedDelivery(context, required(workspace.getId()));
         var suspended = inStep
@@ -353,9 +358,8 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreTheLowerPermissionWithTheNewTokenWhenTheTokenIsReplacedDuringTheRead() throws Exception {
         handle(handler, loadPayload("member.added"));
-        Workspace workspace =
-                workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, Unique.id());
         githubReportsCollaborator("read");
         var delivery = new InterruptedDelivery(context, required(workspace.getId()));
 

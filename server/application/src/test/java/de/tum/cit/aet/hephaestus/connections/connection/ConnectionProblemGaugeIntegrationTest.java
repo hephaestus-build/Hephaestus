@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -13,6 +15,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,49 +41,48 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private JdbcTemplate jdbc;
 
+    private final Set<Long> ownWorkspaces = new HashSet<>();
+
     @Test
     @DisplayName("a refused credential counts until it is accepted again")
     void shouldCountARefusedCredentialUntilItRecovers() {
         Connection connection = connection();
-        double before = refused();
 
         report(connection, false);
-        assertThat(refused()).isEqualTo(before + 1);
+        assertThat(refused()).isEqualTo(1);
 
         report(connection, true);
-        assertThat(refused()).isEqualTo(before);
+        assertThat(refused()).isZero();
     }
 
     @Test
     @DisplayName("a disconnected connection and a suspended workspace do not count")
     void shouldCountOnlyActiveConnectionsOfActiveWorkspaces() {
-        double before = refused();
         Connection disconnected = connection();
         Connection suspended = connection();
         report(disconnected, false);
         report(suspended, false);
-        assertThat(refused()).isEqualTo(before + 2);
+        assertThat(refused()).isEqualTo(2);
 
         Connection current = connections
                 .findByIdAndWorkspaceId(disconnected.getId(), disconnected.getWorkspaceId())
                 .orElseThrow();
         ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
         connections.save(current);
-        assertThat(refused()).isEqualTo(before + 1);
+        assertThat(refused()).isEqualTo(1);
 
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
-        assertThat(refused()).isEqualTo(before);
+        assertThat(refused()).isZero();
     }
 
     @Test
     @DisplayName("an active connection that this server cannot read does not stop the count of the others")
     void shouldCountTheOthersWhileAConnectionCannotBeRead() {
-        double before = refused();
         Connection connection = connection();
         report(connection, false);
         ConnectionFixtures.storeUnreadable(jdbc, connections, connection.getWorkspaceId(), null);
         try {
-            assertThat(refused()).isEqualTo(before + 1);
+            assertThat(refused()).isEqualTo(1);
         } finally {
             ConnectionFixtures.deleteUnreadable(jdbc, connection.getWorkspaceId());
         }
@@ -88,11 +91,10 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @DisplayName("refused credentials in two workspaces add to one count")
     void shouldAddTheCountsOfAllWorkspaces() {
-        double before = refused();
         report(connection(), false);
         report(connection(), false);
 
-        assertThat(refused()).isEqualTo(before + 2);
+        assertThat(refused()).isEqualTo(2);
     }
 
     @Test
@@ -119,10 +121,16 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
                 .value();
     }
 
+    /** Counts the workspaces of this test only: connections of other tests get problems at the same time. */
     private MeterRegistry gauge() {
         MeterRegistry meters = new SimpleMeterRegistry();
+        ActiveWorkspaceIds own = mock(ActiveWorkspaceIds.class);
+        when(own.activeWorkspaceIds())
+                .thenAnswer(call -> workspaces.activeWorkspaceIds().stream()
+                        .filter(ownWorkspaces::contains)
+                        .toList());
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ConnectionProblemGauge(connections, workspaces, tools, gauges);
+        new ConnectionProblemGauge(connections, own, tools, gauges);
         gauges.sample();
         return meters;
     }
@@ -131,6 +139,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         String suffix = UUID.randomUUID().toString();
         Workspace workspace = createWorkspace(
                 "gauge-" + suffix, "Gauge test", "gauge-org", AccountType.ORG, persistUser("gauge-" + suffix));
+        ownWorkspaces.add(workspace.getId());
         Connection connection = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + suffix, "Gauge test", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

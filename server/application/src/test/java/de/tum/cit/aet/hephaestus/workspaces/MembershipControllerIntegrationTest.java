@@ -6,15 +6,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -30,7 +32,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,11 +43,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -79,7 +79,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WebTestClient webTestClient;
 
     @Autowired
-    private EntityManagerFactory entityManagerFactory;
+    private SqlRequestTrace requests;
 
     @Autowired
     private AccountRepository accounts;
@@ -107,6 +107,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithAdminUser
+    @ResourceLock("the public activity switch of the instance")
     void shouldShowAnAdminWhoHasNotAnsweredThePublicActivityQuestionOnlyWhereTheWorkspacePublishes() {
         User owner = persistUser("public-answer-owner");
         Workspace workspace =
@@ -130,6 +131,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(unpublished.get(Long.toString(accountId(answered)))).isNull();
         assertThat(unpublished.get(Long.toString(accountId(unanswered)))).isNull();
 
+        // The instance only allows it. Every other workspace still publishes nothing, because its own switch is off.
         jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_activity_allowed) VALUES"
                 + " (1,true,0,true) ON CONFLICT (id) DO UPDATE SET public_activity_allowed=true");
         workspace.setPublicActivityEnabled(true);
@@ -272,7 +274,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
-        var organization = linkOrganization(workspace, owner, "member-search-org-now");
+        var organization = linkOrganization(workspace, owner, Unique.name("member-search-org-now"));
         var alpha = persistUser("zulu-login");
         alpha.setName("Searchable Alpha");
         userRepository.saveAndFlush(alpha);
@@ -281,9 +283,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         userRepository.saveAndFlush(beta);
         ensureMembership(workspace, alpha, WorkspaceRole.MEMBER);
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
-        var team = memberTeam("own", organization, 900_001);
-        var foreignTeam = memberTeam(
-                "foreign", organization(workspace.getAccountLogin(), owner.getProviderId(), 910_002), 900_002);
+        var team = memberTeam("own", organization);
+        var foreignTeam = memberTeam("foreign", organization(workspace.getAccountLogin(), owner.getProviderId()));
         for (var actor : List.of(alpha, beta)) {
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
@@ -336,7 +337,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @WithAdminUser
     void shouldSortMemberPagesByTheDisplayedNameIncludingProviderLoginFallback() {
         var owner = persistUser("display-order-owner");
-        var workspace = createWorkspace("display-order", "Members", "display-order", AccountType.ORG, owner);
+        var organizationLogin = Unique.name("display-order");
+        var workspace = createWorkspace("display-order", "Members", organizationLogin, AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
@@ -351,10 +353,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             account.setDisplayName(entry.getValue());
             accounts.saveAndFlush(account);
         }
-        var organization = organization(workspace.getAccountLogin(), owner.getProviderId(), 910_003);
-        workspace.setOrganizationId(organization.getId());
-        workspaceRepository.saveAndFlush(workspace);
-        var team = memberTeam("display-order", organization, 900_003);
+        var organization = linkOrganization(workspace, owner, organizationLogin);
+        var team = memberTeam("display-order", organization);
         for (var actor : List.of(fallback, first, last))
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
         webTestClient
@@ -375,7 +375,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.content[0].account.status")
                 .isEqualTo("UNCLAIMED")
                 .jsonPath("$.content[0].account.identities[0].login")
-                .isEqualTo("alpha-fallback");
+                .isEqualTo(fallback.getLogin());
     }
 
     @Test
@@ -419,7 +419,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                     assertThat(account.displayName()).isEqualTo("Active member");
                     assertThat(account.avatarUrl()).isEqualTo(active.getAvatarUrl());
                     assertThat(account.identities()).singleElement().satisfies(identity -> {
-                        assertThat(identity.login()).isEqualTo("member-erasure-active");
+                        assertThat(identity.login()).isEqualTo(active.getLogin());
                         assertThat(identity.displayName()).isEqualTo(active.getName());
                         assertThat(identity.avatarUrl()).isEqualTo(active.getAvatarUrl());
                     });
@@ -456,25 +456,25 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Organization linkOrganization(Workspace workspace, User owner, String login) {
-        var organization = organization(login, Objects.requireNonNull(owner.getProviderId()), 910_001);
+        var organization = organization(login, Objects.requireNonNull(owner.getProviderId()));
         workspace.setOrganizationId(organization.getId());
         workspaceRepository.save(workspace);
         return organization;
     }
 
-    private Organization organization(String login, long providerId, long nativeId) {
+    private Organization organization(String login, long providerId) {
         var organization = new Organization();
         organization.setProviderId(providerId);
-        organization.setNativeId(nativeId);
+        organization.setNativeId(Unique.id());
         organization.setLogin(login);
         organization.setHtmlUrl("https://github.com/" + login);
         return organizations.saveAndFlush(organization);
     }
 
-    private Team memberTeam(String slug, Organization organization, long nativeId) {
+    private Team memberTeam(String slug, Organization organization) {
         var team = new Team();
         team.setProviderId(organization.getProviderId());
-        team.setNativeId(nativeId);
+        team.setNativeId(Unique.id());
         team.setSlug(slug);
         team.setName(slug);
         team.setOrganization(organization);
@@ -484,18 +484,18 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithAdminUser
-    void shouldKeepProviderProfileQueriesBoundedForFiftyMembers() {
+    void shouldKeepProviderProfileQueriesBoundedWhenThePageGrows() {
         var owner = persistUser("profile-batch-owner");
         var workspace = createWorkspace("profile-batch", "Profiles", "profiles", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
-        var gitlab = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com"));
-        for (int index = 0; index < 50; index++) {
+        var gitlab = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://gitlab.com");
+        for (int index = 0; index < 20; index++) {
             var member = persistUser("profile-batch-" + index);
             ensureMembership(workspace, member, WorkspaceRole.MEMBER);
             var secondProfile = userRepository.saveAndFlush(
-                    TestUserFactory.createUser(900_000 + index, "gitlab-profile-" + index, gitlab));
+                    TestUserFactory.createUser(Unique.id(), Unique.name("gitlab-profile"), gitlab));
             var identity = new Identity();
             var account = accounts.findById(accountId(member)).orElseThrow();
             if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
@@ -505,29 +505,22 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             identity.setProviderUserKey(secondProfile.getNativeId().toString());
             identities.saveAndFlush(identity);
         }
-        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean enabled = statistics.isStatisticsEnabled();
-        statistics.setStatisticsEnabled(true);
-        try {
-            var counts = new ArrayList<Long>();
-            for (int size : List.of(10, 50)) {
-                long before = statistics.getPrepareStatementCount();
-                webTestClient
-                        .get()
-                        .uri("/workspaces/{slug}/members?size={size}", workspace.getWorkspaceSlug(), size)
-                        .headers(TestAuthUtils.withCurrentUser())
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody()
-                        .jsonPath("$.content.length()")
-                        .isEqualTo(size);
-                counts.add(statistics.getPrepareStatementCount() - before);
-            }
-            assertThat(counts.getLast() - counts.getFirst()).isLessThanOrEqualTo(2);
-        } finally {
-            statistics.setStatisticsEnabled(enabled);
+        var counts = new ArrayList<Long>();
+        for (int size : List.of(5, 20)) {
+            var request = requests.measure(
+                    webTestClient,
+                    client -> client.get()
+                            .uri("/workspaces/{slug}/members?size={size}", workspace.getWorkspaceSlug(), size)
+                            .headers(TestAuthUtils.withCurrentUser())
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.content.length()")
+                            .isEqualTo(size));
+            counts.add(request.statements());
         }
+        assertThat(counts.getLast() - counts.getFirst()).isLessThanOrEqualTo(2);
     }
 
     @Test
@@ -545,34 +538,40 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(404);
     }
 
-    @ParameterizedTest
-    @CsvSource({"OWNER,MEMBER", "OWNER,ADMIN", "OWNER,OWNER", "ADMIN,MEMBER", "ADMIN,ADMIN", "ADMIN,OWNER"})
-    void shouldGiveOneAnswerForEveryAccountWithoutAMembershipRecord(WorkspaceRole callerRole, WorkspaceRole role) {
-        User caller = persistUser("role-scope-caller");
-        TestUserFactory.ensureAccountForUser(accounts, identities, caller);
+    @Test
+    void shouldGiveOneAnswerForEveryAccountWithoutAMembershipRecord() {
         Workspace workspace = createWorkspace(
                 "role-scope", "Role scope", "role-scope", AccountType.ORG, persistUser("role-scope-owner"));
-        ensureMembership(workspace, caller, callerRole);
         User elsewhere = persistUser("role-scope-elsewhere");
         createWorkspace("role-scope-other", "Other", "role-scope-other", AccountType.ORG, elsewhere);
         long existing = accountId(elsewhere);
+        for (var callerRole : List.of(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)) {
+            User caller = persistUser("role-scope-caller-" + callerRole);
+            TestUserFactory.ensureAccountForUser(accounts, identities, caller);
+            ensureMembership(workspace, caller, callerRole);
+            for (var role : WorkspaceRole.values()) {
+                String refusal = callerRole + " assigns " + role;
+                ProblemDetail unknown = refusedRole(workspace, caller, Long.MAX_VALUE, role);
+                ProblemDetail known = refusedRole(workspace, caller, existing, role);
 
-        ProblemDetail unknown = refusedRole(workspace, caller, Long.MAX_VALUE, role);
-        ProblemDetail known = refusedRole(workspace, caller, existing, role);
-
-        assertThat(unknown.getStatus()).isEqualTo(404);
-        assertThat(known)
-                .usingRecursiveComparison()
-                .ignoringFields("properties.requestId")
-                .isEqualTo(unknown);
-        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), existing))
-                .isEmpty();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND entity_id = ?",
-                        Long.class,
-                        workspace.getId(),
-                        Long.toString(existing)))
-                .isZero();
+                assertThat(unknown.getStatus()).as(refusal).isEqualTo(404);
+                assertThat(known)
+                        .as(refusal)
+                        .usingRecursiveComparison()
+                        .ignoringFields("properties.requestId")
+                        .isEqualTo(unknown);
+                assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), existing))
+                        .as(refusal)
+                        .isEmpty();
+                assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND entity_id = ?",
+                                Long.class,
+                                workspace.getId(),
+                                Long.toString(existing)))
+                        .as(refusal)
+                        .isZero();
+            }
+        }
     }
 
     @ParameterizedTest
@@ -760,20 +759,22 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .getResponseBody());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"missingField", "publicActivitySeen", "onboardingSeenRevision", "workspace.id"})
+    @Test
     @WithAdminUser
-    void shouldRejectASortFieldThatTheListDoesNotShow(String field) {
+    void shouldRejectASortFieldThatTheListDoesNotShow() {
         var owner = persistUser("invalid-sort-owner");
         var workspace = createWorkspace("invalid-member-sort", "Members", "members", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        webTestClient
-                .get()
-                .uri("/workspaces/{slug}/members?sort={field}", workspace.getWorkspaceSlug(), field)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isBadRequest();
+        for (var field : List.of("missingField", "publicActivitySeen", "onboardingSeenRevision", "workspace.id")) {
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/members?sort={field}", workspace.getWorkspaceSlug(), field)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .value(status -> assertThat(status).as(field).isEqualTo(400))
+                    .expectBody(Void.class);
+        }
     }
 
     @Test

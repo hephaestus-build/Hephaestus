@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -93,10 +93,8 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         databaseTestUtils.cleanDatabase();
         repositoriesToDelete.clear();
         teamsToDelete.clear();
-        var githubProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var githubProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITHUB, "https://github.com");
         githubProviderId = Objects.requireNonNull(githubProvider.getId());
         workspace = createWorkspace();
     }

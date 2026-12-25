@@ -263,7 +263,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldResolveAThreadOfAReviewFromBeforeTheHistoryStart() {
         var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        // The whole instance has one start: it is before every other review, and this one goes before it.
+        ReviewHistoryStartRows.set(jdbc, Instant.EPOCH.plusSeconds(1));
+        assertThat(jdbc.update(
+                        "UPDATE review SET created_at = to_timestamp(0) WHERE id = (SELECT review_id FROM result WHERE id = ?)",
+                        first))
+                .isOne();
 
         sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
 
@@ -302,93 +307,99 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.threads).containsEntry(thread, true);
     }
 
+    /**
+     * A person's change hands the thread to people for good: before Hephaestus's action runs, by an event without an
+     * actor, or found at the write without an event. The thread event of Hephaestus's own write is its own, also when
+     * it arrives before the write is confirmed. When the problem comes back, a resolve that never started is withdrawn.
+     */
     @Test
-    void shouldHandAThreadToPeopleWhenAPersonResolvesItWhileHephaestusStillWaitsAndNeverReopenIt() {
+    void shouldHandAThreadToPeopleOnAPersonsChangeOnlyAndNeverReopenIt() {
         var first = sealed("r1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
+        String taken = note(first, problems(first));
+        String found = note(first, problems(first));
+        String own = note(first, problems(first));
+        String unnamed = note(first, problems(first));
+        String waiting = note(first, problems(first));
         sealed("r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        var pending = resolution(thread);
-        assertThat(pending.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
 
         // A person resolves the thread before Hephaestus's action runs.
-        changed(thread, true, PERSON);
-        assertThat(humanControlled(thread)).isTrue();
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
-
+        var pending = resolution(taken);
+        assertThat(pending.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
+        changed(taken, true, PERSON);
+        assertGivenToPeople("a person's event", taken);
         assertThat(run(pending)).containsInstanceOf(ActionResult.Cancelled.class);
+
+        provider.taken.add(found);
+        assertThat(run(resolution(found))).containsInstanceOf(ActionResult.Cancelled.class);
+        assertGivenToPeople("found resolved by a person", found);
         assertThat(provider.changes).isEmpty();
 
-        // The problem comes back, but the person owns the thread now.
+        provider.during = () -> changed(own, true, Threads.BOT);
+        assertThat(run(resolution(own))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(humanControlled(own)).as("the event of its own write").isFalse();
+        assertThat(resolution(own).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
+
+        assertThat(run(resolution(unnamed))).containsInstanceOf(ActionResult.Done.class);
+        changed(unnamed, true, null);
+        assertGivenToPeople("an event without an actor", unnamed);
+        assertThat(provider.changes).containsExactly(own, unnamed);
+
+        // The problem comes back, but people own their threads now, and the resolve that waits touches nothing.
+        var unstarted = resolution(waiting);
         sealed("r3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
-        assertThat(provider.changes).isEmpty();
+        assertGivenToPeople("a person's event, and the problem is back", taken);
+        assertThat(resolution(waiting).isResolved()).isFalse();
+        assertThat(resolution(waiting).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
+        assertThat(run(unstarted)).isEmpty();
+        assertThat(provider.changes).containsExactly(own, unnamed);
+    }
+
+    private void assertGivenToPeople(String change, String thread) {
+        assertThat(humanControlled(thread)).as(change).isTrue();
+        assertThat(resolution(thread).getStopReason()).as(change).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
     }
 
     @Test
-    void shouldTakeTheThreadEventOfItsOwnWriteAsItsOwnEvenWhenItArrivesBeforeTheWriteIsConfirmed() {
-        var first = sealed("o1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("o2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        provider.during = () -> changed(thread, true, Threads.BOT);
-
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-        assertThat(humanControlled(thread)).isFalse();
-        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
-    }
-
-    @Test
-    void shouldTakeAThreadEventWithoutAnActorAsAPersons() {
-        var first = sealed("n1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("n2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-
-        changed(thread, true, null);
-
-        assertThat(humanControlled(thread)).isTrue();
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
-    }
-
-    @Test
-    void shouldNotResolveAThreadWhoseEvidenceNoLongerPermitsDelivery() {
+    void shouldNotResolveAThreadWithAReplyOrWithoutPermissionForTheNoteAndItsProof() {
         var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        when(evidence.permitsAll(anyLong(), anyCollection(), any())).thenReturn(Set.of());
-
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.NOT_PERMITTED);
-        assertThat(provider.changes).isEmpty();
-    }
-
-    /** The note itself does not rest on the proof, so the check must ask about the proof too. */
-    @Test
-    void shouldNotResolveAThreadWhenOnlyTheProofIsNotPermitted() {
-        var first = sealed("r1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
+        String replied = note(first, problems(first));
+        String refused = note(first, problems(first));
+        String unproved = note(first, problems(first));
+        String ended = note(first, problems(first));
         var proof = sealed(
-                "r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+                "p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+
+        provider.replied.add(replied);
+        assertNotResolved("a person replied after the note", replied, FeedbackThreadStopReason.REPLIED);
+
+        when(evidence.permitsAll(anyLong(), anyCollection(), any())).thenReturn(Set.of());
+        assertNotResolved("nothing is permitted", refused, FeedbackThreadStopReason.NOT_PERMITTED);
+
+        // The note itself does not rest on the proof, so the check must ask about the proof too.
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
                 .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
                         .map(ResultFacts::id)
                         .filter(id -> !id.equals(proof))
                         .collect(Collectors.toSet()));
+        assertNotResolved("only the proof is not permitted", unproved, FeedbackThreadStopReason.NOT_PERMITTED);
 
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.NOT_PERMITTED);
-        assertThat(provider.changes).isEmpty();
+        // The plan finds the evidence permitted; the check just before the write no longer does.
+        var checks = new AtomicInteger();
+        when(evidence.permitsAll(anyLong(), anyCollection(), any()))
+                .thenAnswer(call -> checks.getAndIncrement() == 0
+                        ? call.<Collection<ResultFacts>>getArgument(1).stream()
+                                .map(facts -> facts.id())
+                                .collect(Collectors.toSet())
+                        : Set.of());
+        assertNotResolved(
+                "the permission ends while the account is asked", ended, FeedbackThreadStopReason.NOT_PERMITTED);
+        assertThat(checks).as("the check before the write").hasValueGreaterThan(1);
     }
 
-    @Test
-    void shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote() {
-        var first = sealed("q1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("q2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        provider.replied.add(thread);
-
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.REPLIED);
-        assertThat(provider.changes).isEmpty();
+    private void assertNotResolved(String why, String thread, FeedbackThreadStopReason reason) {
+        assertThat(run(resolution(thread))).as(why).containsInstanceOf(ActionResult.Cancelled.class);
+        assertThat(resolution(thread).getStopReason()).as(why).isEqualTo(reason);
+        assertThat(provider.changes).as(why).isEmpty();
     }
 
     @Test
@@ -412,35 +423,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 CapturedTextProbe.NONE);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.changes).containsExactly(thread);
-    }
-
-    @Test
-    void shouldWithdrawAResolveThatNeverStartedWhenTheProblemComesBackWithoutTouchingTheThread() {
-        var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("u2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        var pending = resolution(thread);
-
-        sealed("u3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-
-        var withdrawn = resolution(thread);
-        assertThat(withdrawn.isResolved()).isFalse();
-        assertThat(withdrawn.getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
-        assertThat(run(pending)).isEmpty();
-        assertThat(provider.changes).isEmpty();
-    }
-
-    @Test
-    void shouldHandAThreadToPeopleWhenItFindsItResolvedByAPersonWithoutAnEvent() {
-        var first = sealed("t1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("t2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        provider.taken.add(thread);
-
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
-
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
-        assertThat(humanControlled(thread)).isTrue();
     }
 
     @Test
@@ -482,7 +464,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
-    void shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack() {
+    void shouldKeepAGitLabThreadResolvedAndLandNoDeferredResolveWhenItsProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
                 new WorkspaceConnectionRef(
@@ -491,10 +473,13 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         provider.kind = IntegrationKind.GITLAB;
         var first = sealed("g1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
+        String waiting = note(first, problems(first));
         sealed("g2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         assertThat(resolution(thread).getProvider()).isEqualTo(IntegrationKind.GITLAB);
         int generation = resolution(thread).getGeneration();
+        provider.deferred.add(waiting);
+        assertThat(run(resolution(waiting))).containsInstanceOf(ActionResult.NotWritten.class);
 
         // GitLab cannot tell Hephaestus's own reopen from a person's, so Hephaestus does not reopen there.
         sealed("g3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -511,6 +496,27 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .containsExactly(copyOf(thread));
         assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
                 .containsExactly(copyOf(thread));
+
+        // The problem is back while the other resolve waits: Hephaestus cannot reopen there, so the resolve must go.
+        var withdrawn = resolution(waiting);
+        assertThat(withdrawn.getState()).isEqualTo(FeedbackThreadResolutionState.STOPPED);
+        assertThat(withdrawn.getStopReason()).isEqualTo(FeedbackThreadStopReason.WITHDRAWN);
+        // The waiting action is cancelled, or, as one whose write may have started, it finds its ask superseded.
+        assertThat(run(withdrawn))
+                .satisfiesAnyOf(
+                        result -> assertThat(result).isEmpty(),
+                        result -> assertThat(result).containsInstanceOf(ActionResult.Cancelled.class));
+        assertThat(provider.changes).containsExactly(thread);
+        // The resolve began, so it may stand: the note no longer holds the returning problem back.
+        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(waiting))))
+                .containsExactly(copyOf(waiting));
+
+        // A person reopens the thread after the stop: it is theirs, and its note says the problem again.
+        changed(waiting, false, "7");
+
+        assertThat(humanControlled(waiting)).isTrue();
+        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(waiting))))
+                .isEmpty();
     }
 
     @Test
@@ -530,63 +536,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(reopening.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
         assertThat(run(reopening)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.threads).containsEntry(thread, false);
-    }
-
-    @Test
-    void shouldNotWriteWhenDeliveryPermissionEndsWhileTheAccountIsAsked() {
-        var first = sealed("e1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("e2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        // The plan finds the evidence permitted; the check just before the write no longer does.
-        var checks = new AtomicInteger();
-        when(evidence.permitsAll(anyLong(), anyCollection(), any()))
-                .thenAnswer(call -> checks.getAndIncrement() == 0
-                        ? call.<Collection<ResultFacts>>getArgument(1).stream()
-                                .map(facts -> facts.id())
-                                .collect(Collectors.toSet())
-                        : Set.of());
-
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
-        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.NOT_PERMITTED);
-        assertThat(provider.changes).isEmpty();
-    }
-
-    @Test
-    void shouldNotLandADeferredGitLabResolveAfterTheProblemComesBack() {
-        target = new FeedbackTarget(
-                target.item(),
-                new WorkspaceConnectionRef(
-                        IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
-                target.version());
-        provider.kind = IntegrationKind.GITLAB;
-        var first = sealed("h1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("h2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        provider.deferred.add(thread);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.NotWritten.class);
-
-        // The problem is back while the resolve waits: on GitLab, Hephaestus cannot reopen, so the resolve must go.
-        sealed("h3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-
-        var withdrawn = resolution(thread);
-        assertThat(withdrawn.getState()).isEqualTo(FeedbackThreadResolutionState.STOPPED);
-        assertThat(withdrawn.getStopReason()).isEqualTo(FeedbackThreadStopReason.WITHDRAWN);
-        // The waiting action is cancelled, or, as one whose write may have started, it finds its ask superseded.
-        assertThat(run(withdrawn))
-                .satisfiesAnyOf(
-                        result -> assertThat(result).isEmpty(),
-                        result -> assertThat(result).containsInstanceOf(ActionResult.Cancelled.class));
-        assertThat(provider.changes).isEmpty();
-        // The resolve began, so it may stand: the note no longer holds the returning problem back.
-        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
-                .containsExactly(copyOf(thread));
-
-        // A person reopens the thread after the stop: it is theirs, and its note says the problem again.
-        changed(thread, false, "7");
-
-        assertThat(humanControlled(thread)).isTrue();
-        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
-                .isEmpty();
     }
 
     @Test

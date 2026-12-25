@@ -645,6 +645,8 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     /** The steps of the admin's disconnect that this test needs; the lifecycle runs them in this order. */
     private void disconnect(Connection owner) {
         transactions.executeWithoutResult(status -> {
+            // The comparison of stored tokens changes a connection under this lock, also while another test runs it.
+            connections.acquireLifecycleLock(owner.getId(), owner.getWorkspaceId());
             Connection stored = current(owner);
             services.registrations.requestRemoval(stored);
             services.registrations.forgetHooks(stored);

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
@@ -11,8 +12,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,225 +40,95 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
     private HephaestusJwtIssuer jwtIssuer;
 
     @Test
-    void plainUserIsForbidden() {
+    void shouldRefuseTheViewAndTheExportToAPlainUser() {
         Account user = persist("Plain User", Account.AppRole.USER);
 
+        for (String route : List.of("/admin/audit", "/admin/audit/export")) {
+            webTestClient
+                    .get()
+                    .uri(route)
+                    .headers(h -> h.setBearerAuth(tokenFor(user)))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+    }
+
+    /**
+     * The trail is of the whole instance. Each test has days of its own in the past, and asks for these days only: the
+     * events of other tests happen now.
+     */
+    private static String days(int first, int last) {
+        return "from=2026-06-%02dT00:00:00Z&to=2026-06-%02dT00:00:00Z".formatted(first, last + 1);
+    }
+
+    /** One trail answers every filter: its own rows, newest first, and no other row. */
+    @Test
+    void shouldAnswerEachFilterWithItsEventsNewestFirst() {
+        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        long adminId = persistedId(admin.getId());
+        long target = persistedId(persist("Target", Account.AppRole.USER).getId());
+        seed(AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), target, null);
+        seed(AuthEvent.EventType.LOGOUT, Instant.parse("2026-06-02T10:00:00Z"), target, null);
+        seed(AuthEvent.EventType.APP_ROLE_CHANGED, Instant.parse("2026-06-03T10:00:00Z"), target, adminId);
+        seedFailure(AuthEvent.EventType.LOGIN_FAILED, Instant.parse("2026-06-04T10:00:00Z"), "Email not verified");
+        seed(AuthEvent.EventType.IMPERSONATION_BEGIN, Instant.parse("2026-06-05T10:00:00Z"), target, adminId);
+        // Two values on one dimension are a disjunction, not a last-one-wins overwrite. The unfiltered case pins the
+        // other half of the predicate: a null list must not degrade into `IN ()`, which Hibernate cannot bind.
+        var filters = Map.of(
+                "",
+                List.of("IMPERSONATION_BEGIN", "LOGIN_FAILED", "APP_ROLE_CHANGED", "LOGOUT", "LOGIN"),
+                "eventType=APP_ROLE_CHANGED",
+                List.of("APP_ROLE_CHANGED"),
+                "eventType=LOGIN&eventType=LOGOUT",
+                List.of("LOGOUT", "LOGIN"),
+                "result=FAILURE",
+                List.of("LOGIN_FAILED"),
+                "from=2026-06-02T00:00:00Z&to=2026-06-04T00:00:00Z",
+                List.of("APP_ROLE_CHANGED", "LOGOUT"),
+                "actingAccountId=" + adminId,
+                List.of("IMPERSONATION_BEGIN", "APP_ROLE_CHANGED"));
+
+        assertSoftly(softly -> filters.forEach((query, events) -> softly.assertThat(events(
+                        audit(admin, "?" + (query.startsWith("from=") ? "" : days(1, 5) + "&") + query)))
+                .as(query)
+                .isEqualTo(events)));
+
+        JsonNode content = audit(admin, "?" + days(1, 5)).path("content");
+        JsonNode change = content.get(2);
+        assertThat(change.path("accountId").asLong()).isEqualTo(target);
+        assertThat(change.path("actingAccountId").asLong()).isEqualTo(adminId);
+        assertThat(change.at("/account/displayName").asString()).isEqualTo("Target");
+        assertThat(change.at("/actor/displayName").asString()).isEqualTo("Keeper Admin");
+        JsonNode failure = content.get(1);
+        assertThat(failure.path("result").asString()).isEqualTo("FAILURE");
+        assertThat(failure.path("failureReason").asString()).isEqualTo("Email not verified");
+        assertThat(get(admin, "/admin/audit/count?eventType=LOGOUT&" + days(1, 5))
+                        .path("total")
+                        .asInt())
+                .isEqualTo(1);
         webTestClient
                 .get()
-                .uri("/admin/audit")
-                .headers(h -> h.setBearerAuth(tokenFor(user)))
+                .uri("/admin/audit?cursor=not-a-cursor")
+                .headers(h -> h.setBearerAuth(tokenFor(admin)))
                 .exchange()
                 .expectStatus()
-                .isForbidden()
+                .isBadRequest()
                 .expectBody(Void.class);
     }
 
     @Test
-    void adminSeesEventsNewestFirstWithAttribution() {
+    void shouldExportTheRowsAsCsvThatASpreadsheetReadsAsText() {
         Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Account target = persist("Target", Account.AppRole.USER);
-        // Older login, then a newer role change (acted by the admin on the target).
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(target.getId()), null);
-        seed(
-                2L,
-                AuthEvent.EventType.APP_ROLE_CHANGED,
-                Instant.parse("2026-06-02T10:00:00Z"),
-                persistedId(target.getId()),
-                persistedId(admin.getId()));
-
-        webTestClient
-                .get()
-                .uri("/admin/audit")
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(2)
-                // Newest first: the role change leads.
-                .jsonPath("$.content[0].eventType")
-                .isEqualTo("APP_ROLE_CHANGED")
-                .jsonPath("$.content[0].accountId")
-                .isEqualTo(persistedId(target.getId()))
-                .jsonPath("$.content[0].actingAccountId")
-                .isEqualTo(persistedId(admin.getId()))
-                .jsonPath("$.content[1].eventType")
-                .isEqualTo("LOGIN");
-    }
-
-    @Test
-    void eventTypeFilterNarrowsResults() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
-        seed(
-                2L,
-                AuthEvent.EventType.APP_ROLE_CHANGED,
-                Instant.parse("2026-06-02T10:00:00Z"),
-                persistedId(admin.getId()),
-                null);
-
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("eventType", "APP_ROLE_CHANGED")
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].eventType")
-                .isEqualTo("APP_ROLE_CHANGED");
-    }
-
-    @Test
-    void eventTypeFilterAcceptsSeveralValuesAtOnce() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
-        seed(2L, AuthEvent.EventType.LOGOUT, Instant.parse("2026-06-02T10:00:00Z"), persistedId(admin.getId()), null);
-        seed(
-                3L,
-                AuthEvent.EventType.APP_ROLE_CHANGED,
-                Instant.parse("2026-06-03T10:00:00Z"),
-                persistedId(admin.getId()),
-                null);
-
-        // Two values on one dimension is a disjunction, not a last-one-wins overwrite. The
-        // unfiltered
-        // case pins the other half of the predicate: a null list must not degrade into `IN ()`,
-        // which
-        // Hibernate cannot bind — a break no single-value test would surface.
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("eventType", "LOGIN")
-                        .queryParam("eventType", "LOGOUT")
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(2)
-                .jsonPath("$.content[0].eventType")
-                .isEqualTo("LOGOUT")
-                .jsonPath("$.content[1].eventType")
-                .isEqualTo("LOGIN");
-    }
-
-    @Test
-    void resolvesAccountAndActorToHumanIdentities() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Account target = persist("Target User", Account.AppRole.USER);
-        seed(
-                1L,
-                AuthEvent.EventType.APP_ROLE_CHANGED,
-                Instant.parse("2026-06-02T10:00:00Z"),
-                persistedId(target.getId()),
-                persistedId(admin.getId()));
-
-        webTestClient
-                .get()
-                .uri("/admin/audit")
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content[0].account.displayName")
-                .isEqualTo("Target User")
-                .jsonPath("$.content[0].actor.displayName")
-                .isEqualTo("Keeper Admin");
-    }
-
-    @Test
-    void resultFilterNarrowsToFailuresWithReason() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
-        seedFailure(2L, AuthEvent.EventType.LOGIN_FAILED, Instant.parse("2026-06-02T10:00:00Z"), "Email not verified");
-
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("result", "FAILURE")
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].result")
-                .isEqualTo("FAILURE")
-                .jsonPath("$.content[0].failureReason")
-                .isEqualTo("Email not verified");
-    }
-
-    @Test
-    void timeRangeFilterNarrowsToWindow() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
-        seed(2L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-05T10:00:00Z"), persistedId(admin.getId()), null);
-
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("from", "2026-06-04T00:00:00Z")
-                        .queryParam("to", "2026-06-06T00:00:00Z")
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].occurredAt")
-                .value(v -> assertThat((String) v).startsWith("2026-06-05"));
-    }
-
-    @Test
-    void actorFilterReconstructsImpersonationSession() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Account target = persist("Target", Account.AppRole.USER);
-        // One self-login (no actor) + one acted-by-admin event.
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(target.getId()), null);
-        seed(
-                2L,
-                AuthEvent.EventType.IMPERSONATION_BEGIN,
-                Instant.parse("2026-06-02T10:00:00Z"),
-                persistedId(target.getId()),
-                persistedId(admin.getId()));
-
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("actingAccountId", persistedId(admin.getId()))
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].eventType")
-                .isEqualTo("IMPERSONATION_BEGIN");
-    }
-
-    @Test
-    void adminExportsCsvWithHeaderAndRows() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
+        seed(AuthEvent.EventType.LOGIN, Instant.parse("2026-06-11T10:00:00Z"), persistedId(admin.getId()), null);
+        // A failure reason that is both a spreadsheet formula and carries an embedded quote.
+        seedFailure(
+                AuthEvent.EventType.LOGIN_FAILED, Instant.parse("2026-06-12T10:00:00Z"), "=cmd|' /C calc'!A1 \"x\"");
 
         String csv = webTestClient
                 .get()
-                .uri(builder -> builder.path("/admin/audit/export").build())
+                .uri("/admin/audit/export?" + days(11, 12))
                 .headers(h -> h.setBearerAuth(tokenFor(admin)))
                 .exchange()
                 .expectStatus()
@@ -271,36 +146,10 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(csv).isNotNull();
         assertThat(csv).startsWith("occurred_at_utc,event_type,result");
         assertThat(csv).contains("LOGIN").contains("Keeper Admin");
-    }
-
-    @Test
-    void csvExportNeutralizesFormulaInjectionAndEscapesEmbeddedQuotes() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        // A failure reason that is BOTH a spreadsheet formula (leading '=') and carries an embedded
-        // quote.
-        seedFailure(
-                1L,
-                AuthEvent.EventType.LOGIN_FAILED,
-                Instant.parse("2026-06-01T10:00:00Z"),
-                "=cmd|' /C calc'!A1 \"x\"");
-
-        String csv = webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit/export").build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(csv).isNotNull();
-        // Formula trigger neutralized: the cell is quoted and the leading '=' is prefixed with an
-        // apostrophe.
-        assertThat(csv).contains("\"'=cmd");
-        // RFC-4180: the embedded double-quote is doubled.
-        assertThat(csv).contains("\"\"x\"\"");
+        assertThat(csv)
+                .as("the cell is quoted, and an apostrophe before the equals sign makes it text")
+                .contains("\"'=cmd");
+        assertThat(csv).as("RFC 4180 doubles an embedded quote").contains("\"\"x\"\"");
     }
 
     /**
@@ -312,28 +161,16 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
         String dataset = "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b";
         seedDetails(
-                1L,
                 AuthEvent.EventType.RESEARCH_DATASET_RELEASED,
-                Instant.parse("2026-06-01T10:00:00Z"),
+                Instant.parse("2026-06-14T10:00:00Z"),
                 "{\"disclosureId\":\"" + dataset
                         + "\",\"schemaVersion\":1,\"participants\":3,\"results\":40,\"feedback\":7}");
         seedDetails(
-                2L,
                 AuthEvent.EventType.RESEARCH_REMOVAL_RECORDED,
-                Instant.parse("2026-06-02T10:00:00Z"),
+                Instant.parse("2026-06-15T10:00:00Z"),
                 "{\"disclosureId\":\"" + dataset + "\",\"removedParticipants\":1,\"closure\":null}");
 
-        JsonNode page = JsonMapper.shared()
-                .readTree(webTestClient
-                        .get()
-                        .uri("/admin/audit")
-                        .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(String.class)
-                        .returnResult()
-                        .getResponseBody());
+        JsonNode page = audit(admin, "?" + days(14, 15));
         JsonNode removal = detailsOf(page, "RESEARCH_REMOVAL_RECORDED");
         JsonNode release = detailsOf(page, "RESEARCH_DATASET_RELEASED");
         assertThat(removal.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
@@ -341,7 +178,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
         String csv = webTestClient
                 .get()
-                .uri(builder -> builder.path("/admin/audit/export").build())
+                .uri("/admin/audit/export?" + days(14, 15))
                 .headers(h -> h.setBearerAuth(tokenFor(admin)))
                 .exchange()
                 .expectStatus()
@@ -356,16 +193,15 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
     void pageSizeIsClampedToTheMaximum() {
         // MAX_PAGE_SIZE caps a malicious/typo'd size so it can't scan a whole monthly partition.
         Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Instant start = Instant.parse("2026-06-01T10:00:00Z");
-        for (long id = 1; id <= 201; id++) {
-            seed(id, AuthEvent.EventType.LOGIN, start.plusSeconds(id), persistedId(admin.getId()), null);
-        }
+        Instant start = Instant.parse("2026-06-17T10:00:00Z");
+        long adminId = persistedId(admin.getId());
+        authEventRepository.saveAll(LongStream.rangeClosed(1, 201)
+                .mapToObj(second -> event(AuthEvent.EventType.LOGIN, start.plusSeconds(second), adminId, null))
+                .toList());
 
         webTestClient
                 .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("size", "100000")
-                        .build())
+                .uri("/admin/audit?size=100000&" + days(17, 17))
                 .headers(h -> h.setBearerAuth(tokenFor(admin)))
                 .exchange()
                 .expectStatus()
@@ -381,67 +217,38 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
     void pagesWalkTheLogOnceWhileNewEventsArrive() {
         Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
         Long actor = persistedId(admin.getId());
-        Instant tied = Instant.parse("2026-06-02T10:00:00Z");
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), actor, null);
-        seed(2L, AuthEvent.EventType.LOGIN, tied, actor, null);
-        seed(3L, AuthEvent.EventType.LOGOUT, tied, actor, null);
+        Instant tied = Instant.parse("2026-06-20T10:00:00Z");
+        seed(AuthEvent.EventType.LOGIN, Instant.parse("2026-06-19T10:00:00Z"), actor, null);
+        seed(AuthEvent.EventType.LOGIN, tied, actor, null);
+        seed(AuthEvent.EventType.LOGOUT, tied, actor, null);
 
         var first = auditPage(admin, null);
-        assertThat(first.at("/content")
-                        .valueStream()
-                        .map(e -> e.get("eventType").asString()))
-                .containsExactly("LOGOUT", "LOGIN");
+        assertThat(events(first)).containsExactly("LOGOUT", "LOGIN");
         String cursor = first.get("nextCursor").asString();
 
         // An offset read would now repeat the event that the new one pushed across the page edge.
-        seed(4L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-03T10:00:00Z"), actor, null);
+        seed(AuthEvent.EventType.LOGIN, Instant.parse("2026-06-21T10:00:00Z"), actor, null);
 
         var second = auditPage(admin, cursor);
         assertThat(second.at("/content")
                         .valueStream()
                         .map(e -> e.get("occurredAt").asString()))
-                .containsExactly("2026-06-01T10:00:00Z");
+                .containsExactly("2026-06-19T10:00:00Z");
         assertThat(second.has("nextCursor")).isFalse();
     }
 
-    @Test
-    void countAnswersForTheFilterAndAMalformedCursorIsRefused() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Long actor = persistedId(admin.getId());
-        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), actor, null);
-        seed(2L, AuthEvent.EventType.LOGOUT, Instant.parse("2026-06-02T10:00:00Z"), actor, null);
-
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit/count")
-                        .queryParam("eventType", "LOGOUT")
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.total")
-                .isEqualTo(1);
-
-        webTestClient
-                .get()
-                .uri(builder -> builder.path("/admin/audit")
-                        .queryParam("cursor", "not-a-cursor")
-                        .build())
-                .headers(h -> h.setBearerAuth(tokenFor(admin)))
-                .exchange()
-                .expectStatus()
-                .isBadRequest();
+    private JsonNode auditPage(Account admin, @Nullable String cursor) {
+        return audit(admin, "?size=2&" + days(19, 21) + (cursor == null ? "" : "&cursor=" + cursor));
     }
 
-    private JsonNode auditPage(Account admin, @Nullable String cursor) {
+    private JsonNode audit(Account admin, String query) {
+        return get(admin, "/admin/audit" + query);
+    }
+
+    private JsonNode get(Account admin, String uri) {
         String body = webTestClient
                 .get()
-                .uri(builder -> {
-                    builder.path("/admin/audit").queryParam("size", "2");
-                    return (cursor == null ? builder : builder.queryParam("cursor", cursor)).build();
-                })
+                .uri(uri)
                 .headers(h -> h.setBearerAuth(tokenFor(admin)))
                 .exchange()
                 .expectStatus()
@@ -449,27 +256,20 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-        return new JsonMapper().readTree(body);
+        return JsonMapper.shared().readTree(body);
     }
 
-    @Test
-    void plainUserCannotExport() {
-        Account user = persist("Plain User", Account.AppRole.USER);
-
-        webTestClient
-                .get()
-                .uri("/admin/audit/export")
-                .headers(h -> h.setBearerAuth(tokenFor(user)))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+    private static List<String> events(JsonNode page) {
+        return page.path("content")
+                .valueStream()
+                .map(event -> event.path("eventType").asString())
+                .toList();
     }
 
-    private void seedFailure(long id, AuthEvent.EventType type, Instant occurredAt, String failureReason) {
+    private void seedFailure(AuthEvent.EventType type, Instant occurredAt, String failureReason) {
         AuthEventData data = new AuthEventData(
                 type, AuthEvent.Result.FAILURE, null, null, null, null, failureReason, null, null, null, null, false);
-        authEventRepository.save(AuthEvent.create(data, id, occurredAt, "127.0.0.1", "test-agent"));
+        authEventRepository.save(AuthEvent.create(data, Unique.id(), occurredAt, "127.0.0.1", "test-agent"));
     }
 
     private static JsonNode detailsOf(JsonNode page, String eventType) {
@@ -481,18 +281,19 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         throw new AssertionError("No " + eventType + " entry in the page");
     }
 
-    private void seedDetails(long id, AuthEvent.EventType type, Instant occurredAt, String details) {
+    private void seedDetails(AuthEvent.EventType type, Instant occurredAt, String details) {
         AuthEventData data = new AuthEventData(
                 type, AuthEvent.Result.SUCCESS, null, null, null, null, null, null, null, null, details, false);
-        authEventRepository.save(AuthEvent.create(data, id, occurredAt, "127.0.0.1", "test-agent"));
+        authEventRepository.save(AuthEvent.create(data, Unique.id(), occurredAt, "127.0.0.1", "test-agent"));
     }
 
     private void seed(
-            long id,
-            AuthEvent.EventType type,
-            Instant occurredAt,
-            @Nullable Long accountId,
-            @Nullable Long actingAccountId) {
+            AuthEvent.EventType type, Instant occurredAt, @Nullable Long accountId, @Nullable Long actingAccountId) {
+        authEventRepository.save(event(type, occurredAt, accountId, actingAccountId));
+    }
+
+    private static AuthEvent event(
+            AuthEvent.EventType type, Instant occurredAt, @Nullable Long accountId, @Nullable Long actingAccountId) {
         AuthEventData data = new AuthEventData(
                 type,
                 AuthEvent.Result.SUCCESS,
@@ -506,7 +307,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
                 null,
                 null,
                 false);
-        authEventRepository.save(AuthEvent.create(data, id, occurredAt, "127.0.0.1", "test-agent"));
+        return AuthEvent.create(data, Unique.id(), occurredAt, "127.0.0.1", "test-agent");
     }
 
     private Account persist(String displayName, Account.AppRole role) {

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -87,7 +88,8 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void neverLeaksAnotherWorkspacesDocuments() {
-        Workspace other = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("outline-search-other"));
+        Workspace other =
+                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("outline-search-other")));
         seed(
                 other.getId(),
                 OutlineTestFixtures.connection(connections, other).getId(),

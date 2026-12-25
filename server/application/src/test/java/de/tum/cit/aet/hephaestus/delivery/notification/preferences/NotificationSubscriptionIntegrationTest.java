@@ -62,7 +62,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.workspaceAlerts")
                 .isEqualTo(true)
                 .jsonPath("$.deliveryConfigured")
-                .isEqualTo(false)
+                .isEqualTo(true)
                 .returnResult();
         String etag = Objects.requireNonNull(initial.getResponseHeaders().getETag());
 

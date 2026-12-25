@@ -5,12 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -45,6 +47,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -107,6 +110,9 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private AccountRepository accounts;
@@ -337,9 +343,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var migrated = migrated(left);
         UUID feedback = migratedFeedback(migrated);
         UUID copy = startedCopy(feedback, migrated.getWorkspaceId());
-        long provider = Objects.requireNonNull(identityProviders
-                .saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.migrated-admission.example"))
+        long provider = Objects.requireNonNull(IdentityProviderFixtures.provider(
+                        identityProviders, IdentityProviderType.GITLAB, "https://gitlab.migrated-admission.example")
                 .getId());
         jdbc.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
@@ -382,7 +387,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         // The delivery check proved the copy absent.
         jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", copy);
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
@@ -399,14 +404,19 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var migrated = migrated(otherDeveloper);
         UUID feedback = migratedFeedback(migrated);
         UUID copy = startedCopy(feedback, migrated.getWorkspaceId());
-        assertThat(admission.requestDeletion(member)).isEqualTo(AccountDeletionAdmission.Finish.INSTANCE_ADMIN);
+        var erasures = TestErasure.of(beans)
+                .only(TestErasure.reviewsAnd("migrated_result_text"))
+                .build();
+        assertThatThrownBy(() -> ErasureFixtures.eraseAccount(erasures, member))
+                .as("the erasure waits for an administrator")
+                .hasMessage("Account erasure has not completed");
         UUID request = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
                 UUID.class,
                 Long.toString(member)));
         assertThat(checks(feedback)).as("the admission asked for the check").isOne();
         long administrator = administrator();
-        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+        assertThatThrownBy(() -> erasures.requestErasure(request, administrator, false, true))
                 .as("no choice while the check can still answer")
                 .isInstanceOf(PersonDataCopyUnresolved.class);
         assertThat(checks(feedback)).as("the check still waits").isOne();
@@ -417,26 +427,26 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 "feedback:" + feedback + ":"));
 
         String listed = "feedback-copy:" + copy;
-        assertThat(personData.get(request).copies()).singleElement().satisfies(line -> {
+        assertThat(erasures.get(request).copies()).singleElement().satisfies(line -> {
             assertThat(line.locator()).startsWith(listed);
             assertThat(line.handler()).isEqualTo(PersonDataService.CopyHandler.ADMINISTRATOR);
         });
-        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+        assertThatThrownBy(() -> erasures.requestErasure(request, administrator, false, true))
                 .as("the page shows the copy before the choice counts")
                 .isInstanceOf(ResponseStatusException.class)
                 .isNotInstanceOf(PersonDataCopyUnresolved.class);
-        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+        assertThatThrownBy(() -> erasures.requestErasure(request, administrator, false, false))
                 .as("the copy needs a choice")
                 .isInstanceOf(ResponseStatusException.class);
 
-        personData.requestErasure(request, administrator, false, true);
+        erasures.requestErasure(request, administrator, false, true);
         assertThat(jdbc.queryForObject(
                         "SELECT listed_copies_json::text FROM person_data_request WHERE id=?", String.class, request))
                 .as("the record names the copy")
                 .contains(listed);
-        personData.run(request);
+        ErasureFixtures.run(erasures, request);
 
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(erasures.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
         assertThat(count(
                         "SELECT count(*) FROM privacy_journal WHERE kind='PERSON_ERASED' AND erasure_request_id=?"

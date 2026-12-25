@@ -14,9 +14,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 
+@Isolated("it counts the waiting turns of the whole instance")
 class ConversationTurnQueueSamplerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired

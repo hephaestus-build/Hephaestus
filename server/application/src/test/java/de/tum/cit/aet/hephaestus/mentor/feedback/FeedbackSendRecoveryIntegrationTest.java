@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -43,7 +42,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -57,7 +55,6 @@ import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -685,13 +682,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         return "work-target:" + workspace.getId() + ":" + TARGET;
     }
 
-    /** The work lanes that the operator's alert counts as held, as the backlog sampler publishes them. */
-    private double blockedLanes() {
-        context.getBean(ActionBacklogSampler.class).sample();
-        return context.getBean(MeterRegistry.class)
-                .get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)
-                .gauge()
-                .value();
+    /** The lanes of this test's work that the operator's alert counts as held. */
+    private long blockedLanes() {
+        return ActionTestSupport.heldWorkLanes(context, jdbc, workspace.getId());
     }
 
     private FeedbackDraft copiesOf(FeedbackDraft base, List<FeedbackCopyInput> planned) {

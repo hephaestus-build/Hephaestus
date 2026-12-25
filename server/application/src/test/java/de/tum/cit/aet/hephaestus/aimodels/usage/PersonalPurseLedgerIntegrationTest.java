@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -27,6 +28,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,6 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * erasure while their cost stays in the purse. Each test uses its own month, so rows of other tests never count.
  */
 @Tag("integration")
+@ResourceLock(value = LlmCatalogTestFixtures.PERSONAL_PURSE, mode = ResourceAccessMode.READ)
 class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -62,34 +66,41 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private LlmUsageRecorder recorder;
 
+    /** The shared sum is over every account, so the rows leave with their transaction. */
     @Test
     void shouldSumOneMonthOfThePersonalPurseForItsSharedCapAndForEachAccount() {
         YearMonth month = YearMonth.of(2031, 3);
         long ada = accountId(persistUser("purse-ada"));
         long bob = accountId(persistUser("purse-bob"));
-        personal(ada, "ENDED", "PRICED", "1.00", null, at(month, 2));
-        personal(ada, "OPEN", "UNPRICED", null, "0.50", at(month, 3));
-        personal(bob, "ENDED", "PRICED", "2.00", null, at(month, 4));
-        personal(ada, "ENDED", "PRICED", "5.00", null, at(month.minusMonths(1), 20));
-        instanceProbe("3.00", at(month, 5));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            personal(ada, "ENDED", "PRICED", "1.00", null, at(month, 2));
+            personal(ada, "OPEN", "UNPRICED", null, "0.50", at(month, 3));
+            personal(bob, "ENDED", "PRICED", "2.00", null, at(month, 4));
+            personal(ada, "ENDED", "PRICED", "5.00", null, at(month.minusMonths(1), 20));
+            instanceProbe("3.00", at(month, 5));
 
-        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+            var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
 
-        assertThat(spend.getShared()).isEqualByComparingTo("3.50");
-        assertThat(spend.getAccount()).isEqualByComparingTo("1.50");
-        assertThat(spend.getUnknown()).isFalse();
+            assertThat(spend.getShared()).isEqualByComparingTo("3.50");
+            assertThat(spend.getAccount()).isEqualByComparingTo("1.50");
+            assertThat(spend.getUnknown()).isFalse();
+            status.setRollbackOnly();
+        });
     }
 
     @Test
     void shouldFlagAPersonalCallWhoseCostNobodyKnows() {
         YearMonth month = YearMonth.of(2031, 4);
         long ada = accountId(persistUser("purse-unknown"));
-        personal(ada, "ENDED", "UNPRICED", null, null, at(month, 2));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            personal(ada, "ENDED", "UNPRICED", null, null, at(month, 2));
 
-        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+            var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
 
-        assertThat(spend.getUnknown()).isTrue();
-        assertThat(spend.getShared()).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(spend.getUnknown()).isTrue();
+            assertThat(spend.getShared()).isEqualByComparingTo(BigDecimal.ZERO);
+            status.setRollbackOnly();
+        });
     }
 
     /**

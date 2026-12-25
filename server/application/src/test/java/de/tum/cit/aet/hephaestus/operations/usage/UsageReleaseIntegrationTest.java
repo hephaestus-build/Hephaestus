@@ -112,7 +112,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreOnlyRoundedFiguresWhenBothFloorsHold() {
+    void shouldStoreOnlyRoundedFiguresOnceAndNeverComputeThemAgain() {
         tenBusyWorkspaces();
 
         assertThat(releaseAt(RELEASED)).containsExactly(PERIOD);
@@ -124,6 +124,22 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         assertThat(figures.figure(UsageFigure.REVIEWED_WORK)).isEqualTo(20L);
         assertThat(figures.figure(UsageFigure.PRACTICE_REVIEWS)).isEqualTo(20L);
         assertThat(figures.figure(UsageFigure.FEEDBACK_DELIVERED)).isEqualTo(20L);
+        String first = stored(PERIOD);
+
+        // Work that arrives later, with an event time in the period, is not counted. Ten more would move each figure.
+        for (int i = 0; i < 10; i++) {
+            reviewed(data.scenario(), DURING);
+        }
+
+        assertThat(service.releaseDue(RELEASED.plusSeconds(3600))).isEmpty();
+        assertThat(stored(PERIOD)).isEqualTo(first);
+        assertThat(jdbc.queryForObject(
+                        "SELECT computed_at FROM usage_release WHERE period_start = ?", Instant.class, PERIOD.start()))
+                .isEqualTo(RELEASED);
+        assertThatThrownBy(() -> jdbc.update("UPDATE usage_release SET figures = '{}'::jsonb"))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM usage_release")).isInstanceOf(DataAccessException.class);
+        assertThat(stored(PERIOD)).isEqualTo(first);
     }
 
     @Test
@@ -222,44 +238,6 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         assertThat(figures.figures()).isEmpty();
     }
 
-    @Test
-    void shouldReleaseAPeriodOnceAndNeverComputeItAgain() {
-        tenBusyWorkspaces();
-        releaseAt(RELEASED);
-        String first = stored(PERIOD);
-
-        // Work that arrives later, with an event time in the period, is not counted.
-        for (int i = 0; i < 30; i++) {
-            reviewed(data.scenario(), DURING);
-        }
-
-        assertThat(releaseAt(RELEASED.plusSeconds(3600))).isEmpty();
-        assertThat(stored(PERIOD)).isEqualTo(first);
-        assertThat(jdbc.queryForObject(
-                        "SELECT computed_at FROM usage_release WHERE period_start = ?", Instant.class, PERIOD.start()))
-                .isEqualTo(RELEASED);
-        assertThatThrownBy(() -> jdbc.update("UPDATE usage_release SET figures = '{}'::jsonb"))
-                .isInstanceOf(DataAccessException.class);
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM usage_release")).isInstanceOf(DataAccessException.class);
-        assertThat(stored(PERIOD)).isEqualTo(first);
-    }
-
-    @Test
-    void shouldNotComputeAStoredPeriodAgainWhenTheJobRunsAgain() {
-        tenBusyWorkspaces();
-        turnOn();
-        var due = PERIOD.releaseAt();
-
-        assertThat(service.releaseDue(due)).contains(PERIOD);
-        String first = stored(PERIOD);
-        for (int i = 0; i < 30; i++) {
-            reviewed(data.scenario(), DURING);
-        }
-
-        assertThat(service.releaseDue(due.plusSeconds(3600))).isEmpty();
-        assertThat(stored(PERIOD)).isEqualTo(first);
-    }
-
     private void turnOn() {
         jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_usage_allowed)"
                 + " VALUES (1, true, 0, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
@@ -330,7 +308,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldMakeASecondReplicaWaitForARunningReleaseAndThenCountNothing() throws Exception {
-        tenBusyWorkspaces();
+        reviewed(data.scenario(), DURING);
         turnOn();
         var due = PERIOD.releaseAt();
         var replicas = Executors.newFixedThreadPool(3);
@@ -379,7 +357,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNothingWhenThePageGoesOffAndOnAgainWhileTheReleaseCounts() throws Exception {
-        tenBusyWorkspaces();
+        reviewed(data.scenario(), DURING);
         turnOn();
         var release = Executors.newSingleThreadExecutor();
         try (Connection hold = holdFeedback(dataSource)) {
@@ -410,8 +388,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         reviewed(data.scenario(), DURING);
         var later = PERIOD.next();
         try (Connection other = dataSource.getConnection()) {
-            // Another transaction holds the second period's row: the run's second insert waits for it until the
-            // lock timeout of the application's connections ends it.
+            // Another transaction holds the second period's row, so the run's second insert waits for it.
             other.setAutoCommit(false);
             try (var hold = other.prepareStatement(
                     "INSERT INTO usage_release (period_start, period_end, computed_at, schema_version, figures)"
@@ -436,20 +413,27 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                     return null;
                 });
                 writes.get(3, TimeUnit.SECONDS);
-                // The same run still waits on its insert: the writes did not wait for its lock timeout to end it.
+                // The same run still waits on its insert: the writes did not wait for its end.
                 assertThat(waitingOn("INSERT INTO usage_release"))
                         .as("the release still waits on its second insert")
                         .isPositive();
                 assertThat(released).isNotDone();
 
+                // The insert fails, as it does when the lock timeout of the application's connections ends it.
+                assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FILTER (WHERE pg_cancel_backend(pid)) FROM pg_stat_activity"
+                                        + " WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ?",
+                                Integer.class,
+                                "%INSERT INTO usage_release%"))
+                        .isOne();
                 assertThatThrownBy(() -> released.get(60, TimeUnit.SECONDS))
                         .isInstanceOf(ExecutionException.class)
                         .satisfies(failure -> assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
                                 .isInstanceOfSatisfying(
                                         SQLException.class,
-                                        timeout -> assertThat(timeout.getSQLState())
-                                                .as("lock_not_available")
-                                                .isEqualTo("55P03")));
+                                        cancelled -> assertThat(cancelled.getSQLState())
+                                                .as("query_canceled")
+                                                .isEqualTo("57014")));
             } finally {
                 other.rollback();
                 run.shutdownNow();

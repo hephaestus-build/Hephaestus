@@ -146,14 +146,15 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         var found = List.of(new WorkCopyGenerations.FoundPart("summary", "provider-note", null, key, 5, null));
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var rejection = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
+        var rejection = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId)
                             .orElseThrow();
                     locked.countDown();
                     await(release);
                     sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.DONE);
-                }));
+                }),
+                Thread::startVirtualThread);
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
         var adoption = generations.adoptAfterRestore(workspaceId, original, developerId, copyLane, 5, found);

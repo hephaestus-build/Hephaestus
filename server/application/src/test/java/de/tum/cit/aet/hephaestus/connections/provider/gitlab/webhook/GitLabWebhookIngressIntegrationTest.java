@@ -11,17 +11,21 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,13 +35,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * A connection's GitLab webhook over HTTP through to the provider event inbox: the route credential decides, the exact bytes
  * GitLab sent are stored, and a rejected delivery is never stored. GitLab has no shared endpoint.
  */
+@ResourceLock(value = OwnInbox.GITLAB_WEBHOOKS, mode = ResourceAccessMode.READ)
 class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -46,7 +50,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient webTestClient;
 
-    @MockitoSpyBean
+    @OwnSpy
     private ProviderEventReceiver publisher;
 
     @Autowired

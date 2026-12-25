@@ -9,12 +9,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -54,6 +58,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -142,27 +147,28 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private ObjectMapper objectMapper;
 
     @Autowired
     private JdbcTemplate jdbc;
 
+    private final String login = Unique.name("HephaestusTest");
     private Repository repository;
     private Workspace workspace;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        var provider = IdentityProviderFixtures.ownGitHub(providers, identityProviders);
+        long providerId = Objects.requireNonNull(provider.getId());
         Organization organization = new Organization();
-        organization.setNativeId(215361191L);
+        organization.setNativeId(Unique.id());
         organization.setProviderId(providerId);
-        organization.setLogin("HephaestusTest");
+        organization.setLogin(login);
         organization.setName("Hephaestus Test");
         organization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         organization.setCreatedAt(Instant.now());
@@ -173,8 +179,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         repository.setNativeId(998279771L);
         repository.setProviderId(providerId);
         repository.setName("TestRepository");
-        repository.setNameWithOwner("HephaestusTest/TestRepository");
-        repository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
+        repository.setNameWithOwner(login + "/TestRepository");
+        repository.setHtmlUrl("https://github.com/" + login + "/TestRepository");
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
@@ -184,20 +190,29 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(repository);
 
         workspace = new Workspace();
-        workspace.setWorkspaceSlug("partial-pull-requests");
+        workspace.setWorkspaceSlug(Unique.name("partial-pull-requests"));
         workspace.setDisplayName("Partial pull requests");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(organization.getId());
-        workspace.setAccountLogin("HephaestusTest");
+        workspace.setAccountLogin(login);
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, Unique.id(), provider.getServerUrl());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(repository.getNativeId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
+    }
+
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspace.getId()).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
     }
 
     @ParameterizedTest
@@ -652,7 +667,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private ObjectNode json(String fixture) throws IOException {
-        return (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("github/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8));
+        return (ObjectNode) objectMapper.readTree(new ClassPathResource("github/" + fixture + ".json")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replace("HephaestusTest", login));
     }
 }

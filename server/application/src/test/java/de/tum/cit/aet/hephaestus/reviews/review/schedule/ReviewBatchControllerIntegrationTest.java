@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +38,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
@@ -68,7 +70,6 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
     }
 
@@ -189,11 +190,26 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSelectRunningWorkAfterFiveOlderPausedBatchesAcrossTheInstance() {
         var at = Instant.now();
-        for (int i = 0; i < 5; i++) seedBatch(data.scenario(), ReviewBatchStatus.PAUSED, at.minusSeconds(100 + i));
+        var paused = IntStream.range(0, 5)
+                .mapToObj(i -> seedBatch(data.scenario(), ReviewBatchStatus.PAUSED, at.minusSeconds(100 + i))
+                        .getId())
+                .toList();
         var running = seedBatch(scenario, ReviewBatchStatus.RUNNING, at);
-        assertThat(batches.findByStatusOrderByUpdatedAtAscIdAsc(ReviewBatchStatus.RUNNING, PageRequest.ofSize(5)))
-                .extracting(ReviewBatch::getId)
-                .containsExactly(running.getId());
+        // One snapshot for both reads: other tests start and end running batches between them.
+        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.executeWithoutResult(status -> {
+            // The page has five places after the running batches of other tests that are older.
+            int before = jdbc.sql("SELECT count(*) FROM review_batch WHERE status = 'RUNNING' AND updated_at < :at")
+                    .param("at", Timestamp.from(at))
+                    .query(Integer.class)
+                    .single();
+            assertThat(batches.findByStatusOrderByUpdatedAtAscIdAsc(
+                            ReviewBatchStatus.RUNNING, PageRequest.ofSize(before + 5)))
+                    .extracting(ReviewBatch::getId)
+                    .contains(running.getId())
+                    .doesNotContainAnyElementsOf(paused);
+        });
     }
 
     /** A running batch older than a page of finished ones is still the first a page shows. */

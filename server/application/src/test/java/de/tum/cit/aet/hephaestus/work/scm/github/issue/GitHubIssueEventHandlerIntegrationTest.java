@@ -5,11 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
@@ -27,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -39,6 +45,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -103,6 +110,9 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private RepositoryRepository repositoryRepository;
 
@@ -118,11 +128,31 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
+    }
+
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
+    }
+
+    @Override
+    protected void handle(ProviderEventHandler<?> handler, ProviderEvent event) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, event);
+            return null;
+        });
     }
 
     @Test
@@ -146,15 +176,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     // Event Key Tests
-
-    @Nested
-    class EventType {
-
-        @Test
-        void shouldReturnCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("repository.issues");
-        }
-    }
 
     // Basic Lifecycle Events
 
@@ -239,7 +260,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .orElse(null);
             assertNotNull(issue);
             // Issue should still exist (edited, not created new)
-            assertThat(issueRepository.count()).isEqualTo(1);
+            assertThat(stored("issue")).isEqualTo(1);
         }
 
         @Test
@@ -746,14 +767,14 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryContextGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            repositoryRepository.deleteById(testRepository.getId());
 
             GitHubIssueEventDTO event = loadPayload("issues.opened");
 
             assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // Issue should not be persisted since context is null
-            assertThat(issueRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
         }
 
         @Test
@@ -762,11 +783,11 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitHubIssueEventDTO event = loadPayload("issues.opened");
 
             handle(handler, event);
-            long countAfterFirst = issueRepository.count();
+            long countAfterFirst = stored("issue");
 
             handle(handler, event);
 
-            assertThat(issueRepository.count()).isEqualTo(countAfterFirst);
+            assertThat(stored("issue")).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -787,8 +808,8 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         @DisplayName("Should create author and label entities with correct field values")
         void shouldCreateAllRelatedEntitiesFromOpenedEvent() throws Exception {
-            assertThat(userRepository.count()).isZero();
-            assertThat(labelRepository.count()).isZero();
+            assertThat(stored("\"user\"")).isZero();
+            assertThat(stored("label")).isZero();
 
             handle(handler, loadPayload("issues.opened"));
 
@@ -826,11 +847,8 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private Repository testRepository;
 
     private void setupTestData() {
-        // Create GitHub provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization matching fixture data
         Organization org = new Organization();
@@ -861,18 +879,24 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = Objects.requireNonNull(workspaceRepository.save(workspace).getId());
     }
 
     private Set<String> labelNames(Issue issue) {
         return issue.getLabels().stream().map(l -> l.getName()).collect(Collectors.toSet());
+    }
+
+    /** The rows of the table on the GitHub server of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, gitProvider.getId()));
     }
 
     private Long gitProviderId() {

@@ -44,7 +44,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -82,7 +84,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -91,9 +92,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -130,10 +131,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     SqlStatementCounter statements;
 
-    @MockitoBean(name = "scmItemService", enforceOverride = true)
+    @OwnMock
+    @Qualifier("scmItemService")
     ScmItemService source;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization authorization;
 
     @Nullable
@@ -156,7 +158,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             """, workspace.getId());
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
+        supportedItem =
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), fixtureSourceId, null, null);
     }
 
     private void supportOnWorkFeedback() {
@@ -305,11 +308,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private @Nullable FeedbackStopReason reasonOf(Feedback row) {
         return gate.evaluate(row, FeedbackCheckStage.EGRESS).reason();
-    }
-
-    @AfterEach
-    void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
     }
 
     private FeedbackCheck check() {
@@ -576,9 +574,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         // An item's kind is immutable, so the issue is its own item with its own review.
         itemKind = "scm.issue";
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',42,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
+                fixtureSourceId,
                 Timestamp.from(AT))));
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
@@ -721,9 +720,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var elsewhere = createWorkspace(
                 "feedback-elsewhere", "Feedback elsewhere", "feedback-elsewhere-org", AccountType.ORG, elsewhereOwner);
         var foreignItem = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?) RETURNING id",
                 Long.class,
                 elsewhere.getId(),
+                Unique.id(),
                 Timestamp.from(AT));
         var foreignReview = UUID.randomUUID();
         jdbc.update(

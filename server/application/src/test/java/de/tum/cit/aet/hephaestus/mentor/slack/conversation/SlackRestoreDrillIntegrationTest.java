@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -63,11 +65,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the restore barrier and Slack reply settlement with a test-owned Slack client. */
+@Isolated("the instance has one restore barrier")
 class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String TEAM = "T1";
     private static final String DM = "D9";
     private static final String SOURCE_TS = "100.1";
-    private static final String SOURCE = "slack:" + TEAM + ":" + DM + ":" + SOURCE_TS;
     private static final String POST_TS = "200.1";
 
     @RegisterExtension
@@ -119,6 +120,8 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private TransactionTemplate transactions;
 
     private final SlackMessageService slack = mock();
+    private final String team = "T" + Unique.id();
+    private final String source = "slack:" + team + ":" + DM + ":" + SOURCE_TS;
     private long workspace;
     private Conversation main;
     private RestoreDrillRepository rows;
@@ -136,7 +139,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         workspace = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, developer)
                 .getId();
         main = conversations.findOrCreateMain(workspace, accountId(developer));
-        conversations.bindSlackIdentity(workspace, main.getId(), TEAM, "U1", DM);
+        conversations.bindSlackIdentity(workspace, main.getId(), team, "U1", DM);
         var beans = new StaticListableBeanFactory(Map.of("slack", slack));
         adapter = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
@@ -152,7 +155,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @AfterEach
     void lowerTheBarrier() {
-        rows.clearBarrier(workspace);
+        rows.clearBarrier();
         setSilentMode(silentBefore);
     }
 
@@ -185,7 +188,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("attempts", 0);
         assertThat(replies.delivery(workspace, key(asked))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         assertThat(rows.replyDestination(asked.question().getId()))
-                .containsEntry("slack_post_team_id", TEAM)
+                .containsEntry("slack_post_team_id", team)
                 .containsEntry("slack_post_channel_id", DM);
         assertThat(barrier.isUp()).isFalse();
         assertThat(executor.runNow(id)).isEmpty();
@@ -318,6 +321,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(checks.planStop(previous)).isEmpty();
 
         var held = checks.hold(previous, lifted.liftedAt(), raised -> {}).orElseThrow();
+        rows.setAsideOthers(workspace);
         assertThat(held.heldSince()).isAfter(previous);
         assertThat(rows.action(id))
                 .containsEntry("restore_barrier_at", Timestamp.from(held.heldSince()))
@@ -325,7 +329,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("checks", 0);
         checks.runDue();
         assertThat(rows.action(id)).containsEntry("checks", 1).containsEntry("restore_outcome", "PENDING");
-        verify(slack, times(2)).readRestoreMessages(eq(workspace), eq(TEAM), eq(DM), isNull(), eq(SOURCE_TS), any());
+        verify(slack, times(2)).readRestoreMessages(eq(workspace), eq(team), eq(DM), isNull(), eq(SOURCE_TS), any());
         assertThat(checks.planStop(previous)).isEmpty();
         var plan = checks.planStop(held.heldSince()).orElseThrow();
         assertThat(plan.checks()).contains(id);
@@ -368,7 +372,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 workspace,
                 main.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, "How are my reviews?", SOURCE, SOURCE_TS, null));
+                        ConversationTurn.Surface.SLACK, "How are my reviews?", source, SOURCE_TS, null));
     }
 
     private ConversationTurnService.Submission answered() {
@@ -400,18 +404,19 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private RestoreChecks raiseBarrier() {
         ActionTestSupport.raiseBarrier(context, adapter);
+        rows.setAsideOthers(workspace);
         return ActionTestSupport.restoreChecksWith(context, adapter);
     }
 
     private OngoingStubbing<SlackMessageService.Matches> history() {
-        return when(slack.readRestoreMessages(eq(workspace), eq(TEAM), eq(DM), isNull(), eq(SOURCE_TS), any()));
+        return when(slack.readRestoreMessages(eq(workspace), eq(team), eq(DM), isNull(), eq(SOURCE_TS), any()));
     }
 
     private void historyWithReply() {
         var posted = new Message();
         posted.setMetadata(SlackConversationPosts.metadata(new SlackPayload(
                 SlackKind.ANSWER,
-                DeliveryKeys.key(Kind.SLACK, workspace, TEAM, DM, SOURCE),
+                DeliveryKeys.key(Kind.SLACK, workspace, team, DM, source),
                 List.of(SOURCE_TS),
                 null)));
         history().thenAnswer(invocation -> {
@@ -434,12 +439,18 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     "SELECT slack_post_team_id, slack_post_channel_id FROM conversation_entry WHERE id = ?", question);
         }
 
-        void clearBarrier(long workspace) {
+        /** The barrier marks every live action of the instance, also those that earlier tests left. */
+        void setAsideOthers(long workspace) {
             jdbc.update(
-                    "UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after"
-                            + " = NULL, check_leased_until = NULL, check_token = NULL WHERE workspace_id = ? AND"
-                            + " restore_outcome = 'PENDING'",
+                    "UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
+                            + " WHERE restore_outcome = 'PENDING' AND workspace_id IS DISTINCT FROM ?",
                     workspace);
+        }
+
+        void clearBarrier() {
+            jdbc.update("UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after"
+                    + " = NULL, check_leased_until = NULL, check_token = NULL WHERE ended_at IS NULL AND"
+                    + " restore_outcome IS NOT NULL");
             jdbc.update("DELETE FROM restore_barrier");
         }
     }

@@ -51,7 +51,7 @@ A rule that main does not satisfy yet says "1.0 target".
 7. **A drift tombstone is reversible.** It sets `deleted_at`, and the next upsert of the row clears it. A Slack tombstone also erases the message text, so it cannot be undone. An archived Outline document is not deleted.
    Enforced by: `GitLabDeletionSweepSelfHealIntegrationTest#tombstonedIssueIsRevivedWhenTheUpstreamUpsertSeesItAgain`, `SlackHistoryReconcilerIntegrationTest#shouldEraseTheTextOfADeletedMessageAndKeepEverythingElse`, `OutlineDocumentSyncIntegrationTest#archivedDocument_isNotTombstonedByAbsence_realPostgresRoundTrip`.
 8. **A read that speaks about live work refuses a tombstoned row.** That covers Hephaestus's context, the project inventory and the sync counts. A record of what happened keeps the row: activity, scores, profiles and delivered feedback. No entity-level filter exists. Each query decides.
-   Enforced by: `MirrorQueryPredicateGuardTest#everyMentorArtifactRangeExcludesTombstones`, `#bothProjectInventoryQueriesExcludeTombstones` and `#everySyncStatusSubEntityCountExcludesChildrenOfTombstonedParents`. The record side is not enforced. Review catches a new filter there.
+   Enforced by: `MirrorQueryPredicateGuardTest#everyConversationArtifactRangeExcludesTombstones` and `#everySyncStatusSubEntityCountExcludesChildrenOfTombstonedParents`. The record side is not enforced. Review catches a new filter there.
 9. **Removed work stops new review work.** A deletion removes the item. Its current results end as `REMOVED`, a pending occasion is withheld as `ITEM_GONE`, and new feedback stops with `ITEM_GONE`. A later event on restored work restores the item and can start a new review ([pipeline](../contributor/practice-review-pipeline.mdx)).
    A tombstoned Outline document stops with `ITEM_REMOVED`, as SCM work does, because a removal is never missing evidence.
    Enforced by: `ResultAdmissionIntegrationTest#shouldEndCurrentResultsAsRemovedWhenAnScmDeletionIsRecorded`, `ItemIndexServiceIntegrationTest#shouldKeepIdentityAcrossRemoveAndRestore`, `DocumentItemSourceIntegrationTest#shouldStopAsRemovedWorkWhenOutlineDeletedTheDocument`.
@@ -66,7 +66,7 @@ A rule that main does not satisfy yet says "1.0 target".
 13. **Disconnect is storage limitation, not a person's erasure.** The UI and the docs never call a disconnect "GDPR erasure". Erasing the mirror never changes the source on the provider.
     Not enforced. Review of UI text catches it.
 14. **Person erasure runs in the app.** `PersonDataService` erases one person across every workspace and every registered store. Account deletion reaches it through `AccountPurger` ([ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)). An instance admin starts it for anyone else.
-    Enforced by: `AccountErasureIntegrationTest#erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson`.
+    Enforced by: `EveryStoreErasureIntegrationTest#erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson`.
 15. **A restore reapplies person erasures before work resumes.** Off-host pgBackRest backups are optional and off by default. Erased data stays in a backup until that backup expires. After a restore, the `erasure-recovery` profile reapplies each later person erasure from a private manifest. It does this before schedulers and consumers start.
     Enforced by: `PersonDataRecoveryIntegrationTest#shouldReapplyAnErasureLostByARestoreBeforeProcessingStarts`, `PersonDataRecoveryStartupIntegrationTest#shouldBindTheRecoveryProfileAndCompleteBeforeSchedulersAndConsumersStart`.
 16. **An erasure survives a backup restore.** The `erasure-recovery` profile reapplies the erasures after the recovery point. It reapplies disconnects, workspace purges, erased Outline collections and deleted conversation messages.
@@ -129,3 +129,12 @@ Rules 13 and 16 rely on review. Rule 6 is enforced for organizations only.
 - [ADR 0024](0024-integration-sync-lifecycle-and-two-deletion-semantics.md#update--2026-09-05-issue-1825-live-occasions-share-the-reversible-hold): admission serialized with deletion, a synchronous upstream query, and the cancel of reviews in flight.
 - [ADR 0024](0024-integration-sync-lifecycle-and-two-deletion-semantics.md#consequences): Slack never infers a deletion from absence.
 - [ADR 0024](0024-integration-sync-lifecycle-and-two-deletion-semantics.md#update--2026-11-03-slack-infers-a-deletion-from-a-complete-read): a stateless rotation of the Slack history check.
+
+## Update — 2026-12-24: a failed erase no longer rolls the disconnect back
+
+Rule 10 said that a failed erase rolls the disconnect back. Since #7373 a disconnect has two steps.
+The first step ends the access and records that the erasure is due. The second step erases the mirror.
+So data that cannot be deleted yet no longer keeps the access open.
+
+If the second step fails, the connection stays disconnected, and `ConnectionDataSweeper` tries the erasure again.
+The [lifecycle](../contributor/lifecycles.mdx) describes both steps.

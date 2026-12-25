@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -72,7 +73,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         gitHub.account(ACCOUNT_ID, "acme");
         workspace = createPatWorkspace(
                 new CreateWorkspaceRequestDTO(
-                        "token-team",
+                        Unique.slug("token-team"),
                         "Token team",
                         "acme",
                         null,

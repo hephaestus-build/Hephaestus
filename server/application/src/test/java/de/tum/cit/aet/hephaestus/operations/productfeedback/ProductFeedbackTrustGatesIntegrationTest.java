@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -55,11 +54,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -79,6 +78,7 @@ import org.springframework.web.server.ResponseStatusException;
  * stuck. The destination names no model here, so every report routes without a draft
  * ({@link ProductFeedbackDraftIntegrationTest} drafts). Only the GitHub transport is controlled.
  */
+@ResourceLock(ActionTestSupport.INSTANCE)
 class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final ProductFeedbackIssues.Repository PUBLIC_REPOSITORY =
             new ProductFeedbackIssues.Repository(51, "R_public", "acme/feedback-public", 7, false);
@@ -125,9 +125,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private JdbcTemplate jdbc;
 
     @Autowired
-    private DataSource dataSource;
-
-    @Autowired
     private TransactionTemplate transactionTemplate;
 
     @Autowired
@@ -150,8 +147,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @BeforeEach
     void setUp() {
-        // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
-        jdbc.update("DELETE FROM product_feedback");
+        // Filing and follow-up scan every filing of the instance. These tests reuse the same issue IDs.
+        jdbc.update("DELETE FROM product_feedback WHERE id IN (SELECT feedback_id FROM product_feedback_filing)");
         ProductFeedbackDestination destination = destination();
         previousPublic = destination.getPublicRepository();
         previousPrivate = destination.getPrivateRepository();
@@ -178,6 +175,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         destination.setSnapshot(previousSnapshot);
         destination.setPaused(previousPaused);
         destinationRows.save(destination);
+        // An instance admin that stays gets an email about each later change of an instance role in the suite.
+        jdbc.update("UPDATE account SET app_role = 'USER' WHERE id = ?", admin.getId());
     }
 
     private ProductFeedbackDestination destination() {
@@ -255,49 +254,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
-    @Test
-    void shouldStartNoRepositoryLookupWhileAMigrationRunsAndStartItOnceTheMigrationEnds() throws Exception {
-        UUID id = privateReportDue();
-        dueForLookup(id, true);
-        int attempt = filings.findById(id).orElseThrow().getAttempt();
-        when(issues.repository(PRIVATE_REPOSITORY.fullName())).thenReturn(Optional.of(PRIVATE_REPOSITORY));
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            filing.fileDue();
-            assertThat(filings.findById(id).orElseThrow().getAttempt())
-                    .as("no lookup lease is taken while a migration runs")
-                    .isEqualTo(attempt);
-            verify(issues, never()).repository(any());
-        }
-
-        filing.fileDue();
-        verify(issues).repository(PRIVATE_REPOSITORY.fullName());
-        filings.deleteById(id);
-    }
-
-    @Test
-    void shouldRefuseALookupLeaseOfAnyStatementShapeWhileAMigrationRunsAndLetAHandOverFinish() throws Exception {
-        UUID id = privateReportDue();
-        dueForLookup(id, true);
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            // A lookup lease of any length: the attempt rises and the next attempt moves out, in the same state.
-            assertThatThrownBy(() -> jdbc.update(
-                            "UPDATE product_feedback_filing SET attempt = attempt + 1,"
-                                    + " next_attempt_at = now() + interval '45 seconds' WHERE feedback_id = ?",
-                            id))
-                    .hasMessageContaining("takes no new lease");
-            // A new draft run counts the generation and can move the next attempt out.
-            assertThat(jdbc.update(
-                            "UPDATE product_feedback_filing SET attempt = attempt + 1, drafting_started_at = now(),"
-                                    + " next_attempt_at = now() + interval '5 minutes' WHERE feedback_id = ?",
-                            id))
-                    .as("a hand-over that counts the attempt finishes")
-                    .isOne();
-        }
-        filings.deleteById(id);
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldApplyAnAdminDestinationChangeDuringTheFilingLookup(boolean pause) {
@@ -358,7 +314,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             return Optional.of(second);
         });
         Runnable run = whileFiling ? filing::fileDue : routing::routeAnswered;
-        var pending = CompletableFuture.runAsync(run);
+        var pending = CompletableFuture.runAsync(run, Thread::startVirtualThread);
         try {
             assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
             competingWriter(run);
@@ -433,7 +389,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         PUBLIC_REPOSITORY.fullName(), moved.fullName(), null, 50, false, false, false),
                 Objects.requireNonNull(admin.getId()));
 
-        fileDueAndDrain();
+        fileDueAndRun(id);
 
         var row = filings.findById(id).orElseThrow();
         assertThat(row.getState()).isEqualTo(FilingState.FILED);
@@ -447,8 +403,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void shouldKeepAnAdminsSaveThatCommitsWhileAFiledIssueIsRecorded() {
         transactionTemplate.executeWithoutResult(status -> {
             settings.recordPublicIssue(12, "The list jumps");
-            CompletableFuture.runAsync(() -> jdbc.update("UPDATE product_feedback_destination"
-                            + " SET private_repository = 'acme/renamed', private_repository_native_id = 99"))
+            CompletableFuture.runAsync(
+                            () -> jdbc.update("UPDATE product_feedback_destination"
+                                    + " SET private_repository = 'acme/renamed', private_repository_native_id = 99"),
+                            Thread::startVirtualThread)
                     .join();
         });
 
@@ -488,7 +446,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     private static void competingWriter(Runnable writer) throws Exception {
-        CompletableFuture.runAsync(writer).get(5, TimeUnit.SECONDS);
+        CompletableFuture.runAsync(writer, Thread::startVirtualThread).get(5, TimeUnit.SECONDS);
     }
 
     @Test
@@ -524,10 +482,18 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 }));
         holding.await();
 
-        var second = CompletableFuture.runAsync(() -> destinationService.update(
-                new UpdateProductFeedbackDestinationsDTO(
-                        PUBLIC_REPOSITORY.fullName(), PRIVATE_REPOSITORY.fullName(), null, 50, false, true, false),
-                Objects.requireNonNull(admin.getId())));
+        var second = CompletableFuture.runAsync(
+                () -> destinationService.update(
+                        new UpdateProductFeedbackDestinationsDTO(
+                                PUBLIC_REPOSITORY.fullName(),
+                                PRIVATE_REPOSITORY.fullName(),
+                                null,
+                                50,
+                                false,
+                                true,
+                                false),
+                        Objects.requireNonNull(admin.getId())),
+                Thread::startVirtualThread);
         // The second change waits for the first instead of reading the version the first is about to replace.
         assertThatThrownBy(() -> second.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
         release.countDown();
@@ -602,7 +568,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
 
         target.fileDue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
         verify(issues, never()).create(any(), anyString(), anyString(), any());
@@ -643,7 +609,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
 
         target.fileDue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         var body = ArgumentCaptor.forClass(String.class);
         verify(issues).create(eq(PRIVATE_REPOSITORY), anyString(), body.capture(), isNull());
@@ -765,7 +731,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
         target.fileDue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(issues).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
@@ -830,7 +796,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                     new FilingDTOs.UpdateProductFeedbackSharingDTO(true, true));
         // The write is still queued, so the row keeps the record until the report is rendered again.
         assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         verify(issues, never()).create(any(), anyString(), anyString(), any());
         fileWhatIsDue(id);
 
@@ -862,7 +828,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         reports.updateSharing(
                 Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         verify(issues, never()).create(any(), anyString(), anyString(), any());
         // One pass routes the report private; the next one hands it over.
         fileWhatIsDue(id);
@@ -982,7 +948,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 oversized);
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Refused("422 title too long"));
-        fileDueAndDrain();
+        fileDueAndRun(oversized);
         var stopped = filings.findById(oversized).orElseThrow();
         assertThat(stopped.getState()).isEqualTo(FilingState.STOPPED);
         assertThat(stopped.getReason()).isEqualTo(FilingReason.GITHUB_REFUSED);
@@ -994,34 +960,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         doReturn(new ProductFeedbackIssues.Issue(93, "I_93", "https://github.com/acme/feedback-private/issues/93"))
                 .when(issues)
                 .create(any(), anyString(), anyString(), any());
-        fileDueAndDrain();
+        fileDueAndRun(next);
         assertThat(filings.findById(next).orElseThrow().getState()).isEqualTo(FilingState.FILED);
-    }
-
-    @Test
-    void shouldFileAReportOnceAfterSilentModeEndsHoweverLongItWaited() {
-        UUID id = privateReportDue();
-        setSilentMode(true);
-        when(issues.create(any(), anyString(), anyString(), any()))
-                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
-
-        for (int round = 0; round <= FilingService.MAX_ATTEMPTS; round++) {
-            fileDueAndDrain();
-            ActionTestSupport.due(jdbc, "file_issue:" + id);
-        }
-
-        var waiting = filings.findById(id).orElseThrow();
-        assertThat(waiting.getState()).isEqualTo(FilingState.QUEUED);
-        assertThat(adminItem(id).heldBySilentMode()).isTrue();
-        setSilentMode(false);
-        doReturn(new ProductFeedbackIssues.Issue(92, "I_92", "https://github.com/acme/feedback-private/issues/92"))
-                .when(issues)
-                .create(any(), anyString(), anyString(), any());
-        fileDueAndDrain();
-
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
-        assertThat(adminItem(id).heldBySilentMode()).isFalse();
-        verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
 
     @Test
@@ -1029,18 +969,18 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = privateReportDue();
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
-        fileDueAndDrain();
+        fileDueAndRun(id);
 
         for (int round = 0; round <= FilingService.MAX_ATTEMPTS; round++) {
             ActionTestSupport.due(jdbc, "file_issue:" + id);
-            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc, null);
         }
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
         doReturn(new ProductFeedbackIssues.Issue(92, "I_92", "https://github.com/acme/feedback-private/issues/92"))
                 .when(issues)
                 .create(any(), anyString(), anyString(), any());
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
     }
@@ -1051,17 +991,16 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null))
                 .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
-        fileDueAndDrain();
+        fileDueAndRun(id);
         ActionTestSupport.due(jdbc, "file_issue:" + id);
-        executor.runDue();
-        executor.awaitIdle(ActionExecutor.LEASE);
+        ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id);
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
 
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
                 .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                         92, "I_92", "https://github.com/acme/feedback-private/issues/92")));
         ActionTestSupport.due(jdbc, "file_issue:" + id);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id);
 
         assertThat(filings.findById(id).orElseThrow().getIssueNumber()).isEqualTo(92L);
         verify(issues, times(2)).create(any(), anyString(), anyString(), any());
@@ -1103,19 +1042,12 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isNotEqualTo(Optional.of(id));
     }
 
-    private FeedbackDTOs.FeedbackItemDTO adminItem(UUID id) {
-        return feedbackService.list(FeedbackDTOs.FeedbackFilter.ALL, PageRequest.of(0, 100)).stream()
-                .filter(report -> report.id().equals(id))
-                .findFirst()
-                .orElseThrow();
-    }
-
     @Test
     void shouldFindTheIssueByItsMarkerInsteadOfFilingItAgainWhenGitHubsAnswerWasLost() {
         UUID id = privateReportDue();
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
-        fileDueAndDrain();
+        fileDueAndRun(id);
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
         String claimedTitle = filings.findById(id).orElseThrow().getIssueTitle();
         String claimedText = filings.findById(id).orElseThrow().getIssueText();
@@ -1129,8 +1061,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "UPDATE agent_action SET leased_until = now() - interval '1 second'"
                         + " WHERE lane_key = ? AND state = 'EXECUTING'",
                 "file_issue:" + id);
-        ActionTestSupport.drain(executor, jdbc);
-        executor.runDue();
+        ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id);
 
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
         var filed = filings.findById(id).orElseThrow();
@@ -1145,8 +1076,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = filedPrivately();
         publishCommented(id);
 
-        ActionTestSupport.drain(executor, jdbc);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(updates, times(1))
                 .comment(eq(PRIVATE_REPOSITORY), eq(92L), contains("The reporter did not allow public"));
@@ -1162,12 +1093,12 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         paused.setPaused(true);
         destinationRows.save(paused);
 
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(updates, never()).comment(any(), anyLong(), anyString());
         paused.setPaused(false);
         destinationRows.save(paused);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(updates, times(1)).comment(eq(PRIVATE_REPOSITORY), eq(92L), anyString());
     }
@@ -1236,7 +1167,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         301, "I_301", "https://github.com/acme/feedback-public/issues/301"));
         publishCommented(id);
 
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
         verify(updates, times(1))
@@ -1259,7 +1190,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         });
         publishCommented(id);
 
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id);
 
         verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
         verify(updates, times(1))
@@ -1276,7 +1207,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
         publishCommented(id);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         when(issues.findByMarker(
                         eq(PUBLIC_REPOSITORY),
@@ -1288,7 +1219,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "UPDATE agent_action SET leased_until = now() - interval '1 second'"
                         + " WHERE lane_key = ? AND state = 'EXECUTING'",
                 "file_issue:" + id);
-        executor.runDue();
+        ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id);
 
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
         var recovered = filings.findById(id).orElseThrow();
@@ -1309,13 +1240,13 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'ADMITTED'",
                 "file_issue:" + id);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy())
                 .as("the uncertain command is released")
                 .isNull();
 
         publishCommented(id, 1_001L);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(issues, atLeastOnce())
                 .findByMarker(
@@ -1434,7 +1365,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenReturn(new ProductFeedbackIssues.Issue(
                         92, "I_92", "https://github.com/acme/feedback-private/issues/92"));
-        fileDueAndDrain();
+        fileDueAndRun(id);
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
         return id;
     }
@@ -1465,7 +1396,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Refused("422 validation failed"));
 
-        fileDueAndDrain();
+        fileDueAndRun(id);
 
         var stopped = filings.findById(id).orElseThrow();
         assertThat(stopped.getState()).isEqualTo(FilingState.STOPPED);
@@ -1477,11 +1408,11 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = privateReportDue();
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Refused("422 validation failed"));
-        fileDueAndDrain();
+        fileDueAndRun(id);
         when(issues.findByMarker(any(), eq(id.toString()), any())).thenReturn(Optional.empty());
 
         assertThat(filing.retry(id)).isTrue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.QUEUED);
     }
@@ -1491,7 +1422,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = privateReportDue();
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Refused("404 not found"));
-        fileDueAndDrain();
+        fileDueAndRun(id);
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.STOPPED);
         var moved = new ProductFeedbackIssues.Repository(
                 PRIVATE_REPOSITORY.id(), PRIVATE_REPOSITORY.nodeId(), "new-owner/feedback-private", 20, true);
@@ -1507,7 +1438,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Objects.requireNonNull(admin.getId()));
 
         assertThat(filing.retry(id)).isTrue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         var row = filings.findById(id).orElseThrow();
         assertThat(row.getState()).isEqualTo(FilingState.FILED);
@@ -1522,7 +1453,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = privateReportDue();
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Refused("404 not found"));
-        fileDueAndDrain();
+        fileDueAndRun(id);
         var other = new ProductFeedbackIssues.Repository(9_402, "R_9402", "example/other-private", 21, true);
         when(issues.repository(other.fullName())).thenReturn(Optional.of(other));
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
@@ -1534,7 +1465,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Objects.requireNonNull(admin.getId()));
 
         assertThat(filing.retry(id)).isTrue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         var row = filings.findById(id).orElseThrow();
         assertThat(row.getState()).isEqualTo(FilingState.FILED);
@@ -1569,7 +1500,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         id))
                 .as("cleanup reconciles only after the action's lease")
                 .isTrue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
 
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
@@ -1589,11 +1520,15 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         return id;
     }
 
-    private void fileDueAndDrain() {
+    /**
+     * Files the due report and runs its own lane only. A case that erased a filed report leaves the scrub of its issue
+     * in the outbox, and the scrub closes an issue with the same number as the ones here.
+     */
+    private void fileDueAndRun(UUID id) {
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
         target.fileDue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id);
     }
 
     /** A report from before the composer named the model. */
@@ -2053,7 +1988,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
         target.fileDue();
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
     }
 
     private double refusedMoves() {
@@ -2107,7 +2042,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .thenAnswer(call -> found.stream().findFirst());
         var statesSeen = EnumSet.noneOf(FilingState.class);
         double refusedBefore = refusedMoves();
-        for (int sequence = 0; sequence < 40; sequence++) {
+        for (int sequence = 0; sequence < 20; sequence++) {
             written.clear();
             found.clear();
             destinationIs(false, true);

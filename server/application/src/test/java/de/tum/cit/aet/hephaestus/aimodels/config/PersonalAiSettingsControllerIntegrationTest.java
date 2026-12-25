@@ -38,9 +38,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -53,6 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** An admin's settings decide whether a person who allowed personal conversations can start one. */
 @Tag("integration")
+@ResourceLock(LlmCatalogTestFixtures.PERSONAL_PURSE)
 class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ADMIN = "mock-jwt-token-for-admin-user";
     private static final String PERSON = "mock-jwt-token-for-test-user";
@@ -104,6 +107,13 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " ai_personal_scope_at = now() WHERE id = ?",
                 account);
+    }
+
+    @AfterEach
+    void turnPersonalAiOffAgain() {
+        assignments.deleteAll();
+        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL,"
+                + " personal_account_monthly_budget_usd = NULL");
     }
 
     @Test

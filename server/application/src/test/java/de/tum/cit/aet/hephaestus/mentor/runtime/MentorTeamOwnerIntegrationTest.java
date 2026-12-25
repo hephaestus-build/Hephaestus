@@ -16,8 +16,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -56,31 +54,32 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
 
     private final long member = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
 
-    @ParameterizedTest
-    @ValueSource(strings = {"mentor_source", "mentor_request", "mentor_event", "mentor_attempt"})
-    void shouldAdmitOnlyAnOwnerThatNamesItsTeamInItsWorkspace(String table) {
+    @Test
+    void shouldAdmitOnlyAnOwnerThatNamesItsTeamInItsWorkspace() {
         long workspace = workspace();
         long other = workspace();
         UUID team = team(workspace);
 
-        refused(table, () -> insert(table, "TEAM", null, workspace), "ck_" + table + "_team");
-        refused(table, () -> insert(table, "PERSONAL", team, workspace), "ck_" + table + "_team");
-        refused(table, () -> insert(table, "OTHER", null, workspace), "ck_" + table + "_owner_kind");
-        // A child row in another workspace also misses its parent's team key, and either refusal can report first.
-        assertThatThrownBy(() -> insert(table, "TEAM", team, other))
-                .as("%s refuses a team of another workspace", table)
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageMatching("(?s).*\"sfk_" + table + "_(?:source_|request_)?team\".*");
-        if (!table.equals("mentor_source")) {
-            // A source always names its binding's or its thread's workspace.
-            refused(table, () -> insert(table, "TEAM", team, null), "ck_" + table + "_team_workspace");
+        for (String table : TABLES) {
+            refused(table, () -> insert(table, "TEAM", null, workspace), "ck_" + table + "_team");
+            refused(table, () -> insert(table, "PERSONAL", team, workspace), "ck_" + table + "_team");
+            refused(table, () -> insert(table, "OTHER", null, workspace), "ck_" + table + "_owner_kind");
+            // A child row in another workspace also misses its parent's team key, and either refusal can report first.
+            assertThatThrownBy(() -> insert(table, "TEAM", team, other))
+                    .as("%s refuses a team of another workspace", table)
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageMatching("(?s).*\"sfk_" + table + "_(?:source_|request_)?team\".*");
+            if (!table.equals("mentor_source")) {
+                // A source always names its binding's or its thread's workspace.
+                refused(table, () -> insert(table, "TEAM", team, null), "ck_" + table + "_team_workspace");
+            }
+            assertThat(count(table, insert(table, "TEAM", team, workspace)))
+                    .as(table)
+                    .isOne();
+            assertThat(count(table, insert(table, "PERSONAL", null, workspace)))
+                    .as(table)
+                    .isOne();
         }
-        assertThat(count(table, insert(table, "TEAM", team, workspace)))
-                .as(table)
-                .isOne();
-        assertThat(count(table, insert(table, "PERSONAL", null, workspace)))
-                .as(table)
-                .isOne();
     }
 
     /** A member's question in a team thread has no Slack binding: the thread and the team message name it instead. */
@@ -228,34 +227,37 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
      * Each predicate of the team policy counts. The member's own binding fails the owner kind, another team of the
      * workspace fails the team, and the team's id under another workspace fails the workspace.
      */
-    @ParameterizedTest
-    @ValueSource(strings = {"mentor_source", "mentor_request", "mentor_event", "mentor_attempt"})
-    void shouldShowATeamsRowOnlyToItsOwnTeamBinding(String table) {
+    @Test
+    void shouldShowATeamsRowOnlyToItsOwnTeamBinding() {
         long workspace = workspace();
         long elsewhere = workspace();
         UUID team = team(workspace);
         UUID other = team(workspace);
-        UUID row = rows(workspace, "TEAM", team).get(table);
-        UUID personal = rows(workspace, "PERSONAL", null).get(table);
+        Rows teamRows = rows(workspace, "TEAM", team);
+        Rows personalRows = rows(workspace, "PERSONAL", null);
 
-        assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, personal))
-                .as("a person's row")
-                .isZero();
-        assertThat(visible(() -> owners.ofJob(member), table, row))
-                .as("the member")
-                .isZero();
-        assertThat(visible(() -> owners.ofWorkspaceJob(workspace), table, row))
-                .as("the workspace without a team")
-                .isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, other), table, row))
-                .as("another team")
-                .isZero();
-        assertThat(visible(() -> owners.ofTeamJob(elsewhere, team), table, row))
-                .as("another workspace")
-                .isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, row))
-                .as("the team")
-                .isOne();
+        for (String table : TABLES) {
+            UUID row = teamRows.get(table);
+            UUID personal = personalRows.get(table);
+            assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, personal))
+                    .as("%s: a person's row", table)
+                    .isZero();
+            assertThat(visible(() -> owners.ofJob(member), table, row))
+                    .as("%s: the member", table)
+                    .isZero();
+            assertThat(visible(() -> owners.ofWorkspaceJob(workspace), table, row))
+                    .as("%s: the workspace without a team", table)
+                    .isZero();
+            assertThat(visible(() -> owners.ofTeamJob(workspace, other), table, row))
+                    .as("%s: another team", table)
+                    .isZero();
+            assertThat(visible(() -> owners.ofTeamJob(elsewhere, team), table, row))
+                    .as("%s: another workspace", table)
+                    .isZero();
+            assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, row))
+                    .as("%s: the team", table)
+                    .isOne();
+        }
     }
 
     @Test

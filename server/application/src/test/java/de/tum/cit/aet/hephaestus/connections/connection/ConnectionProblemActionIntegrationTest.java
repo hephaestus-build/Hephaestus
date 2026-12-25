@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.reset;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -16,7 +15,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -30,9 +31,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,16 +40,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** The server never offers an action that it then refuses: each one is read from the API and sent back to it. */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.slack.client-id=test-slack-client-id-not-real"
-        })
 class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Instant FOUND = Instant.parse("2026-09-05T08:00:00Z");
     private static final String OUTLINE_URL = "https://outline.example.test";
@@ -72,7 +64,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private CredentialBundleConverter converter;
 
-    @Autowired
+    @OwnMock
     private OutlineApiKeyClient outline;
 
     @Autowired
@@ -85,9 +77,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
 
     @BeforeEach
     void setUp() {
-        reset(outline);
-        String suffix = UUID.randomUUID().toString();
-        workspace = createWorkspaceFor("problem-" + suffix);
+        workspace = createWorkspaceFor("problem");
         lenient()
                 .when(outline.validateToken(OUTLINE_URL, "replacement"))
                 .thenAnswer(invocation -> new OutlineIdentity(TEAM, "Acme", "user-1"));
@@ -96,11 +86,6 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Workspace createWorkspaceFor(String name) {
         return createWorkspace(name, "Problems", "problem-org", AccountType.ORG, persistUser(name));
-    }
-
-    @AfterEach
-    void resetOutline() {
-        reset(outline);
     }
 
     /** Each credential that an admin can store, with each problem that it can have. */
@@ -142,12 +127,12 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     @WithAdminUser
     void shouldNameTheProjectsWithoutAWebhookUntilTheProviderRefusesNone() {
         ensureAdminMembership(workspace);
-        long first = ThreadLocalRandom.current().nextLong(1L << 40, 1L << 50);
+        long first = Unique.id();
         monitor(workspace, "acme/web", first);
         monitor(workspace, "acme/api", first + 1);
         monitor(workspace, "acme/docs", first + 2);
         // Another workspace can monitor the same project under a name that is only its own.
-        monitor(createWorkspaceFor("other-" + UUID.randomUUID()), "other/web", first);
+        monitor(createWorkspaceFor("other"), "other/web", first);
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -258,11 +243,16 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .getResponseBody());
     }
 
+    /** One Slack team has one active connection in the whole instance. */
+    private static ConnectionConfig ofItsOwnTeam(ConnectionConfig config) {
+        return config instanceof SlackConfig ? new SlackConfig("T" + Unique.id(), "Acme", null) : config;
+    }
+
     private Connection connection(ConnectionConfig config, ConnectionProblemType reported, boolean unreadable) {
-        Connection connection = new Connection(workspace.getId(), config.kind(), config);
+        Connection connection = new Connection(workspace.getId(), config.kind(), ofItsOwnTeam(config));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var writer = unreadable ? new CredentialBundleConverter("z".repeat(32)) : converter;
-        connection.setCredentials(new BearerToken("old", null), writer);
+        connection.setCredentials(new BearerToken(Unique.name("old"), null), writer);
         connection.reportProblem(reported, FOUND.minusSeconds(unreadable ? 60 : 0));
         if (unreadable) connection.markCredentialRotationFailed(FOUND);
         return connections.saveAndFlush(connection);

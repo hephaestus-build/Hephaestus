@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TeamMessagePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.sql.SQLException;
@@ -20,8 +22,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -35,7 +39,16 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
     private TeamMessagePersonDataCatalog catalog;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The store of the messages and one beside it: a request that names no store at all does not run. */
     private PersonDataService personData;
+
+    @BeforeEach
+    void chooseTheStores() {
+        personData =
+                TestErasure.of(beans).only("team_message", "mentor_check_in").build();
+    }
 
     @Autowired
     private ObjectMapper mapper;
@@ -108,10 +121,12 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
         var store = store();
         var holder = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.query("SELECT public.lock_team_redaction()", rs -> {}));
-        var erasing = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
-            jdbc.execute("SET LOCAL lock_timeout = '200ms'");
-            return store.erase(store.select(scope(author)), scope(author));
-        })));
+        var erasing = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+                    return store.erase(store.select(scope(author)), scope(author));
+                })),
+                Thread::startVirtualThread);
 
         holder.commitAfter(
                 erasing,
@@ -167,7 +182,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
             selections.remove("team_message");
             jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", selections.toString(), id);
         }
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         return id;
     }
 

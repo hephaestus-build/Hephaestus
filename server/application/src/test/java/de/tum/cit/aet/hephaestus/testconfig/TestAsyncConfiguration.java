@@ -91,7 +91,7 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
         return new NoOpAsyncTaskExecutor();
     }
 
-    private static class NoOpAsyncTaskExecutor implements AsyncTaskExecutor {
+    static class NoOpAsyncTaskExecutor implements AsyncTaskExecutor {
 
         @Override
         public void execute(Runnable task) {}

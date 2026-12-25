@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.context;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
@@ -68,7 +70,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,7 +97,6 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private ItemIndexService retainedItems;
 
-    private static final String INSTANCE = "https://gitlab.course.example";
     private static final String HEAD = "a".repeat(40);
     private static final String NOTE = "<!-- hephaestus-diff-note --> A practice note.";
 
@@ -156,8 +157,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private GitLabMergeRequestReadiness mergeRequestReadiness;
 
-    private final AtomicLong nativeIds = new AtomicLong(90_000);
-
+    private final String instanceUrl = "https://" + Unique.name("gitlab") + ".example.test";
     private IdentityProvider instance;
     private Workspace workspace;
     private Repository course;
@@ -166,11 +166,11 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     @BeforeEach
     void setUp() {
-        instance = gitLabInstance(INSTANCE);
-        student = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "student", instance));
-        tutor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "tutor", instance));
+        instance = gitLabInstance(instanceUrl);
+        student = userRepository.save(TestUserFactory.createUser(Unique.id(), "student", instance));
+        tutor = userRepository.save(TestUserFactory.createUser(Unique.id(), "tutor", instance));
         workspace = createWorkspace("intro-course", "Intro course", "course", AccountType.ORG, student);
-        connect(workspace, INSTANCE);
+        connect(workspace, instanceUrl);
         course = repository(instance, "course/intro");
         monitor(workspace, course);
         WorkspaceTestFixtures.everyMemberReads(jdbcTemplate, workspace.getId(), Set.of());
@@ -427,7 +427,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldTellTheDevelopersOwnRepliesFromOtherParticipantsAndAnAutomatedReviewFromAPerson() {
-        User bot = TestUserFactory.createUser(nativeIds.incrementAndGet(), "ci-bot", instance);
+        User bot = TestUserFactory.createUser(Unique.id(), "ci-bot", instance);
         bot.setType(User.Type.BOT);
         bot = userRepository.save(bot);
         PullRequest mr = mergeRequest(course, 20, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
@@ -491,12 +491,15 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         PullRequest mr = mergeRequest(course, number, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
         Instant start = at("10:00");
         note(mr, tutor, "Set up CI before merging.", start);
-        String[] refs = new String[own];
-        for (int i = 0; i < own; i++) {
-            refs[i] = "gid://gitlab/Note/"
-                    + note(mr, tutor, NOTE, start.plusSeconds(i + 1)).getNativeId();
-        }
-        posted(mr, refs);
+        var notes = IntStream.rangeClosed(1, own)
+                .mapToObj(second -> newNote(mr, tutor, NOTE, start.plusSeconds(second)))
+                .toList();
+        commentRepository.saveAll(notes);
+        posted(
+                mr,
+                notes.stream()
+                        .map(note -> "gid://gitlab/Note/" + note.getNativeId())
+                        .toArray(String[]::new));
         return payload(workspace.getId(), student.getId()).path("pullRequests").get(0);
     }
 
@@ -521,9 +524,11 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         (proxy, method, args) -> {
                             if (method.getName().equals("findThreadCommentsUnresolvedFirst")
                                     && pages.getAndIncrement() == 1) {
-                                CompletableFuture.runAsync(() -> jdbcTemplate.update(
-                                                "UPDATE pull_request_review_thread SET state = 'UNRESOLVED' WHERE id = ?",
-                                                condition.getId()))
+                                CompletableFuture.runAsync(
+                                                () -> jdbcTemplate.update(
+                                                        "UPDATE pull_request_review_thread SET state = 'UNRESOLVED' WHERE id = ?",
+                                                        condition.getId()),
+                                                Thread::startVirtualThread)
                                         .join();
                             }
                             try {
@@ -580,8 +585,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         }
         note(mr, tutor, "x".repeat(5_000), at("10:20"));
         for (int reviewer = 0; reviewer < 7; reviewer++) {
-            User user = userRepository.save(
-                    TestUserFactory.createUser(nativeIds.incrementAndGet(), "reviewer-" + reviewer, instance));
+            User user = userRepository.save(TestUserFactory.createUser(Unique.id(), "reviewer-" + reviewer, instance));
             review(mr, user, PullRequestReview.State.COMMENTED, "y".repeat(5_000), at("11:0" + reviewer));
         }
         for (int t = 0; t < 6; t++) {
@@ -655,7 +659,8 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         mergeRequest(course, 4, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
         // Merged, so that only the scope, not the open-state filter of the list, keeps each of these out of a detail.
         // The same path on another GitLab instance; its monitor row would match by path alone.
-        Repository samePathElsewhere = repository(gitLabInstance("https://gitlab.other.example"), "course/intro");
+        Repository samePathElsewhere =
+                repository(gitLabInstance("https://" + Unique.name("other-gitlab") + ".example.test"), "course/intro");
         PullRequest elsewhere =
                 merged(mergeRequest(samePathElsewhere, 5, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD));
         Repository unmonitored = repository(instance, "course/other");
@@ -667,7 +672,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         PullRequest ours = merged(mergeRequest(course, 8, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD));
         // Connected to the same instance, but not monitoring this project.
         Workspace other = createWorkspace("other-course", "Other course", "other-course", AccountType.ORG, student);
-        connect(other, INSTANCE);
+        connect(other, instanceUrl);
 
         JsonNode payload = payload(workspace.getId(), student.getId());
 
@@ -695,7 +700,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldGiveMergedAndClosedWorkItsStoredStateDiscussionAndClosingIssueOutsideTheOpenList() {
-        User bot = TestUserFactory.createUser(nativeIds.incrementAndGet(), "ci-bot", instance);
+        User bot = TestUserFactory.createUser(Unique.id(), "ci-bot", instance);
         bot.setType(User.Type.BOT);
         bot = userRepository.save(bot);
         PullRequest mr = mergeRequest(course, 9, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
@@ -778,8 +783,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         String escaped = "\u0001".repeat(1_000);
         List<User> reviewers = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            reviewers.add(userRepository.save(
-                    TestUserFactory.createUser(nativeIds.incrementAndGet(), "escaper-" + i, instance)));
+            reviewers.add(userRepository.save(TestUserFactory.createUser(Unique.id(), "escaper-" + i, instance)));
         }
         for (int number = 30; number < 35; number++) {
             PullRequest mr = mergeRequest(course, number, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
@@ -821,13 +825,14 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldGiveAGitHubPullRequestsDescriptionAndClosingIssueInTheSameShape() {
-        IdentityProvider github = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        User author = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gh-dev", github));
+        IdentityProvider github = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("github") + ".example.test");
+        User author = userRepository.save(TestUserFactory.createUser(Unique.id(), "gh-dev", github));
         Workspace team = createWorkspace("gh-course", "GH course", "gh-course", AccountType.ORG, author);
-        Connection connection = new Connection(team.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        Connection connection =
+                new Connection(team.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(github.getServerUrl()));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         Repository app = repository(github, "gh-course/app");
@@ -836,8 +841,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         PullRequest pr = mergeRequest(app, 3, true, MergeStateStatus.CLEAN, CheckState.NONE, HEAD);
         pr.setAuthor(author);
         pr.setBody("Fixes #2");
-        User reviewer =
-                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gh-tutor", github));
+        User reviewer = userRepository.save(TestUserFactory.createUser(Unique.id(), "gh-tutor", github));
         review(pr, reviewer, PullRequestReview.State.APPROVED, "", at("10:00"));
         PullRequestReview comment = review(pr, reviewer, PullRequestReview.State.COMMENTED, "Follow-up.", at("10:02"));
         comment.setCommitId("b".repeat(40));
@@ -1006,7 +1010,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     private Issue issue(Repository repository, int number, String body) {
         Issue issue = new Issue();
-        issue.setNativeId(nativeIds.incrementAndGet());
+        issue.setNativeId(Unique.id());
         issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(number);
@@ -1027,10 +1031,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private IdentityProvider gitLabInstance(String serverUrl) {
-        return gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl)
-                .orElseGet(
-                        () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl)));
+        return IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, serverUrl);
     }
 
     private void connect(Workspace target, String serverUrl) {
@@ -1042,7 +1043,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     private Repository repository(IdentityProvider provider, String path) {
         Repository repository = new Repository();
-        repository.setNativeId(nativeIds.incrementAndGet());
+        repository.setNativeId(Unique.id());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -1109,7 +1110,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
             CheckState checks,
             String checkedSha) {
         PullRequest mr = new PullRequest();
-        mr.setNativeId(nativeIds.incrementAndGet());
+        mr.setNativeId(Unique.id());
         mr.setProviderId(repository.getProviderId());
         mr.setRepository(repository);
         mr.setNumber(number);
@@ -1136,7 +1137,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private PullRequestReview review(
             PullRequest mr, User reviewer, PullRequestReview.State state, String body, Instant at) {
         PullRequestReview review = new PullRequestReview();
-        review.setNativeId(nativeIds.incrementAndGet());
+        review.setNativeId(Unique.id());
         review.setProviderId(mr.getProviderId());
         review.setPullRequest(mr);
         review.setAuthor(reviewer);
@@ -1148,8 +1149,12 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private IssueComment note(PullRequest mr, User author, String body, Instant at) {
+        return commentRepository.save(newNote(mr, author, body, at));
+    }
+
+    private static IssueComment newNote(PullRequest mr, User author, String body, Instant at) {
         IssueComment comment = new IssueComment();
-        comment.setNativeId(nativeIds.incrementAndGet());
+        comment.setNativeId(Unique.id());
         comment.setProviderId(mr.getProviderId());
         comment.setIssue(mr);
         comment.setAuthor(author);
@@ -1157,7 +1162,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         comment.setHtmlUrl(mr.getHtmlUrl() + "#note_" + comment.getNativeId());
         comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setCreatedAt(at);
-        return commentRepository.save(comment);
+        return comment;
     }
 
     private PullRequestReviewThread thread(
@@ -1169,7 +1174,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     private PullRequestReviewThread thread(PullRequest mr, PullRequestReviewThread.State state) {
         PullRequestReviewThread thread = new PullRequestReviewThread();
-        thread.setNativeId(nativeIds.incrementAndGet());
+        thread.setNativeId(Unique.id());
         thread.setProviderId(mr.getProviderId());
         thread.setPullRequest(mr);
         thread.setState(state);
@@ -1182,7 +1187,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private PullRequestReviewComment reply(PullRequestReviewThread thread, User author, String body) {
         PullRequest mr = Objects.requireNonNull(thread.getPullRequest());
         PullRequestReviewComment comment = new PullRequestReviewComment();
-        comment.setNativeId(nativeIds.incrementAndGet());
+        comment.setNativeId(Unique.id());
         comment.setProviderId(mr.getProviderId());
         comment.setPullRequest(mr);
         comment.setThread(thread);
@@ -1221,11 +1226,10 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                 new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null, null));
         var feedback = RetainedFeedbackTestData.onWork(
                 jdbcTemplate, feedbackRepository, item, accountId, FeedbackState.DELIVERED);
-        int position = 0;
-        for (String ref : refs) {
-            var copy = RetainedFeedbackTestData.posted(feedback, FeedbackCopyKind.LINE_NOTE, position++, ref, null);
-            placementRepository.saveAndFlush(copy);
-        }
+        placementRepository.saveAll(IntStream.range(0, refs.length)
+                .mapToObj(position -> RetainedFeedbackTestData.posted(
+                        feedback, FeedbackCopyKind.LINE_NOTE, position, refs[position], null))
+                .toList());
     }
 
     private static Instant at(String hourMinute) {

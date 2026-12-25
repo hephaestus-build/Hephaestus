@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
@@ -56,6 +57,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,11 +69,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Admission reads the committed account under its fence, the instance's caps and the personal assignment. The tier
- * slots and the caps belong to the whole instance, so each test sets both before it runs. The grant tests prove each
- * row of the dispatch grant, and each interleaving with two real transactions: one holds a lock until a latch lets it
- * commit, while the grant waits for it.
+ * slots, the caps and the purse belong to the whole instance, so each test sets them before it runs. The grant tests
+ * prove each row of the dispatch grant, and each interleaving with two real transactions: one holds a lock until a latch
+ * lets it commit, while the grant waits for it.
  */
 @Tag("integration")
+@ResourceLock(LlmCatalogTestFixtures.PERSONAL_PURSE)
 class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -122,10 +125,6 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private PersonalDispatchGrant dispatchGrant;
 
-    /** The test context's stand-in for the agent runtime's in-process call. */
-    @Autowired
-    private RunModelCalls runModelCalls;
-
     /** What the stub lease bean answers; the runtime's bean needs a leased attempt, which the grant does not own. */
     private final AtomicBoolean leaseHeld = new AtomicBoolean(true);
 
@@ -133,8 +132,17 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     private final ExecutorService threads = Executors.newCachedThreadPool();
 
     @AfterEach
-    void stopTheThreads() {
+    void stopTheThreadsAndTurnPersonalAiOffAgain() {
         threads.shutdownNow();
+        emptyThePurse();
+        assignments.deleteAll();
+        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL,"
+                + " personal_account_monthly_budget_usd = NULL");
+    }
+
+    /** Every personal call of the month counts, also one that another class left. */
+    private void emptyThePurse() {
+        jdbc.update("DELETE FROM llm_usage_event WHERE source_type = 'PERSONAL_CONVERSATION'");
     }
 
     private LlmModel cloud;
@@ -143,6 +151,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     @BeforeEach
     void setUpTheInstance() {
+        emptyThePurse();
         assignments.deleteAll();
         cloud = model(LlmDataOperator.PROVIDER);
         assignments.save(new PersonalModelAssignment(DataHandlingTier.CLOUD, cloud, Instant.now()));
@@ -225,7 +234,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP));
 
         var withCalls = new StaticListableBeanFactory();
-        withCalls.addBean("calls", runModelCalls);
+        withCalls.addBean("calls", mock(RunModelCalls.class));
         assertThat(inTransaction(() -> adapter(withCalls).status(account))).isEqualTo(PersonalReadiness.READY);
 
         jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account);
@@ -639,7 +648,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         try (var withdrawal =
                 hold(() -> jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account))) {
             var pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("FROM account WHERE id");
+            withdrawal.awaitWaiting("FROM account WHERE id", 1);
             withdrawal.commit();
 
             assertThat(pending.get(30, TimeUnit.SECONDS)).isEqualTo(refused(PersonalGrant.Reason.CONSENT_CHANGED));
@@ -655,10 +664,10 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             // The grant holds the account row once it waits for the settings row, so the withdrawal waits for it.
             pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd");
+            settingsHeld.awaitWaiting("personal_monthly_budget_usd", 1);
             withdrawal = CompletableFuture.supplyAsync(
                     () -> jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account), threads);
-            awaitWaiting("UPDATE account SET ai_personal_scope_at");
+            settingsHeld.awaitWaiting("UPDATE account SET ai_personal_scope_at", 1);
             settingsHeld.commit();
         }
         UUID call = granted(pending.get(30, TimeUnit.SECONDS));
@@ -680,7 +689,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
             jdbc.update("UPDATE personal_model_assignment SET llm_model_id = ? WHERE tier = 'CLOUD'", next.getId());
         })) {
             var pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd");
+            edit.awaitWaiting("personal_monthly_budget_usd", 1);
             edit.commit();
 
             assertThat(pending.get(30, TimeUnit.SECONDS)).isEqualTo(refused(PersonalGrant.Reason.OPERATOR_STOPPED));
@@ -702,7 +711,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         CompletableFuture<PersonalGrant> pending;
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd");
+            settingsHeld.awaitWaiting("personal_monthly_budget_usd", 1);
             released = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                     .toInstant();
             settingsHeld.commit();
@@ -763,7 +772,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             one = CompletableFuture.supplyAsync(() -> grant(first, ONE, null), threads);
             two = CompletableFuture.supplyAsync(() -> grant(second, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd", 2);
+            settingsHeld.awaitWaiting("personal_monthly_budget_usd", 2);
             settingsHeld.commit();
         }
         return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
@@ -771,20 +780,40 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     /** Another transaction that runs {@code work} and keeps its locks until {@link Held#commit}. */
     private Held hold(Runnable work) throws Exception {
-        var held = new CountDownLatch(1);
+        var session = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var done = CompletableFuture.runAsync(
                 () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     work.run();
-                    held.countDown();
+                    session.complete(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     await(release);
                 }),
                 threads);
-        if (!held.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("The holder did not take its locks");
-        return new Held(release, done);
+        return new Held(jdbc, session.get(30, TimeUnit.SECONDS), release, done);
     }
 
-    private record Held(CountDownLatch release, CompletableFuture<Void> done) implements AutoCloseable {
+    private record Held(JdbcTemplate jdbc, int session, CountDownLatch release, CompletableFuture<Void> done)
+            implements AutoCloseable {
+        /** Until {@code sessions} statements that contain {@code statement} wait for this one, or behind one that does. */
+        void awaitWaiting(String statement, int sessions) {
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(20))
+                    .until(() -> Objects.requireNonNull(
+                                    jdbc.queryForObject("""
+                                            WITH RECURSIVE waiting(pid) AS (
+                                                SELECT ?::int
+                                                UNION
+                                                SELECT behind.pid FROM waiting
+                                                JOIN pg_stat_activity behind
+                                                    ON waiting.pid = ANY(pg_blocking_pids(behind.pid))
+                                            )
+                                            SELECT count(*) FROM waiting JOIN pg_stat_activity USING (pid)
+                                            WHERE pid <> ? AND query LIKE ?
+                                            """, Long.class, session, session, "%" + statement + "%"))
+                            >= sessions);
+        }
+
         void commit() throws Exception {
             release.countDown();
             done.get(30, TimeUnit.SECONDS);
@@ -803,21 +832,6 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
         }
-    }
-
-    private void awaitWaiting(String statement) {
-        awaitWaiting(statement, 1);
-    }
-
-    /** Until {@code sessions} statements that contain {@code statement} wait for a lock. */
-    private void awaitWaiting(String statement, int sessions) {
-        Awaitility.await()
-                .atMost(Duration.ofSeconds(20))
-                .until(() -> Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?",
-                                Long.class,
-                                "%" + statement + "%"))
-                        >= sessions);
     }
 
     /** A finished personal call of {@code payer} whose cost nobody knows: no price and no bound. */

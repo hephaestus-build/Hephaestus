@@ -5,16 +5,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.RowTrigger;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -55,34 +57,39 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldNotBlameTheSlugWhenTheDatabaseRefusesAnotherValue() {
         var transactions = new TransactionTemplate(transactionManager);
 
-        assertThatThrownBy(() -> transactions.execute(status -> workspaceService.createForInstallation(
-                        "free-slug", "x".repeat(121), "free-slug", AccountType.ORG, null)))
+        String slug = Unique.slug("free-slug");
+
+        assertThatThrownBy(() -> transactions.execute(status ->
+                        workspaceService.createForInstallation(slug, "x".repeat(121), slug, AccountType.ORG, null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("free-slug")).isEmpty();
+        assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();
     }
 
     @ParameterizedTest
     @EnumSource(WorkspaceSetup.AccountType.class)
     void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(WorkspaceSetup.AccountType kind) {
         User formerAccount = persistUser("reused-personal-account");
+        String login = formerAccount.getLogin();
+        long installation = Unique.id();
+        long installedAccount = Unique.id();
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
-                "reused-personal-account",
+                login,
                 kind == WorkspaceSetup.AccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
         if (kind == WorkspaceSetup.AccountType.ORGANIZATION) {
             existing.setOrganizationId(organizationService
                     .upsertIdentity(
-                            998880L,
-                            "former-organization-name",
+                            Unique.id(),
+                            Unique.name("former-organization-name"),
                             Objects.requireNonNull(ensureGitHubProvider().getId()))
                     .getId());
             workspaceRepository.saveAndFlush(existing);
         }
 
-        Workspace incoming = installationReported(998881L, 998882L, "reused-personal-account", kind, null);
+        Workspace incoming = installationReported(installation, installedAccount, login, kind, null);
 
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
@@ -92,17 +99,18 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         incoming.getId(), accountId(formerAccount)))
                 .isEmpty();
 
-        Workspace renamed = installationReported(998881L, 998882L, "renamed-installed-account", kind, null);
+        Workspace renamed = installationReported(
+                installation, installedAccount, Unique.name("renamed-installed-account"), kind, null);
         assertThat(renamed.getId()).isEqualTo(incoming.getId());
     }
 
     @Test
     void shouldGrantInstallationOwnershipToTheProviderSubjectWhenAStoredLoginWasReassigned() {
         User formerLoginOwner = persistUser("reassigned-installation");
-        long installedAccountId = 998877L;
+        long installedAccountId = Unique.id();
 
         Workspace workspace = installationReported(
-                998878L, installedAccountId, "reassigned-installation", WorkspaceSetup.AccountType.USER, null);
+                Unique.id(), installedAccountId, formerLoginOwner.getLogin(), WorkspaceSetup.AccountType.USER, null);
 
         var installedActor = userRepository
                 .findByNativeIdAndProviderId(
@@ -127,11 +135,11 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 erasedOwner.getId());
         databaseTestUtils.erase(providerId, Long.toString(erasedOwner.getNativeId()), null);
         // A person who holds the login the installation names now: an erased owner's stale login must not rename them.
-        String installedLogin = "installed-" + UUID.randomUUID();
-        User loginHolder = persistUser(installedLogin);
+        User loginHolder = persistUser("installed");
+        String installedLogin = loginHolder.getLogin();
 
         Workspace workspace = installationReported(
-                998893L,
+                Unique.id(),
                 erasedOwner.getNativeId(),
                 installedLogin,
                 WorkspaceSetup.AccountType.USER,
@@ -161,10 +169,12 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void createWorkspaceAssignsOwnerMembership() {
         User owner = persistUser("OwnerLogin");
 
-        Workspace workspace =
-                workspaceService.createWorkspace("acme-org", "Acme Org", "acme", AccountType.ORG, owner.getId());
+        String slug = Unique.slug("acme-org");
 
-        assertThat(workspace.getWorkspaceSlug()).isEqualTo("acme-org");
+        Workspace workspace =
+                workspaceService.createWorkspace(slug, "Acme Org", "acme", AccountType.ORG, owner.getId());
+
+        assertThat(workspace.getWorkspaceSlug()).isEqualTo(slug);
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         assertThat(workspace.getAccountType()).isEqualTo(AccountType.ORG);
 
@@ -199,11 +209,14 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void patWorkspaceWithoutTokenIsPromoted() {
         User owner = persistUser("ls1intum-owner");
-        Workspace workspace = createWorkspace("ls1intum", "ls1intum", "ls1intum", AccountType.ORG, owner);
+        String login = Unique.name("ls1intum");
+        long installation = Unique.id();
+        long organization = Unique.id();
+        Workspace workspace = createWorkspace("ls1intum", "ls1intum", login, AccountType.ORG, owner);
         workspace.setOrganizationId(organizationService
                 .upsertIdentity(
-                        95711018L,
-                        "ls1intum",
+                        organization,
+                        login,
                         Objects.requireNonNull(ensureGitHubProvider().getId()))
                 .getId());
         workspaceRepository.saveAndFlush(workspace);
@@ -213,13 +226,13 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // should promote it cleanly to a GitHub App Connection.
 
         Workspace promoted =
-                installationReported(95711017L, 95711018L, "ls1intum", WorkspaceSetup.AccountType.ORGANIZATION, null);
+                installationReported(installation, organization, login, WorkspaceSetup.AccountType.ORGANIZATION, null);
 
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
         assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
-                .contains(95711017L);
+                .contains(installation);
         assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isFalse();
@@ -231,14 +244,18 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldCreateAnInstallationsWorkspaceWithThePracticesOnceAndOnTheNextTryAfterAFailedCopy() {
         ensureGitHubProvider();
-        long installation = 998894L;
-        long organization = 998895L;
-        String login = "installed-practices";
+        long installation = Unique.id();
+        long organization = Unique.id();
+        String login = Unique.name("installed-practices");
         Supplier<Workspace> event = () ->
                 installationReported(installation, organization, login, WorkspaceSetup.AccountType.ORGANIZATION, null);
 
-        databaseTestUtils.withFailingCatalogCopy(
-                () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));
+        try (var _ = RowTrigger.refusingPracticesOf(login)) {
+            assertThatThrownBy(event::get)
+                    .rootCause()
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageStartingWith("ERROR: refused by a test");
+        }
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
                 .as("nothing is left of the first try")
                 .isEmpty();

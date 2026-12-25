@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventService;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -51,7 +53,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** An issue and a merge request of a GitLab project can have the same number. */
 class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
-    private static final String SERVER = "https://gitlab.example.test";
     private static final int NUMBER = 5;
     private static final Instant AT = Instant.parse("2026-12-01T10:00:00Z");
 
@@ -100,32 +101,29 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private final String server = "https://" + Unique.name("gitlab") + ".example.test";
     private Repository repository;
     private User reviewer;
     private long workspaceId;
     private long otherWorkspaceId;
-    private long nextId = 7000;
 
     @BeforeEach
     void store() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
-        reviewer = TestUserFactory.ensureUser(users, "reviewer", nextId++, provider);
+        var provider = providers.save(new IdentityProvider(IdentityProviderType.GITLAB, server));
+        reviewer = TestUserFactory.ensureUser(users, "reviewer", Unique.id(), provider);
         var stored = new Repository();
-        stored.setNativeId(nextId++);
+        stored.setNativeId(Unique.id());
         stored.setProviderId(Objects.requireNonNull(provider.getId()));
         stored.setName("widgets");
         stored.setNameWithOwner("acme/widgets");
-        stored.setHtmlUrl(SERVER + "/acme/widgets");
+        stored.setHtmlUrl(server + "/acme/widgets");
         stored.setDefaultBranch("main");
         stored.setVisibility(Repository.Visibility.PRIVATE);
         stored.setCreatedAt(AT);
         stored.setUpdatedAt(AT);
         repository = repositories.save(stored);
-        workspaceId = workspace("merge-request-erasure");
-        otherWorkspaceId = workspace("merge-request-erasure-other");
+        workspaceId = workspace(Unique.name("merge-request-erasure"));
+        otherWorkspaceId = workspace(Unique.name("merge-request-erasure-other"));
     }
 
     private long workspace(String slug) {
@@ -133,7 +131,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
                         workspaces,
                         connections,
                         WorkspaceTestFixtures.gitLabPatWorkspace("acme").withSlug(slug),
-                        SERVER)
+                        server)
                 .getId());
     }
 
@@ -169,19 +167,32 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(found.issues())
                 .containsExactly(
                         new StoredIssue(mergeRequest.getId(), mergeRequest.getNativeId(), NUMBER, null, null, null));
-        for (String table : Set.of(
-                "issue_comment",
-                "pull_request_review",
-                "pull_request_review_thread",
-                "pull_request_review_comment",
-                "pull_request_closing_issue"))
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class))
-                    .as(table)
-                    .isZero();
-        assertThat(jdbc.queryForList("SELECT id FROM issue", Long.class)).containsExactly(issue.getId());
-        assertThat(jdbc.queryForList("SELECT id FROM item WHERE removed_at IS NULL", Long.class))
+        long mergeRequestId = mergeRequest.getId();
+        Map.of(
+                        "issue_comment", "issue_id",
+                        "pull_request_review", "pull_request_id",
+                        "pull_request_review_thread", "pull_request_id",
+                        "pull_request_review_comment", "pull_request_id",
+                        "pull_request_closing_issue", "pull_request_id")
+                .forEach((table, column) -> assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM " + table + " WHERE " + column + " = ?",
+                                Long.class,
+                                mergeRequestId))
+                        .as(table)
+                        .isZero());
+        assertThat(jdbc.queryForList("SELECT id FROM issue WHERE repository_id = ?", Long.class, repository.getId()))
+                .containsExactly(issue.getId());
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM item WHERE removed_at IS NULL AND workspace_id IN (?, ?)",
+                        Long.class,
+                        workspaceId,
+                        otherWorkspaceId))
                 .containsExactlyInAnyOrderElementsOf(kept);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_event WHERE target_type = 'review'", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM activity_event WHERE target_type = 'review' AND workspace_id IN (?, ?)",
+                        Long.class,
+                        workspaceId,
+                        otherWorkspaceId))
                 .isZero();
     }
 
@@ -194,7 +205,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
     /** @return the review */
     private long commented(PullRequest mergeRequest) {
         var note = new IssueComment();
-        note.setNativeId(nextId++);
+        note.setNativeId(Unique.id());
         note.setProviderId(repository.getProviderId());
         note.setIssue(mergeRequest);
         note.setAuthor(reviewer);
@@ -204,7 +215,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         note.setCreatedAt(AT);
         comments.save(note);
         var review = new PullRequestReview();
-        review.setNativeId(nextId++);
+        review.setNativeId(Unique.id());
         review.setProviderId(repository.getProviderId());
         review.setPullRequest(mergeRequest);
         review.setAuthor(reviewer);
@@ -214,7 +225,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         review.setSubmittedAt(AT);
         review = reviews.save(review);
         var thread = new PullRequestReviewThread();
-        thread.setNativeId(nextId++);
+        thread.setNativeId(Unique.id());
         thread.setProviderId(repository.getProviderId());
         thread.setPullRequest(mergeRequest);
         thread.setPath("src/Main.java");
@@ -234,7 +245,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
             PullRequestReviewThread thread,
             @Nullable PullRequestReviewComment repliesTo) {
         var comment = new PullRequestReviewComment();
-        comment.setNativeId(nextId++);
+        comment.setNativeId(Unique.id());
         comment.setProviderId(repository.getProviderId());
         comment.setPullRequest(mergeRequest);
         comment.setReview(review);
@@ -250,7 +261,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private <T extends Issue> T work(T item) {
-        item.setNativeId(nextId++);
+        item.setNativeId(Unique.id());
         item.setProviderId(repository.getProviderId());
         item.setRepository(repository);
         item.setNumber(NUMBER);

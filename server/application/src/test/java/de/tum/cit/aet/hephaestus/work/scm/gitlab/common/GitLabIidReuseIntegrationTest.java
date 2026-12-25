@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -50,6 +52,9 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Tag("integration")
 class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
 
     private static final Instant CREATED = Instant.parse("2026-03-01T10:00:00Z");
 
@@ -97,13 +102,9 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
-                .orElseGet(() -> providers.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
+        provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, gitLabUrl);
         repository = projectOn(provider);
-        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-iid-reuse"));
+        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("gitlab-iid-reuse")));
     }
 
     private Repository projectOn(IdentityProvider host) {
@@ -123,16 +124,17 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
     @Nested
     class Issues {
 
-        @ParameterizedTest
-        @ValueSource(longs = {86400, 0, -60})
-        void shouldLeaveALiveIssueAloneWhenASyncReadsAnotherIssueAtItsNumber(long secondsNewer) {
+        @Test
+        void shouldLeaveALiveIssueAloneWhenASyncReadsAnotherIssueAtItsNumber() {
             Row before = storeIssueA(false);
 
-            var result = issues.processFromSync(
-                    issueSync(ITEM_B, "The new issue", CREATED.plusSeconds(secondsNewer)), syncContext());
+            for (long secondsNewer : new long[] {86400, 0, -60}) {
+                var result = issues.processFromSync(
+                        issueSync(ITEM_B, "The new issue", CREATED.plusSeconds(secondsNewer)), syncContext());
 
-            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertUnchanged("ISSUE", before);
+                assertThat(result).as("%d s newer", secondsNewer).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+                assertUnchanged("ISSUE", before);
+            }
             assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
                     .isEmpty();
         }
@@ -209,39 +211,36 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         }
 
         @ParameterizedTest
-        @CsvSource({
-            "open, false, 86400",
-            "open, true, 86400",
-            "update, false, 86400",
-            "update, true, 86400",
-            "close, false, 86400",
-            "close, true, 86400",
-            "reopen, false, 86400",
-            "reopen, true, 86400",
-            "update, false, 0",
-            "update, false, -60"
-        })
-        void shouldLeaveTheStoredIssueAloneWhenAHookNamesAnotherIssueAtItsNumber(
-                String action, boolean tombstoned, long secondsNewer) throws IOException {
+        @ValueSource(booleans = {false, true})
+        void shouldLeaveTheStoredIssueAloneWhenAHookNamesAnotherIssueAtItsNumber(boolean tombstoned)
+                throws IOException {
             Row before = storeIssueA(tombstoned);
-            GitLabIssueEventDTO hook = issueHook(action, ITEM_B, CREATED.plusSeconds(secondsNewer));
-            ProcessingContext context = webhookContext(action);
+            var hooks = tombstoned
+                    ? List.of("open 86400", "update 86400", "close 86400", "reopen 86400")
+                    : List.of("open 86400", "update 86400", "close 86400", "reopen 86400", "update 0", "update -60");
+            assertThat(hooks).allSatisfy(row -> {
+                String[] parts = row.split(" ", 2);
+                String action = parts[0];
+                long secondsNewer = Long.parseLong(parts[1]);
+                GitLabIssueEventDTO hook = issueHook(action, ITEM_B, CREATED.plusSeconds(secondsNewer));
+                ProcessingContext context = webhookContext(action);
 
-            var result = switch (action) {
-                case "update" -> issues.processUpdated(hook, context);
-                case "close" -> issues.processClosed(hook, context);
-                case "reopen" -> issues.processReopened(hook, context);
-                default -> issues.process(hook, context);
-            };
+                var result = switch (action) {
+                    case "update" -> issues.processUpdated(hook, context);
+                    case "close" -> issues.processClosed(hook, context);
+                    case "reopen" -> issues.processReopened(hook, context);
+                    default -> issues.process(hook, context);
+                };
 
-            assertThat(result).isNull();
-            assertUnchanged("ISSUE", before);
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM issue_label WHERE issue_id = ?", Long.class, before.id()))
-                    .as("the webhook's labels stay off the stored issue")
-                    .isZero();
-            assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
-                    .isEmpty();
+                assertThat(result).isNull();
+                assertUnchanged("ISSUE", before);
+                assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM issue_label WHERE issue_id = ?", Long.class, before.id()))
+                        .as("the webhook's labels stay off the stored issue")
+                        .isZero();
+                assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
+                        .isEmpty();
+            });
         }
 
         @Test
@@ -476,61 +475,67 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
     @Nested
     class MergeRequests {
 
-        @ParameterizedTest
-        @ValueSource(longs = {86400, 0, -60})
-        void shouldLeaveALiveMergeRequestAloneWhenASyncReadsAnotherAtItsNumber(long secondsNewer) {
+        @Test
+        void shouldLeaveALiveMergeRequestAloneWhenASyncReadsAnotherAtItsNumber() {
             Row before = storeMergeRequestA(false);
 
-            var result = mergeRequests.processFromSync(
-                    mergeRequestSync(ITEM_B, "The new merge request", CREATED.plusSeconds(secondsNewer)),
-                    syncContext());
+            for (long secondsNewer : new long[] {86400, 0, -60}) {
+                var result = mergeRequests.processFromSync(
+                        mergeRequestSync(ITEM_B, "The new merge request", CREATED.plusSeconds(secondsNewer)),
+                        syncContext());
 
-            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertUnchanged("PULL_REQUEST", before);
+                assertThat(result).as("%d s newer", secondsNewer).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+                assertUnchanged("PULL_REQUEST", before);
+            }
             assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
                     .isEmpty();
         }
 
         @ParameterizedTest
-        @CsvSource({
-            "open, false, 86400",
-            "open, true, 86400",
-            "update, false, 86400",
-            "update, true, 86400",
-            "close, false, 86400",
-            "reopen, false, 86400",
-            "merge, false, 86400",
-            "merge, true, 86400",
-            "approved, false, 86400",
-            "unapproved, false, 86400",
-            "update, false, 0",
-            "update, false, -60"
-        })
-        void shouldLeaveTheStoredMergeRequestAloneWhenAHookNamesAnotherAtItsNumber(
-                String action, boolean tombstoned, long secondsNewer) throws IOException {
+        @ValueSource(booleans = {false, true})
+        void shouldLeaveTheStoredMergeRequestAloneWhenAHookNamesAnotherAtItsNumber(boolean tombstoned)
+                throws IOException {
             Row before = storeMergeRequestA(tombstoned);
-            GitLabMergeRequestEventDTO hook = mergeRequestHook(action, ITEM_B, CREATED.plusSeconds(secondsNewer));
-            ProcessingContext context = webhookContext(action);
+            var hooks = tombstoned
+                    ? List.of("open 86400", "update 86400", "merge 86400")
+                    : List.of(
+                            "open 86400",
+                            "update 86400",
+                            "close 86400",
+                            "reopen 86400",
+                            "merge 86400",
+                            "approved 86400",
+                            "unapproved 86400",
+                            "update 0",
+                            "update -60");
+            assertThat(hooks).allSatisfy(row -> {
+                String[] parts = row.split(" ", 2);
+                String action = parts[0];
+                long secondsNewer = Long.parseLong(parts[1]);
+                GitLabMergeRequestEventDTO hook = mergeRequestHook(action, ITEM_B, CREATED.plusSeconds(secondsNewer));
+                ProcessingContext context = webhookContext(action);
 
-            var result = switch (action) {
-                case "close" -> mergeRequests.processClosed(hook, context);
-                case "reopen" -> mergeRequests.processReopened(hook, context);
-                case "merge" -> mergeRequests.processMerged(hook, context);
-                case "approved" -> mergeRequests.processApproved(hook, context);
-                case "unapproved" -> mergeRequests.processUnapproved(hook, context);
-                default -> mergeRequests.process(hook, context);
-            };
+                var result = switch (action) {
+                    case "close" -> mergeRequests.processClosed(hook, context);
+                    case "reopen" -> mergeRequests.processReopened(hook, context);
+                    case "merge" -> mergeRequests.processMerged(hook, context);
+                    case "approved" -> mergeRequests.processApproved(hook, context);
+                    case "unapproved" -> mergeRequests.processUnapproved(hook, context);
+                    default -> mergeRequests.process(hook, context);
+                };
 
-            assertThat(result).isNull();
-            assertUnchanged("PULL_REQUEST", before);
-            assertThat(jdbc.queryForObject("SELECT head_ref_oid FROM issue WHERE id = ?", String.class, before.id()))
-                    .as("the webhook's head stays off the stored merge request")
-                    .isEqualTo("a".repeat(40));
-            assertThat(mergeRequests.storedVersion(repository, IID, ITEM_B))
-                    .as("nothing read after the webhook may be written to the stored merge request")
-                    .isEmpty();
-            assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
-                    .isEmpty();
+                assertThat(result).isNull();
+                assertUnchanged("PULL_REQUEST", before);
+                assertThat(jdbc.queryForObject(
+                                "SELECT head_ref_oid FROM issue WHERE id = ?", String.class, before.id()))
+                        .as("the webhook's head stays off the stored merge request")
+                        .isEqualTo("a".repeat(40));
+                assertThat(mergeRequests.storedVersion(repository, IID, ITEM_B))
+                        .as("nothing read after the webhook may be written to the stored merge request")
+                        .isEmpty();
+                assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
+                        .isEmpty();
+            });
         }
 
         @ParameterizedTest
@@ -633,10 +638,8 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheSameIssueIdIndependentOnTwoGitLabInstances() {
-        var otherProvider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://other.example.com")
-                .orElseGet(() ->
-                        providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
+        var otherProvider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("other-gitlab") + ".example.test");
         var otherRepository = projectOn(otherProvider);
         var otherContext = ProcessingContext.forSync(workspace.getId(), otherRepository, IdentityProviderType.GITLAB);
 

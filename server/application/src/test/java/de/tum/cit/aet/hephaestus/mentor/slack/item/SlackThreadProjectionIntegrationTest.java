@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -34,10 +35,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.node.ObjectNode;
 
-@TestPropertySource(properties = "hephaestus.integration.slack.channel-messages.enabled=true")
 class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -82,10 +81,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     private static final AtomicLong USER_SEQ = new AtomicLong(9_100_000L);
 
     private long linkedMember(long workspaceId, String login) {
-        IdentityProvider provider = identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> identityProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider provider = IdentityProviderFixtures.provider(
+                identityProviderRepository, IdentityProviderType.GITHUB, "https://github.com");
         long nativeId = USER_SEQ.incrementAndGet();
         long accountId = SlackThreadTestSupport.accountWithIdentity(
                 accounts, identities, provider, nativeId, login + "-" + nativeId);

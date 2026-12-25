@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -31,11 +32,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -44,6 +48,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * The team redaction lock orders the redaction of team messages with their writers (ADR 0165). A redaction takes it
  * before its first message lock, and only when a mentor message with content rests on what is going. A writer of a
  * message that rests on a message shares it before that message. Each race runs in two database sessions.
+ *
+ * <p>The instance has the lock once, and other tests take it for a moment. So a test here asks about its own sessions,
+ * and none holds the lock for as long as another session waits for one ({@code lock_timeout}).
  */
 class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
@@ -56,7 +63,7 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
     private TeamPlacePosts posts;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private TeamStorageData teams;
@@ -92,13 +99,12 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID redacted = answerResting(seen);
         redact(redacted);
 
-        try (var remover = session();
-                var other = session()) {
+        try (var remover = session()) {
             end(remover, seen.version());
             tombstone(remover, question);
             execute(remover, "DELETE FROM result WHERE id = '" + seen.result() + "'");
 
-            assertThat(free(other)).isTrue();
+            assertThat(holdsTheLock(remover)).isFalse();
             remover.commit();
         }
     }
@@ -110,9 +116,10 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
 
         try (var holder = lockHolder();
                 var remover = session()) {
-            var ending = CompletableFuture.runAsync(() -> run(() -> end(remover, seen.version())));
+            var ending = CompletableFuture.runAsync(
+                    () -> run(() -> end(remover, seen.version())), Thread::startVirtualThread);
 
-            awaitWaitingForTheLock();
+            awaitWaiter(backend(holder), "%");
             assertUnlocked(answer);
             holder.commit();
             ending.get(10, TimeUnit.SECONDS);
@@ -128,9 +135,10 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
 
         try (var holder = lockHolder();
                 var remover = session()) {
-            var emptying = CompletableFuture.runAsync(() -> run(() -> tombstone(remover, question)));
+            var emptying = CompletableFuture.runAsync(
+                    () -> run(() -> tombstone(remover, question)), Thread::startVirtualThread);
 
-            awaitWaitingForTheLock();
+            awaitWaiter(backend(holder), "%");
             assertUnlocked(answer);
             holder.commit();
             emptying.get(10, TimeUnit.SECONDS);
@@ -144,16 +152,18 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID question = question();
         UUID answer = answerOn(question);
         deleting(author);
+        var personData = TestErasure.of(beans).only("team_message").build();
 
         try (var writer = session()) {
             execute(writer, "SELECT public.lock_team_redaction_shared()");
-            var erasing = CompletableFuture.runAsync(() -> personData.eraseForAccount(author));
+            var erasing = CompletableFuture.runAsync(
+                    () -> ErasureFixtures.eraseAccount(personData, author), Thread::startVirtualThread);
 
-            awaitWaitingForTheLock();
+            awaitWaiter(backend(writer), "%");
             assertUnlocked(question);
             execute(writer, "SELECT id FROM team_message WHERE id = '" + question + "' FOR SHARE");
             writer.commit();
-            erasing.get(10, TimeUnit.SECONDS);
+            erasing.get(20, TimeUnit.SECONDS);
         }
         assertRedacted(answer);
     }
@@ -177,13 +187,15 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         var ctx = WorkspaceContext.fromWorkspace(place.workspace(), Set.of(), null);
 
         try (var holder = lockHolder()) {
-            var releasing = CompletableFuture.runAsync(() -> run(() -> {
-                awaitWaitingForTheLock();
-                assertThat(jdbc.queryForList(
-                                "SELECT id FROM team_advice_revision WHERE id = ? FOR UPDATE NOWAIT", revision))
-                        .hasSize(1);
-                holder.commit();
-            }));
+            var releasing = CompletableFuture.runAsync(
+                    () -> run(() -> {
+                        awaitWaiter(backend(holder), "%");
+                        assertThat(jdbc.queryForList(
+                                        "SELECT id FROM team_advice_revision WHERE id = ? FOR UPDATE NOWAIT", revision))
+                                .hasSize(1);
+                        holder.commit();
+                    }),
+                    Thread::startVirtualThread);
 
             practiceService.deletePractice(ctx, practice.getSlug());
             releasing.get(10, TimeUnit.SECONDS);
@@ -202,9 +214,10 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         try (var holder = lockHolder();
                 var remover = session()) {
             var deleting = CompletableFuture.runAsync(
-                    () -> run(() -> execute(remover, "DELETE FROM result WHERE id = '" + seen.result() + "'")));
+                    () -> run(() -> execute(remover, "DELETE FROM result WHERE id = '" + seen.result() + "'")),
+                    Thread::startVirtualThread);
 
-            awaitWaitingForTheLock();
+            awaitWaiter(backend(holder), "%");
             assertUnlocked(later);
             holder.commit();
             deleting.get(10, TimeUnit.SECONDS);
@@ -219,9 +232,10 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID review = teamReview(place, team);
 
         try (var holder = lockHolder()) {
-            var posting = CompletableFuture.supplyAsync(() -> post(answer(review, question)));
+            var posting =
+                    CompletableFuture.supplyAsync(() -> post(answer(review, question)), Thread::startVirtualThread);
 
-            awaitWaitingForTheLock();
+            awaitWaiter(backend(holder), "%");
             assertUnlocked(question);
             holder.commit();
             assertThat(posting.get(10, TimeUnit.SECONDS)).isInstanceOf(TeamPostResult.Written.class);
@@ -243,7 +257,7 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                         source(1, TeamMessageSourceKind.VERSION, seen.version(), false)));
 
         try (var holder = lockHolder()) {
-            var posting = CompletableFuture.supplyAsync(() -> post(feedback));
+            var posting = CompletableFuture.supplyAsync(() -> post(feedback), Thread::startVirtualThread);
             assertThat(posting.get(8, TimeUnit.SECONDS)).isInstanceOf(TeamPostResult.Written.class);
             holder.rollback();
         }
@@ -255,7 +269,11 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID review = teamReview(place, team);
 
         try (var holder = lockHolder()) {
-            assertThatThrownBy(() -> post(answer(review, question))).isInstanceOf(CannotAcquireLockException.class);
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        limitTheLockWait();
+                        posts.post(answer(review, question));
+                    }))
+                    .isInstanceOf(CannotAcquireLockException.class);
             holder.rollback();
         }
         assertThat(count("workspace_id", place.id())).isOne();
@@ -266,11 +284,27 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID question = question();
         UUID first = teamReview(place, team);
         UUID second = teamReview(place, team);
-        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> posts.post(answer(first, question)));
+        var firstBackend = new AtomicInteger();
+        var secondBackend = new AtomicInteger();
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            firstBackend.set(backend());
+            posts.post(answer(first, question));
+        });
 
-        var beside = CompletableFuture.supplyAsync(() -> post(answer(second, question)));
+        var beside = CompletableFuture.supplyAsync(
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    secondBackend.set(backend());
+                    return posts.post(answer(second, question));
+                })),
+                Thread::startVirtualThread);
 
-        holding.commitAfter(beside, () -> assertThat(beside).isDone());
+        // A redaction of another test can queue for the lock between the two. The second post then waits for that one.
+        holding.commitAfter(beside, () -> {
+            await().atMost(Duration.ofSeconds(8))
+                    .until(() ->
+                            beside.isDone() || !blockersOf(secondBackend.get()).isEmpty());
+            assertThat(blockersOf(secondBackend.get())).doesNotContain(firstBackend.get());
+        });
         assertThat(beside.join()).isInstanceOf(TeamPostResult.Written.class);
     }
 
@@ -282,9 +316,11 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         var holding =
                 HeldTransaction.holdIn(transactions, jdbc, () -> written.set(posts.post(answer(review, question))));
 
-        var removing = CompletableFuture.runAsync(() -> jdbc.update(
-                "UPDATE team_message SET author_account_id = NULL, body = NULL, redacted_at = now() WHERE id = ?",
-                question));
+        var removing = CompletableFuture.runAsync(
+                () -> jdbc.update(
+                        "UPDATE team_message SET author_account_id = NULL, body = NULL, redacted_at = now() WHERE id = ?",
+                        question),
+                Thread::startVirtualThread);
 
         holding.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.join();
@@ -297,7 +333,10 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID question = question();
 
         try (var holder = lockHolder()) {
-            assertThatThrownBy(() -> lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug()))
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        limitTheLockWait();
+                        lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug());
+                    }))
                     .isInstanceOf(ConcurrencyFailureException.class);
             holder.rollback();
         }
@@ -318,7 +357,7 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         });
 
         var purge = CompletableFuture.runAsync(
-                () -> lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug()));
+                () -> lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug()), Thread::startVirtualThread);
 
         holding.commitAfter(purge, () -> assertThat(purge).isNotDone());
         purge.get(30, TimeUnit.SECONDS);
@@ -335,13 +374,15 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
             // The purge holds the workspace row and waits for this result.
             execute(blocker, "SELECT 1 FROM result WHERE id = '" + seen.result() + "' FOR UPDATE");
             var purge = CompletableFuture.runAsync(
-                    () -> lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug()));
-            awaitWaitingFor("%FROM result%FOR UPDATE%");
-            var posting = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-                holdWorkspace();
-                posts.post(answer(review, question));
-            }));
-            awaitWaitingFor("%FROM workspace%FOR SHARE%");
+                    () -> lifecycle.purgeWorkspace(place.workspace().getWorkspaceSlug()), Thread::startVirtualThread);
+            int purging = awaitWaiter(backend(blocker), "%FROM result%FOR UPDATE%");
+            var posting = CompletableFuture.runAsync(
+                    () -> transactions.executeWithoutResult(status -> {
+                        holdWorkspace();
+                        posts.post(answer(review, question));
+                    }),
+                    Thread::startVirtualThread);
+            awaitWaiter(purging, "%FROM workspace%FOR SHARE%");
             blocker.rollback();
 
             purge.get(30, TimeUnit.SECONDS);
@@ -372,23 +413,21 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         assertThat(versionState(seen.version())).isEqualTo("AVAILABLE");
     }
 
+    /**
+     * The request answers 202 and erases nothing while another session holds a result. The deletion stays recorded, so
+     * Hephaestus finishes it, and a new request succeeds afterwards. The purge gives up on the redaction lock with the
+     * same failure, in {@link #shouldRefuseAPurgeThatMeetsAHeldLockBeforeItDeletesADiscussion}: a request waits for the
+     * whole lock bound, and the redactions of other tests would wait for the lock as long.
+     */
     @Test
-    void shouldAnswerAWorkspaceDeletionWithARetryableConflictWhileTheLockStaysHeld() throws Exception {
+    void shouldAcceptAWorkspaceDeletionWhileItsLockStaysHeldAndEraseItOnTheNextRequest() throws Exception {
         var seen = teamProblem(place, team, classmate);
         UUID answer = answerResting(seen);
         long owner = member(WorkspaceRole.OWNER);
 
-        assertAcceptedThenSuccess(answer, owner, "/workspaces/{slug}");
-        assertThat(count("workspace_id", place.id())).isZero();
-    }
-
-    /**
-     * The request answers 202 and erases nothing while another session holds the lock. The deletion stays recorded, so
-     * Hephaestus finishes it, and a new request succeeds afterwards.
-     */
-    private void assertAcceptedThenSuccess(UUID answer, long caller, String path) throws SQLException {
-        try (var holder = lockHolder()) {
-            delete(caller, path).expectStatus().isAccepted().expectBody(Void.class);
+        try (var holder = session()) {
+            execute(holder, "SELECT 1 FROM result WHERE id = '" + seen.result() + "' FOR UPDATE");
+            delete(owner, "/workspaces/{slug}").expectStatus().isAccepted().expectBody(Void.class);
             holder.rollback();
         }
         assertThat(jdbc.queryForObject(
@@ -399,7 +438,7 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         assertThat(jdbc.queryForObject("""
                         SELECT count(*) FROM config_audit_event
                         WHERE workspace_id = ? AND actor_account_id = ? AND new_value LIKE '%deletionRequestedAt%'
-                        """, Long.class, place.id(), caller))
+                        """, Long.class, place.id(), owner))
                 .as("the audit trail names the owner, because the job ends the deletion without them")
                 .isOne();
         assertThat(row(answer)).containsEntry("redacted_at", null);
@@ -407,7 +446,8 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                         "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, classmate))
                 .isOne();
 
-        delete(caller, path).expectStatus().isNoContent().expectBody(Void.class);
+        delete(owner, "/workspaces/{slug}").expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(count("workspace_id", place.id())).isZero();
     }
 
     /** The request succeeds while another session holds the lock, and the answer on the member's work stands. */
@@ -434,6 +474,11 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                 .getId());
         memberships.createMembership(place.workspace(), id, role);
         return id;
+    }
+
+    /** The holder never releases, so a shorter limit of this transaction only ends the same wait sooner. */
+    private void limitTheLockWait() {
+        jdbc.execute("SET LOCAL lock_timeout = '200ms'");
     }
 
     private void holdWorkspace() {
@@ -509,34 +554,46 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         return holder;
     }
 
-    /** Whether another session could take the lock now; a taken probe lock ends with that session's rollback. */
-    private boolean free(Connection other) throws SQLException {
-        try (var statement = other.createStatement();
-                var result = statement.executeQuery("SELECT pg_try_advisory_xact_lock(" + KEY + ")")) {
+    /** Whether the session's own transaction holds the lock. Other tests take the same lock for their redactions. */
+    private static boolean holdsTheLock(Connection session) throws SQLException {
+        try (var statement = session.createStatement();
+                var result = statement.executeQuery("SELECT EXISTS (SELECT FROM pg_locks WHERE pid = pg_backend_pid()"
+                        + " AND locktype = 'advisory' AND objsubid = 1 AND mode = 'ExclusiveLock' AND granted"
+                        + " AND (classid::bigint << 32) + objid::bigint = " + KEY + ")")) {
             result.next();
             return result.getBoolean(1);
-        } finally {
-            other.rollback();
         }
     }
 
-    private void awaitWaitingForTheLock() {
-        await().atMost(Duration.ofSeconds(8))
-                .until(() -> Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                                        + " AND wait_event = 'advisory'",
-                                Long.class))
-                        == 1);
+    /** Waits until a session waits for a lock that {@code holder} holds, in a statement like this one, and returns it. */
+    private int awaitWaiter(int holder, String statement) {
+        return await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> jdbc.queryForList(
+                                "SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))"
+                                        + " AND query ILIKE ?",
+                                Integer.class,
+                                holder,
+                                statement),
+                        waiters -> !waiters.isEmpty())
+                .getFirst();
     }
 
-    private void awaitWaitingFor(String query) {
-        await().atMost(Duration.ofSeconds(8))
-                .until(() -> Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                                        + " AND query ILIKE ?",
-                                Long.class,
-                                query))
-                        == 1);
+    private List<@Nullable Integer> blockersOf(int backend) {
+        return jdbc.queryForList("SELECT unnest(pg_blocking_pids(?))", Integer.class, backend);
+    }
+
+    /** The database session of the transaction that this thread is in. */
+    private int backend() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+    }
+
+    private static int backend(Connection session) throws SQLException {
+        try (var statement = session.createStatement();
+                var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+            result.next();
+            return result.getInt(1);
+        }
     }
 
     private static void end(Connection session, UUID version) throws SQLException {

@@ -13,7 +13,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
@@ -601,9 +601,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     /** A repository of the workspace's GitLab connection that the workspace monitors, so a scan admits it. */
     private ItemRef monitoredRepository(Workspace workspace) {
         WorkspaceTestFixtures.connectGitLab(connections, workspace, GITLAB);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, GITLAB);
         var row = new Repository();
         row.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         row.setProviderId(Objects.requireNonNull(provider.getId()));

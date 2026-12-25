@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -17,19 +18,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * End-to-end contract of the passwordless dev sign-in with the flag ENABLED. Deliberately uses the
- * REAL resource-server chain + {@code RevocationAwareJwtDecoder} (no {@code TestSecurityConfig} mock),
+ * End-to-end contract of the passwordless dev sign-in with the flag ENABLED. Uses no mock token,
  * so {@code POST /auth/dev-login} → {@code Set-Cookie} → {@code GET /user} proves the minted cookie is
  * accepted by the live decoder — exactly what {@code TestAuthUtils}/MockMvc cannot prove. The disabled
- * (default) contract is covered by {@link DevLoginDisabledIntegrationTest}.
+ * (default) contract is covered by {@code ScrapeContractIntegrationTest}.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class DevLoginIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
@@ -107,16 +105,17 @@ class DevLoginIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldKeepTheDevAccountWhenOtherAccountsHaveItsAddress() {
-        long dev = accountIdFrom(devLogin("{\"username\":\"twin\",\"admin\":false}"));
+        String name = Unique.name("twin");
+        String body = "{\"username\":\"" + name + "\",\"admin\":false}";
+        long dev = accountIdFrom(devLogin(body));
         var unverified = new Account("Same address");
-        unverified.setPrimaryEmail("twin@dev.invalid");
+        unverified.setPrimaryEmail(name + "@dev.invalid");
         var verified = new Account("Same verified address");
-        verified.setPrimaryEmail("twin@dev.invalid");
+        verified.setPrimaryEmail(name + "@dev.invalid");
         verified.setPrimaryEmailVerifiedAt(Instant.EPOCH);
         accounts.saveAllAndFlush(List.of(unverified, verified));
 
-        assertThat(accountIdFrom(devLogin("{\"username\":\"twin\",\"admin\":false}")))
-                .isEqualTo(dev);
+        assertThat(accountIdFrom(devLogin(body))).isEqualTo(dev);
     }
 
     /** Signing in again is how a revoked browser session is replaced, so the revoked cookie must not refuse it. */

@@ -31,11 +31,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -46,8 +49,10 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -63,8 +68,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * that there is feedback, that it is still open, or why there is none.
  */
 class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    private static final String REFUSES = "ck_test_refuses_review_feedback";
-
     @Autowired
     private ReviewEnded ended;
 
@@ -84,13 +87,24 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private PracticesPersonDataCatalog personData;
 
     @Autowired
-    private MeterRegistry registry;
+    private FeedbackOutcomes outcomes;
+
+    @OwnSpy
+    private ReviewFeedbackRecords records;
+
+    private final MeterRegistry registry = new SimpleMeterRegistry();
 
     @Autowired
     private OwnerScope owners;
 
     /** The records are workspace rows, which the application's role reads only for a bound workspace. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    /** The feedback of the tests beside this one settles too, so this test counts only its own. */
+    @BeforeEach
+    void countOwnFeedback() {
+        OwnDoubles.useWith(context, outcomes, registry);
+    }
 
     @ParameterizedTest
     @CsvSource({
@@ -403,15 +417,19 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldRollTheEndBackWhenTheRecordCannotBeWrittenAndEndItOnTheNextTry() {
         aboutTheDeveloper(FeedbackProducer.MENTOR);
-        owner.execute("ALTER TABLE review_feedback ADD CONSTRAINT " + REFUSES + " CHECK (review_id <> '" + reviewId
-                + "' OR audience <> 'WORK')");
-        try {
-            assertThatThrownBy(this::complete).isInstanceOf(DataIntegrityViolationException.class);
-            assertThat(status(reviewId)).isEqualTo("RUNNING");
-            assertThat(ofPerson(developerId)).isEmpty();
-        } finally {
-            owner.execute("ALTER TABLE review_feedback DROP CONSTRAINT IF EXISTS " + REFUSES);
-        }
+        var refused = new AtomicBoolean();
+        doAnswer(call -> {
+                    OwnDoubles.real(call);
+                    if (refused.compareAndSet(false, true)) throw new DataIntegrityViolationException("refused");
+                    return null;
+                })
+                .when(records)
+                .reviewEnded(any());
+
+        assertThatThrownBy(this::complete).isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(status(reviewId)).isEqualTo("RUNNING");
+        assertThat(ofPerson(developerId)).isEmpty();
 
         complete();
 

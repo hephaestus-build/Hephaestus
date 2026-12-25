@@ -10,12 +10,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -33,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSy
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -49,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
-    @Autowired
+    @OwnSpy
     private IdentityProviderLookup providerLookup;
 
     private static final String CHECKED_SHA = "67700adac0c0f02df77fdf1bf037273e7b056aa9";
@@ -99,16 +104,13 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
 
     private IdentityProvider gitProvider;
     private Repository repository;
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, providerLookup);
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(Unique.id());
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -130,20 +132,23 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         repository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = Objects.requireNonNull(workspaceRepository.save(workspace).getId());
     }
 
-    @Test
-    void shouldReturnTheEventKeys() {
-        assertThat(checkSuiteHandler.key().eventType()).isEqualTo("repository.check_suite");
-        assertThat(statusHandler.key().eventType()).isEqualTo("repository.status");
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
     }
 
     @Test
@@ -262,13 +267,15 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheRunsOfAnOpenHeadAgainWhenItsStoredListHasNotFinished() {
         // A repository of the same name on GitHub Enterprise must not hide the github.com one.
-        var enterprise = gitProviderRepository.save(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example.com"));
+        var enterprise = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("enterprise") + ".example.test");
         var sameName = new Repository();
         sameName.setNativeId(42L);
         sameName.setName(repository.getName());
         sameName.setNameWithOwner(repository.getNameWithOwner());
-        sameName.setHtmlUrl("https://github.example.com/" + repository.getNameWithOwner());
+        sameName.setHtmlUrl(enterprise.getServerUrl() + "/" + repository.getNameWithOwner());
         sameName.setVisibility(Repository.Visibility.PRIVATE);
         sameName.setDefaultBranch("main");
         sameName.setCreatedAt(Instant.now());
@@ -291,7 +298,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 checkRunsRecorder,
                 Clock.systemUTC());
 
-        reread.reread(1L, repository.getNameWithOwner());
+        reread.reread(workspaceId, repository.getNameWithOwner());
 
         assertThat(pullRequestRepository.findById(onHead.getId()).orElseThrow().getHeadCheckRuns())
                 .isNotNull()

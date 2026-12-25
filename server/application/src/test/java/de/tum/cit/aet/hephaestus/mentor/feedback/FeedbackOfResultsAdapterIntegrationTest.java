@@ -35,7 +35,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -64,11 +63,6 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
-
-    @BeforeEach
-    void clean() {
-        databaseTestUtils.cleanDatabase();
-    }
 
     @Test
     void shouldFollowAResultToTheCommentOnTheWork() {

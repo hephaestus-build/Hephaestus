@@ -13,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
@@ -26,11 +25,11 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtu
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
@@ -55,6 +54,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -88,9 +88,6 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @Autowired
     private WorkspaceRepository workspaces;
-
-    @Autowired
-    private AgentRunReaper reaper;
 
     @Autowired
     private ProductFeedbackDraftCalls draftCalls;
@@ -163,7 +160,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         destination.setDailyDraftLimit(50);
         destinationRows.save(destination);
 
-        var keys = AttemptKeyFixtures.keyring(AttemptSigningKey.generate());
+        var keys = AttemptKeyFixtures.keyring();
         issuer = new AttemptTokenIssuer(keys);
         claims = mock(SandboxClaims.class);
         sandboxes = SandboxOwnerFixtures.owner(context, issuer, runs, claims);
@@ -283,19 +280,28 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     }
 
     @Test
-    void shouldWithholdThePromptAndBudgetForAReportWithoutDisclosure() throws Exception {
+    void shouldWithholdThePromptAndKeepNoLateAnswerWhenTheReportChangesAfterTheClaim() throws Exception {
         UUID report = report();
         AgentRun queued = run(report);
         String token = sandbox(report);
         claim(token, queued);
-        jdbc.update("UPDATE product_feedback_filing SET file_disclosed=false WHERE feedback_id=?", report);
 
+        jdbc.update("UPDATE product_feedback_filing SET file_disclosed=false WHERE feedback_id=?", report);
         gateway.perform(get(url(queued) + "/context").headers(claimHeaders(token, queued)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.prompt").doesNotExist());
         var admitted = transactions.execute(status -> draftCalls.admitCall(report, 1, model.getId()));
         assertThat(admitted).isEqualTo(Admission.INELIGIBLE);
         assertThat(filings.findById(report).orElseThrow().getDraftAdmittedAt()).isNull();
+
+        // The report is disclosed again, so only its withdrawal can refuse the answer.
+        jdbc.update(
+                "UPDATE product_feedback_filing SET file_disclosed=true, state='STOPPED' WHERE feedback_id=?", report);
+        end(token, queued, new AgentRunController.End("completed", null, "A late draft"));
+        assertThat(run(report).getStopReason()).isEqualTo(AgentRunStopReason.CANCELLED);
+        var filing = filings.findById(report).orElseThrow();
+        assertThat(filing.getState()).isEqualTo(FilingState.STOPPED);
+        assertThat(filing.getAnswer()).isNull();
     }
 
     @ParameterizedTest
@@ -393,26 +399,11 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     }
 
     @Test
-    void shouldCancelAWithdrawnDraftAndKeepNoLateAnswer() throws Exception {
-        UUID report = report();
-        AgentRun queued = run(report);
-        String token = sandbox(report);
-        claim(token, queued);
-        jdbc.update("UPDATE product_feedback_filing SET state='STOPPED' WHERE feedback_id=?", report);
-
-        end(token, queued, new AgentRunController.End("completed", null, "A late draft"));
-        assertThat(run(report).getStopReason()).isEqualTo(AgentRunStopReason.CANCELLED);
-        var filing = filings.findById(report).orElseThrow();
-        assertThat(filing.getState()).isEqualTo(FilingState.STOPPED);
-        assertThat(filing.getAnswer()).isNull();
-    }
-
-    @Test
     void shouldSettleAnExpiredDraftEvenWhenNoSandboxStarted() {
         UUID report = report();
         AgentRun queued = run(report);
         jdbc.update("UPDATE agent_run SET deadline=clock_timestamp()-interval '1 second' WHERE id=?", queued.getId());
-        reaper.reap();
+        AgentRunsFixtures.reaperOf(context, queued.getId()).reap();
 
         assertThat(run(report).getStopReason()).isEqualTo(AgentRunStopReason.DEADLINE);
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
@@ -423,7 +414,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         UUID first = report();
         UUID second = report();
         var destination = destination();
-        destination.setDailyDraftLimit(1);
+        // One more than what the tests before took of today's allowance.
+        long taken = filings.countDraftedSince(Instant.now().truncatedTo(ChronoUnit.DAYS));
+        destination.setDailyDraftLimit(Math.toIntExact(taken + 1));
         destinationRows.save(destination);
         var admittedFirst = transactions.execute(status -> draftCalls.admitCall(first, 1, model.getId()));
         var admittedSecond = transactions.execute(status -> draftCalls.admitCall(second, 1, model.getId()));

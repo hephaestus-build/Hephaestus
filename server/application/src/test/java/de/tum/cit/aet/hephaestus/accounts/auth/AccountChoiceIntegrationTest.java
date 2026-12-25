@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -145,9 +145,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Identity identity(Account account, IdentityProviderType type, String origin, String team) {
-        var provider = providers
-                .findByTypeAndServerUrl(type, origin)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
+        var provider = IdentityProviderFixtures.provider(providers, type, origin);
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

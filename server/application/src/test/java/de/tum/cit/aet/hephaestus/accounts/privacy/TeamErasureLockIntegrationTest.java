@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -51,7 +52,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     private List<PersonDataCatalog> catalogs;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private PersonDataRequestRepository requests;
@@ -77,11 +78,19 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MeterRegistry meters;
 
+    /** The stores of a team, the membership and the account. */
+    private PersonDataService personData;
+
+    /** The same erasure, whose passes give up on a held lock sooner. */
+    private PersonDataService impatient;
+
     private long workspace;
     private long student;
 
     @BeforeEach
     void setUp() {
+        personData = erasure().build();
+        impatient = erasure().lockLimit(Duration.ofMillis(500)).build();
         databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
         Workspace course = scenario.workspace();
@@ -149,7 +158,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
         PersonDataContributor store = store(name);
         var person = new PersonScope(student, List.of(), List.of());
         var purge = HeldTransaction.holdIn(transactions, jdbc, this::lockWorkspace);
-        var erasing = CompletableFuture.supplyAsync(() -> erase(store, person));
+        var erasing = CompletableFuture.supplyAsync(() -> erase(store, person), Thread::startVirtualThread);
 
         purge.commitAfter(
                 erasing,
@@ -174,7 +183,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                         workspace,
                         student));
         var deferred = LoggedEvents.during(PersonDataService.class, "person_data.erasure.deferred", () -> {
-            var pass = CompletableFuture.runAsync(() -> personData.run(request));
+            var pass = CompletableFuture.runAsync(() -> impatient.run(request), Thread::startVirtualThread);
             holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
         });
 
@@ -183,7 +192,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
         assertThat(deferred)
                 .singleElement()
                 .satisfies(event -> assertThat(event).containsEntry("person_data.store", "membership"));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
@@ -197,7 +206,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                 () -> jdbc.queryForList("SELECT id FROM person_data_request WHERE id = ? FOR UPDATE", request));
 
         var deferred = LoggedEvents.during(PersonDataService.class, "person_data.erasure.deferred", () -> {
-            var pass = CompletableFuture.runAsync(() -> personData.run(request));
+            var pass = CompletableFuture.runAsync(() -> impatient.run(request), Thread::startVirtualThread);
             holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
         });
 
@@ -207,7 +216,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                 .satisfies(event -> assertThat(event)
                         .containsEntry("person_data.request.id", request)
                         .doesNotContainKey("person_data.store"));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
@@ -222,15 +231,18 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
         var locked = new CountDownLatch(1);
         var takeFence = new CountDownLatch(1);
         var holderPid = new AtomicInteger();
-        var holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            lockWorkspace();
-            holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            locked.countDown();
-            await(takeFence);
-            copies.holdForCapture();
-        }));
+        var holder = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    lockWorkspace();
+                    holderPid.set(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    locked.countDown();
+                    await(takeFence);
+                    copies.holdForCapture();
+                }),
+                Thread::startVirtualThread);
         await(locked);
-        var pass = CompletableFuture.runAsync(() -> personData.run(request));
+        var pass = CompletableFuture.runAsync(() -> impatient.run(request), Thread::startVirtualThread);
         Awaitility.await().atMost(Duration.ofSeconds(20)).until(() -> blocksAnother(holderPid.get()));
         takeFence.countDown();
 
@@ -238,8 +250,19 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
         pass.get(30, TimeUnit.SECONDS);
 
         assertWaiting(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private TestErasure erasure() {
+        return TestErasure.of(beans)
+                .only(
+                        "team_item_version",
+                        "project_team_member",
+                        "project_team_placement",
+                        "team_decision",
+                        "membership",
+                        "account");
     }
 
     private static void isALockTimeout(Throwable failure) {

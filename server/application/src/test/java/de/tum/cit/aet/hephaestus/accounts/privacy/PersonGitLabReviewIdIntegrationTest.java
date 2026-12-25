@@ -4,13 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
@@ -20,6 +22,7 @@ import java.util.Objects;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,7 +41,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PersonDataService service;
+    private ApplicationContext beans;
 
     @Autowired
     private AccountRepository accounts;
@@ -54,14 +57,13 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepNoReviewIdDerivedFromAnErasedReviewersGitLabUserId() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.review-id.example.test"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://gitlab-" + Unique.name("review-id") + ".example.test");
         long providerId = Objects.requireNonNull(provider.getId());
         var reviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", provider));
         var colleague = users.saveAndFlush(TestUserFactory.createUser(4343L, "review-id-colleague", provider));
-        var gitHub = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.review-id.example.test"));
+        var gitHub = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://github-" + Unique.name("review-id") + ".example.test");
         var gitHubReviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", gitHub));
         long gitHubId = Objects.requireNonNull(gitHub.getId());
         var administrator = new Account("Administrator");
@@ -88,12 +90,13 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             rows.insert("pull_request_review", review(996905L, 996905L, gitHubId, gitHubReviewer.getId(), "APPROVED"));
         });
 
+        var service = TestErasure.of(beans).only("pull_request_review").build();
         var preview = service.preview(
                 adminId,
                 null,
                 List.of(new PersonIdentity(providerId, "4242", null), new PersonIdentity(gitHubId, "4242", null)));
         service.requestErasure(preview.request().getId(), adminId, true, false);
-        service.run(preview.request().getId());
+        ErasureFixtures.run(service, preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(

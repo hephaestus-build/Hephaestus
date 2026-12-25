@@ -34,6 +34,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the concurrent case, two simultaneous transactions contending for the same nonce row — Postgres
  * serializes the UPDATE on the row lock so exactly one sees {@code rowcount == 1}.
  */
+@ResourceLock("github.connect.attempts") // An open one holds every installation of the instance back.
 class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -229,7 +231,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
         var block = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId));
-        var callback = CompletableFuture.supplyAsync(() -> store.tryConsume(nonce, binding));
+        var callback =
+                CompletableFuture.supplyAsync(() -> store.tryConsume(nonce, binding), Thread::startVirtualThread);
         block.commitAfter(callback);
 
         assertThat(callback.get(20, TimeUnit.SECONDS)).isFalse();

@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The expiry sweep against the database: which versions it ends, and what goes with them. The rows are written with
  * SQL, because nothing writes them yet.
  */
+@ResourceLock("the expiry of team versions")
 class TeamVersionExpirySweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -121,7 +123,7 @@ class TeamVersionExpirySweeperIntegrationTest extends BaseIntegrationTest {
                     held,
                     workspace());
             // The sweep runs on another connection and must not wait for this one.
-            CompletableFuture.runAsync(sweeper::sweepNow)
+            CompletableFuture.runAsync(sweeper::sweepNow, Thread::startVirtualThread)
                     .orTimeout(20, TimeUnit.SECONDS)
                     .join();
         });

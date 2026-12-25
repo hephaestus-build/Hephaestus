@@ -53,7 +53,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -65,7 +64,6 @@ import tools.jackson.databind.node.ObjectNode;
  * what derives from those ({@code ConversationSourceErasure}). Each case erases the document on a real path: the
  * tombstone, the collection removal or the disconnect. Three cases ask the modules directly.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");

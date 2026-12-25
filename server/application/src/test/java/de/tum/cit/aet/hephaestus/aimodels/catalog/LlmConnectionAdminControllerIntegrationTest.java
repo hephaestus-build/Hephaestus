@@ -5,7 +5,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,6 +12,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
 import java.time.Duration;
@@ -21,24 +22,20 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+@ResourceLock(value = LlmCatalogTestFixtures.INSTANCE_SETTINGS, mode = ResourceAccessMode.READ)
 class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUpAdminIdentity() {
         persistUser("admin");
-    }
-
-    @BeforeEach
-    @AfterEach
-    void resetCapabilityProbe() {
-        reset(capabilityProbe);
     }
 
     private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
@@ -53,7 +50,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private LlmConnectionRepository llmConnectionRepository;
 
-    @Autowired
+    @OwnMock
     private LlmModelCapabilityProbe capabilityProbe;
 
     private Optional<LlmConnectionDTO> listedConnection(Long id) {
@@ -69,7 +66,9 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .getResponseBody();
         return Objects.requireNonNull(listed).stream()
                 .filter(c -> c.id().equals(id))
-                .findFirst();
+                .reduce((first, second) -> {
+                    throw new AssertionError("The list names one connection twice");
+                });
     }
 
     private LlmConnectionDTO createConnection(String slug) {
@@ -123,7 +122,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldKeepTheEarlierResultWhenTheTestAfterAKeyChangeDoesNotFinish() {
-        LlmConnectionDTO connection = createConnection("key-timeout");
+        LlmConnectionDTO connection = createConnection(Unique.slug("key-timeout"));
         LlmModel model = testedModel(connection.id(), "key-timeout-model");
         when(capabilityProbe.probe(
                         argThat(ref -> ref != null && model.getId().equals(ref.modelId())), any(), anyString()))
@@ -139,7 +138,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldTestTheConnectionsModelsAgainWithTheNewKeyAfterItsKeyChanges() {
-        LlmConnectionDTO connection = createConnection("key-retested");
+        LlmConnectionDTO connection = createConnection(Unique.slug("key-retested"));
         LlmModel model = testedModel(connection.id(), "key-retested-model");
         // Only a test sent with the new key answers; one sent before the key committed would carry the old key.
         when(capabilityProbe.probe(
@@ -156,7 +155,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldSayThatTheProviderRefusesTheKeyUntilAnAdminEntersANewOne() {
-        LlmConnectionDTO connection = createConnection("key-refused");
+        LlmConnectionDTO connection = createConnection(Unique.slug("key-refused"));
         Instant since = Instant.parse("2026-12-20T08:15:00Z");
         LlmConnection stored = llmConnectionRepository.findById(connection.id()).orElseThrow();
         stored.setKeyRefusedAt(since);
@@ -175,26 +174,16 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void appAdminCanCreateListUpdateAndDeleteAConnection() {
-        LlmConnectionDTO created = createConnection("openai-prod");
+        String slug = Unique.slug("openai-prod");
+        LlmConnectionDTO created = createConnection(slug);
         assertThat(created).isNotNull();
-        assertThat(created.slug()).isEqualTo("openai-prod");
+        assertThat(created.slug()).isEqualTo(slug);
         assertThat(created.hasApiKey()).isTrue();
         assertThat(created.apiKeyLast4()).isEqualTo("1234");
         assertThat(created.connectionPlatform()).isEqualTo(LlmConnectionPlatform.AZURE);
         assertThat(created.purposes()).containsExactly(ModelPurpose.PRACTICE_REVIEW, ModelPurpose.CONVERSATION);
 
-        assertThat(listedConnection(created.id())).map(LlmConnectionDTO::slug).contains("openai-prod");
-
-        webTestClient
-                .get()
-                .uri("/admin/llm/connections")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(1);
+        assertThat(listedConnection(created.id())).map(LlmConnectionDTO::slug).contains(slug);
 
         var updateRequest = new UpdateLlmConnectionRequestDTO("Renamed Connection", null, null, null, null, true);
         webTestClient
@@ -237,7 +226,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreateLlmConnectionRequestDTO(
-                        "redaction-test",
+                        Unique.slug("redaction-test"),
                         "Redaction Test",
                         LlmCatalogTestFixtures.PUBLIC_BASE_URL,
                         LlmApiProtocol.OPENAI_COMPLETIONS,
@@ -260,7 +249,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void deletingAConnectionWithModelsReturns409() {
-        LlmConnectionDTO connection = createConnection("in-use-connection");
+        LlmConnectionDTO connection = createConnection(Unique.slug("in-use-connection"));
         llmModelRepository.save(LlmCatalogTestFixtures.model(
                 llmConnectionRepository.findById(connection.id()).orElseThrow(), "gpt-5-eu", "gpt-5"));
 

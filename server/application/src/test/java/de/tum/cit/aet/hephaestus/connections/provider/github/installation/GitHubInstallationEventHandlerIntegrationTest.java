@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -30,6 +31,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +46,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
+@ResourceLock(Resources.SYSTEM_OUT)
+@ResourceLock(
+        value = "github.connect.attempts",
+        mode = ResourceAccessMode.READ) // An open one holds every installation back.
 class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest {
+    private final long installationId = Unique.id();
+    private final long accountId = Unique.id();
+    private final String login = Unique.name("HephaestusTest");
+
     private GitHubInstallationEventHandler handler;
 
     @Mock
@@ -83,20 +95,12 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        if (gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .isEmpty()) {
-            gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        }
+        // An attempt that an earlier test left open would hold a new installation back.
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
+        IdentityProviderFixtures.gitHub(gitProviderRepository);
         // A local provider boundary keeps the shared Spring context and all transactional
         // provisioning collaborators real, without requiring an App private key or network.
         handler = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("installation.installation");
     }
 
     @Test
@@ -108,10 +112,9 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         Workspace workspace = persistedWorkspace(event);
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(workspace.getAccountLogin()).isEqualTo("HephaestusTest");
+        assertThat(workspace.getAccountLogin()).isEqualTo(login);
         assertThat(workspace.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
-        assertThat(output)
-                .doesNotContain("Could not verify installation status", "GitHub App credentials not configured");
+        assertThat(output).doesNotContain("skipping status update: installationId=" + installationId);
     }
 
     @Test
@@ -135,7 +138,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         handle(handler, deleted);
         var old = Objects.requireNonNull(deleted.installation());
         var reinstalled = new GitHubInstallationDTO(
-                old.id() + 1, old.appId(), old.targetType(), "all", old.permissions(), old.events(), old.account());
+                Unique.id(), old.appId(), old.targetType(), "all", old.permissions(), old.events(), old.account());
         when(appTokens.isInstallationSuspended(reinstalled.id())).thenReturn(false);
 
         handle(handler, new GitHubInstallationEventDTO("created", reinstalled, List.of()));
@@ -288,8 +291,8 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         // The failure is named by class; the provider's message is not repeated in the shared log.
         assertThat(output)
-                .contains("Failed to verify installation status via API, skipping status update:"
-                        + " installationId=78181208, error=UncheckedIOException")
+                .contains("Failed to verify installation status via API, skipping status update:" + " installationId="
+                        + installationId + ", error=UncheckedIOException")
                 .doesNotContain("fixture provider unavailable");
     }
 
@@ -307,7 +310,9 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         var paused = persistedWorkspace(event);
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(paused.getSuspendedByProviderAt()).isNotNull();
-        assertThat(output).contains("skipping status update").doesNotContain("fixture provider unavailable");
+        assertThat(output)
+                .contains("skipping status update: installationId=" + installationId)
+                .doesNotContain("fixture provider unavailable");
     }
 
     @Test
@@ -392,9 +397,13 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         return Objects.requireNonNull(event.installation()).id();
     }
 
+    /** The payload that GitHub sent, about an installation and an organization of this test. */
     private GitHubInstallationEventDTO loadPayload(String filename) throws IOException {
         ClassPathResource resource = new ClassPathResource("github/" + filename + ".json");
-        String json = resource.getContentAsString(StandardCharsets.UTF_8);
+        String json = resource.getContentAsString(StandardCharsets.UTF_8)
+                .replaceAll("78180416|78181208", Long.toString(installationId))
+                .replace("215361191", Long.toString(accountId))
+                .replace("HephaestusTest", login);
         return objectMapper.readValue(json, GitHubInstallationEventDTO.class);
     }
 }

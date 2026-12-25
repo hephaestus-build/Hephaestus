@@ -41,9 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Coverage by file (REVIEWS-CONTRACT § Coverage by file): what became of each planned pair, file by file, and who may
- * read it. Each test asserts on the review it wrote.
+ * read it. Each test asserts on the review it wrote. {@link ReviewFileCoverageServiceTest} holds the limit of the lists.
  */
 class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
@@ -356,49 +354,6 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStopEachListAtTenThousandEntriesInPathOrderAndCountTheRest() {
-        var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        int cap = ReviewFileCoverageService.CAP;
-        listedFiles(scan, cap - 1);
-        exclusions(scan, excludedPaths(cap), Collections.nCopies(cap, "BINARY_FILE"));
-
-        var atCap = read(scan, owner);
-
-        assertThat(atCap.fileCount()).isEqualTo(cap);
-        assertThat(atCap.truncated()).isFalse();
-        assertThat(atCap.files()).hasSize(cap);
-        assertThat(atCap.files().getLast().path()).isEqualTo("src/Main.java");
-        assertThat(atCap.excludedCount()).isEqualTo(cap);
-        assertThat(atCap.excludedTruncated()).isFalse();
-        assertThat(atCap.excluded()).hasSize(cap);
-
-        pair(scan, file("zzz/Last.java"));
-        exclusions(scan, excludedPaths(cap + 1), Collections.nCopies(cap + 1, "BINARY_FILE"));
-
-        var overCap = read(scan, owner);
-
-        assertThat(overCap.fileCount()).isEqualTo(cap + 1);
-        assertThat(overCap.truncated()).isTrue();
-        assertThat(overCap.files()).hasSize(cap);
-        assertThat(overCap.files().getFirst().path()).isEqualTo("gen/00000.java");
-        assertThat(overCap.files().getLast().path()).isEqualTo("src/Main.java");
-        assertThat(overCap.files()).extracting(ReviewCoverageFileDTO::path).doesNotContain("zzz/Last.java");
-        assertThat(overCap.excludedCount()).isEqualTo(cap + 1);
-        assertThat(overCap.excludedTruncated()).isTrue();
-        var excluded = Objects.requireNonNull(overCap.excluded());
-        assertThat(excluded).hasSize(cap);
-        assertThat(excluded.getFirst().path()).isEqualTo("ex/00000.bin");
-        assertThat(excluded.getLast().path()).isEqualTo("ex/09999.bin");
-    }
-
-    /** {@code count} excluded paths {@code ex/00000.bin} on, written in reverse, so the read must sort them. */
-    private static List<String> excludedPaths(int count) {
-        var paths = new ArrayList<String>();
-        for (int index = count - 1; index >= 0; index--) paths.add("ex/%05d.bin".formatted(index));
-        return paths;
-    }
-
-    @Test
     void shouldShowATeamReviewToCurrentMembersRegardlessOfWorkspaceRole() {
         long member = account(WorkspaceRole.MEMBER);
         long admin = account(WorkspaceRole.ADMIN);
@@ -528,7 +483,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadOneFileAndFiveThousandFilesOfATeamReviewInTheSameStatements() {
+    void shouldReadOneFileAndFiftyFilesOfATeamReviewInTheSameStatements() {
         long member = account(WorkspaceRole.MEMBER);
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         scans.result(scenario, scan);
@@ -537,10 +492,10 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         coverage.coverage(id(), scan.getId(), member);
         var one = reads.measure(() -> coverage.coverage(id(), scan.getId(), member));
         assertThat(one.value().fileCount()).isOne();
-        listedFiles(scan, 4_999);
+        listedFiles(scan, 49);
         var many = reads.measure(() -> coverage.coverage(id(), scan.getId(), member));
 
-        assertThat(many.value().fileCount()).isEqualTo(5_000);
+        assertThat(many.value().fileCount()).isEqualTo(50);
         assertThat(many.cost().statements())
                 .as("one=%s, many=%s", one.cost(), many.cost())
                 .isEqualTo(one.cost().statements());

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -71,14 +72,14 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private Mixed mixedWorkspace(String slug, boolean purged, AccountType type) {
-        var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
+        var workspace = WorkspaceTestFixtures.activeWorkspace(Unique.slug(slug));
         workspace.setAccountLogin("legacy-login");
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
-        long named =
-                connection(new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null)));
-        long unnamed =
-                connection(new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(2L, null)));
+        long named = connection(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null)));
+        long unnamed = connection(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null)));
         long slack = connection(new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, null, "Team", null)));
         long outline = connection(new Connection(

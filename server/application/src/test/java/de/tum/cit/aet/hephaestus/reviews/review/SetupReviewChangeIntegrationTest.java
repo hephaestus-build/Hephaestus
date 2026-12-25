@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,8 +29,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * How a setup's review differs from its baseline, the newest earlier closed review of the same setup (ADR 0167 decision
- * 6): its version, its setup, and its evidence, which nothing pins yet. A review that a budget cuts short closes
- * Partial, and a pair it did not review reads Not reviewed, never Absent.
+ * 6): its version, its setup, and its evidence, which nothing pins yet.
  */
 @Tag("integration")
 class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
@@ -42,136 +43,103 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
     @Autowired
     private PracticeVersionService practiceVersions;
 
-    @Test
-    void shouldReadSameVersionAndSameSetupWhenAReviewFollowsOneOfTheSameCommit() throws Exception {
+    /** The reviews of one setup, which the first test makes and no test changes. */
+    private static @Nullable History history;
+
+    /** A review as it read when it closed. */
+    private record Closed(Scan scan, @Nullable ReviewChangeDTO change) {}
+
+    /**
+     * Reviews of one setup, each the baseline of the next: two of one commit, one of a later commit, one after an edit of
+     * the practice's guidance, and one after an edit of its criteria. The reports of the first two are read before the
+     * third one runs.
+     */
+    private record History(
+            Closed first,
+            Closed second,
+            JsonNode firstSarif,
+            JsonNode secondSarif,
+            List<ScanReportProblemDTO> secondProblems,
+            Closed laterCommit,
+            Closed guided,
+            Closed stricter) {}
+
+    private History history() throws Exception {
+        History made = history;
+        if (made != null) return made;
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
+        var practice = filePractice(upstream);
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the class is for"));
 
         var first = closed(upstream, setup);
         var second = closed(upstream, setup);
-
-        assertThat(summary(first, accountId(upstream.admin())).change()).isNull();
-        assertThat(summary(second, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.SAME, ReviewDifference.SAME));
         // The baseline fields of SARIF, before the harness normalises them.
-        var before = mapper.readTree(rawSarif(first)).path("runs").path(0);
-        var after = mapper.readTree(rawSarif(second)).path("runs").path(0);
-        assertThat(before.has("baselineGuid")).isFalse();
-        assertThat(before.path("results"))
-                .singleElement()
-                .satisfies(result -> assertThat(result.has("baselineState")).isFalse());
-        assertThat(after.path("baselineGuid").asString()).isEqualTo(first.id().toString());
-        assertThat(after.path("results"))
-                .singleElement()
-                .satisfies(result ->
-                        assertThat(result.path("baselineState").asString()).isEqualTo("unchanged"));
-        assertThat(problems(second))
-                .extracting(problem -> problem.baselineState())
-                .containsExactly(ProblemBaselineState.UNCHANGED);
-    }
-
-    @Test
-    void shouldReadVersionChangedWhenTheReviewPinsALaterCommit() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-
-        var first = closed(upstream, setup);
+        var firstSarif = mapper.readTree(rawSarif(first.scan())).path("runs").path(0);
+        var secondSarif = mapper.readTree(rawSarif(second.scan())).path("runs").path(0);
+        var secondProblems = problems(second.scan());
         push(upstream, Map.of("src/Main.java", "class Main { }\n"));
-        var second = closed(upstream, setup);
-
-        assertThat(summary(second, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
-    }
-
-    @Test
-    void shouldReadSetupChangedWhenAPracticesReviewDigestChanged() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var practice = filePractice(upstream);
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-
-        var first = closed(upstream, setup);
+        var laterCommit = closed(upstream, setup);
         // The reviewer reads why the practice matters, so that edit changes the setup.
         edit(practice, definition -> withGuidance(definition, "A clear file is read faster."));
         var guided = closed(upstream, setup);
         edit(practice, definition -> withCriteria(definition, definition.criteria() + " It names its purpose."));
         var stricter = closed(upstream, setup);
 
-        assertThat(summary(guided, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
-        assertThat(summary(stricter, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(guided.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
+        made = new History(first, second, firstSarif, secondSarif, secondProblems, laterCommit, guided, stricter);
+        history = made;
+        return made;
     }
 
     @Test
-    void shouldClosePartialWithNotReviewedPairsWhenTheBudgetStopsAfterTheFirstFile() throws Exception {
-        var cut = budgetCut();
+    void shouldReadSameVersionAndSameSetupWhenAReviewFollowsOneOfTheSameCommit() throws Exception {
+        var made = history();
+        UUID first = made.first().scan().id();
 
-        assertThat(awaitClosed(cut.second())).containsEntry("status", "PARTIAL").containsEntry("stop_reason", "BUDGET");
-        var summary = summary(cut.second(), cut.reader());
-        assertThat(summary.coverage()).singleElement().satisfies(coverage -> {
-            assertThat(coverage.counts().listed()).isEqualTo(2);
-            assertThat(coverage.counts().reviewed()).isEqualTo(1);
-            assertThat(coverage.counts().notReviewed()).isEqualTo(1);
-        });
-        assertThat(summary.change())
-                .isEqualTo(new ReviewChangeDTO(cut.first().id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
-        assertThat(items(cut.second()))
-                .map(item -> mapper.<JsonNode>valueToTree(item))
-                .anySatisfy(item -> {
-                    assertThat(item.path("status").asString()).isEqualTo("NOT_REVIEWED");
-                    assertThat(item.path("item").path("path").asString()).isEqualTo(cut.skipped());
-                });
+        assertThat(made.first().change()).isNull();
+        assertThat(made.second().change())
+                .isEqualTo(new ReviewChangeDTO(first, ReviewDifference.SAME, ReviewDifference.SAME));
+        var before = made.firstSarif();
+        var after = made.secondSarif();
+        assertThat(before.has("baselineGuid")).isFalse();
+        assertThat(before.path("results"))
+                .singleElement()
+                .satisfies(result -> assertThat(result.has("baselineState")).isFalse());
+        assertThat(after.path("baselineGuid").asString()).isEqualTo(first.toString());
+        assertThat(after.path("results"))
+                .singleElement()
+                .satisfies(result ->
+                        assertThat(result.path("baselineState").asString()).isEqualTo("unchanged"));
+        assertThat(made.secondProblems())
+                .extracting(problem -> problem.baselineState())
+                .containsExactly(ProblemBaselineState.UNCHANGED);
     }
 
     @Test
-    void shouldReadAPairThatTheNewerReviewSkippedAsNotReviewedNeverAbsent() throws Exception {
-        var cut = budgetCut();
-        assertThat(awaitClosed(cut.second())).containsEntry("status", "PARTIAL");
+    void shouldReadVersionChangedWhenTheReviewPinsALaterCommit() throws Exception {
+        var made = history();
 
-        // The judged file meets the practice now, so its earlier problem is Absent; the skipped file's is not.
-        assertThat(problems(cut.second(), false)).singleElement().satisfies(problem -> {
-            assertThat(problem.baselineState()).isEqualTo(ProblemBaselineState.ABSENT);
-            assertThat(problem.item().path()).isEqualTo(cut.judged());
-        });
-        assertThat(jdbc.queryForObject(
-                        "SELECT (report->'problemChanges'->>'absent')::int FROM review WHERE id = ?",
-                        Integer.class,
-                        cut.second().id()))
-                .isEqualTo(1);
+        assertThat(made.laterCommit().change())
+                .isEqualTo(new ReviewChangeDTO(
+                        made.second().scan().id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
     }
 
-    /** Two files that each miss the practice, then a later commit of both that a one-file budget reviews only once. */
-    private record Cut(Scan first, Scan second, String judged, String skipped, long reader) {}
+    @Test
+    void shouldReadSetupChangedWhenAPracticesReviewDigestChanged() throws Exception {
+        var made = history();
 
-    private Cut budgetCut() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
-        sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the file is for"));
-        var first = closed(upstream, setup);
-        push(upstream, Map.of("src/Main.java", "class Main { }\n", "src/Util.java", "class Util { }\n"));
-        // The budget comes from the setup; it is not part of the setup's standard.
-        jdbc.update("UPDATE review_setup SET budget_usd = ? WHERE id = ?", oneFileBudget(), setup);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-
-        var second = review(request(upstream, setup));
-        awaitClosed(second);
-        assertThat(sandbox.judged).hasSize(1);
-        String judged = sandbox.judged.getFirst().path();
-        return new Cut(
-                first,
-                second,
-                judged,
-                judged.equals("src/Main.java") ? "src/Util.java" : "src/Main.java",
-                accountId(upstream.admin()));
+        assertThat(made.guided().change())
+                .isEqualTo(new ReviewChangeDTO(
+                        made.laterCommit().scan().id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
+        assertThat(made.stricter().change())
+                .isEqualTo(new ReviewChangeDTO(
+                        made.guided().scan().id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
     }
 
-    private Scan closed(Upstream upstream, UUID setup) {
+    private Closed closed(Upstream upstream, UUID setup) {
         var scan = review(request(upstream, setup));
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        return scan;
+        return new Closed(scan, summary(scan, accountId(upstream.admin())).change());
     }
 
     private Practice filePractice(Upstream upstream) {

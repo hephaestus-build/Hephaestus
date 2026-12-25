@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -62,16 +62,18 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-roundtrip"));
+        workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("conn-roundtrip")));
     }
 
-    /** The names are in stored rows, so they never change. */
+    /**
+     * The names are in stored rows, so they never change. {@code ConnectionFoldersArchTest} keeps the settings of each
+     * tool below the package that this test reads.
+     */
     @Test
     void shouldRegisterTheSettingsOfEachToolUnderTheirStoredName() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(ConnectionConfig.class));
-        scanner.addExcludeFilter(new AssignableTypeFilter(TestTool.Settings.class));
-        var written = scanner.findCandidateComponents("de.tum.cit.aet.hephaestus").stream()
+        var written = scanner.findCandidateComponents(ConnectionConfig.class.getPackageName()).stream()
                 .map(BeanDefinition::getBeanClassName)
                 .toList();
 

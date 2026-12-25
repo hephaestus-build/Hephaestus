@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
@@ -12,12 +11,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -30,146 +32,182 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
     private static final String REPOSITORY = "scm.repository";
     private static final BigDecimal BUDGET = new BigDecimal("7.5");
+    /** Admits no file, so a review of a setup with it closes with every file unreviewed. */
+    private static final BigDecimal NO_FILE_BUDGET = new BigDecimal("0.0001");
     /** What differs between two reviews of the same commit in a report row: each review's own records. */
     private static final Set<String> PER_REVIEW = Set.of("resultId", "sourceReviewId", "recordedAt");
+
+    /** The history of one repository, which the first test makes and no test changes. */
+    private static @Nullable History history;
 
     @Autowired
     private ReviewSummaryQueryService summaries;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
+    /** What the report of a review said when it closed: a later review's results make the earlier ones stale. */
+    private record Report(Scan scan, List<JsonNode> items, List<JsonNode> problems, String sarif) {}
+
+    /**
+     * The reviews of one commit of a repository with two setups, in the order in which they ran: one of the setup, a
+     * scan without a setup, another of the setup, another scan, and one of the other setup. The repository has one file,
+     * which meets one practice and not the other. The other setup's review judges nothing, because a review's baseline
+     * does not depend on what the review judged.
+     */
+    private record History(
+            Upstream upstream,
+            UUID setup,
+            UUID otherSetup,
+            Report first,
+            Report firstScan,
+            Scan second,
+            Scan secondScan,
+            Scan other) {}
+
+    private History history() throws Exception {
+        History made = history;
+        if (made != null) return made;
+        var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
+        var clear = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        var small = practice(upstream.workspace(), "small-files", List.of("src/**"), List.of());
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, clear, small);
+        UUID otherSetup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", NO_FILE_BUDGET, clear);
+        sandbox.judgeFiles((slug, path) ->
+                slug.equals("clear-files") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
+
+        made = new History(
+                upstream,
+                setup,
+                otherSetup,
+                report(completed(review(request(upstream, setup)))),
+                report(completed(scan(upstream, false, BUDGET, clear, small))),
+                completed(review(request(upstream, setup))),
+                // Only its baseline is read, so it takes the results that the commit already has.
+                completed(scan(upstream, true, BUDGET, clear, small)),
+                stoppedByItsBudget(review(request(upstream, otherSetup))));
+        history = made;
+        return made;
+    }
+
+    private Scan completed(Scan scan) {
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        return scan;
+    }
+
+    private Scan stoppedByItsBudget(Scan scan) {
+        assertThat(awaitClosed(scan))
+                .as("%s", sandbox.calls)
+                .containsEntry("status", "PARTIAL")
+                .containsEntry("stop_reason", "BUDGET");
+        return scan;
+    }
+
+    private Report report(Scan scan) {
+        return new Report(scan, normalised(items(scan)), normalised(problems(scan)), sarif(scan));
+    }
+
     @Test
     void shouldGiveTheSameReportItemsProblemsAndSarifAsTodaysScanOfTheSameCommit() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
-        var practice = filePractice(upstream);
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        sandbox.judgeFiles((slug, path) ->
-                path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
+        var reviewed = history().first();
+        var today = history().firstScan();
 
-        // Each review is read right after it closes: a later review's results make the earlier ones stale.
-        var reviewed = review(request(upstream, setup));
-        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var reviewedItems = normalised(items(reviewed));
-        var reviewedProblems = normalised(problems(reviewed));
-        String reviewedSarif = sarif(reviewed);
-        var today = scan(upstream, false, BUDGET, practice);
-        assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-
-        assertThat(baseline(reviewed)).isNull();
-        assertThat(baseline(today))
+        assertThat(baseline(reviewed.scan())).isNull();
+        assertThat(baseline(today.scan()))
                 .as("today's scan never compares with a setup's review")
                 .isNull();
-        assertThat(reviewedItems).isEqualTo(normalised(items(today))).hasSize(2);
-        assertThat(reviewedProblems).isEqualTo(normalised(problems(today))).hasSize(1);
-        assertThat(mapper.readTree(reviewedSarif).path("runs").path(0).path("results"))
+        assertThat(reviewed.items()).isEqualTo(today.items());
+        assertThat(today.items())
+                .extracting(
+                        item -> item.path("practiceSlug").asString(),
+                        item -> item.path("outcome").asString(),
+                        item -> item.path("problemCount").asInt())
+                .containsExactlyInAnyOrder(tuple("clear-files", "NOT_MET", 1), tuple("small-files", "MET", 0));
+        assertThat(reviewed.problems()).isEqualTo(today.problems()).hasSize(1);
+        assertThat(mapper.readTree(reviewed.sarif()).path("runs").path(0).path("results"))
                 .hasSize(1);
-        assertThat(reviewedSarif).isEqualTo(sarif(today));
+        assertThat(reviewed.sarif()).isEqualTo(today.sarif());
     }
 
     @Test
     void shouldListOnlyTheReviewsOfOneSetupNewestFirst() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var practice = filePractice(upstream);
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        UUID otherSetup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var made = history();
 
-        var earlier = review(request(upstream, setup));
-        assertThat(awaitClosed(earlier)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var later = review(request(upstream, setup));
-        assertThat(awaitClosed(later)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        // Newer reviews of the same repository that the setup's history must not list.
-        var other = review(request(upstream, otherSetup));
-        assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var today = scan(upstream, true, BUDGET, practice);
-        assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        // A newer review of the other setup, and an older and a newer scan, are of the same repository.
+        var listed = list(made, made.setup());
+        assertThat(listed)
+                .extracting(ReviewSummaryDTO::id, ReviewSummaryDTO::itemVersion)
+                .containsExactly(
+                        tuple(made.second().id(), made.upstream().commit()),
+                        tuple(made.first().scan().id(), made.upstream().commit()));
+        assertThat(listed)
+                .extracting(ReviewSummaryDTO::setup)
+                .containsOnly(new ReviewSetupRefDTO(made.setup(), "Repository check"));
+        assertThat(list(made, made.otherSetup()))
+                .as("the older reviews are of the first setup")
+                .extracting(ReviewSummaryDTO::id)
+                .containsExactly(made.other().id());
+    }
 
-        var history = summaries
+    private List<ReviewSummaryDTO> list(History made, UUID setup) {
+        return summaries
                 .list(
-                        upstream.workspace().getId(),
+                        made.upstream().workspace().getId(),
                         new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null),
                         setup,
-                        accountId(upstream.admin()),
+                        accountId(made.upstream().admin()),
                         PageRequest.of(0, 20))
                 .getContent();
-
-        assertThat(history)
-                .extracting(ReviewSummaryDTO::id, ReviewSummaryDTO::itemVersion)
-                .containsExactly(tuple(later.id(), upstream.commit()), tuple(earlier.id(), upstream.commit()));
-        assertThat(history)
-                .extracting(ReviewSummaryDTO::setup)
-                .containsOnly(new ReviewSetupRefDTO(setup, "Repository check"));
-        assertThat(baseline(later)).isEqualTo(earlier.id());
     }
 
     @Test
     void shouldCompareASetupReviewOnlyWithAnEarlierReviewOfItsSetup() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var practice = filePractice(upstream);
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        UUID otherSetup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var made = history();
 
-        var today = scan(upstream, false, BUDGET, practice);
-        assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var other = review(request(upstream, otherSetup));
-        assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var first = review(request(upstream, setup));
-        assertThat(awaitClosed(first)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var second = review(request(upstream, setup));
-        assertThat(awaitClosed(second)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-
-        assertThat(baseline(other)).as("an earlier scan without a setup").isNull();
-        assertThat(baseline(first))
-                .as("an earlier scan, and an earlier review of another setup")
+        assertThat(baseline(made.other()))
+                .as("earlier scans, and earlier reviews of another setup")
                 .isNull();
-        assertThat(baseline(second)).isEqualTo(first.id());
+        assertThat(baseline(made.second()))
+                .as("the newer scan is not its baseline")
+                .isEqualTo(made.first().scan().id());
     }
 
     @Test
     void shouldCompareTodaysScanOnlyWithAnEarlierScanWithoutASetup() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        var practice = filePractice(upstream);
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var made = history();
 
-        var earlier = scan(upstream, false, BUDGET, practice);
-        assertThat(awaitClosed(earlier)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var reviewed = review(request(upstream, setup));
-        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var later = scan(upstream, false, BUDGET, practice);
-        assertThat(awaitClosed(later)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-
-        assertThat(baseline(reviewed)).isNull();
-        assertThat(baseline(later))
+        assertThat(baseline(made.secondScan()))
                 .as("the newer setup review is not its baseline")
-                .isEqualTo(earlier.id());
+                .isEqualTo(made.firstScan().scan().id());
     }
 
     @Test
     void shouldKeepTheSetupsNameWhenTheSetupIsRemoved() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        var reviewed = review(request(upstream, setup));
-        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var made = history();
 
-        jdbc.update("UPDATE review_setup SET removed_at = now(), enabled = false WHERE id = ?", setup);
-
-        assertThat(summary(reviewed, accountId(upstream.admin())).setup())
-                .isEqualTo(new ReviewSetupRefDTO(setup, "Repository check"));
+        assertThat(summaryAfter(made, "UPDATE review_setup SET removed_at = now(), enabled = false WHERE id = ?")
+                        .setup())
+                .isEqualTo(new ReviewSetupRefDTO(made.otherSetup(), "Repository check"));
     }
 
     @Test
     void shouldReadNoSetupWhenTheSetupIsDeleted() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        var reviewed = review(request(upstream, setup));
-        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        assertThat(summaryAfter(
+                                history(),
+                                "DELETE FROM review_setup_practice WHERE setup_id = ?",
+                                "DELETE FROM review_setup WHERE id = ?")
+                        .setup())
+                .isNull();
+    }
 
-        jdbc.update("DELETE FROM review_setup_practice WHERE setup_id = ?", setup);
-        jdbc.update("DELETE FROM review_setup WHERE id = ?", setup);
-
-        assertThat(summary(reviewed, accountId(upstream.admin())).setup()).isNull();
+    /** The other setup's review as the history reads it after {@code changes} of that setup, which are rolled back. */
+    private ReviewSummaryDTO summaryAfter(History made, String... changes) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            status.setRollbackOnly();
+            for (String change : changes)
+                assertThat(jdbc.update(change, made.otherSetup())).isOne();
+            return summary(made.other(), accountId(made.upstream().admin()));
+        }));
     }
 
     private ReviewSummaryDTO summary(Scan scan, long reader) {
@@ -182,10 +220,6 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                         PageRequest.of(0, 1))
                 .getContent()
                 .getFirst();
-    }
-
-    private Practice filePractice(Upstream upstream) {
-        return practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
     }
 
     private SetupReviewRequest request(Upstream upstream, UUID setup) {

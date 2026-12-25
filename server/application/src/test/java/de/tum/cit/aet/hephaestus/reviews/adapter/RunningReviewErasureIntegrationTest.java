@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterlea
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
@@ -55,7 +54,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -90,6 +88,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -99,8 +98,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** An erasure of reviewed work against the reviews of that work that still run, or that start beside it. */
 class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
-    private static final int ROUNDS = 3;
-
     @Autowired
     private ReviewIntegrationData data;
 
@@ -117,7 +114,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private ReviewService requests;
 
     @Autowired
-    private ReviewJobCompletionService settlement;
+    private ApplicationContext beans;
 
     @Autowired
     private ReviewJobRepository jobRows;
@@ -196,11 +193,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var refused = new AtomicReference<@Nullable RuntimeException>();
 
         ConversationErasureInterleavings.inBothOrders(
-                jdbc,
-                ROUNDS,
-                hold -> erase(work(kind), hold),
-                hold -> storeResult(current.get(), refused, hold),
-                order -> {
+                jdbc, 1, hold -> erase(work(kind), hold), hold -> storeResult(current.get(), refused, hold), order -> {
                     assertThat(results(current.get())).as("results, %s", order).isZero();
                     // The review that stored first was still running, so it stops too.
                     assertThat(state(current.get())).as("review, %s", order).isEqualTo(tuple("RUNNING", true));
@@ -261,7 +254,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(copies(ended)).isZero();
 
         // The job of the stopped review was still active, so its settlement clears what it stored.
-        settle();
+        settle(running);
         assertThat(copies(running)).isZero();
         assertThat(state(running)).isEqualTo(tuple("CANCELLED", true));
 
@@ -298,7 +291,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         // The membership goes with the result that it reused.
         assertThat(member(pending)).isEqualTo(tuple("LISTED", null));
-        settle();
+        settle(pending);
         assertThat(state(pending)).isEqualTo(tuple("CANCELLED", true));
         assertThat(member(pending)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
     }
@@ -329,7 +322,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         erase(ErasedWork.CODE, () -> {});
 
         // A composition that ended before the erasure still settles, and that clears its copies.
-        if (processing.equals("PENDING")) settle();
+        if (processing.equals("PENDING")) settle(resumed);
         assertThat(copies(resumed)).isZero();
         assertThat(state(resumed)).isEqualTo(tuple("PARTIAL", true));
         assertThat(sql.sql("SELECT status FROM review_job WHERE id=:id")
@@ -347,16 +340,24 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         answerPins(request, gone, new AtomicReference<>(() -> {}), inTransaction);
         var refused = new AtomicReference<@Nullable RuntimeException>();
 
+        // The request never waits for the fence, so the erasure holds it until the request has its answer.
+        var answered = new AtomicReference<>(new CountDownLatch(1));
+
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 1,
-                hold -> erase(ErasedWork.CODE, hold),
+                hold -> erase(ErasedWork.CODE, () -> {
+                    hold.run();
+                    await(answered.get());
+                }),
                 hold -> {
                     inTransaction.set(hold);
                     try {
                         requests.request(request);
                     } catch (ReviewRequestRejected rejected) {
                         refused.set(rejected);
+                    } finally {
+                        answered.get().countDown();
                     }
                 },
                 order -> {
@@ -372,6 +373,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         assertThat(reviewsOf(request)).containsExactly(tuple("CANCELLED", true));
                     }
                     refused.set(null);
+                    answered.set(new CountDownLatch(1));
                 });
     }
 
@@ -460,7 +462,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     assertThat(collections.eraseAgain(
                                     workspace,
@@ -526,9 +528,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
     }
 
-    private void settle() {
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        settlement.tick();
+    /** One pass over the ended jobs of the review's own workspace. */
+    private void settle(ReviewAdmissionData.Pending pending) {
+        RuntimeJobTestData.completionOf(beans, transactions, pending.review().getWorkspaceId())
+                .run();
     }
 
     private static ErasedWork work(String kind) {

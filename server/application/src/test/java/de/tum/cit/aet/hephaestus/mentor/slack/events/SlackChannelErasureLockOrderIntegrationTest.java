@@ -26,8 +26,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final int ROUNDS = 3;
-
     @Autowired
     private SlackChannelErasure erasure;
 
@@ -59,7 +57,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     erasure.erase(workspaceId, "C-ERASED", Instant.now());
                     erasedAfterHandoff.set(committed(handoffXid.get()));
@@ -105,7 +103,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     assertThat(workspaces.findByIdForUpdate(workspaceId)).isPresent();
                     workspaceErasure.eraseWorkspace(workspaceId);

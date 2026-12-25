@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -144,7 +144,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         if (identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .isEmpty()) {
-            identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+            IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.SLACK, "https://slack.com");
         }
 
         when(slack.humanDisplayName(workspaceId, team, "U1")).thenAnswer(invocation -> {

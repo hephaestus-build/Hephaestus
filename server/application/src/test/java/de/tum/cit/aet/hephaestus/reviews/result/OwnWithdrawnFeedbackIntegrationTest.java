@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,7 +39,6 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -70,7 +70,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
 
     // ReviewIntegrationData records no source custody, so the review drawer would find no permitted row; permit
     // same-workspace rows as the other review-evidence tests do. The own feedback read does not depend on it.
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization evidenceAuthorization;
 
     Scenario scenario;

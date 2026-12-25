@@ -2,15 +2,17 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.RowTrigger;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicActivitySettingsController.PublicActivityPolicyDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.OperatorStatementRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -18,6 +20,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** The switch of the public activity pages: the revision of a change, and its audit event. */
+@ResourceLock("the public activity switch of the instance")
+// The revision is the one of the settings row, which a change of the operator statement moves too.
+@ResourceLock(OperatorStatementRows.LOCK)
 class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String URI = "/admin/settings/public-activity";
@@ -34,6 +39,7 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
     void anInstanceAdmin() {
         adminId = Objects.requireNonNull(
                 persistInstanceAdmin("Public activity admin").getId());
+        jdbc.update("UPDATE instance_settings SET public_activity_allowed = false WHERE id = 1");
     }
 
     @Test
@@ -62,22 +68,11 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldKeepTheOldChoiceWhenItsAuditEventCannotBeStored() {
         String etag = get().etag();
-        JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.execute("""
-                CREATE FUNCTION refuse_public_activity_audit() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN
-                    IF NEW.event_type = 'PUBLIC_ACTIVITY_CHANGED'
-                    THEN RAISE EXCEPTION 'test refuses the public activity audit'; END IF;
-                    RETURN NEW;
-                END $$
-                """);
-        owner.execute("CREATE TRIGGER refuse_public_activity_audit BEFORE INSERT ON auth_event"
-                + " FOR EACH ROW EXECUTE FUNCTION refuse_public_activity_audit()");
-        try {
+        try (var _ = RowTrigger.refusing(
+                "auth_event",
+                "INSERT",
+                "NEW.event_type = 'PUBLIC_ACTIVITY_CHANGED' AND NEW.acting_account_id = " + adminId)) {
             put(etag, "{\"allowed\":true}").expectStatus().is5xxServerError().expectBody(Void.class);
-        } finally {
-            owner.execute("DROP TRIGGER refuse_public_activity_audit ON auth_event");
-            owner.execute("DROP FUNCTION refuse_public_activity_audit()");
         }
 
         assertThat(get().allowed()).isFalse();

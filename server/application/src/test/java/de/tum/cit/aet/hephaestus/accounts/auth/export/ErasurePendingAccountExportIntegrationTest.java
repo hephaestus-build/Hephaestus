@@ -5,18 +5,21 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -36,9 +39,8 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -60,6 +62,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private static final String RESPONSE = "I pinned it.";
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The stores of feedback and of the answers that repeat it: an export reads the frozen rows of these four. */
     private PersonDataService personData;
 
     @Autowired
@@ -107,13 +112,22 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     @BeforeEach
     void setUpTeammateFeedback() {
+        personData = TestErasure.of(beans)
+                .only(
+                        "feedback",
+                        "feedback_copy",
+                        "conversation_entry_feedback_copy",
+                        ConversationEntryRepository.COPIES_PERSON_DATA_STORE)
+                .build();
         var developer = persistUser("export-pending-teammate");
         workspace = createWorkspace("export-pending", "Hephaestus", "export-pending-org", AccountType.ORG, developer);
         teammate = accountId(developer);
         administrator =
                 Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
-        var provider = gitProviderRepository.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://export-pending.example"));
+        var provider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITLAB,
+                "https://" + Unique.name("export-pending") + ".example");
         userRepository.saveAndFlush(TestUserFactory.createUser(5622L, "erased-developer", provider));
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5622", null);
 
@@ -144,53 +158,17 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         response(own, "Done.", AT.plusSeconds(21));
     }
 
-    enum Active {
-        ERASING,
-        FAILED
-    }
-
-    /** Rows 1, 2 and 4: frozen feedback keeps its dates and responses; the teammate's other feedback is whole. */
-    @ParameterizedTest
-    @EnumSource(Active.class)
-    void shouldLeaveOutTheTextOfFrozenFeedbackWhileTheErasureIsActive(Active state) {
-        UUID request = admit();
-        assertThat(request(request).getSelectionsJson())
-                .as("the erasure froze the feedback through its copied identity")
-                .contains(derived.toString())
-                .doesNotContain(own.toString());
-        if (state == Active.FAILED) fail(request);
-
-        var received = received();
-
-        assertThat(received)
-                .extracting(AccountFeedbackExport.Received::feedbackId)
-                .containsExactly(derived, own);
-        assertThat(received.getFirst()).satisfies(row -> {
-            assertThat(row.erasurePending()).isTrue();
-            assertThat(row.body()).isNull();
-            assertThat(row.pieces()).isEmpty();
-            assertThat(row.deliveredAt()).isEqualTo(AT);
-            assertThat(row.withdrawnAt()).isNull();
-        });
-        assertThat(received.getLast()).satisfies(row -> {
-            assertThat(row.erasurePending()).isFalse();
-            assertThat(row.body()).isEqualTo(OWN);
-            assertThat(row.pieces())
-                    .extracting(AccountFeedbackExport.Piece::body)
-                    .containsExactly("The teammate's own piece.");
-        });
-        assertThat(feedbackExport.responses(teammate))
-                .extracting(AccountFeedbackExport.Response::feedbackId, AccountFeedbackExport.Response::comment)
-                .as("the teammate's responses are the teammate's own words")
-                .containsExactly(tuple(derived, RESPONSE), tuple(own, "Done."));
-        assertThat(mapper.writeValueAsString(received)).doesNotContain(DERIVED, PIECE);
-    }
-
-    /** Row 3: a preview freezes nothing yet. */
+    /**
+     * Rows 1 to 5 on one request. A preview freezes nothing yet. An erasure that runs or stopped freezes the feedback: it
+     * keeps its dates and responses, and the teammate's other feedback is whole. After the basis step, only the frozen
+     * selection still names the feedback.
+     */
     @Test
-    void shouldExportTheTextWhileTheRequestIsAPreview() {
-        personData.preview(administrator, null, List.of(erased));
-
+    void shouldLeaveOutTheTextOfFrozenFeedbackFromTheAdmissionToTheLastStep() {
+        UUID request = personData
+                .preview(administrator, null, List.of(erased))
+                .request()
+                .getId();
         assertThat(received())
                 .filteredOn(row -> row.feedbackId().equals(derived))
                 .singleElement()
@@ -201,21 +179,48 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                             .extracting(AccountFeedbackExport.Piece::body)
                             .containsExactly(PIECE);
                 });
+
+        personData.requestErasure(request, administrator, true, false);
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(request(request).getSelectionsJson())
+                .as("the erasure froze the feedback through its copied identity")
+                .contains(derived.toString())
+                .doesNotContain(own.toString());
+        assertTextLeftOut("the erasure runs");
+
+        fail(request);
+        assertTextLeftOut("the erasure stopped");
+
+        jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
+        assertTextLeftOut("the basis step ran before the stop");
     }
 
-    /** Row 5: the basis step ran before the stop, so only the frozen feedback selection still names the feedback. */
-    @Test
-    void shouldLeaveOutTheTextAfterTheBasisStepDeletedTheBasis() {
-        fail(admit());
-        jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
+    private void assertTextLeftOut(String state) {
+        var received = received();
 
-        assertThat(received())
-                .filteredOn(row -> row.feedbackId().equals(derived))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.erasurePending()).isTrue();
-                    assertThat(row.body()).isNull();
-                });
+        assertThat(received)
+                .as(state)
+                .extracting(AccountFeedbackExport.Received::feedbackId)
+                .containsExactly(derived, own);
+        assertThat(received.getFirst()).as(state).satisfies(row -> {
+            assertThat(row.erasurePending()).isTrue();
+            assertThat(row.body()).isNull();
+            assertThat(row.pieces()).isEmpty();
+            assertThat(row.deliveredAt()).isEqualTo(AT);
+            assertThat(row.withdrawnAt()).isNull();
+        });
+        assertThat(received.getLast()).as(state).satisfies(row -> {
+            assertThat(row.erasurePending()).isFalse();
+            assertThat(row.body()).isEqualTo(OWN);
+            assertThat(row.pieces())
+                    .extracting(AccountFeedbackExport.Piece::body)
+                    .containsExactly("The teammate's own piece.");
+        });
+        assertThat(feedbackExport.responses(teammate))
+                .extracting(AccountFeedbackExport.Response::feedbackId, AccountFeedbackExport.Response::comment)
+                .as("the teammate's responses are the teammate's own words")
+                .containsExactly(tuple(derived, RESPONSE), tuple(own, "Done."));
+        assertThat(mapper.writeValueAsString(received)).as(state).doesNotContain(DERIVED, PIECE);
     }
 
     /** A withdrawn feedback that the erasure froze keeps its withdrawal date and stays without text. */
@@ -242,17 +247,26 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 });
     }
 
-    /** Row 6: an instance admin's erasure expires the ready export that holds the frozen text. */
+    /**
+     * Rows 6 and 9: an instance admin's erasure expires the ready export that holds the frozen text. Resuming the stopped
+     * erasure expires again what was exported while it was stopped, and fails nothing.
+     */
     @Test
-    void shouldExpireTheReadyExportWhenAnAdministratorAdmitsTheErasure() {
+    void shouldExpireTheReadyExportWhenAnAdministratorAdmitsAndResumesTheErasure() {
         long ready = readyExport(teammate);
         assertThat(payload(ready, teammate)).contains(DERIVED);
 
-        admit();
+        UUID request = admit();
 
         assertExpired(ready, teammate);
-        long fresh = readyExport(teammate);
-        assertThat(payload(fresh, teammate)).contains(OWN).doesNotContain(DERIVED, PIECE);
+        fail(request);
+        long whileStopped = readyExport(teammate);
+        assertThat(payload(whileStopped, teammate)).contains(OWN).doesNotContain(DERIVED, PIECE);
+
+        personData.requestErasure(request, administrator, true, false);
+
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertExpired(whileStopped, teammate);
     }
 
     /** Row 7: a self-service deletion inserts its request as erasing, and that insert expires the export too. */
@@ -284,20 +298,6 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         admit();
 
         assertThat(read(ready, teammate).getStatus()).isEqualTo(AccountExport.Status.READY);
-    }
-
-    /** Row 9: resuming a stopped erasure expires again what was exported while it was stopped, and fails nothing. */
-    @Test
-    void shouldExpireAnExportBuiltWhileStoppedWhenTheErasureResumes() {
-        UUID request = admit();
-        fail(request);
-        long whileStopped = readyExport(teammate);
-        assertThat(payload(whileStopped, teammate)).doesNotContain(DERIVED);
-
-        personData.requestErasure(request, administrator, true, false);
-
-        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        assertExpired(whileStopped, teammate);
     }
 
     /** The trigger also fences the owner of a conversation whose turn a frozen conversation receipt names. */
@@ -443,12 +443,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
             }
         };
 
-        var generation = CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, teammate));
+        var generation = CompletableFuture.runAsync(
+                () -> worker(pausing).generate(exportId, teammate), Thread::startVirtualThread);
         CompletableFuture<Void> admission;
         try {
             int workerPid = read.get(30, TimeUnit.SECONDS);
-            admission =
-                    CompletableFuture.runAsync(() -> personData.requestErasure(request, administrator, true, false));
+            admission = CompletableFuture.runAsync(
+                    () -> personData.requestErasure(request, administrator, true, false), Thread::startVirtualThread);
             awaitBlockedBy(workerPid, admission);
             assertThat(admission).isNotDone();
         } finally {
@@ -470,7 +471,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
             entities.flush();
         });
         long exportId = seedExport(teammate);
-        var generation = CompletableFuture.runAsync(() -> worker.generate(exportId, teammate));
+        var generation =
+                CompletableFuture.runAsync(() -> worker.generate(exportId, teammate), Thread::startVirtualThread);
         admission.commitAfter(generation, () -> assertThat(generation).isNotDone());
         generation.get(30, TimeUnit.SECONDS);
 

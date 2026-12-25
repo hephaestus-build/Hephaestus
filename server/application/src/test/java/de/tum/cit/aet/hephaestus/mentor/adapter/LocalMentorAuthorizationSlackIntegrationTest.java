@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -62,9 +63,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -75,6 +77,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * admin disconnect, the provider's revoke, the account's unlink and the membership's leave, raced on separate
  * PostgreSQL transactions. Only Slack's token exchange is a test double.
  */
+@ResourceLock(value = "the grants of personal Slack context", mode = ResourceAccessMode.READ)
+@ResourceLock(value = "instance.public.address", mode = ResourceAccessMode.READ)
 class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     private static final int PATIENCE_SECONDS = 20;
 
@@ -126,7 +130,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SlackConnectionStrategy strategy;
 
-    @Autowired
+    @OwnMock
     private SlackOAuthClient slack;
 
     @Autowired
@@ -170,13 +174,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         actor = new VerifiedActor(subject, account);
     }
 
-    @AfterEach
-    void forgetTheTokenExchange() {
-        reset(slack);
-    }
-
     @Test
-    void shouldStampTheLocalGenerationsWhenALinkedActorAsksOnItsExactBinding() {
+    void shouldStampAVerifiedAskOnItsExactBindingAndOpenNoRequestForAnyOther() {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
 
         assertThat(stamp)
@@ -187,10 +186,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                         ScopeStamp.NO_GRANT,
                         new AuthorityScope.Slack(workspaceId(), connection, storedGeneration(), subject)));
         assertThat(current(stamp, dm)).isTrue();
-    }
 
-    @Test
-    void shouldOpenNoRequestWhenTheActorTeamWorkspaceBindingOrAudienceIsNotTheVerifiedOne() {
         long stranger = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Not a member")).getId());
         link(stranger, "U2" + suffix, team);
@@ -240,144 +236,86 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
     }
 
-    @Test
-    void shouldMakeAnEarlierStampStaleWhenTheConnectionIsRevokedAndReconnected() {
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = storedGeneration();
-
-        ConnectionFixtures.end(connectionLifecycle, connection());
-
-        assertThat(storedBinding()).containsEntry("state", "DISCONNECTED");
-        assertThat(storedGeneration()).isGreaterThan(before);
-        assertThat(current(stamp, dm)).isFalse();
-        assertThat(capture(actor, binding, dm)).as("a revoked binding").isEmpty();
-
-        install("rebound-token-" + suffix);
-        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
-        assertThat(current(stamp, dm))
-                .as("the same team and channel do not revive it")
-                .isFalse();
-        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
-    }
-
-    /** A reinstall on the active connection gives it a new token: the earlier stamp fails, a new one holds. */
-    @Test
-    void shouldMakeAStampFromBeforeAReinstallStaleAndAdmitOneAfterIt() {
-        ScopeStamp before = capture(actor, binding, dm).orElseThrow();
-        long generation = storedGeneration();
-
-        install("reinstalled-token-" + suffix);
-
-        assertThat(connection().getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
-        assertThat(storedGeneration()).isGreaterThan(generation);
-        assertThat(current(before, dm))
-                .as("the same team and connection do not keep it")
-                .isFalse();
-        ScopeStamp after = capture(actor, binding, dm).orElseThrow();
-        assertThat(current(after, dm)).isTrue();
-    }
-
-    @Test
-    void shouldMakeAStampFromBeforeADisconnectStale() {
-        ScopeStamp before = capture(actor, binding, dm).orElseThrow();
-
-        ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy);
-
-        assertThat(storedBinding()).containsEntry("state", "DISCONNECTED");
-        assertThat(current(before, dm)).isFalse();
-        assertThat(capture(actor, binding, dm)).isEmpty();
-    }
-
     /**
-     * A key rotation re-encrypts the same credential: it changes the ciphertext and the key version, never the
-     * credential generation, so the binding and its stamps stay.
+     * One connection through its life. A key rotation re-encrypts the same credential: it changes the ciphertext and
+     * the key version, never the credential generation, so the stamp stays. A reinstall, a suspension, a revocation and
+     * a disconnect each advance the generation, and no way back to the same team and channel revives a stamp.
      */
     @Test
-    void shouldKeepTheStampWhenTheEncryptionKeyRotates() {
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = storedGeneration();
+    void shouldEndEveryStampWhenItsBindingChangesButNotWhenOnlyItsKeyRotates() {
+        VerifiedActor colleague = colleague();
+        ScopeStamp first = capture(actor, binding, dm).orElseThrow();
+        long generation = storedGeneration();
 
         owner.update(
                 "UPDATE connection SET credentials_encrypted = credentials_encrypted,"
                         + " credentials_key_version = coalesce(credentials_key_version, 0) + 1 WHERE id = ?",
                 connection);
 
-        assertThat(storedGeneration()).isEqualTo(before);
-        assertThat(current(stamp, dm)).isTrue();
-    }
+        assertThat(storedGeneration()).as("a key rotation").isEqualTo(generation);
+        assertThat(current(first, dm)).as("a key rotation").isTrue();
 
-    /**
-     * A's identity is unlinked on a connection that A and B share. Only A is refused, through A's account generation:
-     * A's in-flight stamp fails and A captures nothing, while B's stamp holds and B captures. The binding generation
-     * does not move. A relink of the same row does not revive A's old stamp.
-     */
-    @Test
-    void shouldRefuseOnlyThePersonWhoseSlackIdentityIsUnlinked() {
-        VerifiedActor colleague = colleague();
+        install("reinstalled-token-" + suffix);
+
+        assertThat(connection().getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
+        assertThat(storedGeneration()).as("a reinstall").isGreaterThan(generation);
+        assertThat(current(first, dm))
+                .as("the same team and connection do not keep it after a reinstall")
+                .isFalse();
+        ScopeStamp reinstalled = capture(actor, binding, dm).orElseThrow();
+        assertThat(current(reinstalled, dm)).as("a stamp after the reinstall").isTrue();
         ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = accountGeneration();
-        long bindingGeneration = storedGeneration();
 
-        accountService.unlinkIdentity(account, identity);
+        generation = storedGeneration();
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
 
-        assertThat(storedGeneration()).as("an unlink is no binding change").isEqualTo(bindingGeneration);
-        assertThat(accountGeneration()).isEqualTo(before + 1);
-        assertThat(current(stamp, dm)).as("A's in-flight stamp").isFalse();
-        assertThat(capture(actor, binding, dm)).as("A captures again").isEmpty();
-        assertThat(current(theirs, dm)).as("B's stamp").isTrue();
-        assertThat(current(capture(colleague, binding, dm).orElseThrow(), dm))
-                .as("B captures")
-                .isTrue();
+        assertThat(storedGeneration()).as("a suspension").isEqualTo(generation + 1);
+        assertThat(capture(actor, binding, dm)).as("a suspended workspace").isEmpty();
+        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(current(reinstalled, dm)).as("a resume does not revive it").isFalse();
+        assertThat(current(theirs, dm))
+                .as("a resume does not revive another person's")
+                .isFalse();
+        ScopeStamp resumed = capture(actor, binding, dm).orElseThrow();
+        assertThat(current(resumed, dm)).as("a stamp after the resume").isTrue();
 
-        owner.update("UPDATE identity SET disabled_at = NULL WHERE id = ?", identity);
-        assertThat(current(stamp, dm)).as("a relink does not revive it").isFalse();
-        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+        generation = storedGeneration();
+        ConnectionFixtures.end(connectionLifecycle, connection());
+
+        assertThat(storedBinding()).as("a revocation").containsEntry("state", "DISCONNECTED");
+        assertThat(storedGeneration()).as("a revocation").isGreaterThan(generation);
+        assertThat(current(resumed, dm)).as("a revocation").isFalse();
+        assertThat(capture(actor, binding, dm)).as("a revoked binding").isEmpty();
+        install("rebound-token-" + suffix);
+        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
+        assertThat(current(resumed, dm))
+                .as("the same team and channel do not revive it")
+                .isFalse();
+        ScopeStamp rebound = capture(actor, binding, dm).orElseThrow();
+        assertThat(current(rebound, dm)).as("a stamp after the reconnection").isTrue();
+
+        ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy);
+
+        assertThat(storedBinding()).as("a disconnect").containsEntry("state", "DISCONNECTED");
+        assertThat(current(rebound, dm)).as("a disconnect").isFalse();
+        assertThat(capture(actor, binding, dm)).as("a disconnected binding").isEmpty();
     }
 
     /**
-     * A's membership ends on a connection that A and B share. The workspace generation rises for the workspace's other
-     * work, but the Slack recheck does not compare it: only A is refused, and the binding generation does not move. A
-     * rejoin does not revive A's old stamp.
+     * A and B share a connection. A's role narrows, A's membership ends, and A's identity is unlinked. Each refuses A
+     * alone: A's stamp in flight fails, while B's holds, B captures and the binding generation does not move. A role
+     * that narrows leaves A a member, which is all a Slack audience needs. A rejoin and a relink revive no old stamp.
      */
     @Test
-    void shouldRefuseOnlyThePersonWhoseMembershipEnds() {
-        VerifiedActor colleague = colleague();
-        ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long workspaceBefore = workspaceGeneration();
-        long bindingGeneration = storedGeneration();
-
-        memberships.leave(workspaceId(), account);
-
-        assertThat(workspaceGeneration()).isGreaterThan(workspaceBefore);
-        assertThat(storedGeneration()).as("a leave is no binding change").isEqualTo(bindingGeneration);
-        assertThat(current(stamp, dm)).as("A's in-flight stamp").isFalse();
-        assertThat(capture(actor, binding, dm)).as("A captures again").isEmpty();
-        assertThat(current(theirs, dm)).as("B's stamp").isTrue();
-        assertThat(current(capture(colleague, binding, dm).orElseThrow(), dm))
-                .as("B captures")
-                .isTrue();
-
-        memberships.createMembership(workspaces.findById(workspaceId()).orElseThrow(), account, WorkspaceRole.MEMBER);
-        assertThat(current(stamp, dm)).as("a rejoin does not revive it").isFalse();
-        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
-    }
-
-    /**
-     * A's role narrows but A stays a member, which is all a Slack audience needs: A's stamp from before the narrowing
-     * fails and A can be admitted again; B and the binding are untouched.
-     */
-    @Test
-    void shouldRefuseOnlyThePersonWhoseMembershipNarrows() {
+    void shouldRefuseOnlyThePersonWhoseRoleMembershipOrSlackIdentityChanges() {
         owner.update(
                 "UPDATE membership SET role = 'ADMIN' WHERE workspace_id = ? AND account_id = ?",
                 workspaceId(),
                 account);
         VerifiedActor colleague = colleague();
         ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        ScopeStamp administrator = capture(actor, binding, dm).orElseThrow();
         long bindingGeneration = storedGeneration();
 
         owner.update(
@@ -385,31 +323,56 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 workspaceId(),
                 account);
 
-        assertThat(storedGeneration()).isEqualTo(bindingGeneration);
-        assertThat(current(stamp, dm)).as("A's stamp from before").isFalse();
+        assertThat(current(administrator, dm))
+                .as("A's stamp from before the role narrowed")
+                .isFalse();
+        ScopeStamp member = capture(actor, binding, dm).orElseThrow();
+        assertThat(current(member, dm)).as("A is still a member").isTrue();
+        assertOnlyTheOtherPersonGoesOn("a narrower role", colleague, theirs, bindingGeneration);
+
+        long workspaceBefore = workspaceGeneration();
+        memberships.leave(workspaceId(), account);
+
+        assertThat(workspaceGeneration()).isGreaterThan(workspaceBefore);
+        assertThat(current(member, dm))
+                .as("A's stamp in flight after the leave")
+                .isFalse();
+        assertThat(capture(actor, binding, dm))
+                .as("A captures again after the leave")
+                .isEmpty();
+        assertOnlyTheOtherPersonGoesOn("a leave", colleague, theirs, bindingGeneration);
+
+        memberships.createMembership(workspaces.findById(workspaceId()).orElseThrow(), account, WorkspaceRole.MEMBER);
+        assertThat(current(member, dm)).as("a rejoin does not revive it").isFalse();
+        ScopeStamp rejoined = capture(actor, binding, dm).orElseThrow();
+        assertThat(current(rejoined, dm)).as("a new stamp after the rejoin").isTrue();
+
+        long before = accountGeneration();
+        accountService.unlinkIdentity(account, identity);
+
+        assertThat(accountGeneration()).isEqualTo(before + 1);
+        assertThat(current(rejoined, dm))
+                .as("A's stamp in flight after the unlink")
+                .isFalse();
+        assertThat(capture(actor, binding, dm))
+                .as("A captures again after the unlink")
+                .isEmpty();
+        assertOnlyTheOtherPersonGoesOn("an unlink", colleague, theirs, bindingGeneration);
+
+        owner.update("UPDATE identity SET disabled_at = NULL WHERE id = ?", identity);
+        assertThat(current(rejoined, dm)).as("a relink does not revive it").isFalse();
         assertThat(current(capture(actor, binding, dm).orElseThrow(), dm))
-                .as("A is still a member")
+                .as("a new stamp after the relink")
                 .isTrue();
-        assertThat(current(theirs, dm)).as("B's stamp").isTrue();
     }
 
-    /** A suspension advances the binding generation, so a resume revives no Slack stamp. */
-    @Test
-    void shouldMakeEverySlackStampStaleWhenTheWorkspaceIsSuspendedAndResumed() {
-        VerifiedActor colleague = colleague();
-        ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long bindingGeneration = storedGeneration();
-
-        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
-
-        assertThat(storedGeneration()).isEqualTo(bindingGeneration + 1);
-        assertThat(capture(actor, binding, dm)).as("a suspended workspace").isEmpty();
-
-        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
-        assertThat(current(stamp, dm)).as("a resume does not revive it").isFalse();
-        assertThat(current(theirs, dm)).isFalse();
-        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    private void assertOnlyTheOtherPersonGoesOn(
+            String change, VerifiedActor colleague, ScopeStamp theirs, long bindingGeneration) {
+        assertThat(storedGeneration()).as("%s is no binding change", change).isEqualTo(bindingGeneration);
+        assertThat(current(theirs, dm)).as("B's stamp after %s", change).isTrue();
+        assertThat(current(capture(colleague, binding, dm).orElseThrow(), dm))
+                .as("B captures after %s", change)
+                .isTrue();
     }
 
     /**
@@ -442,16 +405,19 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         String ts = storedMessage();
         var holder = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var fence = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
-            assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT);
-            holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitQuietly(release);
-            return evidence.deleted(workspaceId(), channel(), ts);
-        }));
+        var fence = CompletableFuture.supplyAsync(
+                () -> transactions.execute(status -> {
+                    assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT);
+                    holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitQuietly(release);
+                    return evidence.deleted(workspaceId(), channel(), ts);
+                }),
+                Thread::startVirtualThread);
         int fencePid = holder.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
 
         var disconnect = CompletableFuture.runAsync(
-                () -> ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy));
+                () -> ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy),
+                Thread::startVirtualThread);
         try {
             Awaitility.await()
                     .atMost(PATIENCE_SECONDS, TimeUnit.SECONDS)
@@ -471,26 +437,6 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         assertThat(storedMessages()).as("the disconnect erased the message").isZero();
     }
 
-    /** A disconnect that holds the guard first: the fence answers busy at once and never reaches the stored message. */
-    @Test
-    void shouldAnswerBusyBesideADisconnectThatHoldsTheGuard() throws Exception {
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        storedMessage();
-        var disconnecting = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy));
-
-        try {
-            assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
-        } finally {
-            disconnecting.commitAfter(CompletableFuture.completedFuture(null));
-        }
-
-        assertThat(current(stamp, dm)).isFalse();
-        assertThat(storedMessages()).isZero();
-    }
-
     /** The recheck holds the guard first: the revocation waits for its commit, then the next recheck refuses. */
     @Test
     void shouldHoldARevocationUntilTheRecheckCommits() throws Exception {
@@ -501,7 +447,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
 
-        var revoke = CompletableFuture.runAsync(() -> ConnectionFixtures.end(connectionLifecycle, connection()));
+        var revoke = CompletableFuture.runAsync(
+                () -> ConnectionFixtures.end(connectionLifecycle, connection()), Thread::startVirtualThread);
         recheck.commitAfter(revoke, () -> {
             assertThat(revoke).as("the revocation waits for the recheck").isNotDone();
             assertThat(storedGeneration()).isEqualTo(before);
@@ -522,7 +469,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 () -> captured.complete(
                         authorization.captureSlack(actor, binding, dm).stamped().orElseThrow()));
 
-        var unlink = CompletableFuture.runAsync(() -> accountService.unlinkIdentity(account, identity));
+        var unlink = CompletableFuture.runAsync(
+                () -> accountService.unlinkIdentity(account, identity), Thread::startVirtualThread);
         capture.commitAfter(
                 unlink,
                 () -> assertThat(unlink).as("the unlink waits for the capture").isNotDone());
@@ -533,46 +481,53 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A receive transaction holds the connection while intake captures in it. Another capture and a recheck answer busy
-     * beside it, never missing, and hold again after it.
+     * Three writers hold the guard in turn, and each time the recheck answers busy at once. After a receive transaction
+     * that captured under its own lock, and after a health report that wrote the row, the stamp is current again. After
+     * a disconnect it is not, and the stored message that a fence would read is gone.
      */
     @Test
-    void shouldAnswerBusyBesideADeliveryThatCapturesUnderItsOwnLock() throws Exception {
+    void shouldAnswerBusyBesideADeliveryAHealthReportAndADisconnectThatHoldTheGuard() throws Exception {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = storedGeneration();
+        storedMessage();
+
         var receiver = HeldTransaction.holdIn(transactions, jdbc, () -> {
             jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", Long.class, connection);
             assertThat(authorization.captureSlack(actor, binding, dm)).isInstanceOf(Capture.Stamped.class);
         });
-
         try {
-            assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
+            assertThat(recheck(stamp)).as("beside a delivery").isEqualTo(Recheck.BUSY);
             assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
+                    .as("beside a delivery")
                     .isEqualTo(new Capture.Busy());
         } finally {
             receiver.commitAfter(CompletableFuture.completedFuture(null));
         }
+        assertThat(current(stamp, dm)).as("after the delivery").isTrue();
 
-        assertThat(current(stamp, dm)).isTrue();
-    }
-
-    /** A health report writes the row that the recheck reads: the recheck answers busy, and the stamp stays current. */
-    @Test
-    void shouldKeepTheStampWhenOnlyTheHealthOfTheConnectionChanges() throws Exception {
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = storedGeneration();
         var report = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
                 () -> recorder.report(connection, workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false));
-
         try {
-            assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
+            assertThat(recheck(stamp)).as("beside a health report").isEqualTo(Recheck.BUSY);
         } finally {
             report.commitAfter(CompletableFuture.completedFuture(null));
         }
+        assertThat(storedGeneration()).as("after the health report").isEqualTo(before);
+        assertThat(current(stamp, dm)).as("after the health report").isTrue();
 
-        assertThat(storedGeneration()).isEqualTo(before);
-        assertThat(current(stamp, dm)).isTrue();
+        var disconnecting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy));
+        try {
+            assertThat(recheck(stamp)).as("beside a disconnect").isEqualTo(Recheck.BUSY);
+        } finally {
+            disconnecting.commitAfter(CompletableFuture.completedFuture(null));
+        }
+        assertThat(current(stamp, dm)).as("after the disconnect").isFalse();
+        assertThat(storedMessages()).as("after the disconnect").isZero();
     }
 
     /** A session that loaded the connection before the suspension cannot write its old generation back. */
@@ -632,46 +587,49 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Grant cases 1 and 21: an active grant puts its generation in the stamp of a question in the asker's DM, read after
-     * every other guard. A channel never receives it.
+     * Grant cases 1, 6, 9 and 21: an active grant puts its generation in the stamp of a question in the asker's DM, read
+     * after every other guard. A channel never receives it, also when the audience changes after the capture. The
+     * owner's revocation ends the grant, not the request, and a new question opens on the default list. A grant given
+     * again has a higher generation, which only a new stamp has.
      */
     @Test
-    void shouldStampTheGrantGenerationInADirectMessageOnly() {
+    void shouldStampTheGrantInADirectMessageOnlyUntilItsOwnerRevokesIt() {
         grantPersonalContext();
-
-        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(grantGeneration());
-        assertThat(capture(actor, binding, new Audience(Transport.SLACK, connection, channel(), null))
-                        .orElseThrow()
-                        .consentEpoch())
-                .isEqualTo(ScopeStamp.NO_GRANT);
-    }
-
-    @Test
-    void shouldRefuseThePersonalGrantWhenTheAudienceChangesAfterCapture() {
-        grantPersonalContext();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var shared = new Audience(Transport.SLACK, connection, channel(), null);
-
-        assertThat(recheck(stamp)).isEqualTo(Recheck.CURRENT);
-        assertThat(inTransaction(() -> authorization.recheck(stamp, shared))).isEqualTo(Recheck.GRANT_ENDED);
-        assertThat(recheck(stamp)).isEqualTo(Recheck.CURRENT);
-    }
-
-    /** Grant case 6: the owner's revocation ends the grant, not the request; a new question opens on the default list. */
-    @Test
-    void shouldEndTheGrantNotTheRequestWhenTheOwnerRevokes() {
-        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+
+        assertThat(stamp.consentEpoch()).as("a direct message").isEqualTo(grantGeneration());
+        assertThat(capture(actor, binding, shared).orElseThrow().consentEpoch())
+                .as("a channel")
+                .isEqualTo(ScopeStamp.NO_GRANT);
+        assertThat(recheck(stamp)).isEqualTo(Recheck.CURRENT);
+        assertThat(inTransaction(() -> authorization.recheck(stamp, shared)))
+                .as("a direct message's stamp in a channel")
+                .isEqualTo(Recheck.GRANT_ENDED);
+        assertThat(recheck(stamp)).isEqualTo(Recheck.CURRENT);
 
         grants.revoke(workspaceId(), account);
 
-        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
-        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
+        assertThat(recheck(stamp)).as("after the revocation").isEqualTo(Recheck.GRANT_ENDED);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch())
+                .as("a new question after the revocation")
+                .isEqualTo(ScopeStamp.NO_GRANT);
+
+        grantPersonalContext();
+
+        assertThat(grantGeneration()).isGreaterThan(stamp.consentEpoch());
+        assertThat(recheck(stamp)).as("after a grant again").isEqualTo(Recheck.GRANT_ENDED);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch())
+                .as("a new question after a grant again")
+                .isEqualTo(grantGeneration());
     }
 
-    /** Grant case 7: a recheck holds the grant first, so the revocation waits for its commit. */
+    /**
+     * Grant cases 7 and 8. A recheck holds the grant first, so the revocation waits for its commit. While a revocation
+     * is uncommitted, capture and recheck answer busy, never the old generation.
+     */
     @Test
-    void shouldHoldARevocationOfTheGrantUntilTheRecheckCommits() throws Exception {
+    void shouldLetARevocationOfTheGrantWaitForARecheckAndAnswerBusyBesideIt() throws Exception {
         grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var reader = HeldTransaction.holdIn(
@@ -679,83 +637,64 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
 
-        var revoke = CompletableFuture.runAsync(() -> grants.revoke(workspaceId(), account));
+        var revoke =
+                CompletableFuture.runAsync(() -> grants.revoke(workspaceId(), account), Thread::startVirtualThread);
         reader.commitAfter(
                 revoke,
                 () -> assertThat(revoke)
                         .as("the revocation waits for the recheck")
                         .isNotDone());
         revoke.join();
+        assertThat(recheck(stamp)).as("after the first revocation").isEqualTo(Recheck.GRANT_ENDED);
 
-        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
-    }
-
-    /** Grant case 8: while a revocation is uncommitted, capture and recheck answer busy, never the old generation. */
-    @Test
-    void shouldAnswerBusyWhileARevocationOfTheGrantIsUncommitted() throws Exception {
         grantPersonalContext();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        ScopeStamp again = capture(actor, binding, dm).orElseThrow();
+        assertThat(recheck(again)).as("the grant given again").isEqualTo(Recheck.CURRENT);
         var revoking = HeldTransaction.holdIn(transactions, jdbc, () -> grants.revoke(workspaceId(), account));
-
         try {
-            assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
+            assertThat(recheck(again)).isEqualTo(Recheck.BUSY);
             assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
                     .isEqualTo(new Capture.Busy());
         } finally {
             revoking.commitAfter(CompletableFuture.completedFuture(null));
         }
-
-        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
-    }
-
-    /** Grant case 9: a grant given again has a higher generation; the old stamp's grant ended, and a new one has it. */
-    @Test
-    void shouldEndTheOldGrantAndStampTheNewGenerationAfterAGrantAgain() {
-        grantPersonalContext();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        grants.revoke(workspaceId(), account);
-
-        grantPersonalContext();
-
-        assertThat(grantGeneration()).isGreaterThan(stamp.consentEpoch());
-        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
-        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(grantGeneration());
+        assertThat(recheck(again)).as("after the second revocation").isEqualTo(Recheck.GRANT_ENDED);
     }
 
     /**
-     * Grant case 14: a leave refuses the asker before the grant is read, and revokes the grant in its transaction. After
-     * a rejoin, the grant stays revoked, so a new question opens on the default list.
+     * Grant cases 14 and 15: a leave and an unlink refuse the asker before the grant is read, and revoke the grant in
+     * their transaction. After a rejoin or a relink, the grant stays revoked, so a new question opens on the default
+     * list.
      */
     @Test
-    void shouldRefuseALeaverAndOpenTheDefaultListAfterARejoin() {
+    void shouldRefuseALeaverAndAnUnlinkedAskerAndOpenTheDefaultListAfterTheirReturn() {
         grantPersonalContext();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        ScopeStamp left = capture(actor, binding, dm).orElseThrow();
+        assertThat(left.consentEpoch()).isEqualTo(grantGeneration());
 
         memberships.leave(workspaceId(), account);
 
-        assertThat(grantRevoked()).isTrue();
-        assertThat(recheck(stamp)).isEqualTo(Recheck.STALE);
+        assertThat(grantRevoked()).as("after the leave").isTrue();
+        assertThat(recheck(left)).as("after the leave").isEqualTo(Recheck.STALE);
         memberships.createMembership(workspaces.findById(workspaceId()).orElseThrow(), account, WorkspaceRole.MEMBER);
-        assertThat(recheck(stamp)).as("a rejoin does not revive it").isEqualTo(Recheck.STALE);
-        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
-    }
+        assertThat(recheck(left)).as("a rejoin does not revive it").isEqualTo(Recheck.STALE);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch())
+                .as("a new question after the rejoin")
+                .isEqualTo(ScopeStamp.NO_GRANT);
 
-    /**
-     * Grant case 15: an unlink refuses the asker before the grant is read, and revokes the grant in its transaction.
-     * After a relink, the grant stays revoked, so a new question opens on the default list.
-     */
-    @Test
-    void shouldRefuseAnUnlinkedAskerAndOpenTheDefaultListAfterARelink() {
         grantPersonalContext();
-        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        ScopeStamp unlinked = capture(actor, binding, dm).orElseThrow();
+        assertThat(unlinked.consentEpoch()).isEqualTo(grantGeneration());
 
         accountService.unlinkIdentity(account, identity);
 
-        assertThat(grantRevoked()).isTrue();
-        assertThat(recheck(stamp)).isEqualTo(Recheck.STALE);
+        assertThat(grantRevoked()).as("after the unlink").isTrue();
+        assertThat(recheck(unlinked)).as("after the unlink").isEqualTo(Recheck.STALE);
         link(account, subject, team);
-        assertThat(recheck(stamp)).as("a relink does not revive it").isEqualTo(Recheck.STALE);
-        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
+        assertThat(recheck(unlinked)).as("a relink does not revive it").isEqualTo(Recheck.STALE);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch())
+                .as("a new question after the relink")
+                .isEqualTo(ScopeStamp.NO_GRANT);
     }
 
     /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */
@@ -803,9 +742,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     }
 
     private long link(long to, String slackUser, String slackTeam) {
-        IdentityProvider slack = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        IdentityProvider slack =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         Identity link = new Identity();
         link.setAccount(accounts.findById(to).orElseThrow());
         link.setProviderId(Objects.requireNonNull(slack.getId()));

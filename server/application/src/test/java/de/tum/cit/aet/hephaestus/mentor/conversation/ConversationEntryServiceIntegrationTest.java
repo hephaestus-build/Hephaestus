@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonD
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -25,14 +26,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,6 +49,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
+@ResourceLock("the retention of conversations")
 class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Set<ConversationEntry.Surface> EVERY_SURFACE = ConversationTurn.Surface.APP.readable();
 
@@ -105,6 +110,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @Autowired
     private AccountConversationExport accountExport;
 
+    private final String slackTeam = "T" + Unique.id();
     private Workspace workspace;
     private Conversation main;
     private long developerAccountId;
@@ -130,10 +136,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationEntry answer =
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer"));
         Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
-        entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-2"));
+        String request = Unique.name("wd-2");
+        entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest(request));
 
         assertThatThrownBy(() -> entries.appendOnce(
-                        workspace.getId(), thread.getId(), ConversationLedgerFixtures.digest("wd-2")))
+                        workspace.getId(), thread.getId(), ConversationLedgerFixtures.digest(request)))
                 .isInstanceOfSatisfying(
                         ConversationRejectedException.class,
                         rejected -> assertThat(rejected.reason())
@@ -261,23 +268,30 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
             }));
             try {
                 assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
-                Future<?> end = executor.submit(() -> turns.end(
-                        running.getWorkspaceId(),
-                        running.getId(),
-                        running.getAttempt(),
-                        Objects.requireNonNull(running.getRunId()),
-                        new ConversationTurnService.Ending(
-                                ConversationTurn.Status.DONE,
-                                List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine")),
-                                null,
-                                null)));
+                var backend = new CompletableFuture<Integer>();
+                Future<?> end = executor.submit(() -> template.executeWithoutResult(status -> {
+                    backend.complete(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    turns.end(
+                            running.getWorkspaceId(),
+                            running.getId(),
+                            running.getAttempt(),
+                            Objects.requireNonNull(running.getRunId()),
+                            new ConversationTurnService.Ending(
+                                    ConversationTurn.Status.DONE,
+                                    List.of(ConversationLedgerFixtures.answer(
+                                            ConversationLedgerFixtures.piId(), "Fine")),
+                                    null,
+                                    null));
+                }));
+                int ending = Objects.requireNonNull(backend.get(30, TimeUnit.SECONDS));
                 Awaitility.await()
                         .atMost(10, TimeUnit.SECONDS)
                         .until(() -> Integer.valueOf(1)
                                 .equals(schemaOwner.queryForObject(
                                         "SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory'"
-                                                + " AND classid = 2165 AND objid = 1 AND NOT granted",
-                                        Integer.class)));
+                                                + " AND classid = 2165 AND objid = 1 AND NOT granted AND pid = ?",
+                                        Integer.class,
+                                        ending)));
                 assertThat(end).isNotDone();
                 assertThat(schemaOwner.queryForObject(
                                 "SELECT 1 FROM account WHERE id = ? FOR UPDATE NOWAIT",
@@ -698,9 +712,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     /**
-     * The statistics say that almost every entry is redacted, as they do once retention has erased most of a
-     * deployment's history, and they stay so while the test runs: autovacuum would analyze the new entries within a
-     * minute. One statement for all entries took over 150 s under such statistics (#5784).
+     * PostgreSQL refuses a statement with more than 65,535 bind parameters. The limit counts the named ids, and an id
+     * without a row counts like any other. So one id more than the limit is enough, and only the first and the last
+     * batches name entries that are stored.
+     * {@link ConversationDeletionPlanIntegrationTest} has the time that a batch takes.
      */
     @Test
     void shouldEraseEveryEntryAndTellEachConversationOnceWhenAnErasureNamesMoreEntriesThanABindLimit() {
@@ -708,61 +723,43 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Parent"))
                         .getId());
-        Conversation erased =
-                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-erased-owner")));
-        jdbcTemplate.update("""
-                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
-                                                created_at, redacted_at)
-                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', '', now(), now()
-                FROM generate_series(1, 5000) s
-                """, workspace.getId(), erased.getId(), erased.getAccountId());
-        schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
-        try {
-            schemaOwner.execute("ANALYZE conversation_entry");
-            eraseMoreEntriesThanABindLimit(thread);
-        } finally {
-            schemaOwner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
-        }
-    }
-
-    private void eraseMoreEntriesThanABindLimit(Conversation thread) {
-        // PostgreSQL refuses a statement with more than 65,535 bind parameters.
         long first = entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main.getId()) + 1;
         int messages = 150;
-        jdbcTemplate.update(
-                """
+        int bindLimit = 65_535;
+        jdbcTemplate.update("""
                 INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
-                                          payload, created_at)
-                SELECT gen_random_uuid(), ?, ?, ?, s, CASE WHEN s < ? THEN 'ANSWER' ELSE 'TOOL_RESULT' END, 'APP',
+                                                payload, created_at)
+                SELECT gen_random_uuid(), ?, ?, ?, ? + n, CASE WHEN n < ? THEN 'ANSWER' ELSE 'TOOL_RESULT' END, 'APP',
                        'secret',
-                       jsonb_build_object('type', 'message', 'id', 'pi-' || s, 'message',
-                           jsonb_build_object('role', 'toolResult', 'toolName', 'fetch_context', 'toolCallId', 'c' || s,
+                       jsonb_build_object('type', 'message', 'id', 'pi-' || n, 'message',
+                           jsonb_build_object('role', 'toolResult', 'toolName', 'fetch_context', 'toolCallId', 'c' || n,
                                'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'secret')))),
                        now()
-                FROM generate_series(?, ?) s
-                """, workspace.getId(), main.getId(), main.getAccountId(), first + messages, first, first + 70_000);
+                FROM generate_series(0, 2 * ? - 1) n
+                """, workspace.getId(), main.getId(), main.getAccountId(), first, messages, messages);
         ConversationEntry inThread =
                 entries.append(workspace.getId(), thread.getId(), ConversationLedgerFixtures.hephaestus("Secret"));
-        List<UUID> named = jdbcTemplate.query(
-                "SELECT id FROM conversation_entry WHERE conversation_id IN (?, ?) AND text = 'secret' OR id = ?",
+        List<UUID> named = new ArrayList<>(jdbcTemplate.query(
+                "SELECT id FROM conversation_entry WHERE conversation_id = ? AND seq >= ? ORDER BY seq",
                 (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
                 main.getId(),
-                thread.getId(),
-                inThread.getId());
+                first));
+        named.add(inThread.getId());
+        named.addAll(
+                messages,
+                Stream.generate(UUID::randomUUID)
+                        .limit(bindLimit + 1 - named.size())
+                        .toList());
         events.clear();
 
-        // The guard: a statement that took minutes would hold the conversations' locks that long.
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbcTemplate.execute("SET LOCAL statement_timeout = '60s'");
-            redaction.redact(named);
-        });
+        assertThat(redaction.removeHistory(workspace.getId(), main.getAccountId(), named))
+                .isTrue();
 
-        assertThat(named).hasSize(70_002);
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM conversation_entry WHERE conversation_id IN (?, ?) AND redacted_at IS NOT NULL"
-                                + " AND text = '' AND payload::text NOT ILIKE '%secret%'",
-                        Long.class, main.getId(), thread.getId()))
-                .isEqualTo(70_002);
+                        "SELECT COUNT(*) FROM conversation_entry WHERE (conversation_id = ? AND seq >= ? OR id = ?)"
+                                + " AND (redacted_at IS NULL OR text <> '' OR payload::text ILIKE '%secret%')",
+                        Long.class, main.getId(), first, inThread.getId()))
+                .isZero();
         // Only messages change what an open conversation shows, a hundred to a notification.
         assertThat(events.stream(
                         ConversationLedgerEvents.EntryChanged.class,
@@ -1222,7 +1219,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 conversation.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, text, "slack:T:D:" + ts, ts, null));
+                        ConversationTurn.Surface.SLACK, text, "slack:" + slackTeam + ":D:" + ts, ts, null));
     }
 
     private ConversationTurn runningTurn(Conversation conversation) {
@@ -1250,9 +1247,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private ConversationTurn claim(ConversationTurnService.Submission submission) {
-        ConversationTurn claimed = claims.claimNext().orElseThrow();
-        assertThat(claimed.getId()).isEqualTo(submission.turn().getId());
-        return claimed;
+        return claims.claim(submission.turn());
     }
 
     /** A {@code search_conversation} result as the end of a turn carries it: the worker's hits as JSON text. */

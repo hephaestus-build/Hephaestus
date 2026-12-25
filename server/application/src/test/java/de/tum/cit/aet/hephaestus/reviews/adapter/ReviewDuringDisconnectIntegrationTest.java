@@ -10,6 +10,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -78,6 +82,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     private ConnectionRepository connections;
 
     @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
     private JdbcClient sql;
 
     private Scenario base;
@@ -85,7 +95,6 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         base = data.scenario();
         workspace = Objects.requireNonNull(base.workspace().getId());
         when(custody.find(anyLong(), anyList()))
@@ -204,7 +213,16 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     private void connect(IntegrationKind kind) {
         String name = UUID.randomUUID().toString();
         switch (kind) {
-            case GITHUB -> WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
+            case GITHUB -> {
+                WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
+                // Once the instance knows github.com, it reviews only the people of the workspace who sign in there.
+                var identity = new Identity();
+                identity.setAccount(base.account());
+                identity.setProviderId(Objects.requireNonNull(
+                        IdentityProviderFixtures.gitHub(providers).getId()));
+                identity.setProviderUserKey(Long.toString(randomId()));
+                identities.saveAndFlush(identity);
+            }
             case GITLAB ->
                 WorkspaceTestFixtures.connectGitLab(connections, base.workspace(), "https://" + name + ".example.test");
             case SLACK -> active(new Connection(workspace, kind, new SlackConfig(name, name, null)));

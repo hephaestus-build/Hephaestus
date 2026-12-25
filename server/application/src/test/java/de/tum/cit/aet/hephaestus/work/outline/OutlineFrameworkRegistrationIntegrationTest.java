@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -31,11 +32,11 @@ import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -43,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * With the integration enabled, Outline is a registered kind, and the start of the server checks that it has the beans
  * that it declares. That this test starts proves that those beans land together.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@ResourceLock(OwnInbox.OUTLINE_WEBHOOKS)
 class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -121,11 +122,12 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                     id,
                     ConnectionWebhookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
         });
-        var receiving =
-                CompletableFuture.runAsync(() -> post("/webhooks/outline/" + originalRoute.route(), headers, body)
+        var receiving = CompletableFuture.runAsync(
+                () -> post("/webhooks/outline/" + originalRoute.route(), headers, body)
                         .expectStatus()
                         .isAccepted()
-                        .expectBody(Void.class));
+                        .expectBody(Void.class),
+                Thread::startVirtualThread);
         changing.commitAfter(receiving);
         receiving.get(10, TimeUnit.SECONDS);
 

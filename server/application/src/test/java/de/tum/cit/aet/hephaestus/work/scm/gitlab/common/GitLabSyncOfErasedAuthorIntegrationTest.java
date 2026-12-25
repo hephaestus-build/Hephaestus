@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -35,6 +36,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @Tag("integration")
 class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
 
     private static final String CREATED = "2026-03-01T10:00:00Z";
     private static final int IID = 5;
@@ -71,11 +75,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
-                .orElseGet(() -> providers.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, gitLabUrl);
         providerId = Objects.requireNonNull(provider.getId());
         repository = new Repository();
         repository.setNativeId(990001L);
@@ -88,7 +88,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.parse(CREATED));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(repository);
-        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-erased-author"));
+        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("gitlab-erased-author")));
     }
 
     @Test

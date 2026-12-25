@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -815,7 +815,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         synced,
                         ProcessingContext.forSync(
                                 item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)));
-        var reading = CompletableFuture.supplyAsync(() -> discussionReader().read(item.workspaceId(), target));
+        var reading = CompletableFuture.supplyAsync(
+                () -> discussionReader().read(item.workspaceId(), target), Thread::startVirtualThread);
         sync.commitAfter(
                 reading,
                 () -> assertThat(reading).as("the reader waits for the issue").isNotDone());
@@ -1350,9 +1351,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private Fixture fixture() {
         String slug = "scm-fetch-" + UUID.randomUUID();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, URL)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, URL)));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, URL);
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,

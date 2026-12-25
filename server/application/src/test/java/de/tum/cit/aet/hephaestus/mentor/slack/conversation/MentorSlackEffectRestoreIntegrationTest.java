@@ -36,6 +36,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -49,6 +50,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * ends when Slack proves its effect, and keeps the barrier while Slack cannot be read. The barrier is instance-wide, so
  * each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
  */
+@Isolated("the instance has one restore barrier")
 class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     private static final long WORKSPACE = 997_982L;
     private static final Route ROUTE =

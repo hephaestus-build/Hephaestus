@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -34,11 +35,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 /** Public feedback eligibility follows the feedback mode in force, while the gate stays the final word. */
 class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -48,10 +48,11 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @Autowired
     FeedbackGate gate;
 
-    @MockitoBean(name = "scmItemService", enforceOverride = true)
+    @OwnMock
+    @Qualifier("scmItemService")
     ScmItemService source;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization authorization;
 
     @BeforeEach
@@ -66,7 +67,8 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
             ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
             """);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
-        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
+        var item =
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), fixtureSourceId, null, null);
         when(source.supports(item)).thenReturn(true);
         when(source.pin(item, null))
                 .thenReturn(ItemFixtures.snapshot(item, Map.of("state", "open"))
@@ -84,11 +86,6 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
                 .thenAnswer(call -> call.<Collection<Result>>getArgument(1).stream()
                         .map(Result::getId)
                         .collect(Collectors.toSet()));
-    }
-
-    @AfterEach
-    void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
     }
 
     @Test

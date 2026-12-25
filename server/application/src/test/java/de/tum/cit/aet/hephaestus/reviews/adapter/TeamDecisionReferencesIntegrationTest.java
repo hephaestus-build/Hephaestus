@@ -6,9 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.FrozenResults;
 import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
@@ -226,14 +227,7 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"ERASING", "FAILED"})
     void shouldNotCiteAProblemWhileAnActiveErasureFrozeItsResult(String state) {
         UUID problem = problem(version, "TEAM", SEALED);
-        UUID request = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
-                request,
-                state,
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + resultOf(problem) + "\",\"workspace_id\":\"" + ws()
-                        + "\"}}]}}");
+        UUID request = FrozenResults.freeze(jdbc, state, ws(), resultOf(problem));
 
         assertNotCitable(problem, a);
 
@@ -445,11 +439,9 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
     }
 
     private long github() {
-        return Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        return Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com")
+                        .getId());
     }
 
     private long account() {

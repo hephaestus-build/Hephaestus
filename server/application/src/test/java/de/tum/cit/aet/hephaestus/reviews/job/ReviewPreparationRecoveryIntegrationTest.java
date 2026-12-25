@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -61,7 +62,6 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -104,11 +104,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @TempDir
     Path root;
-
-    @BeforeEach
-    void cleanRows() {
-        databaseTestUtils.cleanDatabase();
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"CAPTURING", "READY"})
@@ -384,7 +379,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJob running(String slug) {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.slug(slug)));
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);

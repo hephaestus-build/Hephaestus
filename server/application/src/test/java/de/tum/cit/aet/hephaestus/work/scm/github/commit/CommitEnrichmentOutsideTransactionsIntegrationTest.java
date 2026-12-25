@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -108,10 +109,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
     @BeforeEach
     void repositoryAndScriptedGitHub() {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         String name = "enrichment-" + UUID.randomUUID();
         var created = new Repository();
         created.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE));

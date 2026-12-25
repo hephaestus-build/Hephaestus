@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -44,14 +44,14 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -61,7 +61,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * {@link WebTestClient}; {@link OutlineApiClient} is mocked so live verification, candidates, and the
  * registration sync kick are observable without an Outline server.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     AuthProperties authProperties;
@@ -84,23 +86,17 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Autowired
     private CredentialBundleConverter credentialConverter;
 
-    @Autowired
+    @OwnMock
     private OutlineContentClient outlineApiClient;
 
-    @Autowired
+    @OwnMock
     private OutlineWebhookClient outlineWebhookClient;
 
     private Workspace workspace;
     private long connectionId;
 
-    @AfterEach
-    void resetOutlineClient() {
-        reset(outlineApiClient, outlineWebhookClient);
-    }
-
     @BeforeEach
     void setUp() {
-        reset(outlineApiClient, outlineWebhookClient);
         OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
         User owner = persistUser("outline-admin-owner-" + System.nanoTime());
         workspace = createWorkspace(

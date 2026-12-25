@@ -45,10 +45,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -75,21 +76,22 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
+@ResourceLock("the conversation turns of the instance")
 class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     private ConversationTurnClaims claims;
 
-    @MockitoBean
+    @OwnMock
     MirroredThreadStateQuery mirroredThreads;
 
     @Autowired
@@ -110,10 +112,10 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Autowired
     FeedbackRepair repairs;
 
-    @MockitoBean(extraInterfaces = ReviewContextResults.class)
+    @OwnMock
     ResultHistoryQuery permission;
 
-    @MockitoBean
+    @OwnMock
     ResultSourceAuthorization publicPermission;
 
     @Autowired
@@ -125,7 +127,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Autowired
     ConversationTimeline timeline;
 
-    @MockitoBean
+    @OwnMock
     FeedbackVisibilityService visibility;
 
     @Autowired
@@ -242,6 +244,20 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .isEmpty();
         assertThat(history.forPrivateComposition(workspace.getId() + 1, reviewId, developerId, practices, 10))
                 .isEmpty();
+
+        // A later review of the same work replaced the claim the card rested on. Its words stay what was said.
+        proof.end(ResultEndReason.REPLACED, AT);
+        results.saveAndFlush(proof);
+        assertThat(history.forPrivateComposition(workspace.getId(), reviewId, developerId, practices, 10)
+                        .orElseThrow()
+                        .entries())
+                .filteredOn(entry -> entry.feedback().feedbackId().equals(witness.getId()))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.currentness()).isEqualTo(Currentness.STALE);
+                    assertThat(entry.feedback().body()).isEqualTo(witness.getBody());
+                    assertThat(entry.withdrawn()).isFalse();
+                });
     }
 
     @Test
@@ -317,37 +333,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .isEqualTo(Currentness.STALE);
     }
 
-    @Test
-    void shouldReportOlderMatchingFeedbackBeyondTheReadLimit() {
-        var proof = negativeResult();
-        authorize(proof);
-        bind(piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT), proof);
-        bind(piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT), proof);
-
-        var read = history.forPrivateComposition(workspace.getId(), reviewId, developerId, routes(proof), 1)
-                .orElseThrow();
-
-        assertThat(read.entries()).hasSize(1);
-        assertThat(read.maxEntries()).isEqualTo(1);
-        assertThat(read.hasMore()).isTrue();
-    }
-
-    /** The read drops the piece of a review that is no context, and still says that older feedback exists. */
-    @Test
-    void shouldReportOlderMatchingFeedbackWhenTheNewestIsOfAReviewFromBeforeTheHistoryStart() {
-        var proof = negativeResult();
-        authorize(proof);
-        bind(piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT), proof);
-        bind(piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT), proof);
-        when(permission.reviewsReadAsContext(anyLong(), any(), any())).thenReturn(Set.of());
-
-        var read = history.forPrivateComposition(workspace.getId(), UUID.randomUUID(), developerId, routes(proof), 1)
-                .orElseThrow();
-
-        assertThat(read.entries()).isEmpty();
-        assertThat(read.hasMore()).isTrue();
-    }
-
     /**
      * Both reads list the newest pieces first, a tie by ID, and stop at the limit. The private composition reads one
      * row past it to say that more exist; the developer's own history reads on when a withdrawn piece leaves its page
@@ -392,6 +377,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(page.entries())
                 .extracting(entry -> entry.feedback().feedbackId())
                 .containsExactlyElementsOf(newestFirst.subList(0, 2));
+        assertThat(page.maxEntries()).isEqualTo(2);
         assertThat(page.hasMore()).isTrue();
         assertThat(all.entries())
                 .extracting(entry -> entry.feedback().feedbackId())
@@ -402,6 +388,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT, 2))
                 .extracting(FeedbackHistoryEntry::feedbackId)
                 .containsExactly(newestFirst.get(0), newestFirst.get(2));
+
+        // The read drops the pieces of a review that is no context, and still says that older feedback exists.
+        when(permission.reviewsReadAsContext(anyLong(), any(), any())).thenReturn(Set.of());
+        var dropped = history.forPrivateComposition(workspace.getId(), UUID.randomUUID(), developerId, routes(proof), 2)
+                .orElseThrow();
+        assertThat(dropped.entries()).isEmpty();
+        assertThat(dropped.hasMore()).isTrue();
     }
 
     @Test
@@ -435,26 +428,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .containsExactlyInAnyOrder(card.getId(), said.getId());
         assertThat(history.forPrivateComposition(workspace.getId(), reviewId, developerId, List.of(), 10))
                 .isEmpty();
-    }
-
-    @Test
-    void shouldKeepTheWordsOfAStaleClaimAsWhatWasSaid() {
-        var proof = negativeResult();
-        authorize(proof);
-        var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        bind(card, proof);
-        // A later review of the same work replaced the claim the card rested on.
-        proof.end(ResultEndReason.REPLACED, AT);
-        results.saveAndFlush(proof);
-
-        var entry = history.forPrivateComposition(workspace.getId(), reviewId, developerId, routes(proof), 10)
-                .orElseThrow()
-                .entries()
-                .getFirst();
-
-        assertThat(entry.currentness()).isEqualTo(Currentness.STALE);
-        assertThat(entry.feedback().body()).isEqualTo(card.getBody());
-        assertThat(entry.withdrawn()).isFalse();
     }
 
     /** The developer's delivered copies on the work of the item, as a review other than any of this test reads them. */
@@ -515,6 +488,39 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
                 .extracting(entry -> entry.feedbackId())
                 .containsExactlyInAnyOrder(privatePiece.getId(), publicPiece.getId());
+
+        // A valid ID of another workspace, item or review never widens the read of the work (#5293).
+        var other = createWorkspace(
+                "feedback-tests-other",
+                "Other feedback tests",
+                "feedback-org-other",
+                AccountType.ORG,
+                persistUser("other-owner"));
+        assertThat(ensureAdminMembership(other).getAccountId()).isEqualTo(developerId);
+        long otherItem = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Unique.id(),
+                Timestamp.from(AT)));
+        assertThat(history.deliveredOnWork(other.getId(), itemId, developerId, UUID.randomUUID(), 10))
+                .as("another workspace")
+                .isEmpty();
+        assertThat(history.deliveredOnWork(workspace.getId(), otherItem, developerId, UUID.randomUUID(), 10))
+                .as("another item")
+                .isEmpty();
+        assertThat(history.deliveredOnWork(workspace.getId(), itemId, developerId, reviewId, 10))
+                .as("the excluded review")
+                .isEmpty();
+        assertThat(onWork(10)).extracting(entry -> entry.feedbackId()).containsExactly(publicPiece.getId());
+
+        // A later review reads no copy of a review that is no context, and the developer still reads it.
+        when(permission.reviewsReadAsContext(eq(workspace.getId()), any(), eq(List.of(publicPiece.getReviewId()))))
+                .thenReturn(Set.of());
+        assertThat(onWork(10)).as("a review that is no context").isEmpty();
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .extracting(entry -> entry.feedbackId())
+                .contains(publicPiece.getId());
     }
 
     /**
@@ -545,47 +551,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .extracting(entry -> entry.feedbackId())
                 .containsExactly(older.getId())
                 .doesNotContain(undelivered.getId());
-    }
-
-    /** A later review reads no copy of a review that is no context, and the developer still reads it. */
-    @Test
-    void shouldReadNoCopyOnTheWorkOfAReviewFromBeforeTheHistoryStart() {
-        var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        assertThat(onWork(10)).extracting(entry -> entry.feedbackId()).containsExactly(onWork.getId());
-
-        when(permission.reviewsReadAsContext(eq(workspace.getId()), any(), eq(List.of(onWork.getReviewId()))))
-                .thenReturn(Set.of());
-
-        assertThat(onWork(10)).isEmpty();
-        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
-                .extracting(entry -> entry.feedbackId())
-                .containsExactly(onWork.getId());
-    }
-
-    /** A valid ID of another workspace, item or review never widens the read (#5293). */
-    @Test
-    void shouldReadNoCopyOnTheWorkOfAnotherWorkspaceItemOrTheExcludedReview() {
-        var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var other = createWorkspace(
-                "feedback-tests-other",
-                "Other feedback tests",
-                "feedback-org-other",
-                AccountType.ORG,
-                persistUser("other-owner"));
-        assertThat(ensureAdminMembership(other).getAccountId()).isEqualTo(developerId);
-        long otherItem = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
-                Long.class,
-                workspace.getId(),
-                Timestamp.from(AT)));
-
-        assertThat(history.deliveredOnWork(other.getId(), itemId, developerId, UUID.randomUUID(), 10))
-                .isEmpty();
-        assertThat(history.deliveredOnWork(workspace.getId(), otherItem, developerId, UUID.randomUUID(), 10))
-                .isEmpty();
-        assertThat(history.deliveredOnWork(workspace.getId(), itemId, developerId, reviewId, 10))
-                .isEmpty();
-        assertThat(onWork(10)).extracting(entry -> entry.feedbackId()).containsExactly(onWork.getId());
     }
 
     @Test
@@ -756,7 +721,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         UUID.randomUUID().toString(),
                         null,
                         null));
-        ConversationTurn running = running(asked.turn().getId());
+        ConversationTurn running = claims.claim(asked.turn());
         turns.end(
                 running.getWorkspaceId(),
                 running.getId(),
@@ -862,16 +827,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         tuple(ConversationLinkDTO.Kind.FEEDBACK, true, "Say why."));
     }
 
-    /** Claims turns until this one starts. A turn of another test that starts first is taken along. */
-    private ConversationTurn running(UUID turnId) {
-        while (true) {
-            ConversationTurn claimed = claims.claimNext().orElseThrow();
-            if (claimed.getId().equals(turnId)) {
-                return claimed;
-            }
-        }
-    }
-
     @Test
     void shouldExposeAnAuthorizedReadyBriefWithoutInventingAThreadReceipt() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
@@ -885,6 +840,18 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.deliveredAt()).isNull();
         assertThat(entry.copyAuthorityComplete()).isTrue();
         assertThat(entry.practiceSlugs()).containsExactly("regression-tests");
+
+        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.empty());
+        var refused = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
+                .getFirst();
+        assertThat(refused.body()).isNull();
+        assertThat(refused.state()).isEqualTo(FeedbackState.READY);
+        assertThat(refused.practiceSlugs())
+                .as("an unauthorized result names no practice")
+                .isEmpty();
+        verify(permission, never())
+                .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }
 
     /** A conversation finds the developer's answer to a point by these IDs, so an empty list raises the point again. */
@@ -1175,8 +1142,10 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .isTrue();
     }
 
+    /** The readback compares a note with no note of a review that is no context, and with none of a team review. */
     @Test
     void shouldFlagInTheReadbackANoteWhoseProblemANoteOfAnotherReviewOnTheWorkCites() {
+        UUID earlierReview = reviewId;
         // Another review's note reached the work after this piece was prepared, at AT: it raced this review.
         var race = race(AT.plusSeconds(120));
         var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
@@ -1187,20 +1156,24 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
         assertThat(status.state()).isEqualTo(FeedbackRepairStatus.State.READBACK);
         assertThat(status.repeats()).containsExactly(race.repeatOf(laterNote));
-    }
 
-    /** The readback compares a note with no note of a review that is no context. */
-    @Test
-    void shouldFlagNoNoteInTheReadbackForAReviewFromBeforeTheHistoryStart() {
-        var race = race(AT.plusSeconds(120));
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        readBack(later, postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT));
         when(permission.reviewsReadAsContext(anyLong(), any(), any())).thenReturn(Set.of());
+        var outOfContext = repairs.statusWithRepeats(workspace.getId(), reviewId);
+        assertThat(outOfContext.state()).isEqualTo(FeedbackRepairStatus.State.READBACK);
+        assertThat(outOfContext.repeats()).as("a review that is no context").isEmpty();
+        answerBatchedReadsByRow();
+        assertThat(repairs.statusWithRepeats(workspace.getId(), reviewId).repeats())
+                .as("in context again")
+                .isNotEmpty();
 
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.state()).isEqualTo(FeedbackRepairStatus.State.READBACK);
-        assertThat(status.repeats()).isEmpty();
+        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
+        assertThat(feedback.findShown(race.other().getFeedbackId(), workspace.getId()))
+                .as("control: today's readers call the other piece unknown")
+                .isEmpty();
+        assertThat(repairs.statusWithRepeats(workspace.getId(), reviewId).repeats())
+                .as("a team review")
+                .isEmpty();
     }
 
     @Test
@@ -1257,24 +1230,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
         assertThat(status.feedbackId()).isEqualTo(edit.getId());
         assertThat(status.repeats()).containsExactly(race.repeatOf(editNote));
-    }
-
-    @Test
-    void shouldFlagNoNoteOfATeamReviewInAReadback() {
-        UUID earlierReview = reviewId;
-        var race = race(AT.plusSeconds(120));
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        readBack(later, laterNote);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-        rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShown(race.other().getFeedbackId(), workspace.getId()))
-                .as("control: today's readers call the other piece unknown")
-                .isEmpty();
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.repeats()).isEmpty();
     }
 
     /**
@@ -1426,7 +1381,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
-    void shouldReturnTheActualShownConversationWordsAndThread() {
+    void shouldReturnTheShownConversationWordsAndThreadOnlyWhileTheAnswerStands() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
         var proof = result();
         bind(row, proof);
@@ -1463,27 +1418,16 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         List.of(row, Feedback.builder().developerId(other).build())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A conversation history read requires one developer.");
-    }
 
-    @Test
-    void shouldShowTheAnswerWordsOnlyWhileTheAnswerStands() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = result();
-        bind(row, proof);
-        authorize(proof);
-        var shown = answers().show(row, "Try a focused test.");
         assertThat(copies.findById(FeedbackIds.copy(row.getId(), FeedbackCopyKind.CHAT_TURN, 0))
                         .orElseThrow()
                         .getBody())
                 .as("the receipt keeps no words; the history reads them from the answer")
                 .isNull();
-        assertThat(ownHistory(row).body()).isEqualTo("Try a focused test.");
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        transaction.executeWithoutResult(status -> {
             owners.ofJob(developerId);
             redaction.redact(List.of(shown.answer()));
         });
-
         var redacted = ownHistory(row);
         assertThat(redacted.body())
                 .as("the redaction erased the only home of the words")
@@ -1536,18 +1480,12 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .as("the copy is the only home of a migrated receipt's words")
                 .isEqualTo("Words that the upgrade kept on the receipt.");
         assertThat(migrated.shownByTurnAt()).isNull();
-    }
 
-    @Test
-    void shouldShowNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = result();
-        bind(row, proof);
-        authorize(proof);
-        answers().unbound(row, null, AT.minusSeconds(5));
-
-        assertThat(ownHistory(row).body())
-                .as("a receipt with a write fence reads its words from the answer only")
+        var current = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
+        bind(current, proof);
+        answers().unbound(current, null, AT.minusSeconds(5));
+        assertThat(ownHistory(current).body())
+                .as("a receipt of this release reads its words from the answer only, and that answer was deleted")
                 .isNull();
     }
 
@@ -1583,25 +1521,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         when(publicPermission.authorized(any(), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(false);
         assertThat(onWork(1).getFirst().body()).isNull();
-    }
-
-    @Test
-    void shouldUseConversationPermissionForPrivateFeedbackHistory() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
-        var proof = result();
-        bind(row, proof);
-        authorize(proof);
-        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.empty());
-        var entry = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
-                .getFirst();
-        assertThat(entry.body()).isNull();
-        assertThat(entry.state()).isEqualTo(FeedbackState.READY);
-        assertThat(entry.practiceSlugs())
-                .as("an unauthorized result names no practice")
-                .isEmpty();
-        verify(permission, never())
-                .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }
 
     private Feedback withheld(FeedbackDestination destination) {
@@ -1660,7 +1579,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 List.of(),
                 List.of(),
                 List.of(),
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), fixtureSourceId, null, null),
                 ReviewOrigin.REQUEST,
                 null,
                 null,

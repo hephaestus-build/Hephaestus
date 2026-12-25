@@ -5,7 +5,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,8 +30,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -41,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
@@ -50,14 +54,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -65,15 +68,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Under the default {@code ADMIN_ONLY} policy, a GitHub App installation gets a workspace only when an instance admin
  * adopts it. Every case asserts on the rows that it created.
  */
-@TestPropertySource(properties = "hephaestus.workspace.creation-policy=ADMIN_ONLY")
+@ResourceLock("github.connect.attempts") // An open one holds every installation of the instance back.
 class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A spy, because the server's start matches the bean to GitHub's declaration. */
-    @MockitoSpyBean
+    @OwnSpy
     private GitHubAppTokenService appTokens;
 
-    @Autowired
+    @OwnMock
     private GitHubAppUserAuthorizationClient userAuthorization;
+
+    @Autowired
+    private ApplicationContext application;
 
     @Autowired
     private GitHubInstallationBinding binding;
@@ -123,21 +129,23 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private WebTestClient client;
 
+    /** The person at GitHub who returns from the installation. GitHub's accounts are of the whole instance. */
+    private final long githubUserId = Unique.id();
+
     private long installationId;
     private long accountId;
     private String login;
 
     @BeforeEach
     void setUp() {
+        OwnDoubles.useWith(
+                application,
+                installations,
+                new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY));
         ensureGitHubProvider();
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         accountId = ThreadLocalRandom.current().nextLong(1_000_000, 1_000_000_000);
         login = "install-" + accountId;
-    }
-
-    @AfterEach
-    void tearDown() {
-        reset(userAuthorization);
     }
 
     @Test
@@ -176,6 +184,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     /** No attempt is open, so only the policy holds the installation back. */
     @Test
+    @ResourceLock("github.connect.attempts")
     void shouldLeaveTheDecisionToTheInstanceAdminWhenTheScheduledPassRuns() {
         installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
 
@@ -184,6 +193,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         assertUnchangedAndWithoutWorkspace();
         verify(appTokens, never()).installation(installationId);
+        verify(appTokens, never()).isInstallationSuspended(installationId);
     }
 
     @Test
@@ -194,7 +204,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
         assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
                 .isNotNull();
-        jdbc.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day'");
+        jdbc.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day' WHERE kind = 'GITHUB'");
         givenGitHubConfirms("User");
 
         ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
@@ -469,9 +479,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        Account installer = linkedToGitHub("Installer", 4242L);
+        Account installer = linkedToGitHub("Installer", githubUserId);
         givenGitHubConfirms("User");
-        givenTheCodeProves(4242L, true);
+        givenTheCodeProves(githubUserId, true);
 
         assertThat(claim(installer, HttpStatus.OK).outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.DECLINED);
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.DECLINED);
@@ -487,8 +497,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .findWorkspaceId(installationId)
                 .flatMap(workspaces::findById)
                 .orElseThrow();
-        Account outsider = linkedToGitHub("Organization member", 4242L);
-        givenTheCodeProves(4242L, true);
+        Account outsider = linkedToGitHub("Organization member", githubUserId);
+        givenTheCodeProves(githubUserId, true);
 
         GitHubInstallationClaimDTO notMember = claim(outsider, HttpStatus.OK);
         assertThat(notMember.outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.READY);
@@ -582,9 +592,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRecordTheInstallationOfAVerifiedInstallerAndCreateNoWorkspace() {
-        Account installer = linkedToGitHub("Installer", 4242L);
+        Account installer = linkedToGitHub("Installer", githubUserId);
         givenGitHubConfirms("User");
-        givenTheCodeProves(4242L, true);
+        givenTheCodeProves(githubUserId, true);
 
         GitHubInstallationClaimDTO claim = claim(installer, HttpStatus.OK);
 
@@ -595,9 +605,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldSendTheInstallerToTheWorkspaceWhoseAdminDisconnectedGitHub() {
-        Account installer = linkedToGitHub("Installer", 4242L);
+        Account installer = linkedToGitHub("Installer", githubUserId);
         givenGitHubConfirms("User");
-        givenTheCodeProves(4242L, true);
+        givenTheCodeProves(githubUserId, true);
         long earlier = installationId + 1;
         Workspace workspace =
                 createWorkspace(login, login, login, AccountType.USER, persistUser("holder-" + accountId));
@@ -615,8 +625,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRefuseAClaimWhoseGitHubUserCannotAccessTheInstallation() {
-        Account installer = linkedToGitHub("Outsider", 4242L);
-        givenTheCodeProves(4242L, false);
+        Account installer = linkedToGitHub("Outsider", githubUserId);
+        givenTheCodeProves(githubUserId, false);
 
         claim(installer, HttpStatus.FORBIDDEN);
 
@@ -625,9 +635,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldRefuseAClaimFromAnAccountLinkedToAnotherGitHubUser() {
-        Account installer = linkedToGitHub("Someone else", 4343L);
+        Account installer = linkedToGitHub("Someone else", Unique.id());
         givenGitHubConfirms("User");
-        givenTheCodeProves(4242L, true);
+        givenTheCodeProves(githubUserId, true);
 
         claim(installer, HttpStatus.FORBIDDEN);
 
@@ -736,7 +746,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 installationId, targetType, new AppInstallation.Account(accountId, login, null), "selected", null);
     }
 
-    private void givenTheCodeProves(long githubUserId, boolean accessible) {
+    private void givenTheCodeProves(long userId, boolean accessible) {
         when(userAuthorization.isConfigured()).thenReturn(true);
         when(userAuthorization.exchangeCode("code-1")).thenReturn("ghu_user");
         when(userAuthorization.findAccessibleInstallation("ghu_user", installationId))
@@ -745,15 +755,15 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                                 ? Optional.of(new UserInstallation(
                                         installationId, "User", new UserInstallation.Account(accountId, login)))
                                 : Optional.empty());
-        when(userAuthorization.userId("ghu_user")).thenReturn(githubUserId);
+        when(userAuthorization.userId("ghu_user")).thenReturn(userId);
     }
 
-    private Account linkedToGitHub(String name, long githubUserId) {
+    private Account linkedToGitHub(String name, long userId) {
         Account account = persistAccount(name);
         Identity link = new Identity();
         link.setAccount(account);
         link.setProviderId(githubProviderId());
-        link.setProviderUserKey(Long.toString(githubUserId));
+        link.setProviderUserKey(Long.toString(userId));
         identities.saveAndFlush(link);
         return account;
     }

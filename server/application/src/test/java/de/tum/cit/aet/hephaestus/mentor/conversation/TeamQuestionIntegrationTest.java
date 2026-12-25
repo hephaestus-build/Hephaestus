@@ -3,13 +3,15 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers.AnswerState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers.Opening;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
@@ -24,17 +26,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -45,7 +41,6 @@ import tools.jackson.databind.ObjectMapper;
  * A member's question in a team review's discussion (ADR 0165): who may ask, what a repeat answers, and that a question
  * is stored only with the request that answers it. Every refusal answers as an unknown review does.
  */
-@Import(TeamQuestionIntegrationTest.Answering.class)
 class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
     private static final String TEXT = "Is the label clear?";
@@ -54,10 +49,13 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     private WebTestClient web;
 
     @Autowired
-    private RecordedAnswers answers;
+    private TeamQuestionAnswers mentorsAnswers;
+
+    /** It stands in for the mentor's answering bean. */
+    private final RecordedAnswers answers = new RecordedAnswers();
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private RestoredMessageDeletions restored;
@@ -75,7 +73,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
     @BeforeEach
     void openADiscussion() {
-        answers.reset();
+        OwnDoubles.use(mentorsAnswers, answers);
         teamAi(true);
         classmate = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, classmate);
@@ -86,7 +84,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     }
 
     @Test
-    void shouldStoreAQuestionUnderTheMembersNameWithTheRequestThatAnswersIt() {
+    void shouldStoreAQuestionUnderTheMembersNameAndShowItToTheTeamInItsOrder() {
         String text = "  Is the label clear? 🙂\n\nI think so.  ";
 
         var body = ask(author, review, UUID.randomUUID(), text)
@@ -112,20 +110,16 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
                 .containsEntry("thread_id", discussion)
                 .containsEntry("author_account_id", author)
                 .containsEntry("body", text);
-    }
 
-    @Test
-    void shouldShowTheQuestionToTheRestOfTheTeamInTheOrderItWasAsked() {
-        accepted(author, UUID.randomUUID(), "First");
         accepted(classmate, UUID.randomUUID(), "Second");
 
         discussion(classmate)
                 .jsonPath("$.entries.content[*].member.text")
-                .value(texts -> assertThat(texts).isEqualTo(List.of("First", "Second")));
+                .value(texts -> assertThat(texts).isEqualTo(List.of(text, "Second")));
     }
 
     @Test
-    void shouldRefuseEveryoneOutsideTheTeamAsForAnUnknownReview() {
+    void shouldRefuseEveryQuestionThatAMemberMayNotAskAsForAnUnknownReview() {
         long outsider = account(place, Account.Status.ACTIVE);
         long admin = outsider(place, WorkspaceRole.ADMIN);
         long owner = outsider(place, WorkspaceRole.OWNER);
@@ -133,14 +127,19 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         addToTeam(place, team, former);
         leave(former);
 
-        for (long other : new long[] {outsider, admin, owner, former}) {
-            assertRefused(other, review);
-        }
-        assertNothingStored();
-    }
+        assertRefused("a member outside the team", outsider, review);
+        assertRefused("a workspace administrator outside the team", admin, review);
+        assertRefused("a workspace owner outside the team", owner, review);
+        assertRefused("a former member of the team", former, review);
+        teamAi(false);
+        assertRefused("a workspace that allows no AI for team work", author, review);
+        teamAi(true);
+        UUID silent = availableTeamReview(classmate).review();
+        long before = threads(team);
 
-    @Test
-    void shouldRefuseAReviewOfAnotherTeamAndOfAnotherWorkspace() {
+        assertRefused("a review without a discussion", author, silent);
+
+        assertThat(threads(team)).as("a refused question opens no discussion").isEqualTo(before);
         UUID otherTeam = team(place, classmate);
         UUID otherReview = availableTeamReview(place, otherTeam, classmate).review();
         thread(place, otherTeam, otherReview);
@@ -150,66 +149,40 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         UUID theirReview = availableTeamReview(elsewhere, theirTeam, author).review();
         thread(elsewhere, theirTeam, theirReview);
 
-        assertRefused(author, otherReview);
-        assertRefused(author, theirReview);
+        assertRefused("a review of another team", author, otherReview);
+        assertRefused("a review of another workspace", author, theirReview);
         assertNothingStored();
+        assertNoMessageIn(elsewhere);
     }
 
     @Test
-    void shouldRefuseWhenTheReviewedVersionEnded() {
+    void shouldRefuseOnceTheReviewedVersionOrTheTeamIsGone() {
         end(version, "state = 'WITHDRAWN', title = NULL");
+        assertRefused("a withdrawn version", author, review);
 
-        assertRefused(author, review);
-        assertNothingStored();
-    }
+        var expired = availableTeamReview(classmate);
+        thread(place, team, expired.review());
+        end(expired.version(), "expires_at = now() - interval '1 minute'");
+        assertRefused("an expired version", author, expired.review());
 
-    @Test
-    void shouldRefuseWhenTheReviewedVersionExpired() {
-        end(version, "expires_at = now() - interval '1 minute'");
-
-        assertRefused(author, review);
-        assertNothingStored();
-    }
-
-    @Test
-    void shouldRefuseInARemovedTeam() {
+        UUID current = availableTeamReview(classmate).review();
+        thread(place, team, current);
         remove(team);
-
-        assertRefused(author, review);
+        assertRefused("a removed team", author, current);
         assertNothingStored();
     }
 
     @Test
-    void shouldRefuseAReviewWithoutADiscussionAndCreateNone() {
-        UUID silent = availableTeamReview(classmate).review();
-        long before = threads(team);
-
-        assertRefused(author, silent);
-
-        assertThat(threads(team)).isEqualTo(before);
-    }
-
-    @Test
-    void shouldRefuseWhileTheWorkspaceAllowsNoAiForTeamWork() {
-        teamAi(false);
-
-        assertRefused(author, review);
-        assertNothingStored();
-    }
-
-    @Test
-    void shouldStoreNoQuestionThatHephaestusWillNotAnswer() {
+    void shouldStoreNoQuestionThatIsNotAnsweredAndTellOnlyAMemberWhoWaitsForTooMany() {
         answers.answer(Opening.REFUSED);
 
-        assertRefused(author, review);
+        assertRefused("a question that Hephaestus will not answer", author, review);
 
         assertThat(answers.questions()).as("the mentor was asked").hasSize(1);
         assertThat(count("thread_id", discussion)).isZero();
         assertThat(lastSeq()).isZero();
-    }
 
-    @Test
-    void shouldTellAMemberWhoWaitsForTooManyAnswersAndAnswerARepeatStill() {
+        answers.answer(Opening.OPENED);
         UUID key = UUID.randomUUID();
         accepted(author, key, TEXT);
         answers.answer(Opening.TOO_MANY);
@@ -231,21 +204,19 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     void shouldNotTellAMemberWhoLeftThatTheyWaitForTooManyAnswers() throws Exception {
         answers.answer(Opening.TOO_MANY);
         var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> leave(author));
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         leaving.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
         assertThat(asking.get(20, TimeUnit.SECONDS)).isEqualTo(unknown(classmate));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", " \n\t", "  ", "​", "a\u0000b"})
-    void shouldRefuseTextWithoutWordsOrThatStorageRefuses(String text) {
-        assertInvalid(UUID.randomUUID(), text);
-    }
-
     @Test
-    void shouldCountTheLengthInCharactersUpToTheLimit() {
+    void shouldRefuseARequestWithoutAKeyOrATextThatCanBeStoredAndCountItsCharacters() {
+        for (String text : List.of("", " \n\t", "  ", "​", "a\u0000b")) assertInvalid(UUID.randomUUID(), text);
+        assertInvalid(null, TEXT);
+        assertInvalid(UUID.randomUUID(), null);
         assertInvalid(UUID.randomUUID(), "a".repeat(4001));
         assertInvalid(UUID.randomUUID(), "\uD83D\uDE42".repeat(4001));
 
@@ -254,13 +225,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     }
 
     @Test
-    void shouldRefuseARequestWithoutAKeyOrText() {
-        assertInvalid(null, TEXT);
-        assertInvalid(UUID.randomUUID(), null);
-    }
-
-    @Test
-    void shouldAnswerARepeatWithTheStoredQuestionAndAskOnce() {
+    void shouldAnswerOnlyTheSameQuestionToAKeyOfADiscussion() {
         UUID key = UUID.randomUUID();
         byte[] first = accepted(author, key, TEXT);
 
@@ -270,26 +235,16 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         assertThat(answers.questions()).hasSize(1);
         assertThat(count("thread_id", discussion)).isOne();
         assertThat(lastSeq()).isOne();
-    }
-
-    @Test
-    void shouldRefuseAKeyOfAnotherQuestionWhoeverAskedIt() {
-        UUID key = UUID.randomUUID();
-        accepted(author, key, TEXT);
 
         assertThat(refusal(ask(author, review, key, "Another question"))).isEqualTo(unknown(author));
         assertThat(refusal(ask(classmate, review, key, TEXT))).isEqualTo(unknown(classmate));
 
         assertThat(count("thread_id", discussion)).isOne();
-    }
 
-    @Test
-    void shouldKeepTheSameKeyInTwoDiscussionsApart() {
-        UUID key = UUID.randomUUID();
+        // The same key in another discussion is another question.
         UUID other = availableTeamReview(classmate).review();
         UUID otherThread = thread(place, team, other);
 
-        accepted(author, key, TEXT);
         ask(author, other, key, TEXT).expectStatus().isAccepted().expectBody(Void.class);
 
         assertThat(count("thread_id", discussion)).isOne();
@@ -304,7 +259,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         var second = asking(author, key);
 
         // Both have looked for the question once and found none.
-        holder.commitAfter(CompletableFuture.anyOf(first, second), this::awaitTwoWaitingWriters);
+        holder.commitAfter(CompletableFuture.anyOf(first, second), () -> holder.awaitBlocked(2));
 
         assertThat(mapper.readTree(first.get(20, TimeUnit.SECONDS)))
                 .isEqualTo(mapper.readTree(second.get(20, TimeUnit.SECONDS)));
@@ -319,7 +274,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     @Test
     void shouldRefuseAMemberWhoLeavesWhileTheyAsk() throws Exception {
         var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> leave(author));
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         leaving.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
@@ -337,7 +293,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
             jdbc.queryForList("SELECT id FROM team_thread WHERE id = ? FOR UPDATE", discussion);
             end(version, "state = 'WITHDRAWN', title = NULL");
         });
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         withdrawing.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
@@ -360,14 +317,14 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
                 end(version, "state = 'WITHDRAWN', title = NULL");
                 return true;
             });
-            awaitTwoWaitingWriters();
+            holder.awaitBlocked(2);
             assertThat(withdrawing).isNotDone();
         });
 
         asking.get(20, TimeUnit.SECONDS);
         withdrawing.get(20, TimeUnit.SECONDS);
         assertThat(count("thread_id", discussion)).isOne();
-        assertRefused(author, review);
+        assertRefused("after the withdrawal", author, review);
     }
 
     @Test
@@ -375,7 +332,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         answers.answer(Opening.TOO_MANY);
         var withdrawing =
                 HeldTransaction.holdIn(transactions, jdbc, () -> end(version, "state = 'WITHDRAWN', title = NULL"));
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         withdrawing.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
@@ -385,7 +343,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     @Test
     void shouldRefuseAMemberWhoseErasureStartsWhileTheyAsk() throws Exception {
         var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> deleting(author));
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         erasing.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
@@ -399,7 +358,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
                 transactions,
                 jdbc,
                 () -> jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", place.id()));
-        var asking = CompletableFuture.runAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.runAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         suspending.commitAfter(asking, () -> assertThat(asking).isNotDone());
         asking.get(20, TimeUnit.SECONDS);
@@ -410,7 +370,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     @Test
     void shouldRefuseWhenTheTeamIsRemovedWhileAMemberAsks() throws Exception {
         var removing = HeldTransaction.holdIn(transactions, jdbc, () -> remove(team));
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         removing.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
@@ -562,12 +523,15 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
     /**
      * While team mentoring is off, nobody reads the discussion, but the author still takes back their own words. The
-     * exception is for the author alone: a classmate and an owner get the answer for an unknown question.
+     * exception is for the author alone: a classmate and an owner get the answer for an unknown question. The end of
+     * the version changes nothing of it.
      */
     @Test
     void shouldTakeAQuestionBackWhileTeamMentoringIsOffAndLetNobodyElse() {
         accepted(author, UUID.randomUUID(), TEXT);
         UUID question = answers.only().messageId();
+        accepted(author, UUID.randomUUID(), "And the colour?");
+        UUID second = answers.questions().getLast().messageId();
         long owner = outsider(place, WorkspaceRole.OWNER);
         teamAi(false);
 
@@ -579,18 +543,11 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
         assertThat(row(question)).containsEntry("body", null);
         assertThat(answers.withdrawn()).containsExactly(question);
-    }
 
-    @Test
-    void shouldTakeAQuestionBackAlsoWithoutTeamAiAndAfterTheVersionEnded() {
-        accepted(author, UUID.randomUUID(), TEXT);
-        UUID question = answers.only().messageId();
-        teamAi(false);
         end(version, "state = 'WITHDRAWN', title = NULL");
+        withdraw(author, review, second).expectStatus().isNoContent().expectBody(Void.class);
 
-        withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class);
-
-        assertThat(row(question)).containsEntry("body", null);
+        assertThat(row(second)).as("after the version ended too").containsEntry("body", null);
     }
 
     @Test
@@ -600,8 +557,12 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         // The first request holds its withdrawal uncommitted, so the retry still finds the question with its author.
         var first = HeldTransaction.holdIn(
                 transactions, jdbc, () -> withdrawals.withdraw(place.id(), review, question, author));
-        var retry = CompletableFuture.runAsync(() ->
-                withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class));
+        var retry = CompletableFuture.runAsync(
+                () -> withdraw(author, review, question)
+                        .expectStatus()
+                        .isNoContent()
+                        .expectBody(Void.class),
+                Thread::startVirtualThread);
 
         first.commitAfter(retry, () -> assertThat(retry).isNotDone());
         retry.get(20, TimeUnit.SECONDS);
@@ -623,8 +584,12 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
             insertSource(source(id, 0, "MESSAGE", question));
             answer.set(id);
         });
-        var withdrawing = CompletableFuture.runAsync(() ->
-                withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class));
+        var withdrawing = CompletableFuture.runAsync(
+                () -> withdraw(author, review, question)
+                        .expectStatus()
+                        .isNoContent()
+                        .expectBody(Void.class),
+                Thread::startVirtualThread);
 
         posting.commitAfter(withdrawing, () -> assertThat(withdrawing).isNotDone());
         withdrawing.get(20, TimeUnit.SECONDS);
@@ -676,23 +641,13 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var personData = TestErasure.of(beans).only("team_message").build();
         UUID request = personData
                 .preview(administratorId, subject, List.of())
                 .request()
                 .getId();
         personData.requestErasure(request, administratorId, true, false);
-        personData.run(request);
-    }
-
-    private void awaitTwoWaitingWriters() {
-        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
-            jdbc.execute("SELECT pg_stat_clear_snapshot()");
-            return Objects.requireNonNull(jdbc.queryForObject(
-                            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                                    + " AND wait_event_type = 'Lock'",
-                            Long.class))
-                    >= 2;
-        });
+        ErasureFixtures.run(personData, request);
     }
 
     private HeldTransaction holdTheThread() throws InterruptedException {
@@ -703,7 +658,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     }
 
     private CompletableFuture<byte[]> asking(long asker, UUID key) {
-        return CompletableFuture.supplyAsync(() -> accepted(asker, key, TEXT));
+        return CompletableFuture.supplyAsync(() -> accepted(asker, key, TEXT), Thread::startVirtualThread);
     }
 
     private void teamAi(boolean enabled) {
@@ -728,22 +683,32 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
     private void assertNothingStored() {
         assertThat(answers.questions()).isEmpty();
-        assertThat(Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM team_message", Long.class)))
+        assertNoMessageIn(place);
+    }
+
+    private void assertNoMessageIn(Place in) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_message WHERE workspace_id = ?", Long.class, in.id()))
                 .isZero();
-        assertThat(Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT coalesce(max(last_seq), 0) FROM team_thread", Long.class)))
+        assertThat(jdbc.queryForObject(
+                        "SELECT coalesce(max(last_seq), 0) FROM team_thread WHERE workspace_id = ?",
+                        Long.class,
+                        in.id()))
                 .isZero();
     }
 
-    private void assertRefused(long asker, UUID reviewId) {
-        assertThat(refusal(ask(asker, reviewId, UUID.randomUUID(), TEXT))).isEqualTo(unknown(asker));
+    private void assertRefused(String refused, long asker, UUID reviewId) {
+        assertThat(refusal(ask(asker, reviewId, UUID.randomUUID(), TEXT)))
+                .as(refused)
+                .isEqualTo(unknown(asker));
     }
 
     /** The body alone decides a 400, so it says nothing about the review to someone outside the team. */
     private void assertInvalid(@Nullable UUID key, @Nullable String text) {
         long outsider = account(place, Account.Status.ACTIVE);
         for (long asker : new long[] {author, outsider}) {
-            assertThat(invalid(asker, review, key, text)).isEqualTo(invalid(asker, UUID.randomUUID(), key, text));
+            assertThat(invalid(asker, review, key, text))
+                    .as("key %s, text of %s characters", key, text == null ? "no" : text.length())
+                    .isEqualTo(invalid(asker, UUID.randomUUID(), key, text));
         }
         assertNothingStored();
     }
@@ -788,16 +753,6 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
     private String slug() {
         return place.workspace().getWorkspaceSlug();
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Answering {
-        /** It stands in for the mentor's answering bean, which the server also has. */
-        @Bean
-        @Primary
-        RecordedAnswers recordedAnswers() {
-            return new RecordedAnswers();
-        }
     }
 
     /** Records each call, also one that the caller rolls back. */
@@ -853,14 +808,6 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
         List<UUID> withdrawn() {
             return List.copyOf(withdrawn);
-        }
-
-        void reset() {
-            taken.clear();
-            commits.clear();
-            answerStates.clear();
-            withdrawn.clear();
-            answer = Opening.OPENED;
         }
 
         void answer(Opening next) {

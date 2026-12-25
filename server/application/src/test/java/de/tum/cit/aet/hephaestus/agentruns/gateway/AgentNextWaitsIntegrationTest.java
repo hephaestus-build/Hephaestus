@@ -35,6 +35,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,6 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A sandbox's {@code next} waits for its subject's next run against the run rows and the {@code agent_run}
  * notifications of PostgreSQL. Each {@link AgentNextWaits} here stands for one server replica.
  */
+@Isolated("a running migration stops the work of every workspace, and a wake-up must take less than a second")
 @DisplayName("The wait of a sandbox for its next run Integration")
 class AgentNextWaitsIntegrationTest extends BaseIntegrationTest {
 
@@ -186,30 +188,32 @@ class AgentNextWaitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerNothingWhenNoRunOfItsSubjectIsQueuedBeforeItsWaitEnds() throws Exception {
-        var replica = replica(Duration.ofSeconds(1));
+        var replica = replica(Duration.ofMillis(300));
         var sandbox = sandbox(workspace, "review:" + UUID.randomUUID());
+        var claims = new AtomicInteger();
         long asked = System.nanoTime();
-        var answer = next(replica, sandbox);
-        waitFor(replica, 1);
+        var answer = next(replica, sandbox, claims);
+        await().atMost(Duration.ofSeconds(10)).untilAtomic(claims, greaterThanOrEqualTo(1));
         // A run of another subject wakes no request of this one.
         var other = queue("review:" + UUID.randomUUID());
 
         assertThat(answer.get(10, TimeUnit.SECONDS)).isEmpty();
-        assertThat(Duration.ofNanos(System.nanoTime() - asked)).isGreaterThanOrEqualTo(Duration.ofSeconds(1));
+        assertThat(Duration.ofNanos(System.nanoTime() - asked)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
+        assertThat(claims).as("the other subject's run made no claim").hasValue(1);
         assertThat(replica.waiting()).isZero();
         assertThat(runs.find(other).orElseThrow().getState()).isEqualTo(AgentRunState.QUEUED);
     }
 
     @Test
     void shouldAnswerNothingWhileAMigrationRunsAndLeaseTheRunOnceTheMigrationEnds() throws Exception {
-        var replica = replica(Duration.ofSeconds(1));
+        var replica = replica(Duration.ofMillis(300));
         var sandbox = sandbox(workspace, "review:" + UUID.randomUUID());
         var run = queue(sandbox.subjectKey());
         var claims = new AtomicInteger();
 
         try (var _ = RunningMigration.start(dataSource)) {
             var answer = next(replica, sandbox, claims);
-            waitFor(replica, 1);
+            await().atMost(Duration.ofSeconds(10)).untilAtomic(claims, greaterThanOrEqualTo(1));
             // The run is due, but a pass under the barrier wakes no request to claim it again.
             replica.pass();
 
@@ -218,15 +222,15 @@ class AgentNextWaitsIntegrationTest extends BaseIntegrationTest {
             assertThat(runs.find(run).orElseThrow().getState()).isEqualTo(AgentRunState.QUEUED);
         }
 
-        assertThat(next(replica, sandbox).get(10, TimeUnit.SECONDS))
+        assertThat(next(replica(Duration.ofSeconds(20)), sandbox).get(10, TimeUnit.SECONDS))
                 .map(AgentRunLease::runId)
                 .contains(run.id());
     }
 
     @Test
     void shouldLeaseEachRunOnceWhenTwoReplicasWaitForTheSameSubject() throws Exception {
-        var first = replica(Duration.ofSeconds(3));
-        var second = replica(Duration.ofSeconds(3));
+        var first = replica(Duration.ofSeconds(20));
+        var second = replica(Duration.ofSeconds(20));
         var subjects = new ArrayList<String>();
         var answers = new ArrayList<List<CompletableFuture<Optional<AgentRunLease>>>>();
         for (int i = 0; i < 5; i++) {
@@ -239,6 +243,13 @@ class AgentNextWaitsIntegrationTest extends BaseIntegrationTest {
         waitFor(second, 5);
 
         var queued = subjects.stream().map(this::queue).toList();
+        for (var pair : answers)
+            CompletableFuture.anyOf(pair.toArray(CompletableFuture[]::new)).get(10, TimeUnit.SECONDS);
+        // Each run is leased. The request that did not get it is not woken again, and answers when its replica stops.
+        for (var replica : List.of(first, second)) {
+            replica.pass();
+            replica.stop();
+        }
 
         for (int i = 0; i < queued.size(); i++) {
             var run = queued.get(i);

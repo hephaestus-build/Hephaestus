@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -365,9 +365,9 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                         .path("contentState")
                         .asString())
                 .isEqualTo("SHOWN");
-        assertThat(read("/reviews/{review}/compare", classmate, proof.review())
-                        .path("comparison")
-                        .asString())
+        var comparison = read("/reviews/{review}/compare", classmate, proof.review());
+        assertThat(comparison.path("comparison").asString())
+                .as(() -> "%s, from %s".formatted(comparison, comparedRows(proof)))
                 .isEqualTo("FIRST_REVIEW");
         assertThat(observations
                         .read(id(course), proof.review(), classmate, null, 10)
@@ -538,6 +538,25 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         return sealed;
     }
 
+    /** What decides whether the review can be compared, as it is stored now. */
+    private String comparedRows(BoardProof proof) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("""
+                SELECT jsonb_build_object('review', r.status, 'reviewsOfTheItem',
+                    (SELECT count(*) FROM review o WHERE o.workspace_id = r.workspace_id AND o.item_id = r.item_id),
+                  'version', v.state, 'versionExpiresAt', v.expires_at, 'itemRemovedAt', t.removed_at,
+                  'submitter', a.status, 'restrictionsOfTheSubmitter',
+                    (SELECT count(*) FROM identity i JOIN identity_restriction x ON x.provider_id = i.provider_id
+                        AND x.provider_user_key = i.provider_user_key AND x.kind = 'ERASED'
+                      WHERE i.account_id = a.id))::text
+                FROM review r
+                JOIN team_item_version v ON v.workspace_id = r.workspace_id AND v.id = ?
+                JOIN team_item t ON t.workspace_id = v.workspace_id AND t.id = v.item_id
+                LEFT JOIN account a ON a.id = v.submitted_by
+                WHERE r.workspace_id = ? AND r.id = ?
+                """, String.class, proof.first(), id(course), proof.review()));
+    }
+
     private JsonNode readResults(UUID reviewId, long reader) {
         return Objects.requireNonNull(resultsRequest(reviewId, reader)
                 .expectStatus()
@@ -627,10 +646,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     }
 
     private long provider(IdentityProviderType type, String serverUrl) {
-        return Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> providers.save(new IdentityProvider(type, serverUrl)))
-                .getId());
+        return Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, type, serverUrl).getId());
     }
 
     private long account(Workspace workspace, WorkspaceRole role) {

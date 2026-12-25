@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -49,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The live stream of a developer's conversation: a snapshot on every connect, then the committed changes of their
  * own conversation and no one else's, carried between processes by PostgreSQL notifications.
  */
+@ResourceLock("the live streams of conversations")
 class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -126,7 +128,7 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
         List<ServerSentEvent<String>> events = new CopyOnWriteArrayList<>();
         AtomicBoolean ended = new AtomicBoolean();
         Disposable subscription = client.get()
-                .uri("/workspaces/ask-live/conversation/events")
+                .uri("/workspaces/{workspaceSlug}/conversation/events", workspace.getWorkspaceSlug())
                 .headers(headers -> {
                     headers.setBearerAuth(token);
                     if (lastEventId != null) {
@@ -250,8 +252,7 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
             await().atMost(WAIT).until(() -> stream.has(SNAPSHOT, "\"activeTurns\":[]"));
             awaitListening();
             // The suite's deployment has one Hephaestus slot (application-test.yml), and a started turn takes it.
-            submit(colleague, "A colleague's question");
-            assertThat(claims.claimNext()).isPresent();
+            claims.claim(submit(colleague, "A colleague's question").turn());
 
             ConversationTurnService.Submission waiting = submit(developer, "Is Hephaestus free?");
             ConversationTurnService.Submission followUp = submit(developer, "And after that?");
@@ -566,7 +567,7 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void markRead(String token, String at) {
         client.put()
-                .uri("/workspaces/ask-live/conversation/read")
+                .uri("/workspaces/{workspaceSlug}/conversation/read", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("at", at))
@@ -585,7 +586,7 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
             }
 
             client.get()
-                    .uri("/workspaces/ask-live/conversation/events")
+                    .uri("/workspaces/{workspaceSlug}/conversation/events", workspace.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(MEMBER))
                     .accept(MediaType.TEXT_EVENT_STREAM)
                     .exchange()

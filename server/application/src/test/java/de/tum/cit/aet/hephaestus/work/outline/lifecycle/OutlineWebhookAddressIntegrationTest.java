@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -35,19 +35,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A copy of the database at its own address holds the subscription and the key of the installation that it was copied
  * from. The check runs with the real coordination, and only Outline is a fake.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@ResourceLock("instance.public.address") // A test here stores another address of the instance.
 class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     private static final String OLD_ORIGIN = "https://original.example.test";
     private static final String OUTLINE = "https://outline.example.test";
@@ -58,7 +57,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OutlineWebhookSetup setup;
 
-    @Autowired
+    @OwnMock
     private OutlineWebhookClient client;
 
     @Autowired
@@ -106,11 +105,6 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
                     outline.put(id, call.getArgument(3));
                     return id;
                 });
-    }
-
-    @AfterEach
-    void forgetOutline() {
-        reset(client);
     }
 
     private void check(long workspace) {

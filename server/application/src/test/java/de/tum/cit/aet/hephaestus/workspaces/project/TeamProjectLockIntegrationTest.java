@@ -7,23 +7,27 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectDTO;
@@ -44,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,7 +60,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A change of a team project beside another writer, on two connections and in both orders: one waits for the other, or
  * passes it, and neither deadlocks. Writers that no route has yet write their rows with SQL.
  */
+@ResourceLock("the expiry of team versions")
 class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
+
+    /** Also the versions of other tests, whose number no test knows. */
+    private static final int EVERY_VERSION = Integer.MAX_VALUE;
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
@@ -70,7 +79,10 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private ReviewIntegrationData data;
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private PracticeVersionService practices;
 
     @Autowired
     private AccountRepository accounts;
@@ -99,7 +111,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private TeamProjectRows rows;
     private Workspace course;
     private long workspace;
-    private long practice;
     private long student;
     private UUID team;
     private long board;
@@ -110,13 +121,11 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         rows = new TeamProjectRows(jdbc);
-        var scenario = data.scenario();
-        course = scenario.workspace();
+        course = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("cups-" + UUID.randomUUID()));
         workspace = Objects.requireNonNull(course.getId());
-        practice = Objects.requireNonNull(scenario.practice().getId());
+        memberships.createMembership(course, newAccount("Owner"), WorkspaceRole.OWNER);
         rows.teamMentoring(workspace, true);
-        student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
-                .getId());
+        student = newAccount("Student");
         memberships.createMembership(course, student, WorkspaceRole.MEMBER);
         team = rows.team(workspace, "Cups", student);
         board = rows.item(workspace, team);
@@ -128,7 +137,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var first = new AtomicReference<TeamProjectDTO>();
         var held = hold(() -> first.set(teamProjects.create(workspace, "Mugs", key)));
 
-        var second = CompletableFuture.supplyAsync(() -> teamProjects.create(workspace, "Mugs", key));
+        var second = CompletableFuture.supplyAsync(
+                () -> teamProjects.create(workspace, "Mugs", key), Thread::startVirtualThread);
         held.commitAfter(second, () -> assertThat(second).isNotDone());
 
         UUID created = Objects.requireNonNull(first.get()).id();
@@ -150,7 +160,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseASubmissionThatComesAfterTheRemoval() throws Exception {
         var held = hold(() -> teamProjects.remove(workspace, team));
 
-        var submitting = CompletableFuture.runAsync(() -> rows.version(workspace, board, 1, student, "30 days"));
+        var submitting = CompletableFuture.runAsync(
+                () -> rows.version(workspace, board, 1, student, "30 days"), Thread::startVirtualThread);
         held.commitAfter(submitting, () -> assertThat(submitting).isNotDone());
 
         assertRefused(submitting);
@@ -160,7 +171,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepADecisionThatCameBeforeTheRemoval() throws Exception {
         UUID version = rows.version(workspace, board, 1, student, "30 days");
-        var held = hold(() -> decide(version));
+        long practice = practice();
+        var held = hold(() -> decide(version, practice));
 
         removeBeside(held);
 
@@ -171,9 +183,10 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseADecisionThatComesAfterTheRemoval() throws Exception {
         UUID version = rows.version(workspace, board, 1, student, "30 days");
+        long practice = practice();
         var held = hold(() -> teamProjects.remove(workspace, team));
 
-        var deciding = CompletableFuture.runAsync(() -> decide(version));
+        var deciding = CompletableFuture.runAsync(() -> decide(version, practice), Thread::startVirtualThread);
         held.commitAfter(deciding, () -> assertThat(deciding).isNotDone());
 
         assertRefused(deciding);
@@ -184,7 +197,10 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldWithdrawWhatTheExpiryLeftWhenTheRemovalWaitsForIt() throws Exception {
         rows.version(workspace, board, 1, student, "-1 minute");
         rows.version(workspace, board, 2, student, "30 days");
-        var held = hold(() -> assertThat(versions.expireDue(10)).isOne());
+        var held = hold(() -> {
+            versions.expireDue(EVERY_VERSION);
+            assertThat(rows.versionStates(workspace, board)).containsExactly("EXPIRED", "AVAILABLE");
+        });
 
         removeBeside(held);
 
@@ -196,9 +212,11 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         rows.version(workspace, board, 1, student, "-1 minute");
         var held = hold(() -> teamProjects.remove(workspace, team));
 
-        var expiring = CompletableFuture.supplyAsync(() -> versions.expireDue(10));
+        var expiring =
+                CompletableFuture.supplyAsync(() -> versions.expireDue(EVERY_VERSION), Thread::startVirtualThread);
 
-        assertThat(expiring.get(20, TimeUnit.SECONDS)).isZero();
+        expiring.get(20, TimeUnit.SECONDS);
+        assertThat(rows.versionStates(workspace, board)).containsExactly("AVAILABLE");
         held.commitAfter(CompletableFuture.completedFuture(null));
         assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
     }
@@ -207,7 +225,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldBeginAJoinAfterTheTeamIsFree() throws Exception {
         long classmate = classmate();
         var held = hold(() -> jdbc.queryForList("SELECT id FROM project_team WHERE id = ? FOR UPDATE", team));
-        var joining = CompletableFuture.runAsync(() -> teamProjects.addMember(workspace, team, classmate));
+        var joining = CompletableFuture.runAsync(
+                () -> teamProjects.addMember(workspace, team, classmate), Thread::startVirtualThread);
         var released = new AtomicReference<Instant>();
 
         held.commitAfter(joining, () -> {
@@ -234,7 +253,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         long classmate = classmate();
         var held = hold(() -> memberships.leave(workspace, classmate));
 
-        var joining = CompletableFuture.runAsync(() -> teamProjects.addMember(workspace, team, classmate));
+        var joining = CompletableFuture.runAsync(
+                () -> teamProjects.addMember(workspace, team, classmate), Thread::startVirtualThread);
         held.commitAfter(
                 joining,
                 () -> assertThat(held.blockedStatements())
@@ -251,7 +271,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         long classmate = classmate();
         var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
 
-        var leaving = CompletableFuture.runAsync(() -> memberships.leave(workspace, classmate));
+        var leaving =
+                CompletableFuture.runAsync(() -> memberships.leave(workspace, classmate), Thread::startVirtualThread);
         held.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
         leaving.get(20, TimeUnit.SECONDS);
 
@@ -298,7 +319,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
 
         var erasing = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> removals.holdForErasure(List.of(identity))));
+                () -> transactions.executeWithoutResult(status -> removals.holdForErasure(List.of(identity))),
+                Thread::startVirtualThread);
         held.commitAfter(erasing, () -> assertThat(erasing).isNotDone());
 
         erasing.get(20, TimeUnit.SECONDS);
@@ -313,7 +335,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNoTeamLockThatAWriterNeedsWhileAMemberRemovalWaitsForTheMember() throws Exception {
         var held = hold(() -> jdbc.queryForList(
                 "SELECT id FROM project_team_member WHERE team_id = ? AND account_id = ? FOR SHARE", team, student));
-        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        var removing = CompletableFuture.runAsync(
+                () -> teamProjects.removeMember(workspace, team, student), Thread::startVirtualThread);
 
         held.commitAfter(removing, () -> {
             assertThat(removing).isNotDone();
@@ -330,7 +353,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var held = hold(() ->
                 assertThat(projectTeams.lockCurrentMembers(workspace, team)).hasSize(1));
 
-        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        var removing = CompletableFuture.runAsync(
+                () -> teamProjects.removeMember(workspace, team, student), Thread::startVirtualThread);
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
@@ -341,7 +365,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveAMemberAfterASubmissionThatCameBefore() throws Exception {
         var held = hold(() -> rows.version(workspace, board, 1, student, "30 days"));
 
-        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        var removing = CompletableFuture.runAsync(
+                () -> teamProjects.removeMember(workspace, team, student), Thread::startVirtualThread);
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
@@ -353,7 +378,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseASubmissionThatComesAfterTheMembersRemoval() throws Exception {
         var held = hold(() -> teamProjects.removeMember(workspace, team, student));
 
-        var submitting = CompletableFuture.runAsync(() -> rows.version(workspace, board, 1, student, "30 days"));
+        var submitting = CompletableFuture.runAsync(
+                () -> rows.version(workspace, board, 1, student, "30 days"), Thread::startVirtualThread);
         held.commitAfter(submitting, () -> assertThat(submitting).isNotDone());
 
         assertRefused(submitting);
@@ -431,7 +457,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldTakeAMemberOutAfterTheSettingWasTurnedOff() throws Exception {
         var held = hold(() -> rows.teamMentoring(workspace, false));
 
-        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        var removing = CompletableFuture.runAsync(
+                () -> teamProjects.removeMember(workspace, team, student), Thread::startVirtualThread);
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
@@ -443,7 +470,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         rows.version(workspace, board, 1, student, "30 days");
         var held = hold(() -> teamProjects.create(workspace, "Mugs", UUID.randomUUID()));
 
-        var purging = CompletableFuture.runAsync(() -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()));
+        var purging = CompletableFuture.runAsync(
+                () -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()), Thread::startVirtualThread);
         held.commitAfter(purging, () -> assertThat(purging).isNotDone());
 
         purging.get(20, TimeUnit.SECONDS);
@@ -477,7 +505,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
 
-        var revoking = CompletableFuture.runAsync(() -> teamProjects.revokeJoinLink(workspace, team));
+        var revoking = CompletableFuture.runAsync(
+                () -> teamProjects.revokeJoinLink(workspace, team), Thread::startVirtualThread);
         held.commitAfter(revoking, () -> assertThat(revoking).isNotDone());
         revoking.get(20, TimeUnit.SECONDS);
 
@@ -514,8 +543,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> memberships.leave(workspace, classmate));
 
-        var joining =
-                CompletableFuture.supplyAsync(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
+        var joining = CompletableFuture.supplyAsync(
+                () -> teamProjects.join(course.getWorkspaceSlug(), classmate, token), Thread::startVirtualThread);
         held.commitAfter(joining, () -> assertThat(joining).isNotDone());
 
         assertThat(joining.get(20, TimeUnit.SECONDS).disclosures())
@@ -561,7 +590,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         long newcomer = newAccount("Newcomer");
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), newcomer, token));
 
-        var revoking = CompletableFuture.runAsync(() -> teamProjects.revokeJoinLink(workspace, team));
+        var revoking = CompletableFuture.runAsync(
+                () -> teamProjects.revokeJoinLink(workspace, team), Thread::startVirtualThread);
         held.commitAfter(revoking, () -> assertThat(revoking).isNotDone());
         revoking.get(20, TimeUnit.SECONDS);
 
@@ -576,8 +606,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()));
 
-        var joining =
-                CompletableFuture.supplyAsync(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
+        var joining = CompletableFuture.supplyAsync(
+                () -> teamProjects.join(course.getWorkspaceSlug(), classmate, token), Thread::startVirtualThread);
         held.commitAfter(joining, () -> assertThat(joining).isNotDone());
 
         assertThat(joining.get(20, TimeUnit.SECONDS).teamId()).isEqualTo(team);
@@ -593,7 +623,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), newcomer, token));
 
         var syncing = CompletableFuture.runAsync(
-                () -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()));
+                () -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()),
+                Thread::startVirtualThread);
         held.commitAfter(syncing, () -> assertThat(syncing).isNotDone());
         syncing.get(20, TimeUnit.SECONDS);
 
@@ -622,7 +653,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
 
-        var removing = CompletableFuture.runAsync(() -> removeAsAdmin(classmate));
+        var removing = CompletableFuture.runAsync(() -> removeAsAdmin(classmate), Thread::startVirtualThread);
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
@@ -653,7 +684,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
 
-        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, classmate));
+        var removing = CompletableFuture.runAsync(
+                () -> teamProjects.removeMember(workspace, team, classmate), Thread::startVirtualThread);
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
@@ -682,8 +714,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
 
-        var joining =
-                CompletableFuture.supplyAsync(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
+        var joining = CompletableFuture.supplyAsync(
+                () -> teamProjects.join(course.getWorkspaceSlug(), classmate, token), Thread::startVirtualThread);
         held.commitAfter(joining, () -> assertThat(joining).isNotDone());
 
         assertThat(joining.get(20, TimeUnit.SECONDS).joinedAt()).isEqualTo(rows.joinedAt(team, classmate));
@@ -694,7 +726,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldLetAMemberLeaveAfterASubmissionThatCameBefore() throws Exception {
         var held = hold(() -> rows.version(workspace, board, 1, student, "30 days"));
 
-        var leaving = CompletableFuture.runAsync(() -> teamProjects.leave(workspace, team, student));
+        var leaving = CompletableFuture.runAsync(
+                () -> teamProjects.leave(workspace, team, student), Thread::startVirtualThread);
         held.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
         leaving.get(20, TimeUnit.SECONDS);
 
@@ -787,10 +820,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonIdentity identity(long account) {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -802,14 +832,15 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     /** Runs the change beside {@code held}; it waits, and then finds nothing that it may change. */
     private void assertRefusedAfter(HeldTransaction held, Runnable change) throws Exception {
-        var changing = CompletableFuture.runAsync(change);
+        var changing = CompletableFuture.runAsync(change, Thread::startVirtualThread);
         held.commitAfter(changing, () -> assertThat(changing).isNotDone());
         assertThatThrownBy(() -> changing.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(EntityNotFoundException.class);
     }
 
     /** Removes the team while {@code held} holds its rows; the removal ends once that transaction commits. */
     private void removeBeside(HeldTransaction held) throws Exception {
-        var removing = CompletableFuture.runAsync(() -> teamProjects.remove(workspace, team));
+        var removing =
+                CompletableFuture.runAsync(() -> teamProjects.remove(workspace, team), Thread::startVirtualThread);
         held.commitAfter(removing);
         removing.get(20, TimeUnit.SECONDS);
         assertThat(rows.removed(team)).isTrue();
@@ -820,7 +851,21 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
                 .hasCauseInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private void decide(UUID version) {
+    /** The practice that a decision names. */
+    private long practice() {
+        return Objects.requireNonNull(practices
+                .create(new PracticeVersionService.NewPractice(
+                        workspace,
+                        "decided",
+                        new ItemKind("scm.pull_request"),
+                        DefinitionTestFixtures.definition(),
+                        null,
+                        0,
+                        student))
+                .getId());
+    }
+
+    private void decide(UUID version, long practice) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"

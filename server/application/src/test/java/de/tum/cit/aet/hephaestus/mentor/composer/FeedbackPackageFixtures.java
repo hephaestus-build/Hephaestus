@@ -5,7 +5,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -15,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -45,27 +43,12 @@ public final class FeedbackPackageFixtures {
     }
 
     /** Drives actual closing with the replay's eligible routes and the caller's two sealed result IDs. */
-    public static List<FeedbackPackage> closeConversation(
-            List<UUID> resultIds, Set<UUID> answered, @Nullable CompositionStop cause) throws IOException {
-        return closePrivate(FeedbackDestination.CONVERSATION, resultIds, answered, cause, false)
-                .packages();
-    }
-
-    public record PrivateClose(@Nullable CompositionStop handedOn, List<FeedbackPackage> packages) {}
-
-    public static PrivateClose closePrivate(
-            FeedbackDestination destination,
-            List<UUID> resultIds,
-            Set<UUID> answered,
-            @Nullable CompositionStop cause,
-            boolean lastAttempt)
-            throws IOException {
-        var server = privateServer(destination, resultIds, answered, lastAttempt);
+    public static List<FeedbackPackage> closeConversation(List<UUID> resultIds, Set<UUID> answered) throws IOException {
+        var server = privateServer(FeedbackDestination.CONVERSATION, resultIds, answered, false);
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
-        var handedOn =
-                server.closing().close(server.job, identity, cause == null ? Map.of() : Map.of(destination, cause));
-        return new PrivateClose(handedOn, List.copyOf(server.accepted));
+        server.closing().close(server.job, identity, Map.of());
+        return List.copyOf(server.accepted);
     }
 
     static ComposerReplay.Server privateServer(

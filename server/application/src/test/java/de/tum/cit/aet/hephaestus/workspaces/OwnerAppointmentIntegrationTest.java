@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,9 +26,15 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
 class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -43,6 +50,9 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    @Autowired
+    private EntityManager entities;
 
     private Workspace workspace;
     private long ownerId;
@@ -312,22 +322,33 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCountTheWorkspaceUntilAnActiveAccountOwnsIt() {
-        long before = workspaceQueryService.countWithoutActiveOwner();
+        // The count is of the whole instance. In one snapshot, the workspaces of other tests do not change it.
+        var snapshot = new TransactionTemplate(transactions);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.executeWithoutResult(transaction -> {
+            long before = ownerless();
 
-        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", ownerId);
-        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
-        eraseOwnerMembership();
-        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
+            jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", ownerId);
+            assertThat(ownerless()).isEqualTo(before + 1);
+            eraseOwnerMembership();
+            assertThat(ownerless()).isEqualTo(before + 1);
 
-        meter.measure();
-        assertThat(meterRegistry
-                        .get(WorkspaceMetrics.WORKSPACE_OWNERLESS)
-                        .gauge()
-                        .value())
-                .isEqualTo(before + 1.0);
+            entities.clear();
+            meter.measure();
+            assertThat(meterRegistry
+                            .get(WorkspaceMetrics.WORKSPACE_OWNERLESS)
+                            .gauge()
+                            .value())
+                    .isEqualTo(before + 1.0);
 
-        closeWorkspace();
-        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before);
+            closeWorkspace();
+            assertThat(ownerless()).isEqualTo(before);
+        });
+    }
+    /** The count as the rows are now: in one transaction, Hibernate would answer with the accounts it read before. */
+    private long ownerless() {
+        entities.clear();
+        return workspaceQueryService.countWithoutActiveOwner();
     }
 
     @Test

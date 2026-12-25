@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -75,7 +76,7 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
         workspace =
                 createWorkspace("refs-api", "Hephaestus refs", "refs-api", AccountType.ORG, persistUser("refs-owner"));
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
-        var connection = connections.save(LlmCatalogTestFixtures.connection("refs-api"));
+        var connection = connections.save(LlmCatalogTestFixtures.connection(Unique.slug("refs-api")));
         var model = models.save(LlmCatalogTestFixtures.model(connection, "refs-api", "refs-model"));
         bindings.save(LlmCatalogTestFixtures.conversationBinding(workspace, model));
     }
@@ -173,11 +174,7 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                         UUID.randomUUID().toString(),
                         null,
                         null));
-        ConversationTurn running = claims.claimNext().orElseThrow();
-        // Rows of earlier tests are already there, so claim until this question's turn.
-        while (!running.getId().equals(submitted.turn().getId())) {
-            running = claims.claimNext().orElseThrow();
-        }
+        ConversationTurn running = claims.claim(submitted.turn());
         UUID asked = running.getId();
         transactions.executeWithoutResult(status -> assertThat(contexts.bindSources(workspace.getId(), asked, sources))
                 .isTrue());
@@ -199,7 +196,7 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
 
     private WebTestClient.BodyContentSpec refs() {
         return client.get()
-                .uri("/workspaces/refs-api/conversation/entries")
+                .uri("/workspaces/{workspaceSlug}/conversation/entries", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .exchange()
                 .expectStatus()

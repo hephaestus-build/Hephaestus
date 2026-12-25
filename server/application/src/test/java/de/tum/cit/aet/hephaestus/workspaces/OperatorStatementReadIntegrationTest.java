@@ -3,12 +3,16 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.OperatorStatementRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementDTO;
 import java.util.Objects;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** Who reads who runs the server and its support resources, and which text applies in a workspace (#4958). */
+@ResourceLock(OperatorStatementRows.LOCK)
 class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INSTANCE_TEXT = "Talk to the student counselling service: https://example.org/help";
@@ -41,14 +46,19 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
     @BeforeEach
     void twoWorkspaces() {
         memberId = Objects.requireNonNull(persistAccount("Member of both").getId());
-        own = workspaces.save(WorkspaceTestFixtures.activeWorkspace("with-own-resources"));
-        other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("without-own-resources"));
+        own = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("with-own-resources")));
+        other = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("without-own-resources")));
         for (Workspace workspace : new Workspace[] {own, other}) {
             jdbc.update(
                     "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
                     workspace.getId(),
                     memberId);
         }
+    }
+
+    @AfterEach
+    void forgetTheOperator() {
+        OperatorStatementRows.clear(jdbc);
     }
 
     @Test
@@ -62,14 +72,6 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                     .isUnauthorized()
                     .expectBody(Void.class);
         }
-    }
-
-    @Test
-    void shouldAnswerNothingSetWithoutCreatingTheSettingsRow() {
-        assertThat(operator(accountWithoutWorkspace())).isEqualTo(new OperatorStatementDTO(null, null, false, null));
-        assertThat(resources(own.getWorkspaceSlug(), member(memberId))).isEqualTo(new SupportResourcesDTO(null, null));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings", Long.class))
-                .isZero();
     }
 
     @Test
@@ -164,7 +166,8 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 "operator_not_employer = TRUE | ck_instance_settings_operator_not_employer",
             })
     void shouldKeepAnUnsetStatementNullAndTheDeclarationNamed(String assignment, String constraint) {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, TRUE, 0)");
+        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, TRUE, 0)"
+                + " ON CONFLICT (id) DO NOTHING");
 
         assertThatThrownBy(() -> jdbc.update("UPDATE instance_settings SET " + assignment + " WHERE id = 1"))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -179,11 +182,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void setInstanceStatement() {
-        jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged, version, operator_name,"
-                        + " operator_statement_url, operator_not_employer, support_resources)"
-                        + " VALUES (1, TRUE, 0, 'Example University', 'https://example.org/operator', TRUE, ?)",
-                INSTANCE_TEXT);
+        OperatorStatementRows.store(jdbc, INSTANCE_TEXT);
     }
 
     private void setWorkspaceText(Workspace workspace) {

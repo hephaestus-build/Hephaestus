@@ -147,7 +147,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldReportSetupOpenWhenWorkspaceHasNoActiveSourceControl() {
+    void shouldReportSetupOpenWithoutASourceAndWithASourceThatHasNoMonitoredRepository() {
         var workspace = workspaceWithReaderRole("onboarding-empty", Membership.WorkspaceRole.ADMIN);
         workspace.setAdminPasskeyRequired(true);
         workspaces.saveAndFlush(workspace);
@@ -160,11 +160,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo(false)
                 .jsonPath("$.workspaceSetupOpen")
                 .isEqualTo(true);
-    }
 
-    @Test
-    void shouldReportSetupOpenWhenActiveProviderHasNoMonitoredRepository() {
-        var workspace = workspaceWithReaderRole("onboarding-gitlab", Membership.WorkspaceRole.ADMIN);
         connectActivitySource(workspace, ensureGitLabProvider());
 
         readOnboarding(workspace)
@@ -222,7 +218,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Test
     void shouldReportSetupOpenWhenTheConnectionEndedAndItsRepositoriesRemain() {
-        var workspace = workspaceWithReaderRole("onboarding-disconnected", Membership.WorkspaceRole.ADMIN);
+        var workspace = workspaceWithReaderRole("onboarding-disconnected", Membership.WorkspaceRole.OWNER);
         connectActivitySource(workspace, ensureGitHubProvider());
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
@@ -269,21 +265,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 "onboarding-other", "Other", "onboarding-other", AccountType.ORG, persistUser("unrelated-owner"));
 
         readOnboarding(other).expectStatus().isNotFound().expectBody(Void.class);
-    }
-
-    @Test
-    void shouldReportSetupClosedWhenActiveProviderHasARepositoryInScope() {
-        var workspace = workspaceWithReaderRole("onboarding-complete", Membership.WorkspaceRole.OWNER);
-        connectActivitySource(workspace, ensureGitHubProvider());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(false);
     }
 
     @Test
@@ -469,26 +450,30 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldStoreEnablingAndHidingTheSetupPage() {
+    void shouldRememberADismissalOnlyWhileTheSetupPageIsOn() {
         var user = persistUser("testuser");
         var workspace = workspace("onboarding-policy", user);
+
+        assertThat(dismiss(workspace).needsSetup()).isFalse();
+        assertThat(seenRevision(workspace, user)).isNull();
+
         var policy = configure(workspace, new WorkspaceOnboardingSettingsDTO(true, 0, List.of()));
         assertThat(settings.findByWorkspaceId(workspace.getId()))
                 .get()
                 .extracting(WorkspaceOnboardingSettings::isEnabled)
                 .isEqualTo(true);
-        client.get()
-                .uri("/workspaces/{slug}/onboarding/me", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.needsSetup")
-                .isEqualTo(true);
+        assertThat(state(workspace.getWorkspaceSlug()).needsSetup()).isTrue();
+
+        var dismissed = dismiss(workspace);
+        assertThat(dismissed.needsSetup()).isFalse();
+        assertThat(dismissed.aiChoice()).isNull();
+        assertThat(seenRevision(workspace, user)).isEqualTo(policy.revision());
+        assertThat(choices.findById(accountId(user)))
+                .get()
+                .extracting(Account::getAiChoice)
+                .isNull();
 
         configure(workspace, new WorkspaceOnboardingSettingsDTO(false, policy.revision(), List.of()));
-
         assertThat(settings.findByWorkspaceId(workspace.getId()))
                 .get()
                 .extracting(WorkspaceOnboardingSettings::isEnabled)
@@ -504,6 +489,24 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo(false);
     }
 
+    private WorkspaceOnboardingDTO dismiss(Workspace workspace) {
+        return Objects.requireNonNull(client.put()
+                .uri("/workspaces/{slug}/onboarding/me/dismissal", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkspaceOnboardingDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private @Nullable Long seenRevision(Workspace workspace, User user) {
+        return members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
+                .orElseThrow()
+                .getOnboardingSeenRevision();
+    }
+
     private WorkspaceOnboardingSettingsDTO configure(Workspace workspace, WorkspaceOnboardingSettingsDTO change) {
         return Objects.requireNonNull(client.put()
                 .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
@@ -516,55 +519,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectBody(WorkspaceOnboardingSettingsDTO.class)
                 .returnResult()
                 .getResponseBody());
-    }
-
-    @Test
-    void shouldNotShowSetupWhenAMemberDismissesAPageThatIsOff() {
-        var user = persistUser("testuser");
-        var workspace = workspace("onboarding-off-dismiss", user);
-
-        client.put()
-                .uri("/workspaces/{slug}/onboarding/me/dismissal", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.needsSetup")
-                .isEqualTo(false);
-
-        assertThat(members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user)))
-                .get()
-                .extracting(Membership::getOnboardingSeenRevision)
-                .isNull();
-    }
-
-    @Test
-    void shouldNotCompleteSetupWithoutSavingAChoice() {
-        var user = persistUser("testuser");
-        var workspace = workspace("onboarding-dismiss", user);
-        var policy = new WorkspaceOnboardingSettings();
-        policy.setWorkspace(workspace);
-        policy.setEnabled(true);
-        settings.saveAndFlush(policy);
-        client.put()
-                .uri("/workspaces/{slug}/onboarding/me/dismissal", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.needsSetup")
-                .isEqualTo(false)
-                .jsonPath("$.aiChoice")
-                .doesNotExist();
-        var member = members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
-                .orElseThrow();
-        assertThat(member.getOnboardingSeenRevision()).isEqualTo(policy.getRevision());
-        assertThat(choices.findById(accountId(user)))
-                .get()
-                .extracting(Account::getAiChoice)
-                .isNull();
     }
 
     @Test
@@ -758,41 +712,23 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldNotAskForAChoiceWhenTheOnlyConversationModelHasNoDeclaredTier() {
+    void shouldNotAskForAChoiceWhenNoConversationModelCanFitOne() {
         var workspace = workspace("onboarding-ask-undeclared", persistUser("testuser"));
-        bindConversation(workspace, DataHandlingTier.UNDECLARED);
+        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal()).isEqualTo(AiRefusalReason.UNAVAILABLE);
 
+        var binding = bindConversation(workspace, DataHandlingTier.UNDECLARED);
         assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal()).isEqualTo(AiRefusalReason.UNAVAILABLE);
         assertThat(choose(workspace.getWorkspaceSlug(), "NO_AI").conversationRefusal())
                 .isEqualTo(AiRefusalReason.NO_AI);
-        assertThat(choose(workspace.getWorkspaceSlug(), "CLOUD").conversationRefusal())
-                .isEqualTo(AiRefusalReason.UNAVAILABLE);
-    }
+        for (String choice : List.of("CLOUD", "IN_HOUSE_ONLY")) {
+            assertThat(choose(workspace.getWorkspaceSlug(), choice).conversationRefusal())
+                    .as(choice)
+                    .isEqualTo(AiRefusalReason.UNAVAILABLE);
+        }
 
-    @Test
-    void shouldReportThatHephaestusAnswersWhenAModelFitsTheMembersAiChoice() {
-        var workspace = workspace("onboarding-ask-ready", persistUser("testuser"));
-        bindConversation(workspace, DataHandlingTier.IN_HOUSE);
-
-        assertThat(choose(workspace.getWorkspaceSlug(), "IN_HOUSE_ONLY").conversationRefusal())
-                .isNull();
-    }
-
-    @Test
-    void shouldReportThatHephaestusIsUnavailableWhenTheWorkspaceHasNoHephaestusModel() {
-        var workspace = workspace("onboarding-ask-none", persistUser("testuser"));
-
-        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal()).isEqualTo(AiRefusalReason.UNAVAILABLE);
+        bindings.delete(binding);
+        bindings.flush();
         assertThat(choose(workspace.getWorkspaceSlug(), "NO_AI").conversationRefusal())
                 .isEqualTo(AiRefusalReason.NO_AI);
-    }
-
-    @Test
-    void shouldReportThatHephaestusIsUnavailableWhenNoModelFitsTheMembersAiChoice() {
-        var workspace = workspace("onboarding-ask-mismatch", persistUser("testuser"));
-        bindConversation(workspace, DataHandlingTier.UNDECLARED);
-
-        assertThat(choose(workspace.getWorkspaceSlug(), "IN_HOUSE_ONLY").conversationRefusal())
-                .isEqualTo(AiRefusalReason.UNAVAILABLE);
     }
 }

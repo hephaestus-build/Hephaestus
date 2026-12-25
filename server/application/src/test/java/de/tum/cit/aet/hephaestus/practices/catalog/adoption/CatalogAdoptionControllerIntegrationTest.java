@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.catalog.InstanceCatalog;
 import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionController;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -18,10 +19,13 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+@ResourceLock(value = InstanceCatalog.LOCK, mode = ResourceAccessMode.READ)
 class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     WebTestClient client;

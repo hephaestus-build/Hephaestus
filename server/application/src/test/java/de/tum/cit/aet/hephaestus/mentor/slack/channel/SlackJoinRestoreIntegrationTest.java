@@ -26,17 +26,18 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,8 +51,8 @@ import tools.jackson.databind.ObjectMapper;
  * shows absent runs after the barrier lifts, and one that no credential can read ends unproven. The barrier is
  * instance-wide, so each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
  */
+@Isolated("the instance has one restore barrier")
 class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
-    private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
     private static final String CHANNEL = "CJOINRESTORE";
 
     @Autowired
@@ -88,9 +89,9 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void joinPending() {
-        team = "TJOIN" + TEAMS.incrementAndGet();
+        team = "T" + Unique.id();
         workspace = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-join-restore-" + System.nanoTime()))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-join-restore")))
                 .getId());
         var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

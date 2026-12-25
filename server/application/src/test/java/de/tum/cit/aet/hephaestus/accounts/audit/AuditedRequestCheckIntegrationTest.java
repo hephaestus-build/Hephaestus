@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** The check fails a 2xx {@code @Audited} request that wrote no row of its declared type, and only that. */
@@ -21,7 +22,7 @@ class AuditedRequestCheckIntegrationTest extends BaseIntegrationTest {
     private WebTestClient webTestClient;
 
     @Autowired
-    private ConfigAuditEventRepository events;
+    private JdbcTemplate jdbc;
 
     private void post(String id, String mode) {
         webTestClient
@@ -58,9 +59,9 @@ class AuditedRequestCheckIntegrationTest extends BaseIntegrationTest {
         post(id, "recorded");
 
         assertThatCode(AuditedRequestCheck::assertNoViolations).doesNotThrowAnyException();
-        assertThat(events.findAll())
-                .anyMatch(row -> row.getEntityType() == ConfigAuditEntityType.CATALOG_GROUP
-                        && row.getEntityId().equals(id));
+        assertThat(jdbc.queryForList(
+                        "SELECT entity_type FROM config_audit_event WHERE entity_id = ?", String.class, id))
+                .containsExactly(ConfigAuditEntityType.CATALOG_GROUP.name());
     }
 
     @Test

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -31,20 +32,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * An editor host's session at the host API (ADR 0175 rules 1, 2, 5 and 7): the credential separation both ways, rule 5
  * at every call, and the TEAM-PROOF rows. Case table sections A and B, E2.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
@@ -67,6 +67,9 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AccountService accountService;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -460,10 +463,10 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         assertThat(revokedAt(sessionId(session))).isNotNull();
     }
 
-    // B8: a deleted account fails at once and holds no session row afterwards
+    // B8: a deleted account fails at once, and the deletion itself ends the session
     @Test
     void shouldFailAtOnceWhenTheAccountIsDeleted() {
-        accountService.softDelete(member);
+        TestErasure.accountsWhoseDeletionStartsNoErasure(beans).softDelete(member);
 
         host.get(session.accessToken(), "/host/teams")
                 .expectStatus()
@@ -473,6 +476,8 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
+        // The account's status alone refuses the calls too, so read the session.
+        assertThat(revokedAt(sessionId(session))).isNotNull();
     }
 
     // B4b (ADR 0175 rule 8): signing one editor out in Settings also refuses the person's approved pairing requests

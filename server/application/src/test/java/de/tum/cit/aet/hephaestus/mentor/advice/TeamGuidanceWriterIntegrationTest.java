@@ -34,6 +34,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -187,9 +188,15 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWriteTheNextRevisionWithTheCurrentVersion() {
+    void shouldWriteTheNextRevisionOnlyWithTheCurrentVersion() {
         var sources = sources(sealed(version()));
+        assertThat(revise(3, sources)).as("before the first entry").isEqualTo(new Stale(0));
+        assertThat(counts()).containsOnly(0L);
         var first = (Written) revise(0, sources);
+        var written = counts();
+        assertThat(revise(0, sources)).as("an earlier version").isEqualTo(new Stale(1));
+        assertThat(revise(5, sources)).as("a later version").isEqualTo(new Stale(1));
+        assertThat(counts()).isEqualTo(written);
 
         var second = (Written) revise(1, sources);
 
@@ -197,20 +204,6 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.revision(ws, team, first.latestRevisionId(), student).state())
                 .isEqualTo(State.SUPERSEDED);
         assertThat(prior()).contains(new Prior(first.adviceId(), 2, 2, second.latestRevisionId()));
-    }
-
-    @Test
-    void shouldWriteNothingForAStaleVersion() {
-        var sources = sources(sealed(version()));
-        assertThat(revise(3, sources)).isEqualTo(new Stale(0));
-        assertThat(counts()).containsOnly(0L);
-
-        revise(0, sources);
-        var written = counts();
-
-        assertThat(revise(0, sources)).isEqualTo(new Stale(1));
-        assertThat(revise(5, sources)).isEqualTo(new Stale(1));
-        assertThat(counts()).isEqualTo(written);
     }
 
     @Test
@@ -243,14 +236,12 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseARevisionWithoutAResultSource() {
-        UUID decision = teams.decision(course, team, version(), practice, student);
+    void shouldRefuseSourcesThatAreNoStandingResultsAndLatestDecisionsOfTheTeamAndPractice() {
+        UUID version = version();
+        UUID result = sealed(version);
+        UUID superseded = teams.decision(course, team, version, practice, student);
+        assertRefused("no result", new Sources(List.of(), List.of(superseded)), Reason.NO_SOURCES);
 
-        assertRefused(new Sources(List.of(), List.of(decision)), Reason.NO_SOURCES);
-    }
-
-    @Test
-    void shouldRefuseASourceThatIsNoResultOfTheTeamAndPractice() {
         UUID other = teams.team(course, student);
         long otherBoard = teams.teamItem(course, other, "team.board");
         long otherItem = teams.item(course, "team.board", otherBoard);
@@ -258,36 +249,49 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         UUID ofOtherTeam =
                 teams.result(scenario, "TEAM", other, "SUBMITTED_VERSION", otherItem, otherVersion.toString(), null);
         teams.link(course, ofOtherTeam, other);
-        UUID result = sealed(version());
         UUID withProblem = teams.resultWithProblem(
                 scenario, "TEAM", team, "SUBMITTED_VERSION", item, version().toString(), null, Instant.now());
         teams.link(course, withProblem, team);
-
-        assertRefused(sources(ofOtherTeam), Reason.NOT_A_TEAM_RESULT);
+        assertRefused("a result of another team", sources(ofOtherTeam), Reason.NOT_A_TEAM_RESULT);
         Receipt otherPractice =
                 transactions.execute(status -> writer.revise(ws, team, practice + 10_000, TEXT, 0, sources(result)));
-        assertThat(otherPractice).isEqualTo(new Refused(Reason.NOT_A_TEAM_RESULT));
+        assertThat(otherPractice).as("a result of another practice").isEqualTo(new Refused(Reason.NOT_A_TEAM_RESULT));
+        var mismatch = new ResultSource(result, teams.problemOf(withProblem), observed(result));
         assertRefused(
-                new Sources(
-                        List.of(new ResultSource(result, teams.problemOf(withProblem), observed(result))), List.of()),
+                "a problem of a result that is not cited",
+                new Sources(List.of(mismatch), List.of()),
                 Reason.NOT_A_TEAM_RESULT);
         assertRefused(
-                new Sources(List.of(new ResultSource(result, null, version())), List.of()), Reason.NOT_A_TEAM_RESULT);
-    }
+                "a problem of another cited result",
+                new Sources(List.of(source(withProblem), mismatch), List.of()),
+                Reason.NOT_A_TEAM_RESULT);
+        assertRefused(
+                "a version that the result did not read",
+                new Sources(List.of(new ResultSource(result, null, version())), List.of()),
+                Reason.NOT_A_TEAM_RESULT);
 
-    @Test
-    void shouldRefuseAProblemWhenItBelongsToAnotherCitedResult() {
-        UUID parent = teams.resultWithProblem(
-                scenario, "TEAM", team, "SUBMITTED_VERSION", item, version().toString(), null, Instant.now());
-        teams.link(course, parent, team);
-        UUID other = sealed(version());
-        var mismatch = new ResultSource(other, teams.problemOf(parent), observed(other));
+        jdbc.update(
+                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, supersedes_id, version_id, practice_id,"
+                        + " problem_identity, state, note, decided_by, decided_at) VALUES (gen_random_uuid(), ?, ?, ?,"
+                        + " ?, ?, ?, 'key:a', 'ACTED_ON', 'Done', ?, now())",
+                ws,
+                team,
+                superseded,
+                superseded,
+                version,
+                practice,
+                student);
+        UUID otherDecision = teams.decision(course, other, otherVersion, practice, student);
+        for (var decision : Map.of(
+                        "a superseded decision", superseded,
+                        "an unknown decision", UUID.randomUUID(),
+                        "a decision of another team", otherDecision)
+                .entrySet())
+            assertRefused(
+                    decision.getKey(),
+                    new Sources(List.of(source(result)), List.of(decision.getValue())),
+                    Reason.NOT_LATEST_DECISION);
 
-        assertRefused(new Sources(List.of(source(parent), mismatch), List.of()), Reason.NOT_A_TEAM_RESULT);
-    }
-
-    @Test
-    void shouldRefuseASourceWhoseEvidenceIsNoLongerThere() {
         UUID ended = version();
         UUID endedResult = sealed(ended);
         jdbc.update("UPDATE team_item_version SET state = 'EXPIRED', title = NULL WHERE id = ?", ended);
@@ -300,37 +304,16 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         UUID running = version();
         UUID open = teams.openResult(scenario, team, item, running.toString());
         teams.link(course, open, team);
-
-        assertRefused(sources(endedResult), Reason.SOURCE_UNAVAILABLE);
-        assertRefused(sources(expiredResult), Reason.SOURCE_UNAVAILABLE);
+        assertRefused("an ended version", sources(endedResult), Reason.SOURCE_UNAVAILABLE);
+        assertRefused("a version past its end", sources(expiredResult), Reason.SOURCE_UNAVAILABLE);
         assertRefused(
-                new Sources(List.of(new ResultSource(goneResult, null, gone)), List.of()), Reason.SOURCE_UNAVAILABLE);
+                "a deleted result",
+                new Sources(List.of(new ResultSource(goneResult, null, gone)), List.of()),
+                Reason.SOURCE_UNAVAILABLE);
         assertRefused(
-                new Sources(List.of(new ResultSource(open, null, running)), List.of()), Reason.SOURCE_UNAVAILABLE);
-    }
-
-    @Test
-    void shouldRefuseADecisionThatIsNotTheLatestRecordOfTheTeam() {
-        UUID version = version();
-        UUID result = sealed(version);
-        UUID superseded = teams.decision(course, team, version, practice, student);
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, supersedes_id, version_id, practice_id,"
-                        + " problem_identity, state, note, decided_by, decided_at) VALUES (gen_random_uuid(), ?, ?, ?,"
-                        + " ?, ?, ?, 'key:a', 'ACTED_ON', 'Done', ?, now())",
-                ws,
-                team,
-                superseded,
-                superseded,
-                version,
-                practice,
-                student);
-        UUID other = teams.team(course, student);
-        long otherBoard = teams.teamItem(course, other, "team.board");
-        UUID ofOtherTeam = teams.decision(course, other, teams.version(course, otherBoard, student), practice, student);
-
-        for (UUID decision : List.of(superseded, UUID.randomUUID(), ofOtherTeam))
-            assertRefused(new Sources(List.of(source(result)), List.of(decision)), Reason.NOT_LATEST_DECISION);
+                "a result of a running review",
+                new Sources(List.of(new ResultSource(open, null, running)), List.of()),
+                Reason.SOURCE_UNAVAILABLE);
     }
 
     @Test
@@ -345,7 +328,7 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         var written = (Written) revise(0, sources);
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
 
-        assertRefused(sources, Reason.TEAM_GONE);
+        assertRefused("a removed team", sources, Reason.TEAM_GONE);
         assertThat(retire(RetireReason.RESOLVED, written.version())).isEqualTo(new Refused(Reason.TEAM_GONE));
         assertThat(jdbc.queryForObject("SELECT state FROM team_advice WHERE id = ?", String.class, written.adviceId()))
                 .isEqualTo("CURRENT");
@@ -429,18 +412,13 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         var sources = sources(sealed(version()));
         var revising = paused(() -> reviseHolding(0, sources));
         var written = (Written) revising.written().get(20, TimeUnit.SECONDS);
-        try (var other = session()) {
-            assertThat(tryLock(other, "pg_try_advisory_xact_lock")).isFalse();
-            assertThat(tryLock(other, "pg_try_advisory_xact_lock_shared")).isTrue();
-            other.rollback();
-            revising.commit();
+        assertThat(redactionLockModes(revising.backend())).containsExactly("ShareLock");
+        revising.commit();
 
-            var retiring = paused(() -> writer.retire(ws, team, practice, RetireReason.RESOLVED, written.version()));
-            assertThat(retiring.written().get(20, TimeUnit.SECONDS)).isInstanceOf(Written.class);
-            assertThat(tryLock(other, "pg_try_advisory_xact_lock")).isTrue();
-            other.rollback();
-            retiring.commit();
-        }
+        var retiring = paused(() -> writer.retire(ws, team, practice, RetireReason.RESOLVED, written.version()));
+        assertThat(retiring.written().get(20, TimeUnit.SECONDS)).isInstanceOf(Written.class);
+        assertThat(redactionLockModes(retiring.backend())).isEmpty();
+        retiring.commit();
     }
 
     @Test
@@ -466,9 +444,10 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWriteNothingForAStaleRetireAndRepeatNothingForARetiredEntry() {
+    void shouldRetireACurrentEntryOnceAndMakeItCurrentAgainWithTheNextRevision() {
         assertThat(retire(RetireReason.RESOLVED, 0)).isEqualTo(new Stale(0));
-        var written = (Written) revise(0, sources(sealed(version())));
+        var sources = sources(sealed(version()));
+        var written = (Written) revise(0, sources);
         assertThat(retire(RetireReason.RESOLVED, 0)).isEqualTo(new Stale(1));
 
         var retired = (Written) retire(RetireReason.RESOLVED, 1);
@@ -480,17 +459,10 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
                 .satisfies(entry -> assertThat(entry.getVersion()).isEqualTo(retired.version()))
                 .satisfies(entry -> assertThat(entry.getRetireReason()).isEqualTo(RetireReason.RESOLVED))
                 .satisfies(entry -> assertThat(entry.getRetiredAt()).isEqualTo(at));
-    }
-
-    @Test
-    void shouldMakeARetiredEntryCurrentAgainWithTheNextRevision() {
-        var sources = sources(sealed(version()));
-        revise(0, sources);
-        retire(RetireReason.RESOLVED, 1);
 
         var revived = (Written) revise(2, sources);
-
         assertThat(teamAdvice(revived.adviceId()))
+                .as("the next revision makes the entry current again")
                 .satisfies(entry -> assertThat(entry.getState()).isEqualTo(AdviceState.CURRENT))
                 .satisfies(entry -> assertThat(entry.getRetireReason()).isNull())
                 .satisfies(entry -> assertThat(entry.getRetiredAt()).isNull())
@@ -519,10 +491,10 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> writer.retire(ws, team, practice, reason, seen)));
     }
 
-    private void assertRefused(Sources sources, Reason reason) {
+    private void assertRefused(String cited, Sources sources, Reason reason) {
         var before = counts();
-        assertThat(revise(0, sources)).isEqualTo(new Refused(reason));
-        assertThat(counts()).isEqualTo(before);
+        assertThat(revise(0, sources)).as(cited).isEqualTo(new Refused(reason));
+        assertThat(counts()).as(cited).isEqualTo(before);
     }
 
     private Optional<Prior> prior() {
@@ -656,12 +628,13 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private static boolean tryLock(Connection session, String function) throws SQLException {
-        try (var statement = session.createStatement();
-                var result = statement.executeQuery("SELECT " + function + "(" + KEY + ")")) {
-            result.next();
-            return result.getBoolean(1);
-        }
+    /** How the session holds the redaction lock now. Other tests take the same lock for their redactions. */
+    private List<@Nullable String> redactionLockModes(int backend) {
+        return jdbc.queryForList(
+                "SELECT mode FROM pg_locks WHERE pid = ? AND locktype = 'advisory' AND objsubid = 1 AND granted"
+                        + " AND (classid::bigint << 32) + objid::bigint = " + KEY,
+                String.class,
+                backend);
     }
 
     private Connection session() throws SQLException {

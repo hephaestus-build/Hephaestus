@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,7 +31,9 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -44,10 +45,10 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -68,11 +68,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * announcement and writes an audit row without enabling ingestion; a non-admin is 403; an illegal edge is 409;
  * revoke erases raw + derived data; the audit trail lists chronologically; and another workspace's channel is 404.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -114,7 +109,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private FeedbackBasisRepository feedbackEvidenceRepository;
 
-    @Autowired
+    @OwnMock
     private SlackMessageService slackMessageService;
 
     @Autowired
@@ -123,21 +118,16 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private JdbcTemplate jdbc;
 
+    private final String team = "T" + Unique.id();
     private Workspace workspace;
     private User owner;
 
-    @AfterEach
-    void resetSlackMessageService() {
-        reset(slackMessageService);
-    }
-
     @BeforeEach
     void setUp() {
-        reset(slackMessageService);
         owner = persistUser("slack-chan-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "slack-chan-" + System.nanoTime(), "Slack Channel Test", "slack-chan-org", AccountType.ORG, owner);
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -165,7 +155,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         Long.class,
                         workspace.getId()))
                 .isEqualTo(1L);
-        verify(slackMessageService, never()).postAdmitted(anyLong(), any(), any());
+        verify(slackMessageService, never()).postAdmitted(eq(workspace.getId()), any(), any());
 
         // Audit row: the admin requested activation; the action must confirm it separately.
         var events = consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(
@@ -208,7 +198,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(channels)
                 .containsExactly(new SlackMonitoredChannelDTO(
                         Long.toString(stored.getId()),
-                        "T1",
+                        team,
                         "C1",
                         "team-one",
                         ConsentState.ACTIVE,
@@ -261,7 +251,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(created)
                 .isEqualTo(new SlackMonitoredChannelDTO(
                         Long.toString(stored.getId()),
-                        "T1",
+                        team,
                         channelId,
                         "team-one",
                         ConsentState.PENDING,
@@ -296,7 +286,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         .orElseThrow()
                         .getConsentState())
                 .isEqualTo(ConsentState.PENDING);
-        verify(slackMessageService, never()).postAdmitted(anyLong(), any(), any());
+        verify(slackMessageService, never()).postAdmitted(eq(workspace.getId()), any(), any());
     }
 
     @Test
@@ -324,7 +314,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         seedChannel(workspace.getId(), "C1", ConsentState.ACTIVE, Instant.parse("2020-01-01T00:00:00Z"));
 
         // Raw content: one message + one thread aggregate.
-        messageRepository.insertIfAbsent(workspace.getId(), "T1", "C1", "100.1", null, "U1", null, "hello");
+        messageRepository.insertIfAbsent(workspace.getId(), team, "C1", "100.1", null, "U1", null, "hello");
         long threadId = seedThread(workspace.getId(), "C1", "100.1");
         // Derived chat.thread result + feedback anchored to the thread id.
         SlackThreadTestSupport.BoundConversation conv = seedBoundConversation(threadId);
@@ -474,14 +464,13 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private Long adminUserId() {
-        return workspaceMembershipService.accountIdForUser(
-                userRepository.findByLogin("admin").orElseThrow().getId());
+        return Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
     }
 
     private void seedChannel(long workspaceId, String channelId, ConsentState state, @Nullable Instant announcedAt) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
-        channel.setSlackTeamId("T1");
+        channel.setSlackTeamId(team);
         channel.setSlackChannelId(channelId);
         channel.setConsentState(state);
         channel.setConsentAnnouncedAt(announcedAt);

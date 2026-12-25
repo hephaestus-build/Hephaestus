@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -47,13 +49,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -97,8 +102,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -106,7 +109,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Transactional
-@TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
 class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ThreadItemSource source;
@@ -477,7 +479,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    @MockitoBean
+    @OwnMock
     private ReviewModelBindings models;
 
     @ParameterizedTest
@@ -548,6 +550,29 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         @Autowired
         private ApplicationEventPublisher publisher;
 
+        @Autowired
+        private ReviewService reviewService;
+
+        /** The sweep over the threads of one workspace. The application's own also offers those of other tests. */
+        // Closing the scope is the operation; its binding is intentionally unread.
+        @SuppressWarnings("try")
+        private void sweepNow(long workspaceId) {
+            var own = new SlackThreadCandidateSource(threads, messages) {
+                @Override
+                public List<ThreadCandidate> settledCandidates(int minMessageCount) {
+                    return super.settledCandidates(minMessageCount).stream()
+                            .filter(candidate -> candidate.workspaceId() == workspaceId)
+                            .toList();
+                }
+            };
+            var sweep = new SlackThreadEventScheduler(
+                    own, source, items, threads, reviewService, new TransactionTemplate(transactions), clock);
+            try (TenancyBypass.Scope ignored =
+                    TenancyBypass.open("The sweep reads the candidates of every workspace")) {
+                sweep.sweepNow();
+            }
+        }
+
         @ParameterizedTest
         @ValueSource(booleans = {false, true})
         void shouldReviewTheResumedThreadAtTheGapVersionInOneSweep(boolean retryFirst) {
@@ -569,7 +594,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
             if (retryFirst) offer(recording);
 
-            scheduler.sweepNow();
+            sweepNow(item.workspaceId());
 
             assertThat(jdbc.queryForList(
                             "SELECT item_version FROM review WHERE workspace_id=? AND item_id=?",
@@ -884,9 +909,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         channel.setSlackChannelId("C1");
         channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
         channels.save(channel);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         long first = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U1");
         long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
         var thread = new SlackThread();

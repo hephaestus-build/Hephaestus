@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorReposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.RestrictedSweeps;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Map;
@@ -26,16 +26,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -45,10 +43,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * An erasure waits for the transactions that were writing at its admission, and then selects the person's data again
  * (#6793). A row that such a writer commits late is erased and counted by the request itself, also when the
  * restricted-identity sweep runs between the commit and the next pass.
+ *
+ * <p>The open transactions of other tests hold an erasure too. So a pass that must finish goes on past them, and a test
+ * that a pass waits holds a writer of its own.
  */
 class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private PersonDataRequestRepository requests;
@@ -72,9 +73,6 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private CommitContributorRepository contributors;
 
     @Autowired
-    private ScmRestrictedIdentitySweep sweep;
-
-    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -87,12 +85,18 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     private final long nativeId = nativeId();
+    private PersonDataService personData;
+    /** The same erasure, for a pass that meets a writer which stays open: it looks 100 ms for the end, not 2 s. */
+    private PersonDataService impatient;
+
     private TransactionTemplate transactions;
     private long provider;
     private long account;
 
     @BeforeEach
     void accountWithNoMirrorRow() {
+        personData = erasure().build();
+        impatient = erasure().firstLook(Duration.ofMillis(100)).build();
         transactions = new TransactionTemplate(transactionManager);
         provider = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
@@ -108,7 +112,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         commit(writer);
         assertThat(profiles()).as("the late row is committed").isEqualTo(1);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request, "user", 1);
         assertThat(profiles()).as("the profile no longer names the person").isZero();
@@ -123,7 +127,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         UUID request = admit();
         commit(writer);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request, "milestone", 1);
         assertThat(erasedMilestone(milestone)).isTrue();
@@ -144,10 +148,10 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 () -> contributors.upsertContributorByNativeUserId(
                         commit, nativeId, "CO_AUTHOR", "Late Writer", "late@example.com", 1));
         UUID request = admit();
-        personData.run(request);
+        impatient.run(request);
         commit(sync);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request, "commit_contributor", 1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE commit_id=?", Long.class, commit))
@@ -165,17 +169,17 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long milestone = nativeId();
         var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
         UUID request = admit();
-        personData.run(request);
+        impatient.run(request);
         assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
         commit(sync);
 
         // A left row fails no pass: a failed one would throw here and keep the age that the stale alert reads.
-        sweep.repairAll();
+        RestrictedSweeps.of(beans, provider, Long.toString(nativeId)).repairAll();
         assertThat(profiles()).as("the sweep removes the profile at once").isZero();
         assertThat(erasedMilestone(milestone)).isFalse();
         assertThat(collaborations(repository)).isEqualTo(1);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request, "milestone", 1);
         assertThat(count(request, "repository_collaborator")).isEqualTo("1");
@@ -191,19 +195,19 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long milestone = nativeId();
         var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
         UUID request = admit();
-        personData.run(request);
+        impatient.run(request);
         passTheLimit(request);
         personData.run(request);
         assertThat(request(request).getFailureCode()).isEqualTo(PersonDataOpenWrites.NOT_ENDED);
         commit(sync);
 
-        sweep.repairAll();
+        RestrictedSweeps.of(beans, provider, Long.toString(nativeId)).repairAll();
         assertThat(profiles()).as("the sweep removes the profile at once").isZero();
         assertThat(erasedMilestone(milestone)).isFalse();
         assertThat(collaborations(repository)).isEqualTo(1);
 
         personData.requestErasure(request, administrator(), false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request, "milestone", 1);
         assertThat(count(request, "repository_collaborator")).isEqualTo("1");
@@ -220,7 +224,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                   waiting_since=clock_timestamp()-interval '2 days',next_check_at=clock_timestamp() WHERE id=?
                 """, request);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
@@ -230,22 +234,26 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
         UUID request = admit();
 
-        personData.eraseForAccount(account);
+        impatient.eraseForAccount(account);
 
         assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
         commit(writer);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertComplete(request, "user", 1);
     }
 
-    /** The other pass selects the data again while the account deletion still looks for the end of the open writer. */
+    /**
+     * The other pass selects the data again while the account deletion still looks for the end of the open writer. So the
+     * look is that of the product: it must not end before the other pass came.
+     */
     @Test
     void shouldReturnFromAnAccountDeletionWhoseRequestAnotherPassMovedOn() throws Exception {
         var writer = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try {
             UUID request = admit();
-            var deleting = CompletableFuture.runAsync(() -> personData.eraseForAccount(account));
+            var deleting =
+                    CompletableFuture.runAsync(() -> personData.eraseForAccount(account), Thread::startVirtualThread);
             await().atMost(Duration.ofSeconds(10))
                     .pollInterval(Duration.ofMillis(20))
                     .until(() -> request(request).getOpenWritesBound() != null);
@@ -265,7 +273,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
         UUID request = admit();
 
-        personData.run(request);
+        impatient.run(request);
 
         var waiting = request(request);
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -285,7 +293,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                     .as("a later pass keeps the start of the wait")
                     .isEqualTo(waiting.getWaitingSince());
             commit(writer);
-            personData.run(request);
+            ErasureFixtures.run(personData, request);
             assertComplete(request, "user", 1);
         } finally {
             commit(later);
@@ -304,11 +312,11 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         commit(admission);
         UUID admitted = Objects.requireNonNull(request.get());
 
-        personData.run(admitted);
+        impatient.run(admitted);
         assertThat(request(admitted).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
 
         commit(writer);
-        personData.run(admitted);
+        ErasureFixtures.run(personData, admitted);
         assertComplete(admitted, "user", 1);
     }
 
@@ -320,8 +328,11 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         var reader = HeldTransaction.holdIn(reads, jdbc, this::profiles);
         try {
             UUID request = admit();
-            personData.run(request);
-            assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            // Not through the fixture, which ends the wait. The writers of other tests can still hold a pass.
+            await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+                personData.run(request);
+                assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            });
         } finally {
             commit(reader);
         }
@@ -331,7 +342,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     void shouldStopAtTheLimitWithNothingErasedAndFinishAfterAResume() throws Exception {
         var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
         UUID request = admit();
-        personData.run(request);
+        impatient.run(request);
         passTheLimit(request);
         double failures =
                 meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).count();
@@ -356,65 +367,8 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(request(request).getOpenWritesBound())
                 .as("a resume starts a new wait")
                 .isNull();
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertComplete(request, "user", 1);
-    }
-
-    /**
-     * The pass reads the stopped request, so it begins no wait, and then queues for the copy fence behind a Resume. The
-     * Resume starts a new wait. The pass must not select again without it, also when another pass has begun it.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldNotSelectAgainBeforeTheWaitOfAResumeThatCameWhileThePassQueuedForTheFence(boolean begun)
-            throws Exception {
-        UUID request = admit();
-        jdbc.update(
-                "UPDATE person_data_request SET state='FAILED',failure_code=? WHERE id=?",
-                PersonDataOpenWrites.NOT_ENDED,
-                request);
-        long administrator = administrator();
-        Runnable capture = () -> jdbc.execute("SELECT pg_advisory_xact_lock_shared(2165,1)");
-        var writer = HeldTransaction.holdIn(
-                transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = HeldTransaction.holdIn(transactions, jdbc, capture);
-            var resume = executor.submit(() -> personData.requestErasure(request, administrator, false, false));
-            awaitFenceWaiters(1);
-            var second = executor.submit(() -> HeldTransaction.holdIn(transactions, jdbc, capture));
-            awaitFenceWaiters(2);
-            var pass = executor.submit(() -> personData.run(request));
-            awaitFenceWaiters(3);
-            commit(first);
-            resume.get(30, TimeUnit.SECONDS);
-            // The second capture keeps the pass from the fence.
-            var capturing = second.get(30, TimeUnit.SECONDS);
-            if (begun) personData.run(request);
-            assertThat(request(request).getOpenWritesBound() != null).isEqualTo(begun);
-            commit(capturing);
-            pass.get(30, TimeUnit.SECONDS);
-
-            assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.ERASING);
-            assertThat(request(request).getSelectedAgainAt()).isNull();
-        } finally {
-            commit(writer);
-        }
-
-        personData.run(request);
-        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-    }
-
-    /** Until that many sessions wait for the copy fence. PostgreSQL grants it in the order of the requests. */
-    private void awaitFenceWaiters(int sessions) {
-        await().atMost(Duration.ofSeconds(10))
-                .pollInterval(Duration.ofMillis(20))
-                .until(() -> Objects.equals(
-                        sessions,
-                        jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype='advisory'"
-                                        + " AND classid=2165 AND objid=1 AND database=(SELECT oid FROM pg_database"
-                                        + " WHERE datname=current_database())",
-                                Integer.class)));
     }
 
     @Test
@@ -433,6 +387,17 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         } finally {
             commit(open);
         }
+    }
+
+    /** The stores of the rows that the writers here leave. */
+    private TestErasure erasure() {
+        return TestErasure.of(beans)
+                .only(
+                        "user",
+                        "milestone",
+                        "repository_collaborator",
+                        "commit_contributor",
+                        "git_commit_authored_content");
     }
 
     private UUID admit() {

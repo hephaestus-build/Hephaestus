@@ -21,7 +21,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -50,9 +49,7 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PlatformTransactionManager transactions;
 
-    // Only the schema owner can lift the guard to stage a row that an earlier release wrote. So this test commits its
-    // rows: an open test transaction would hold the lock that the owner's DDL waits
-    // for.
+    // Recorded kinds never change, not even for the schema owner. So this test commits its rows.
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
@@ -120,15 +117,11 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
                 id);
     }
 
-    // One owner transaction: no other test sees the guard lifted.
+    /** Stages a row that an earlier release wrote. Only this transaction runs without the guard of the facts. */
     private void withoutGuard(String update, UUID id) {
-        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())))
-                .executeWithoutResult(status -> {
-                    owner.execute("ALTER TABLE result DISABLE TRIGGER result_facts");
-                    owner.update(update, id);
-                    // The deferred result checks must run before the guard comes back: DDL refuses pending events.
-                    owner.execute("SET CONSTRAINTS ALL IMMEDIATE");
-                    owner.execute("ALTER TABLE result ENABLE TRIGGER result_facts");
-                });
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(update, id);
+        });
     }
 }

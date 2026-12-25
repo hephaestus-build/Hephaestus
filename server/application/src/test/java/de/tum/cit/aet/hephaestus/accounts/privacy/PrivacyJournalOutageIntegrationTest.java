@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -12,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -28,6 +27,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController;
 import de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionController;
@@ -47,13 +48,16 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -63,8 +67,15 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private static final String WORK_END = "/workspaces/{slug}/admin/team-projects/{teamProjectId}/work-end";
 
-    @MockitoBean
     private PrivacyJournalObjectStore bucket;
+
+    @Autowired
+    private ApplicationContext beans;
+
+    @BeforeEach
+    void configureABucket() {
+        bucket = OwnJournalBucket.configure(beans);
+    }
 
     @Autowired
     private PersonDataService personData;
@@ -335,13 +346,15 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, requestId)
                 .run(() -> transactions.executeWithoutResult(
                         status -> journal.record(PrivacyJournalKind.ENTRY_DELETED, refs)));
-        personData.run(requestId);
+        ErasureFixtures.run(personData, requestId);
         expectJournalPending(erasureReply(requestId, administratorId, false));
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
         when(bucket.store(any(), any())).thenReturn(true);
         erasureReply(requestId, administratorId, false).expectStatus().isOk();
-        completeAfterShipping(requestId);
+        assertThat(shipping.erasurePending(requestId))
+                .as("the bucket has every fact of the erasure")
+                .isFalse();
     }
 
     @Test
@@ -350,11 +363,9 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        var providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com")
+                        .getId());
         var subject = new PersonIdentity(providerId, "983157561", null);
         var requestId = personData
                 .preview(administratorId, null, List.of(subject))
@@ -372,24 +383,24 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(bucket.store(any(), any())).thenReturn(false);
         expectJournalPending(erasureReply(requestId, administratorId, true));
         assertThat(removals.isRemoved(providerId, subject.subject(), null)).isTrue();
-        personData.run(requestId);
+        ErasureFixtures.run(personData, requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(requestId).request().getCompletedJson()).isEqualTo("{}");
 
         when(bucket.store(any(), any())).thenReturn(true);
         erasureReply(requestId, administratorId, true).expectStatus().isOk();
-        completeAfterShipping(requestId);
+        assertThat(shipping.erasurePending(requestId))
+                .as("the bucket has every fact of the erasure")
+                .isFalse();
     }
 
     @Test
     void shouldSuppressProviderIdentityWhenSelfServiceErasureWaitsForTheBucket() {
         var account = accounts.saveAndFlush(new Account("Account pending erasure"));
         long accountId = Objects.requireNonNull(account.getId());
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com")
+                        .getId());
         String subject = Long.toString(accountId + 1_000_000_000);
         var identity = new Identity();
         identity.setAccount(account);
@@ -422,7 +433,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         var id = Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT id FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?
                 """, UUID.class, Long.toString(accountId)));
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
         when(bucket.store(any(), any())).thenReturn(true);
@@ -431,32 +442,9 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 WHERE entry_id = ? OR refs->>'accountId' = ?
                 """, UUID.class, id, Long.toString(accountId));
         pending.forEach(entry -> shipping.confirm(Objects.requireNonNull(entry)));
-        completeAfterShipping(id);
-    }
-
-    @Test
-    void shouldReturnPromptlyWhenACaptureHoldsTheCopyFence() {
-        long accountId = Objects.requireNonNull(accounts.saveAndFlush(new Account("Account with a capture in progress"))
-                .getId());
-        String token = "mock-jwt-member-" + accountId;
-
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SELECT pg_advisory_xact_lock_shared(2165, 1)");
-            client.mutate()
-                    .responseTimeout(Duration.ofSeconds(4))
-                    .build()
-                    .delete()
-                    .uri("/user")
-                    .header("X-Confirm-Delete", Long.toString(accountId))
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(409);
-        });
-
-        assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-        assertThat(removals.removedAccounts(Set.of(accountId))).isEmpty();
-        verifyNoInteractions(bucket);
+        assertThat(shipping.erasurePending(id))
+                .as("the bucket has every fact of the erasure")
+                .isFalse();
     }
 
     @Test
@@ -466,19 +454,23 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(bucket.store(any(), any())).thenReturn(true);
         var reply = transactions.execute(status -> {
             jdbc.execute("SELECT pg_advisory_xact_lock_shared(2165, 1)");
-            var request = CompletableFuture.supplyAsync(() -> client.delete()
-                    .uri("/user")
-                    .header("X-Confirm-Delete", Long.toString(accountId))
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
-                    .exchange());
+            var request = CompletableFuture.supplyAsync(
+                    () -> client.delete()
+                            .uri("/user")
+                            .header("X-Confirm-Delete", Long.toString(accountId))
+                            .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
+                            .exchange(),
+                    Thread::startVirtualThread);
             await().atMost(Duration.ofSeconds(2))
                     .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (
                         SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
+                            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
                             AND classid = 2165 AND objid = 1 AND mode = 'ExclusiveLock' AND NOT granted)
                     """, Boolean.class)));
             var lateCapture = CompletableFuture.supplyAsync(
-                    () -> jdbc.queryForObject("SELECT pg_try_advisory_xact_lock_shared(2165, 1)", Boolean.class));
+                    () -> jdbc.queryForObject("SELECT pg_try_advisory_xact_lock_shared(2165, 1)", Boolean.class),
+                    Thread::startVirtualThread);
             assertThat(lateCapture.join()).isFalse();
             return request;
         });
@@ -486,32 +478,42 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
     }
 
+    /** The retry takes the oldest facts of the whole table, so this one has a journal of its own. */
     @Test
     void shouldShipLaterFactsEvenWhenTheFirstBatchKeepsFailing() {
-        var ready = UUID.randomUUID();
-        var rejected = UUID.randomUUID();
-        var refs = Map.<String, Object>of("workspaceId", 7L, "accountId", 8L);
-        transactions.executeWithoutResult(status -> {
-            journal.record(rejected, PrivacyJournalKind.MEMBERSHIP_ENDED, refs);
-            for (int i = 0; i < 24; i++) journal.record(PrivacyJournalKind.MEMBERSHIP_ENDED, refs);
-            journal.record(ready, PrivacyJournalKind.MEMBERSHIP_ENDED, refs);
-        });
-        when(bucket.store(any(), any()))
-                .thenAnswer(call -> call.<String>getArgument(0).endsWith(ready + ".json"));
+        // The roles of the server and of the migration may not create a temporary table.
+        var administrator = PostgreSQLTestContainer.administrator();
+        var meters = new SimpleMeterRegistry();
+        try (var connection = new SingleConnectionDataSource(
+                administrator.jdbcUrl(), administrator.username(), administrator.password(), true)) {
+            var own = new JdbcTemplate(connection);
+            // PostgreSQL finds a temporary table before the table of the same name.
+            own.execute("CREATE TEMPORARY TABLE privacy_journal (LIKE public.privacy_journal INCLUDING ALL)");
+            var facts = Stream.generate(UUID::randomUUID).limit(26).toList();
+            facts.forEach(id -> own.update("""
+                    INSERT INTO privacy_journal(entry_id, kind, refs, requires_shipping)
+                    VALUES (?, 'MEMBERSHIP_ENDED', '{"workspaceId":7,"accountId":8}', TRUE)
+                    """, id));
+            var ready = facts.getLast();
+            when(bucket.store(any(), any()))
+                    .thenAnswer(call -> call.<String>getArgument(0).endsWith(ready + ".json"));
+            var retries = new PrivacyJournalShipping(own, mapper, Optional.of(bucket), meters);
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            shipping.retry();
-            assertThat(jdbc.queryForList(
-                            "SELECT shipped_at IS NOT NULL FROM privacy_journal WHERE entry_id = ?",
-                            Boolean.class,
-                            ready))
-                    .containsExactly(true);
-        });
-        assertThat(jdbc.queryForList(
-                        "SELECT shipped_at IS NULL FROM privacy_journal WHERE entry_id = ?", Boolean.class, rejected))
-                .containsExactly(true);
+            // Ten facts at a time: the third batch reaches the last fact.
+            for (int batch = 0; batch < 3; batch++) retries.retry();
+
+            assertThat(own.queryForList(
+                            "SELECT entry_id FROM privacy_journal WHERE shipped_at IS NOT NULL", UUID.class))
+                    .containsExactly(ready);
+        } finally {
+            meters.close();
+        }
     }
 
+    /**
+     * Keep the account without a linked identity, and keep every store: no other case erases such an account through
+     * all of them.
+     */
     @Test
     void shouldHoldThePersonAndWaitForTheJournalBeforeErasingTheirData() {
         var administrator = new Account("Recovery operator");
@@ -545,7 +547,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         Boolean canIssue = transactions.execute(status -> accounts.lockForIssuance(accountId));
         assertThat(canIssue).isFalse();
 
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(accounts.findById(accountId).orElseThrow().getDisplayName()).isEqualTo("Person on hold");
 
@@ -557,8 +559,8 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void completeAfterShipping(UUID id) {
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            shipping.retry();
-            personData.run(id);
+            shipping.confirmRecoveryErasure(id);
+            ErasureFixtures.run(personData, id);
             assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         });
     }

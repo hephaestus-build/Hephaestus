@@ -2,7 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
@@ -16,19 +22,30 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchProperties;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchScopeQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchSpend;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchSubmitter;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleBatchOpener;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleInputDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +57,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -59,21 +77,19 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
     private static final String UTIL = "src/Util.java";
     private static final String SUMMARY = "Name what the helper is for";
 
+    /** The history of one repository, which the first test makes. */
+    private static @Nullable History history;
+
     @Autowired
     private WebTestClient http;
 
     @Autowired
     private JdbcClient client;
 
-    @Autowired
-    private ReviewScheduler scheduler;
-
-    @Autowired
-    private ReviewBatchDriver batches;
-
     @Test
     void shouldRejectInvalidRequestsAndReplayOnlyTheSameBodyWhenAnAdminRequestsARepositoryReview() throws Exception {
-        var upstream = repository();
+        var upstream = history().upstream();
+        var earlier = reviewIds(upstream);
         var other = repository();
         requestReview(
                         upstream,
@@ -86,7 +102,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        assertThat(reviewIds(upstream)).isEmpty();
+        assertThat(reviewIds(upstream)).containsExactlyInAnyOrderElementsOf(earlier);
         assertThat(reviewIds(other)).isEmpty();
 
         requestReview(
@@ -98,7 +114,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
-        assertThat(reviewIds(upstream)).isEmpty();
+        assertThat(reviewIds(upstream)).containsExactlyInAnyOrderElementsOf(earlier);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
         var key = UUID.randomUUID();
         var item = Long.toString(upstream.repository().itemId());
@@ -113,7 +129,10 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                         .getPath())
                 .endsWith("/workspaces/" + upstream.workspace().getWorkspaceSlug() + "/practices/reviews/" + id);
         long workspace = upstream.workspace().getId();
-        assertThat(reviewIds(upstream)).containsExactly(id);
+        var requested = new ArrayList<>(earlier);
+        requested.add(id);
+        assertThat(earlier).doesNotContain(id);
+        assertThat(reviewIds(upstream)).containsExactlyInAnyOrderElementsOf(requested);
         var row = jdbc.queryForMap(
                 "SELECT item_id, kind, budget_usd, requested_by_id FROM review WHERE workspace_id = ? AND id = ?",
                 workspace,
@@ -130,7 +149,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .expectBody()
                 .jsonPath("$.reviewId")
                 .isEqualTo(id.toString());
-        assertThat(reviewIds(upstream)).containsExactly(id);
+        assertThat(reviewIds(upstream)).containsExactlyInAnyOrderElementsOf(requested);
 
         requestReview(upstream, key, Map.of("repositoryItemId", item, "budgetUsd", "8"))
                 .expectStatus()
@@ -138,7 +157,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .expectBody()
                 .jsonPath("$.reviewId")
                 .isEqualTo(id.toString());
-        assertThat(reviewIds(upstream)).containsExactly(id);
+        assertThat(reviewIds(upstream)).containsExactlyInAnyOrderElementsOf(requested);
         awaitClosed(new Scan(workspace, id));
     }
 
@@ -160,39 +179,105 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 upstream.workspace().getId());
     }
 
+    /** What a review said when it closed: a later review's results make the earlier ones stale. */
+    private record Closed(
+            Scan scan,
+            Map<String, @Nullable Object> status,
+            List<Tuple> problems,
+            List<Tuple> findings,
+            ReviewDetailDTO detail,
+            ReviewFileCoverageDTO coverage) {}
+
+    /** The outcomes and the file versions of a review that judged every file, and the files in the order it took. */
+    private record Judged(Closed review, List<Tuple> outcomes, Map<String, String> versions, List<String> order) {}
+
+    /**
+     * Three reviews of one repository, each the baseline of the next: a request with a budget for one file, then the
+     * recurring check and a request of a later commit.
+     *
+     * @param listed the list of the repository's reviews after the last one
+     */
+    private record History(
+            Upstream upstream,
+            Closed part,
+            String pushed,
+            Judged scheduled,
+            Judged requested,
+            List<ReviewSummaryDTO> listed) {}
+
+    private History history() throws Exception {
+        History made = history;
+        if (made != null) return made;
+        var upstream = repository();
+        judgeOnlyMainNotMet();
+        var part = closed(upstream, scan(upstream, false, oneFileBudget()));
+
+        // Each first line stays, so the problem in the first file stays the same problem.
+        String pushed = push(upstream, Map.of(MAIN, "class Main {}\n// Starts.\n", UTIL, "class Util {}\n// Helps.\n"));
+        schedule(upstream, BUDGET);
+        var scheduled = judged(upstream, recurringCheck(upstream));
+        var requested = judged(upstream, scan(upstream, false, BUDGET));
+        made = new History(upstream, part, pushed, scheduled, requested, history(upstream));
+        history = made;
+        return made;
+    }
+
+    private void judgeOnlyMainNotMet() {
+        sandbox.judgeFiles((slug, path) -> path.equals(MAIN) ? Judgement.notMet(SUMMARY) : Judgement.met());
+    }
+
+    private Closed closed(Upstream upstream, Scan scan) {
+        return new Closed(
+                scan,
+                awaitClosed(scan),
+                problemRows(scan),
+                sarifResults(scan),
+                read(upstream.admin(), upstream, review(scan), ReviewDetailDTO.class),
+                read(upstream.admin(), upstream, review(scan) + "/coverage", ReviewFileCoverageDTO.class));
+    }
+
+    private Judged judged(Upstream upstream, Scan scan) {
+        judgeOnlyMainNotMet();
+        var closed = closed(upstream, scan);
+        assertThat(closed.status()).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var order = sandbox.judged.stream().map(ReviewSandboxStub.Judged::path).toList();
+        return new Judged(closed, outcomes(scan), fileVersions(scan), order);
+    }
+
     @Test
     void shouldJudgeOneCommitAlikeInOneHistoryWhenTheRecurringCheckAndARequestReviewIt() throws Exception {
-        var upstream = repository();
-        sandbox.judgeFiles((slug, path) -> path.equals(UTIL) ? Judgement.notMet(SUMMARY) : Judgement.met());
+        var made = history();
+        var scheduled = made.scheduled();
+        var requested = made.requested();
+        UUID scheduledId = scheduled.review().scan().id();
 
-        // Each review is read right after it closes: a later review's results make the earlier ones stale.
-        var scheduled = recurringCheck(upstream, BUDGET);
-        assertThat(awaitClosed(scheduled)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var scheduledOutcomes = outcomes(scheduled);
-        var scheduledVersions = fileVersions(scheduled);
-        var scheduledProblems = problemRows(scheduled);
-        var scheduledFindings = sarifResults(scheduled);
-        var requested = scan(upstream, false, BUDGET);
-        assertThat(awaitClosed(requested)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-
-        assertThat(scheduledOutcomes)
+        assertThat(jdbc.queryForObject(
+                        "SELECT budget_usd FROM review WHERE workspace_id = ? AND id = ?",
+                        BigDecimal.class,
+                        made.upstream().workspace().getId(),
+                        scheduledId))
+                .as("the budget of the schedule")
+                .isEqualByComparingTo(BUDGET);
+        assertThat(scheduled.outcomes())
                 .containsExactlyInAnyOrder(
-                        tuple(MAIN, FILES, ResultOutcome.MET, 0), tuple(UTIL, FILES, ResultOutcome.NOT_MET, 1))
-                .containsExactlyInAnyOrderElementsOf(outcomes(requested));
-        assertThat(scheduledVersions)
+                        tuple(MAIN, FILES, ResultOutcome.NOT_MET, 1), tuple(UTIL, FILES, ResultOutcome.MET, 0))
+                .containsExactlyInAnyOrderElementsOf(requested.outcomes());
+        assertThat(scheduled.versions())
                 .as("one commit holds one version of each file")
                 .containsOnlyKeys(MAIN, UTIL)
-                .isEqualTo(fileVersions(requested));
-        assertThat(scheduledProblems)
-                .containsExactly(tuple(UTIL, FILES, SUMMARY))
-                .isEqualTo(problemRows(requested));
-        assertThat(scheduledFindings)
-                .containsExactly(tuple(FILES, SUMMARY, UTIL, "class Util {}"))
-                .isEqualTo(sarifResults(requested));
+                .isEqualTo(requested.versions());
+        assertThat(scheduled.review().problems())
+                .containsExactly(tuple(MAIN, FILES, SUMMARY))
+                .isEqualTo(requested.review().problems());
+        assertThat(scheduled.review().findings())
+                .containsExactly(tuple(FILES, SUMMARY, MAIN, "class Main {}"))
+                .isEqualTo(requested.review().findings());
         // Two separate histories would pass every comparison above.
-        assertThat(baseline(requested)).as("the request continues the history").isEqualTo(scheduled.id());
+        assertThat(baseline(requested.review().scan()))
+                .as("the request continues the history")
+                .isEqualTo(scheduledId);
 
-        assertThat(history(upstream))
+        assertThat(made.listed())
                 .extracting(
                         ReviewSummaryDTO::id,
                         ReviewSummaryDTO::origin,
@@ -201,63 +286,61 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                         ReviewSummaryDTO::audience)
                 .containsExactly(
                         tuple(
-                                requested.id(),
+                                requested.review().scan().id(),
                                 ReviewOrigin.REQUEST,
                                 ReviewStatus.COMPLETE,
-                                upstream.commit(),
+                                made.pushed(),
                                 new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null)),
                         tuple(
-                                scheduled.id(),
+                                scheduledId,
                                 ReviewOrigin.SCHEDULE,
                                 ReviewStatus.COMPLETE,
-                                upstream.commit(),
+                                made.pushed(),
+                                new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null)),
+                        tuple(
+                                made.part().scan().id(),
+                                ReviewOrigin.REQUEST,
+                                ReviewStatus.PARTIAL,
+                                made.upstream().commit(),
                                 new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null)));
     }
 
     @Test
     void shouldContinueWithTheUnreachedFileWhenTheBudgetEndedTheEarlierReview() throws Exception {
-        var upstream = repository();
-        sandbox.judgeFiles((slug, path) -> Judgement.notMet(SUMMARY));
-        var budget = oneFileBudget();
-
-        var scheduled = recurringCheck(upstream, budget);
-        awaitClosed(scheduled);
-        var requested = scan(upstream, false, budget);
-        awaitClosed(requested);
-
-        assertStoppedAfterOneFile(upstream, scheduled, MAIN, UTIL);
-        // The history is shared, so the request starts with the file that the recurring check did not reach.
-        assertStoppedAfterOneFile(upstream, requested, UTIL, MAIN);
-    }
-
-    private void assertStoppedAfterOneFile(Upstream upstream, Scan partial, String judged, String unreached) {
-        var detail = read(upstream.admin(), upstream, review(partial), ReviewDetailDTO.class);
-        assertThat(detail.status()).as("%s", sandbox.calls).isEqualTo(ReviewStatus.PARTIAL);
+        var made = history();
+        var partial = made.part();
+        var detail = partial.detail();
+        assertThat(detail.status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(detail.stopReason()).isEqualTo(ReviewStopReason.BUDGET);
-        var coverage = read(upstream.admin(), upstream, review(partial) + "/coverage", ReviewFileCoverageDTO.class);
-        assertThat(coverage.files())
+        assertThat(detail.itemVersion()).isEqualTo(made.upstream().commit());
+        assertThat(partial.coverage().files())
                 .extracting(
                         ReviewCoverageFileDTO::path,
                         file -> pair(file).status(),
                         file -> pair(file).reason())
                 .as("a file that the review did not reach is not a file without problems")
                 .containsExactlyInAnyOrder(
-                        tuple(judged, ReviewPairStatus.JUDGED, null),
-                        tuple(unreached, ReviewPairStatus.NOT_REVIEWED, "BUDGET"));
-        assertThat(problemRows(partial)).containsExactly(tuple(judged, FILES, SUMMARY));
+                        tuple(MAIN, ReviewPairStatus.JUDGED, null),
+                        tuple(UTIL, ReviewPairStatus.NOT_REVIEWED, "BUDGET"));
+        assertThat(partial.problems()).containsExactly(tuple(MAIN, FILES, SUMMARY));
+
+        var next = made.scheduled();
+        assertThat(baseline(next.review().scan())).isEqualTo(partial.scan().id());
+        assertThat(next.review().detail().itemVersion()).as("the pushed commit").isEqualTo(made.pushed());
+        // The history is shared, so the recurring check starts with the file that the request did not reach.
+        assertThat(next.order()).containsExactly(UTIL, MAIN);
     }
 
     @Test
     void shouldShowATeamsRepositoryReviewToItsMembersAndOnlyItsStatusToAnAdminOutside() throws Exception {
-        var upstream = repository();
+        var made = history();
+        var upstream = made.upstream();
+        var reviewed = made.part().scan();
         var member = member(upstream, "team-member");
         var outsider = member(upstream, "outside-member");
         // The audience guard admits an active account only, and a fixture's person has never signed in.
         for (User reader : List.of(member, outsider, upstream.admin()))
             jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(reader));
-        sandbox.judgeFiles((slug, path) -> Judgement.notMet(SUMMARY));
-        var reviewed = scan(upstream, false, BUDGET);
-        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         for (String content : contentOf(reviewed))
             get(upstream.admin(), upstream, content).expectStatus().isOk().expectBody(Void.class);
 
@@ -271,15 +354,15 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
         var outside = read(upstream.admin(), upstream, review(reviewed), ReviewDetailDTO.class);
         assertThat(outside.contentState()).isEqualTo(ReviewContentState.HIDDEN);
-        assertThat(outside.status()).isEqualTo(ReviewStatus.COMPLETE);
+        assertThat(outside.status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(outside.itemVersion()).isNull();
         assertThat(outside.practices()).isEmpty();
         assertThat(outside.results()).isNull();
         assertThat(history(upstream))
                 .as("the list names the team's review to an admin outside the team, without what it reviewed")
+                .filteredOn(row -> row.id().equals(reviewed.id()))
                 .singleElement()
                 .satisfies(row -> {
-                    assertThat(row.id()).isEqualTo(reviewed.id());
                     assertThat(row.contentState()).isEqualTo(ReviewContentState.HIDDEN);
                     assertThat(row.itemVersion()).isNull();
                 });
@@ -302,7 +385,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(read(member, upstream, teamReviews + "/" + reviewed.id() + "/coverage", ReviewFileCoverageDTO.class)
                         .files())
                 .extracting(ReviewCoverageFileDTO::path)
-                .containsExactly(MAIN, UTIL);
+                .containsExactlyInAnyOrder(MAIN, UTIL);
 
         for (User other : List.of(outsider, upstream.admin()))
             for (String path :
@@ -331,11 +414,8 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return user;
     }
 
-    /**
-     * Schedules the workspace's repositories as an admin does, makes the first check due, and runs the passes that a
-     * scheduler runs outside the test profile until the check asks for its review.
-     */
-    private Scan recurringCheck(Upstream upstream, BigDecimal budgetUsd) {
+    /** Schedules the workspace's repositories as an admin does. */
+    private void schedule(Upstream upstream, BigDecimal budgetUsd) {
         http.post()
                 .uri(
                         "/workspaces/{slug}/practices/review-schedules",
@@ -347,16 +427,62 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
+    }
+
+    /**
+     * Makes the check of the scheduled repositories due, and runs the passes that a scheduler runs outside the test
+     * profile until the check asks for its review.
+     */
+    private Scan recurringCheck(Upstream upstream) {
         long workspace = upstream.workspace().getId();
-        jdbc.update("UPDATE review_schedule SET next_run_at = now() WHERE workspace_id = ?", workspace);
-        ScheduledLocks.free(jdbc, ReviewScheduler.class, "tick");
-        scheduler.tick();
-        ScheduledLocks.free(jdbc, ReviewBatchDriver.class, "tick");
-        batches.tick();
+        assertThat(jdbc.update("UPDATE review_schedule SET next_run_at = now() WHERE workspace_id = ?", workspace))
+                .isOne();
+        openDueSchedules(workspace);
+        advanceBatches(workspace);
         var started = jdbc.queryForList(
                 "SELECT id FROM review WHERE workspace_id = ? AND batch_id IS NOT NULL", UUID.class, workspace);
         assertThat(started).as("one due check, one review of the repository").hasSize(1);
-        return new Scan(workspace, started.getFirst());
+        return new Scan(workspace, Objects.requireNonNull(started.getFirst()));
+    }
+
+    /**
+     * One pass of the scheduler over the due schedules of this workspace. A pass over the instance would also open those
+     * of a test beside this one.
+     */
+    private void openDueSchedules(long workspace) {
+        var schedules = beans.getBean(ReviewScheduleRepository.class);
+        var own = mock(ReviewScheduleRepository.class, delegatesTo(schedules));
+        doAnswer(call -> schedules.findDue(call.getArgument(0), Pageable.unpaged()).stream()
+                        .filter(schedule -> schedule.getWorkspaceId() == workspace)
+                        .toList())
+                .when(own)
+                .findDue(any(), any());
+        new ReviewScheduler(own, beans.getBean(ReviewScheduleBatchOpener.class)).tick();
+    }
+
+    /** One pass of the driver over the running batches of this workspace: a pass takes only the first few of them. */
+    private void advanceBatches(long workspace) {
+        var batches = beans.getBean(ReviewBatchRepository.class);
+        var own = mock(ReviewBatchRepository.class, delegatesTo(batches));
+        doAnswer(call -> batches.findByStatusOrderByUpdatedAtAscIdAsc(call.getArgument(0), Pageable.unpaged()).stream()
+                        .filter(batch -> batch.getWorkspaceId() == workspace)
+                        .toList())
+                .when(own)
+                .findByStatusOrderByUpdatedAtAscIdAsc(any(), any());
+        doReturn(List.of()).when(own).findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(any(), any(), any());
+        new ReviewBatchDriver(
+                        own,
+                        beans.getBean(ReviewBatchScopeQuery.class),
+                        beans.getBean(ReviewBatchSubmitter.class),
+                        beans.getBean(WorkspaceQueries.class),
+                        beans.getBean(ReviewBudget.class),
+                        beans.getBean(RunModelRoutes.class),
+                        beans.getBean(ReviewBatchProperties.class),
+                        beans.getBean(Clock.class),
+                        beans.getBean(ReviewRepository.class),
+                        beans.getBean(ReviewBatchSpend.class),
+                        beans.getBean(ScanScopes.class))
+                .tick();
     }
 
     private List<Tuple> outcomes(Scan scan) {

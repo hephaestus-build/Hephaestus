@@ -2,13 +2,17 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.OperatorStatementRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +20,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Who may set a workspace's own support resources, and what the change records (#4958, rows S1 to S4). */
+@ResourceLock(OperatorStatementRows.LOCK)
 class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String TEXT = "Ask the team's trusted contact: https://example.org/team";
@@ -36,9 +41,14 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void twoWorkspacesWithAnAdminInOne() {
-        own = workspaces.save(WorkspaceTestFixtures.activeWorkspace("support-own"));
-        other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("support-other"));
+        own = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("support-own")));
+        other = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("support-other")));
         adminId = join(own, "ADMIN");
+    }
+
+    @AfterEach
+    void forgetTheOperator() {
+        OperatorStatementRows.clear(jdbc);
     }
 
     @Test
@@ -59,10 +69,7 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldLetTheInstanceTextApplyAgainAfterABlankSave() {
-        jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged, version, support_resources)"
-                        + " VALUES (1, TRUE, 0, ?)",
-                INSTANCE_TEXT);
+        OperatorStatementRows.store(jdbc, INSTANCE_TEXT);
         save(own, token(adminId), TEXT);
 
         assertThat(save(own, token(adminId), " \n "))

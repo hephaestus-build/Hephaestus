@@ -21,11 +21,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
-import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -49,9 +51,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.bean.override.convention.TestBean;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -79,22 +78,22 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     AnsweredProblems answeredProblems;
 
     // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
-    @MockitoBean
+    @OwnMock
     CurrentDeveloperLookup currentDeveloper;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels itemLabels;
 
-    @MockitoBean
+    @OwnMock
     ResultVisibilityPolicy resultVisibility;
 
-    @MockitoBean
+    @OwnMock
     PracticePageFeedbackRouter pageRouter;
 
-    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
+    @OwnSpy
     Clock clock;
 
-    @MockitoSpyBean
+    @OwnSpy
     HistoryCustodyQuery historyCustody;
 
     /** Evidence authorization has its own tests; here the page shows each card whose evidence it reads. */
@@ -136,7 +135,12 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     void shouldReplaceTheCardOfAReviewFromBeforeTheHistoryStart() {
         var first = posted();
         withEvidence(first);
-        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        // The whole instance has one start: it is before every other review, and this one goes before it.
+        ReviewHistoryStartRows.set(jdbc, Instant.EPOCH.plusSeconds(1));
+        assertThat(jdbc.update(
+                        "UPDATE review SET created_at = to_timestamp(0) WHERE id = (SELECT review_id FROM feedback WHERE id = ?)",
+                        first))
+                .isOne();
 
         var replacement = replaceAnswered(first, otherWork());
 
@@ -479,7 +483,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(onThePage(unread).path("disagreeWith").isNull())
                 .as("the removal still runs")
                 .isTrue();
-        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK' AND lane_key = ?",
+                executionLane(feedbackId));
         run();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
 
@@ -501,7 +507,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         provider.updateFailure = Failure.BEFORE_CREATE;
         provider.retraction = CopyUpdateKind.TRANSIENT;
         withdraw();
-        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK' AND lane_key = ?",
+                executionLane(feedbackId));
         run();
 
         var card = onThePage(unread);
@@ -713,12 +721,19 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     /**
      * A newer send of the same person in the same copy lane outruns the send of the replaced card's copy: the fence stops
-     * that send before it writes, so the copy is not live and the card leaves the page and the card read.
+     * that send before it writes, so the copy is not live and the card leaves the page and the card read. A newer send of
+     * another lane or of another person outruns nothing, so the card stays.
      */
     @Test
-    void shouldDropTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfTheSameLane() {
+    void shouldDropTheReplacedCardWhoseSendWaitsOnlyForANewerGenerationOfItsOwnLaneAndPerson() {
         var first = replacedWhileItsSendWaits();
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertWaitsOnThePage(first, "no newer send");
+
+        newerGeneration(developerId, false);
+        assertWaitsOnThePage(first, "a newer send of another lane");
+
+        newerGeneration(anotherMember("Other developer"), true);
+        assertWaitsOnThePage(first, "a newer send of another person");
         long writes = writes();
 
         newerGeneration(developerId, true);
@@ -728,26 +743,11 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(writes()).isEqualTo(writes);
     }
 
-    /** A newer send of another copy lane does not outrun the send of the replaced card's copy, so the card stays. */
-    @Test
-    void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherLane() {
-        var first = replacedWhileItsSendWaits();
-
-        newerGeneration(developerId, false);
-
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
-        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("STAGED");
-    }
-
-    /** A send of another person does not outrun the send of the replaced card's copy, so the card stays. */
-    @Test
-    void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherPerson() {
-        var first = replacedWhileItsSendWaits();
-
-        newerGeneration(anotherMember("Other developer"), true);
-
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
-        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("STAGED");
+    private void assertWaitsOnThePage(UUID first, String after) {
+        assertThat(onThePage(first).path("kind").asString()).as(after).isEqualTo("COPY_ONLY");
+        assertThat(onThePage(first).path("copy").path("state").asString())
+                .as(after)
+                .isEqualTo("STAGED");
     }
 
     /** A send that started its write is not outrun by a newer generation: its write may reach the work. */
@@ -972,16 +972,13 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .getId();
     }
 
-    /** The source ID of the next other work; the fixture's own work has 42. */
-    private long nextSourceId = 43;
-
     private long otherItem() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),
-                nextSourceId++,
+                Unique.id(),
                 Timestamp.from(AT)));
     }
 

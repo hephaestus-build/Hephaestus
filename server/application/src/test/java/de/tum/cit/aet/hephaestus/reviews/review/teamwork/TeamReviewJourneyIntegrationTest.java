@@ -3,16 +3,18 @@ package de.tum.cit.aet.hephaestus.reviews.review.teamwork;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO.HostPrivateCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
-import de.tum.cit.aet.hephaestus.reviews.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.EarlyApplication;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -37,6 +39,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -47,10 +51,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
@@ -66,25 +67,13 @@ import tools.jackson.databind.json.JsonMapper;
  * that the product gives there, so the pull request that adds the capability moves that capture forward. The last one
  * removes the expectation and runs the journey as an ordinary test.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-// The agent runtime without a cluster, as ReviewEndToEndIntegrationTest builds it; the sandbox is the runner stub.
+// The agent runtime without a cluster. Every class with these three annotations shares one application, and the lock on
+// the replaced client keeps such classes apart, so one class at a time has the sandbox and the model provider.
 @MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
-// Its worker claims every queued review job of the shared database, so its context must not outlive the class.
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
-class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
-
-    private static final int GATEWAY_PORT = FixedGatewayPort.pick();
-
-    @DynamicPropertySource
-    static void agentJobs(DynamicPropertyRegistry registry) {
-        registry.add("hephaestus.agent.enabled", () -> "true");
-        registry.add("hephaestus.sandbox.gateway.port", () -> GATEWAY_PORT);
-        registry.add("hephaestus.agent.sandbox.gateway-url", () -> "http://127.0.0.1:" + GATEWAY_PORT);
-        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "team-review-journey");
-        // The stub provider listens on this host.
-        registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
-    }
+@ContextConfiguration(initializers = AgentRuntimeTestSupport.Settings.class, loader = EarlyApplication.class)
+@ResourceLock(value = LlmCatalogTestFixtures.INSTANCE_SETTINGS, mode = ResourceAccessMode.READ)
+class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     enum Step {
         STAFF_CREATE_A_TEAM_PROJECT,
@@ -136,6 +125,9 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
+    private JwtSigningKeyService signingKeys;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
@@ -147,6 +139,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        runtime.reset();
+        signingKeys.ensureActiveKey();
         // Only a practice for team work can be offered to a team.
         course = data.scenario(new ItemKind("team.board"), DefinitionTestFixtures.teamBoard());
         runtime.bindReviewModel(course.workspace());

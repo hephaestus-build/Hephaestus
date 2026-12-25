@@ -144,7 +144,7 @@ function testReference(file: string, source: string, context: string, text: stri
 			return "reflection hint";
 		}
 		if (
-			file.endsWith("/RuntimeRoleContextIntegrationTest.java") &&
+			file.endsWith("/ScrapeContractIntegrationTest.java") &&
 			/\bLISTENERS = List\.of\(\s*(?:"[\w.]+",\s*)*$/u.test(context) &&
 			/for \(String type : LISTENERS\)\s*\{[^;]*ClassUtils\.forName\(type,/u.test(source)
 		) {

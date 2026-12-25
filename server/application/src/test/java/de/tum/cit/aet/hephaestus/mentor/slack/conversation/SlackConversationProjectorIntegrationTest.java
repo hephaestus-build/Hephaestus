@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -71,6 +73,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -95,7 +98,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
+import java.util.function.Consumer;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -106,15 +109,15 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -195,6 +198,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private SqlStatementCounter statements;
 
     private final SlackMessageService slack = mock(SlackMessageService.class);
+    private final String slackTeam = "T" + Unique.id();
     private Workspace workspace;
     private Conversation main;
     private ActionExecutor executor;
@@ -208,7 +212,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         workspace = createWorkspace("slack-outbox", "Slack", "slack-outbox", AccountType.ORG, developer);
         account = accountId(developer);
         main = conversations.findOrCreateMain(workspace.getId(), account);
-        conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U1", "D9");
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), slackTeam, "U1", "D9");
         when(slack.isConnected(workspace.getId())).thenReturn(true);
         executor = executorFor(slack);
         projector = new SlackConversationProjector(messages, replies, executor, owners, transactionManager);
@@ -296,8 +300,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         ActionTestSupport.expireLease(jdbc, key(asked));
     }
 
+    /** Slack takes every post, and gives each message in the DM a time of its own. */
     private void posts() {
-        posts("200.1");
+        var sent = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(admittedPost(
+                        invocation -> new SlackMessageService.Posted("D9", "200." + sent.incrementAndGet())));
     }
 
     private void posts(String ts) {
@@ -342,25 +350,27 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
      * wakes no post. Neither does a change whose conversation an absorption moved to another account after the change
      * was published. Polling claims the post.
      */
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"no account", "another account", "owner moved after the change"})
-    void shouldWakeNoPostWhenTheChangeNamesNoAccountOrNotTheTurnsOwner(String change) {
+    @Test
+    void shouldWakeNoPostWhenTheChangeNamesNoAccountOrNotTheTurnsOwner() {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "Your reviews are quick.");
         var ended = event(asked.turn());
-        long named = switch (change) {
-            case "no account" -> 0L;
-            case "another account" -> ended.accountId() + 1;
-            default -> ended.accountId();
-        };
-        if (change.equals("owner moved after the change")) {
-            // An absorption moves the conversation to the claiming account; its turns and messages follow it.
-            long claiming = accountId(persistUser("slack-outbox-claiming"));
-            jdbc.update("UPDATE conversation SET account_id = ? WHERE id = ?", claiming, main.getId());
-        }
-        var wakes = mock(ActionExecutor.class);
 
+        wakesNoPost("no account", asked, ended, 0L);
+        wakesNoPost("another account", asked, ended, ended.accountId() + 1);
+        // An absorption moves the conversation to the claiming account; its turns and messages follow it.
+        long claiming = accountId(persistUser("slack-outbox-claiming"));
+        jdbc.update("UPDATE conversation SET account_id = ? WHERE id = ?", claiming, main.getId());
+        wakesNoPost("the owner moved after the change", asked, ended, ended.accountId());
+    }
+
+    private void wakesNoPost(
+            String change,
+            ConversationTurnService.Submission asked,
+            ConversationLedgerEvents.TurnChanged ended,
+            long named) {
+        var wakes = mock(ActionExecutor.class);
         new SlackConversationProjector(messages, replies, wakes, owners, transactionManager)
                 .turnChanged(new ConversationLedgerEvents.TurnChanged(
                         ended.workspaceId(),
@@ -371,9 +381,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         ended.surface(),
                         ended.attempt()));
 
-        verifyNoInteractions(wakes);
+        assertThat(mockingDetails(wakes).getInvocations()).as(change).isEmpty();
         assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
-                .as("the post stays for the executor's poll")
+                .as("%s: the post stays for the executor's poll", change)
                 .isPresent();
     }
 
@@ -412,6 +422,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject(
                         "SELECT payload IS NULL FROM agent_action WHERE id=?", Boolean.class, action(asked)))
                 .isTrue();
+        // #5447: the post records the DM of its reply on the question when the write is admitted.
+        assertThat(jdbc.queryForMap(
+                        "SELECT slack_post_team_id AS team, slack_post_channel_id AS channel FROM conversation_entry"
+                                + " WHERE id=?",
+                        asked.question().getId()))
+                .isEqualTo(Map.of("team", slackTeam, "channel", "D9"));
     }
 
     @Test
@@ -478,7 +494,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var pausedSummaries = mock(WorkspaceSummaryQuery.class);
         when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
             // The first attempt has read D9 and is preparing the reply before the write fence.
-            conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+            conversations.bindSlackIdentity(workspace.getId(), main.getId(), slackTeam, "U2", "D10");
             expired(asked);
             assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
                     .contains(new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE));
@@ -500,30 +516,21 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         verify(slack, never()).postAdmitted(anyLong(), argThat(post -> "D10".equals(post.channelId())), any());
     }
 
-    /** #5447: the post records the DM of its reply on the question when the write is admitted. */
-    @Test
-    void shouldRecordTheDmOfTheReplyOnItsQuestionBeforeTheSend() {
-        var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
-        end(running, "Complete");
-        posts();
-        changed(running);
-        attempt(asked);
-
-        assertThat(jdbc.queryForMap(
-                        "SELECT slack_post_team_id AS team, slack_post_channel_id AS channel FROM conversation_entry"
-                                + " WHERE id=?",
-                        asked.question().getId()))
-                .isEqualTo(Map.of("team", "T1", "channel", "D9"));
-    }
-
     /**
      * #5842: Slack refused the admitted send, so no reply is in the DM. The question keeps no DM, and an erasure does
      * not list the answer as one that Slack may hold. A send with an unknown outcome keeps it.
      */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepTheRecordedDmOnlyWhileTheReplyMayBeInSlack(boolean refused) {
+    @Test
+    void shouldKeepTheRecordedDmOnlyWhileTheReplyMayBeInSlack() {
+        assertThat(recordedDmAfter(new ActionResult.Failed(ActionStopReason.REJECTED)))
+                .as("a refused send")
+                .isNull();
+        assertThat(recordedDmAfter(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)))
+                .as("a send with an unknown outcome")
+                .isEqualTo("D9");
+    }
+
+    private @Nullable String recordedDmAfter(ActionResult sent) {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "Complete");
@@ -532,23 +539,17 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
         assertThat(claim.fence().beginWrite(() -> {
                     messages.recordDestination(
-                            workspace.getId(), asked.question().getId(), "T1", "D9");
+                            workspace.getId(), asked.question().getId(), slackTeam, "D9");
                     return true;
                 }))
                 .isTrue();
 
-        ActionTestSupport.record(
-                context,
-                claim,
-                refused
-                        ? new ActionResult.Failed(ActionStopReason.REJECTED)
-                        : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        ActionTestSupport.record(context, claim, sent);
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
-                        String.class,
-                        asked.question().getId()))
-                .isEqualTo(refused ? null : "D9");
+        return jdbc.queryForObject(
+                "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
+                String.class,
+                asked.question().getId());
     }
 
     /**
@@ -562,7 +563,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(running, "Complete");
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(tx -> messages.recordDestination(
-                        workspace.getId(), asked.question().getId(), "T1", "D9"));
+                        workspace.getId(), asked.question().getId(), slackTeam, "D9"));
         ActionTestSupport.due(jdbc, key(asked));
         assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
                         .orElseThrow()
@@ -570,7 +571,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         .beginWrite())
                 .isTrue();
         expired(asked);
-        conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), slackTeam, "U2", "D10");
         when(slack.readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
 
@@ -613,7 +614,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).isPresent();
 
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
         var settled = jdbc.queryForMap(
                 "SELECT f.state AS feedback, COALESCE(c.readback, '-') AS readback FROM feedback f"
                         + " JOIN feedback_copy c ON c.feedback_id = f.id WHERE f.id=?",
@@ -649,91 +650,39 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getId());
     }
 
-    private enum History {
-        SKIPPED,
-        FOUND,
-        EMPTY,
-        PARTIAL,
-        UNREADABLE
-    }
-
-    private static Stream<Arguments> replyRecovery() {
-        var withdrawn = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        var reread = new ActionResult.Reread(ConversationSlackReplies.REREAD);
-        var delivered = new ActionResult.Done("200.1");
-        return Stream.of(
-                Arguments.of(false, History.SKIPPED, false, delivered),
-                Arguments.of(false, History.SKIPPED, true, withdrawn),
-                Arguments.of(true, History.FOUND, false, delivered),
-                Arguments.of(true, History.FOUND, true, delivered),
-                Arguments.of(
-                        true, History.EMPTY, false, new ActionResult.Absent(ConversationSlackReplies.REREAD, true)),
-                Arguments.of(true, History.EMPTY, true, withdrawn),
-                Arguments.of(true, History.PARTIAL, false, reread),
-                Arguments.of(true, History.PARTIAL, true, reread),
-                Arguments.of(true, History.UNREADABLE, false, reread),
-                Arguments.of(true, History.UNREADABLE, true, reread));
-    }
-
-    @ParameterizedTest(name = "marker={0}, history={1}, removed={2}")
-    @MethodSource("replyRecovery")
-    void shouldSettleAReplyFromItsMarkerAndSlackHistory(
-            boolean marked, History history, boolean removed, ActionResult expected) {
+    /**
+     * The developer deleted the question after its reply started. A reply that Slack holds is delivered, and one that
+     * Slack never got is withdrawn. Either way nothing of the reply is left. SlackPostAdapterTest has the other
+     * histories.
+     */
+    @ParameterizedTest(name = "found={0}")
+    @ValueSource(booleans = {true, false})
+    void shouldForgetAStartedReplyOfADeletedQuestionOnceSlackHistoryIsRead(boolean found) {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete");
         var id = action(asked);
-        if (marked) {
-            assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
-                            .orElseThrow()
-                            .fence()
-                            .beginWrite())
-                    .isTrue();
-            expired(asked);
-        }
-        if (removed) entries.deleteMessage(workspace.getId(), asked.question().getId());
-        switch (history) {
-            case SKIPPED -> posts();
-            case FOUND ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                        .thenReturn(new SlackMessageService.Matches(List.of("200.1"), true));
-            case EMPTY ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                        .thenReturn(new SlackMessageService.Matches(List.of(), false));
-            case PARTIAL ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                        .thenReturn(new SlackMessageService.Matches(List.of(), true));
-            case UNREADABLE ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                        .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
-        }
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                        .orElseThrow()
+                        .fence()
+                        .beginWrite())
+                .isTrue();
+        expired(asked);
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(found ? List.of("200.1") : List.of(), found));
 
         var result = ActionTestSupport.runLane(executor, jdbc, key(asked)).orElseThrow();
-        if (expected instanceof ActionResult.Done done) {
+        if (found)
             assertThat(result)
                     .isInstanceOfSatisfying(
                             ActionResult.Done.class,
-                            actual -> assertThat(actual.providerObjectId()).isEqualTo(done.providerObjectId()));
-        } else {
-            assertThat(result).isEqualTo(expected);
-        }
+                            done -> assertThat(done.providerObjectId()).isEqualTo("200.1"));
+        else assertThat(result).isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
 
-        verify(slack, times(marked ? 1 : 0))
-                .readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1));
-        verify(slack, times(!marked && !removed ? 1 : 0)).postAdmitted(anyLong(), any(), any());
-        var stored = jdbc.queryForList(
-                "SELECT state, write_started_at IS NOT NULL AS marked FROM agent_action WHERE id=?", id);
-        switch (expected) {
-            case ActionResult.Done ignored -> {
-                if (removed) assertThat(stored).isEmpty();
-                else assertThat(stored).containsExactly(Map.of("state", "DONE", "marked", true));
-            }
-            case ActionResult.Cancelled ignored -> assertThat(stored).isEmpty();
-            case ActionResult.Absent ignored ->
-                assertThat(stored).containsExactly(Map.of("state", "ADMITTED", "marked", false));
-            case ActionResult.Reread ignored ->
-                assertThat(stored).containsExactly(Map.of("state", "EXECUTING", "marked", true));
-            default -> throw new AssertionError(expected);
-        }
+        verify(slack, times(1)).readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1));
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+        assertThat(jdbc.queryForList("SELECT state FROM agent_action WHERE id=?", id))
+                .isEmpty();
     }
 
     /**
@@ -774,7 +723,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldRetryAReplyWhenTheCallIsCancelledDuringAdmissionAndSlackHistoryIsEmpty() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
-        end(claims.claim(asked.turn()), "Complete");
+        end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
         var grants = LocalSlack.grants(() -> "xoxb-test");
         var currentCall = new AtomicReference<Call>();
         var listener = new EventListener() {
@@ -814,6 +763,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 ActionTestSupport.due(jdbc, key(asked));
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
                         .contains(new ActionResult.Absent(ConversationSlackReplies.REREAD, true));
+                assertThat(jdbc.queryForMap(
+                                "SELECT state, write_started_at IS NOT NULL AS marked FROM agent_action WHERE id=?",
+                                action(asked)))
+                        .isEqualTo(Map.of("state", "ADMITTED", "marked", false));
                 var history = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
                 assertThat(history.getUrl().encodedPath()).isEqualTo("/api/conversations.history");
 
@@ -822,14 +775,16 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         .isInstanceOf(ActionResult.Done.class);
                 var post = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
                 assertThat(post.getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+                assertThat(Objects.requireNonNull(post.getBody()).utf8().split("&"))
+                        .as("Slack adds no preview of a link or an image")
+                        .contains("unfurl_links=0", "unfurl_media=0");
                 assertThat(slackApi.getRequestCount()).isEqualTo(2);
             }
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldNeverResendAnUnknownPostWhenHistoryIsUnreadableOrHasMorePages(boolean more) {
+    @Test
+    void shouldNeverResendAnUnknownPostWhenHistoryIsUnreadableOrHasMorePages() {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "Complete");
@@ -837,14 +792,17 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
         }));
         changed(running);
-        if (more)
-            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                    .thenReturn(new SlackMessageService.Matches(List.of(), true));
-        else
-            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                    .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of(), true))
+                .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
         attempt(asked);
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, write_started_at IS NOT NULL AS marked FROM agent_action WHERE id=?",
+                        action(asked)))
+                .as("a page with more after it")
+                .isEqualTo(Map.of("state", "EXECUTING", "marked", true));
         attempt(asked);
+        verify(slack, times(2)).readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1));
         assertThat(replies.delivery(workspace.getId(), key(asked)))
                 .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
@@ -983,7 +941,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
         if (held) {
             var deleting = HeldTransaction.holdIn(transactions, jdbc, delete);
-            var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(executor, jdbc, key(asked)));
+            var attempt = CompletableFuture.supplyAsync(
+                    () -> ActionTestSupport.runLane(executor, jdbc, key(asked)), Thread::startVirtualThread);
             deleting.commitAfter(attempt);
             assertThat(attempt.get(20, TimeUnit.SECONDS))
                     .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
@@ -1018,7 +977,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                                 "SELECT id FROM conversation_entry WHERE id = ? FOR UPDATE",
                                 UUID.class,
                                 asked.question().getId()));
-                var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(outbox, jdbc, key(asked)));
+                var attempt = CompletableFuture.supplyAsync(
+                        () -> ActionTestSupport.runLane(outbox, jdbc, key(asked)), Thread::startVirtualThread);
                 questionLock.commitAfter(attempt, () -> silentModeEngaged.set(true));
 
                 assertThat(attempt.get(20, TimeUnit.SECONDS))
@@ -1167,21 +1127,22 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
      */
     @Test
     void shouldKeepNoWordsOfAnErasedSlackChannelForAnyDeveloper() {
+        long before = DisconnectErasureCheck.oldestOpenTransaction();
         String words = "zebra" + UUID.randomUUID().toString().replace("-", "");
         String channel = "C1ERASED";
         var channelRows = new SlackThreadTestSupport(jdbc);
-        channelRows.seedChannel(workspace.getId(), "T1", channel, "ACTIVE");
+        channelRows.seedChannel(workspace.getId(), slackTeam, channel, "ACTIVE");
         jdbc.update(
                 "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
                         + " VALUES (?, ?, 'ACTIVE', now())",
                 workspace.getId(),
                 channel);
-        channelRows.seedMessage(workspace.getId(), "T1", channel, "100.000001", null, words);
+        channelRows.seedMessage(workspace.getId(), slackTeam, channel, "100.000001", null, words);
         context.getBean(ProviderEventStore.class)
                 .store(List.of(new InboxArrivals.Arrival(
                         workspace.getId(),
                         IntegrationKind.SLACK,
-                        "slack.T1." + channel + ".message",
+                        "slack." + slackTeam + "." + channel + ".message",
                         "slack-" + UUID.randomUUID(),
                         false,
                         Map.of(),
@@ -1189,7 +1150,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var colleague = persistUser("slack-outbox-colleague");
         ensureMembership(workspace, colleague, Membership.WorkspaceRole.MEMBER);
         Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(colleague));
-        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), "T1", "U2", "D10");
+        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), slackTeam, "U2", "D10");
         posts();
         var delivered = ask(theirs, ConversationTurn.Surface.SLACK);
         var first = claims.claim(delivered.turn());
@@ -1202,11 +1163,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(replies.delivery(workspace.getId(), key(delivered)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         assertThat(replies.delivery(workspace.getId(), key(queued))).isEqualTo(ConversationEntry.SlackDelivery.PENDING);
-        assertThat(tablesHolding(words)).contains("conversation_entry", "provider_event", "slack_message");
+        assertThat(tablesHolding(words, before)).contains("conversation_entry", "provider_event", "slack_message");
 
         context.getBean(SlackChannelErasure.class).erase(workspace.getId(), channel, Instant.now());
 
-        assertThat(tablesHolding(words)).isEmpty();
+        assertThat(tablesHolding(words, before)).isEmpty();
         changed(second);
         attempt(queued);
         // The erasure redacted the queued answer, so its reply is withdrawn and forgotten: only the earlier reply was
@@ -1216,7 +1177,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(sent.getValue().channelId()).isEqualTo("D10");
         assertThat(replies.forQuestion(workspace.getId(), queued.question().getId()))
                 .isEmpty();
-        assertThat(tablesHolding(words)).isEmpty();
+        assertThat(tablesHolding(words, before)).isEmpty();
     }
 
     /** One turn that reads a file, stores what it read and repeats it in its answer. */
@@ -1247,55 +1208,37 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     /**
      * The tables with a column that holds the words, as text or as bytes. The schema owner reads them, because row
      * security hides other people's rows from the application role.
+     *
+     * @param before the oldest open transaction before the words existed. A row version that an older one wrote cannot
+     *     hold them, so its columns are not read.
      */
-    private List<String> tablesHolding(String words) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var probes = owner.queryForList("""
-                        SELECT c.table_name AS name, c.column_name AS col, c.data_type AS type
-                        FROM information_schema.columns c
-                        JOIN information_schema.tables t USING (table_schema, table_name)
-                        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
-                        """).stream()
-                .map(column -> {
-                    String name = "\"" + column.get("col") + "\"";
-                    String holds = "bytea".equals(column.get("type"))
-                            ? "position(convert_to(w.v, 'UTF8') in " + name + ") > 0"
-                            : "strpos(" + name + "::text, w.v) > 0";
-                    return "SELECT '" + column.get("name") + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM \""
-                            + column.get("name") + "\" WHERE " + holds + ")";
-                })
-                .toList();
-        return owner
-                .queryForList(
-                        "WITH w(v) AS (SELECT ?::text) SELECT DISTINCT name FROM (" + String.join(" UNION ALL ", probes)
-                                + ") holding ORDER BY name",
-                        String.class,
-                        words)
-                .stream()
-                .map(String::valueOf)
-                .toList();
-    }
-
-    @Test
-    void shouldTurnLinkAndMediaPreviewsOffWhenAReplyIsPosted() throws Exception {
-        var asked = ask(main, ConversationTurn.Surface.SLACK);
-        end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
-        var grants = LocalSlack.grants(() -> "xoxb-test");
-
-        try (var slackApi = new MockWebServer()) {
-            slackApi.start();
-            slackApi.enqueue(acceptedPost());
-            try (var gateway = gateway(slackApi, grants)) {
-                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked))
-                                .orElseThrow())
-                        .isInstanceOf(ActionResult.Done.class);
-            }
-
-            var post = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
-            assertThat(post.getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
-            assertThat(Objects.requireNonNull(post.getBody()).utf8().split("&"))
-                    .contains("unfurl_links=0", "unfurl_media=0");
-        }
+    private List<String> tablesHolding(String words, long before) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().execute((ConnectionCallback<List<String>>)
+                connection -> {
+                    var session = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                    // One statement asks every table once. Compiling it takes longer than running it.
+                    session.execute("SET jit = off");
+                    // A table without a page never held a row. A partitioned table has its pages in its partitions.
+                    var probes = session
+                            .queryForList(
+                                    "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace"
+                                            + " AND NOT relispartition"
+                                            + " AND (relkind = 'p' OR relkind = 'r' AND pg_relation_size(oid) > 0)",
+                                    String.class)
+                            .stream()
+                            // A row as text holds each of its columns, and a column of bytes as hexadecimal digits.
+                            .map(table -> "SELECT '" + table + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM \"" + table
+                                    + "\" held WHERE age(held.xmin) <= age('" + before + "'::xid)"
+                                    + " AND (strpos(held::text, w.v) > 0 OR strpos(held::text, w.hex) > 0))")
+                            .toList();
+                    return session.queryForList(
+                            "WITH q(v) AS (SELECT ?::text),"
+                                    + " w AS (SELECT v, encode(convert_to(v, 'UTF8'), 'hex') AS hex FROM q)"
+                                    + " SELECT DISTINCT name FROM (" + String.join(" UNION ALL ", probes)
+                                    + ") holding ORDER BY name",
+                            String.class,
+                            words);
+                }));
     }
 
     @Test
@@ -1363,7 +1306,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 HeldTransaction.holdIn(transactions, jdbc, () -> ActionTestSupport.record(context, claim, unknown));
         // Tests run durable listeners inline, so this future includes the cleanup after redaction commits.
         var redaction = CompletableFuture.runAsync(
-                () -> entries.deleteMessage(workspace.getId(), asked.question().getId()));
+                () -> entries.deleteMessage(workspace.getId(), asked.question().getId()), Thread::startVirtualThread);
         ending.commitAfter(redaction);
         redaction.get(20, TimeUnit.SECONDS);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, claim.id()))
@@ -1371,22 +1314,35 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         verifyNoInteractions(slack);
     }
 
-    /** A developer's delete or a Slack disconnect removes the question, and the lane withdraws its pending reply. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionIsRemoved(boolean disconnect) {
+    /**
+     * A developer's delete or a Slack disconnect removes the question, and another person's erasure redacts the answer
+     * (#5146). The turn did not fail, so the lane posts no failure, and the withdrawn reply is forgotten.
+     */
+    @Test
+    void shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionOrAnswerIsRemoved() {
+        withdrawsAfter(
+                "the developer deleted the question",
+                asked -> entries.deleteMessage(
+                        workspace.getId(), asked.question().getId()));
+        withdrawsAfter(
+                "another person's erasure redacted the answer", asked -> redaction.redact(answers(asked.turn())));
+        withdrawsAfter(
+                "Slack was disconnected",
+                _ -> context.getBean(SlackDataEraser.class).eraseWorkspace(workspace.getId()));
+    }
+
+    private void withdrawsAfter(String removal, Consumer<ConversationTurnService.Submission> remove) {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
-        end(running, "Private complete answer");
+        end(claims.claim(asked.turn()), "Private complete answer");
         var id = action(asked);
 
-        if (disconnect) context.getBean(SlackDataEraser.class).eraseWorkspace(workspace.getId());
-        else entries.deleteMessage(workspace.getId(), asked.question().getId());
+        remove.accept(asked);
         attempt(asked);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+                .as(removal)
                 .isZero();
-        verifyNoInteractions(slack);
+        assertThat(mockingDetails(slack).getInvocations()).as(removal).isEmpty();
     }
 
     /**
@@ -1474,7 +1430,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         String ts = answered(asked, slackTime(Duration.ofMinutes(10), 1));
         var erased = Instant.now().minus(Duration.ofMinutes(5));
         erase(asked, erased);
-        connectSlack("T1", erased.plus(connectedAgain ? Duration.ofMinutes(1) : Duration.ofMinutes(-1)));
+        connectSlack(slackTeam, erased.plus(connectedAgain ? Duration.ofMinutes(1) : Duration.ofMinutes(-1)));
 
         forget(asked.question().getId());
         var inSlack = new ArrayList<>(List.of(ts));
@@ -1605,7 +1561,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private String locator(ConversationTurnService.Submission asked, String ts) {
-        return "slack:T1/D9/" + ts + "?question=" + asked.question().getId();
+        return "slack:" + slackTeam + "/D9/" + ts + "?question="
+                + asked.question().getId();
     }
 
     /** The deletes that the outbox holds for the reply to this question. */
@@ -1629,7 +1586,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             if (!admitAtSend.getAsBoolean()) return new SlackReplyDeletion.Outcome.Transient("not_admitted", null);
             var named = SlackReplyDeletion.MESSAGE.matcher(locator);
             assertThat(named.matches()).isTrue();
-            assertThat(named.group("team") + "/" + named.group("channel")).isEqualTo("T1/D9");
+            assertThat(named.group("team") + "/" + named.group("channel")).isEqualTo(slackTeam + "/D9");
             return inSlack.remove(named.group("ts"))
                     ? new SlackReplyDeletion.Outcome.Deleted()
                     : new SlackReplyDeletion.Outcome.AlreadyGone();
@@ -1649,40 +1606,36 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldEraseThePendingPayloadAndSendNothingAfterErasure() {
+    void shouldEraseThePendingPayloadAndTheRetainedOutcomeWithTheAccount() {
+        var delivered = ask(main, ConversationTurn.Surface.SLACK);
+        var first = claims.claim(delivered.turn());
+        end(first, "Complete");
+        posts();
+        changed(first);
+        UUID retained = action(delivered);
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "Private complete answer");
-        var id = action(asked);
+        UUID pending = action(asked);
+
         context.getBean(ActionPersonDataCatalog.class).eraseAccount(account);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, pending))
+                .as("the payload of the pending reply")
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, retained))
+                .as("the outcome and the provider reference of the delivered reply")
                 .isZero();
         changed(running);
-        verifyNoInteractions(slack);
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
     }
 
     /**
-     * #5146: another person's erasure redacted the answer while its reply waited. The turn did not fail, so the lane
-     * posts no failure, and the withdrawn reply is forgotten with the answer.
+     * #5146: a reply is keyed by its question, so the redaction of its only answer forgets the delivered reply. An
+     * older redacted answer beside a live one does not: the reply carries the live answer, posts, and stays delivered.
      */
     @Test
-    void shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted() {
-        var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
-        end(running, "An answer that read another person's data");
-        var id = action(asked);
-        redaction.redact(answers(running));
-
-        attempt(asked);
-
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
-                .isZero();
-        verifyNoInteractions(slack);
-    }
-
-    /** #5146: a reply is keyed by its question, so the redaction of its only answer forgets the delivered reply. */
-    @Test
-    void shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted() {
+    void shouldForgetTheDeliveredReplyOnlyWhenItsLastAnswerIsRedacted() {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "A complete answer");
@@ -1697,18 +1650,14 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .untilAsserted(() -> assertThat(jdbc.queryForObject(
                                 "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, key(asked)))
                         .isZero());
-    }
 
-    /** An older redacted answer beside a live one: the reply carries the live answer, posts, and stays delivered. */
-    @Test
-    void shouldPostAndKeepTheReplyWhenOnlyAnOlderAnswerIsRedacted() {
-        var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
+        var later = ask(main, ConversationTurn.Surface.SLACK);
+        var laterTurn = claims.claim(later.turn());
         completion.end(
                 workspace.getId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
+                laterTurn.getId(),
+                laterTurn.getAttempt(),
+                Objects.requireNonNull(laterTurn.getRunId()),
                 new ConversationTurnCompletion.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(
@@ -1719,10 +1668,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         null,
                         null,
                         null));
-        redaction.redact(List.of(answers(running).getFirst()));
-        posts();
+        redaction.redact(List.of(answers(laterTurn).getFirst()));
 
-        attempt(asked);
+        attempt(later);
 
         verify(slack, times(1))
                 .postAdmitted(
@@ -1730,7 +1678,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         argThat(post -> post.text().contains("The live answer")
                                 && !post.text().contains("Older words")),
                         any());
-        assertThat(replies.delivery(workspace.getId(), key(asked)))
+        assertThat(replies.delivery(workspace.getId(), key(later)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
     }
 
@@ -1785,20 +1733,28 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone(boolean deleteQuestion) {
+    @Test
+    void shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone() {
+        failsUnsentFeedbackAfter(
+                "the developer deleted the question",
+                asked -> entries.deleteMessage(
+                        workspace.getId(), asked.question().getId()));
+        failsUnsentFeedbackAfter(
+                "the conversation lost its Slack destination",
+                _ -> conversations.clearSlackIdentities(workspace.getId()));
+    }
+
+    private void failsUnsentFeedbackAfter(String loss, Consumer<ConversationTurnService.Submission> lose) {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         UUID feedback = endWithFeedback(running);
-        if (deleteQuestion)
-            entries.deleteMessage(workspace.getId(), asked.question().getId());
-        else conversations.clearSlackIdentities(workspace.getId());
+        lose.accept(asked);
         attempt(asked);
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
+                .as(loss)
                 .isEqualTo("FAILED");
-        verifyNoInteractions(slack);
+        assertThat(mockingDetails(slack).getInvocations()).as(loss).isEmpty();
     }
 
     @ParameterizedTest
@@ -1825,7 +1781,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
         if (held) {
             var withdrawing = HeldTransaction.holdIn(transactions, jdbc, withdraw);
-            var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(executor, jdbc, key(asked)));
+            var attempt = CompletableFuture.supplyAsync(
+                    () -> ActionTestSupport.runLane(executor, jdbc, key(asked)), Thread::startVirtualThread);
             withdrawing.commitAfter(
                     attempt,
                     () -> assertThat(withdrawing.blockedStatements())
@@ -1875,7 +1832,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(sent).isEmpty();
         expired(asked);
         assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).containsInstanceOf(ActionResult.Done.class);
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
 
         assertThat(sent).singleElement().satisfies(post -> {
             assertThat(mapper.writeValueAsString(post)).doesNotContain(FEEDBACK_TEXT, feedback.toString());
@@ -1899,7 +1856,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         posts();
 
         changed(running);
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
 
         var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
         verify(slack).postAdmitted(anyLong(), sent.capture(), any());
@@ -1928,7 +1885,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
         }));
         changed(running);
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("UNCONFIRMED");
         verify(slack)
@@ -1940,7 +1897,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
         attempt(asked);
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("DELIVERED");
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
@@ -1962,24 +1919,30 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
     }
 
+    /** An erasure moves the timestamp of the note to the blank answer, which still is no real answer. */
     @Test
-    void shouldEraseTheRetainedOutcomeAndProviderReferenceWithTheAccount() {
-        var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
-        end(running, "Complete");
-        posts();
-        changed(running);
-        UUID id = action(asked);
-        context.getBean(ActionPersonDataCatalog.class).eraseAccount(account);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
-                .isZero();
+    void shouldKeepTheAiDisclosureForTheFirstRealAnswerAfterAFailureOrBlankAnswer() {
+        endsWithoutARealAnswer(true, null, "200.1");
+        endsWithoutARealAnswer(false, null, "200.2");
+        endsWithoutARealAnswer(false, ConversationEntry.Kind.USER, "200.3");
+        endsWithoutARealAnswer(false, ConversationEntry.Kind.ANSWER, "200.4");
+
+        posts("200.5");
+        var next = ask(main, ConversationTurn.Surface.SLACK);
+        var nextRunning = claims.claim(next.turn());
+        end(nextRunning, "A complete answer");
+        changed(nextRunning);
+        verify(slack)
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post ->
+                                post.text().contains(SlackConversationPosts.aiLabel(workspace.getDisplayName()))),
+                        any());
     }
 
-    /** An erasure moves the timestamp of the note to the blank answer, which still is no real answer. */
-    @ParameterizedTest(name = "failed: {0}, erased: {1}")
-    @CsvSource({"true,", "false,", "false, USER", "false, ANSWER"})
-    void shouldKeepTheAiDisclosureForTheFirstRealAnswerAfterAFailureOrBlankAnswer(
-            boolean failed, @Nullable String erased) {
+    /** Slack takes the note of the turn as {@code ts}; {@code erased} is the entry that a person's erasure then takes. */
+    private void endsWithoutARealAnswer(boolean failed, ConversationEntry.@Nullable Kind erased, String ts) {
+        String turn = "failed: %s, erased: %s".formatted(failed, erased);
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         completion.end(
@@ -1995,31 +1958,22 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         null,
                         null,
                         null));
-        posts();
+        posts(ts);
         changed(running);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' AND slack_ts IS NOT NULL",
                         Long.class,
                         running.getId()))
+                .as(turn)
                 .isZero();
         if (erased != null) {
             forget(Objects.requireNonNull(jdbc.queryForObject(
                     "UPDATE conversation_entry SET redacted_at=now(),text='' WHERE turn_id=? AND kind=? RETURNING id",
                     UUID.class,
                     running.getId(),
-                    erased)));
-            assertThat(lastAnswerTimestamp(running)).isEqualTo("200.1");
+                    erased.name())));
+            assertThat(lastAnswerTimestamp(running)).as(turn).isEqualTo(ts);
         }
-        var next = ask(main, ConversationTurn.Surface.SLACK);
-        var nextRunning = claims.claim(next.turn());
-        end(nextRunning, "A complete answer");
-        changed(nextRunning);
-        verify(slack)
-                .postAdmitted(
-                        anyLong(),
-                        argThat(post ->
-                                post.text().contains(SlackConversationPosts.aiLabel(workspace.getDisplayName()))),
-                        any());
     }
 
     @Test
@@ -2066,7 +2020,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             throw new SlackSendException(workspace.getId(), "D9", "silent_mode_engaged");
         }));
         changed(running);
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettled(jdbc, running.getId());
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("FAILED");
         assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_action WHERE id=?", String.class, action(asked)))
@@ -2081,7 +2035,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldSendNothingToSlackWhenTheTurnWasStoppedInTheApp() {
+    void shouldSendNothingToSlackWhenTheTurnWasStoppedOrAskedInTheApp() {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         completion.end(
@@ -2095,14 +2049,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         attempt(asked);
         assertThat(replies.delivery(workspace.getId(), key(asked))).isEqualTo(ConversationEntry.SlackDelivery.FAILED);
         verifyNoInteractions(slack);
-    }
 
-    @Test
-    void shouldSendNothingForQuestionsAskedInTheApp() {
-        var asked = ask(main, ConversationTurn.Surface.APP);
-        var running = claims.claim(asked.turn());
-        end(running, "Only in app");
-        changed(running);
+        var inApp = claims.claim(ask(main, ConversationTurn.Surface.APP).turn());
+        end(inApp, "Only in app");
+        changed(inApp);
         verifyNoInteractions(slack);
     }
 

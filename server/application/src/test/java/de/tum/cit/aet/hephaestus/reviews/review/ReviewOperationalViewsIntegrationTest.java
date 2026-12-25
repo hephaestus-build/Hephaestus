@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingStage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSums;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -30,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
@@ -50,7 +50,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     WebTestClient http;
 
-    @MockitoBean
+    @OwnMock
     ReviewRuntimeQuery runtime;
 
     ReviewIntegrationData.Scenario scenario;

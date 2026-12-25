@@ -22,6 +22,7 @@ class LlmCallCallerTest extends BaseUnitTest {
             mock(TransactionTemplate.class),
             new LlmCallPoolProperties(Duration.ofSeconds(20), Duration.ofSeconds(30)),
             LlmCallPermitsTestFixtures.PERMIT_AGING,
+            LlmCallPermitsTestFixtures.RECOVERY_POLL,
             "caller-test",
             new SimpleMeterRegistry(),
             mock(LlmModelResolver.class));

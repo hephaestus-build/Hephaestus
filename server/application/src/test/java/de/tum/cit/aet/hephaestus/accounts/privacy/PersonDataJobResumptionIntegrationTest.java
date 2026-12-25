@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
@@ -21,9 +21,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.RestrictedSweeps;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Objects;
@@ -31,6 +34,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -81,11 +86,23 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private UserRepository users;
 
+    private RestrictedSweeps.Pause sweep;
+
+    /** The sweep removes the profile of an erased person at once, also while the erasure is unfinished. */
+    @BeforeEach
+    void pauseTheSweep() {
+        sweep = RestrictedSweeps.pause();
+    }
+
+    @AfterEach
+    void resumeTheSweep() {
+        sweep.close();
+    }
+
     @Test
     void failedStoreRollsBackAndResumeSkipsCommittedStoresWithoutRecordingContent() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://resume.example.test"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("resume") + ".example.test");
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", provider));
         jdbc.update("UPDATE \"user\" SET name='Target profile' WHERE id=?", target.getId());
@@ -164,10 +181,11 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         var preview = Objects.requireNonNull(tx.execute(status -> service.preview(adminId, null, identities)));
         UUID requestId = preview.request().getId();
         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false));
-        var storeFailure = LoggedEvents.during(
-                PersonDataService.class, "person_data.erasure.failed", () -> service.run(requestId));
+        var storeFailures = LoggedEvents.during(
+                PersonDataService.class, "person_data.erasure.failed", () -> ErasureFixtures.run(service, requestId));
 
-        assertThat(storeFailure)
+        assertThat(storeFailures)
+                .filteredOn(event -> requestId.equals(event.get("person_data.request.id")))
                 .singleElement()
                 .satisfies(event -> assertThat(event).containsEntry("person_data.store", "profile_step"));
         var failed = requests.findById(requestId).orElseThrow();
@@ -200,7 +218,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         long resumingId = Objects.requireNonNull(
                 accounts.saveAndFlush(resumingAdministrator).getId());
         tx.executeWithoutResult(status -> service.requestErasure(requestId, resumingId, true, false));
-        service.run(requestId);
+        ErasureFixtures.run(service, requestId);
         var completed = requests.findById(requestId).orElseThrow();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(completed.getAdministratorAccountId()).isEqualTo(resumingId);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -40,15 +41,11 @@ class IssueTypeRepositoryIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        gitlabProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
+        gitlabProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.example.com");
 
-        otherProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://other.gitlab.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://other.gitlab.com")));
+        otherProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITLAB, "https://other.gitlab.com");
 
         rootOrg = persistOrg(gitlabProvider, 1000L, "root-group");
         subgroupOrg = persistOrg(gitlabProvider, 1001L, "root-group/subgroup");

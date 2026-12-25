@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.UUID;
@@ -40,7 +41,7 @@ class ReviewJobRefusalIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.initialize(
                 job,
                 workspaces
-                        .save(TestEntities.activeWorkspace("execution-refusal"))
+                        .save(TestEntities.activeWorkspace(Unique.name("execution-refusal")))
                         .getId());
 
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);

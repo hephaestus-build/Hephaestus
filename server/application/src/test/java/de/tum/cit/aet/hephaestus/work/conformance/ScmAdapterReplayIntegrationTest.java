@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -74,6 +74,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,6 +88,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.ObjectMapper;
 
 /** The same milestone through each code host's inbox and listing, including what the core saw between deliveries. */
+@ResourceLock(OwnInbox.GITHUB_WEBHOOKS)
+@ResourceLock(OwnInbox.GITLAB_WEBHOOKS)
 class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private static final String OWNER = "kit-group";
     private static final String PROJECT = OWNER + "/sample";
@@ -128,9 +131,6 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private ProviderEventStore inbox;
-
-    @Autowired
     private ProviderEventHandlerResolver resolver;
 
     @Autowired
@@ -147,7 +147,9 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             value = IntegrationKind.class,
             names = {"GITHUB", "GITLAB"})
     void shouldReplayMilestonesWhenHooksArriveLateOrGoMissing(IntegrationKind provider) throws Exception {
-        new Scenario(provider).run();
+        try (var inbox = new OwnInbox(context)) {
+            new Scenario(provider, inbox).run();
+        }
     }
 
     private record Admission(int http, int queued) {}
@@ -162,19 +164,20 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
     private final class Scenario {
         private final IntegrationKind kind;
+        private final OwnInbox inbox;
         private final AdapterReplay replay;
         private final Workspace workspace;
         private final Repository repository;
 
-        Scenario(IntegrationKind providerKind) throws IOException {
+        Scenario(IntegrationKind providerKind, OwnInbox inbox) throws IOException {
             kind = providerKind;
+            this.inbox = inbox;
             replay = new AdapterReplay(kind, "milestones");
-            databaseTestUtils.cleanDatabase();
             boolean github = kind == IntegrationKind.GITHUB;
             IdentityProvider provider = github
                     ? IdentityProviderFixtures.gitHub(providers)
-                    : providers.saveAndFlush(
-                            new IdentityProvider(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl()));
+                    : IdentityProviderFixtures.provider(
+                            providers, IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl());
             workspace = github
                     ? WorkspaceTestFixtures.persistInstallationWorkspace(
                             workspaces, connections, WorkspaceTestFixtures.installationWorkspace(701, OWNER), 701)
@@ -183,6 +186,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             connections,
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
                             gitLabInstance.defaultServerUrl());
+            inbox.ownWorkspace(workspace.getId());
             var project = new Repository();
             project.setProviderId(Objects.requireNonNull(provider.getId()));
             project.setNativeId(702L);
@@ -313,14 +317,14 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     workspace.getId());
             assertThat(pending).as(step).hasSize(queued ? 1 : 0);
             if (queued) {
-                var claimed = StoredEventHandling.claim(inbox, resolver, Duration.ofMinutes(1))
+                var claimed = StoredEventHandling.claim(inbox.store(), resolver, Duration.ofMinutes(1))
                         .orElseThrow();
                 assertThat(claimed.id()).isEqualTo(pending.getFirst());
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);
                 var handler = resolver.dispatch(event.subject()).orElseThrow();
                 // The route fixture supplies GitLab's project confirmation without a live provider call.
-                delivery.dispatch(claimed, handler, (attempt, handle) -> {
+                StoredEventHandling.dispatch(delivery, claimed, handler, (attempt, handle) -> {
                     if (kind == IntegrationKind.GITLAB) {
                         new GitLabRouteTestFixtures.Deliveries(
                                         connections,
@@ -334,7 +338,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         handle.run();
                     }
                 });
-                assertThat(inbox.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
+                assertThat(inbox.store().complete(claimed.id(), claimed.leaseEpoch()))
+                        .isTrue();
             }
             observe(step, new Admission(status, pending.size()));
         }

@@ -8,10 +8,11 @@ import java.net.spi.InetAddressResolver;
 import java.net.spi.InetAddressResolverProvider;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -20,7 +21,7 @@ import java.util.stream.Stream;
  * a name a test declared with {@link #answer} resolves to its declared address, a name reserved by RFC 2606 or RFC 6761
  * or made only of numbers fails as an unknown host, and any other name is refused and recorded, so no JVM client in a
  * test resolves a real host. A reverse lookup of a public address fails the same way, and is recorded unless one of the
- * host's own interfaces carries the address. {@link OfflineNetworkExtension} fails the test class that made an attempt.
+ * host's own interfaces carries the address. {@link OfflineNetworkExtension} fails the test that made an attempt.
  * The guard covers {@link InetAddress} lookups in the test JVM only: a child process such as {@code git}, a native DNS
  * client or a container uses its own resolver. The live tier sets {@value #OPEN} to {@code true} and resolves every
  * name.
@@ -39,8 +40,18 @@ public final class OfflineNetwork extends InetAddressResolverProvider {
     private static final Pattern NUMERIC = Pattern.compile("[0-9.]+");
     private static final Set<String> RESERVED_DOMAINS =
             Set.of("test", "example", "invalid", "localhost", "example.com", "example.net", "example.org");
-    private static final List<String> ATTEMPTS = new CopyOnWriteArrayList<>();
-    private static final Map<String, InetAddress> ANSWERS = new ConcurrentHashMap<>();
+    private static final Queue<Attempt> ATTEMPTS = new ConcurrentLinkedQueue<>();
+    private static final Queue<Answer> ANSWERS = new ConcurrentLinkedQueue<>();
+
+    /**
+     * @param test the test that the thread worked for, empty when it worked for none
+     */
+    private record Attempt(String test, String name, String thread) {}
+
+    /**
+     * @param testClass the class that declared the name; another class may declare it beside this one
+     */
+    private record Answer(Class<?> testClass, String name, InetAddress address) {}
 
     /**
      * Declares what a name resolves to until the test class ends, for code that classifies an address: the URL checks
@@ -49,28 +60,54 @@ public final class OfflineNetwork extends InetAddressResolverProvider {
      */
     public static void answer(String host, String address) {
         try {
-            ANSWERS.put(
+            ANSWERS.add(new Answer(
+                    CurrentTest.testClass(),
                     host.toLowerCase(Locale.ROOT),
                     InetAddress.getByAddress(
-                            host, InetAddress.getByName(address).getAddress()));
+                            host, InetAddress.getByName(address).getAddress())));
         } catch (UnknownHostException e) {
             throw new IllegalArgumentException("Not an IP address: " + address, e);
         }
     }
 
-    /** Forgets every declared name; {@link OfflineNetworkExtension} calls it after each test class. */
-    static void forgetAnswers() {
-        ANSWERS.clear();
+    /** Forgets the names that the class declared; {@link OfflineNetworkExtension} calls it after each test class. */
+    static void forgetAnswers(Class<?> testClass) {
+        ANSWERS.removeIf(answer -> answer.testClass().equals(testClass));
     }
 
-    /** The real host names that tests asked for since the JVM started, in order. */
+    /** The real host names that the running test asked for, in order. */
     public static List<String> attempts() {
-        return List.copyOf(ATTEMPTS);
+        String test = CurrentTest.id();
+        return ATTEMPTS.stream()
+                .filter(attempt -> attempt.test().equals(test))
+                .map(Attempt::name)
+                .toList();
     }
 
-    /** Forgets the attempts after the first {@code kept}, which the guard's own tests make on purpose. */
-    static void forgetAttemptsAfter(int kept) {
-        ATTEMPTS.subList(kept, ATTEMPTS.size()).clear();
+    /** Forgets the real host names that this test asked for, and returns them in order. */
+    static List<String> forgetAttempts(String test) {
+        return take(attempt -> attempt.test().equals(test)).map(Attempt::name).toList();
+    }
+
+    /** Forgets every real host name that was asked for, and returns each with the test and the thread that asked. */
+    static List<String> forgetAllAttempts() {
+        return take(_ -> true)
+                .map(attempt -> "%s, asked for by %s on thread %s"
+                        .formatted(
+                                attempt.name(),
+                                attempt.test().isEmpty() ? "no running test" : attempt.test(),
+                                attempt.thread()))
+                .toList();
+    }
+
+    private static Stream<Attempt> take(Predicate<Attempt> wanted) {
+        List<Attempt> taken = ATTEMPTS.stream().filter(wanted).toList();
+        ATTEMPTS.removeAll(taken);
+        return taken.stream();
+    }
+
+    private static void remember(String name) {
+        ATTEMPTS.add(new Attempt(CurrentTest.id(), name, Thread.currentThread().getName()));
     }
 
     @Override
@@ -91,9 +128,11 @@ public final class OfflineNetwork extends InetAddressResolverProvider {
                             .toList();
                     if (!own.isEmpty()) return own.stream();
                 }
-                InetAddress answer = ANSWERS.get(name);
-                if (answer != null) return Stream.of(answer);
-                if (!reserved(name)) ATTEMPTS.add(name);
+                var answer = ANSWERS.stream()
+                        .filter(declared -> declared.name().equals(name))
+                        .findFirst();
+                if (answer.isPresent()) return Stream.of(answer.get().address());
+                if (!reserved(name)) remember(name);
                 throw new UnknownHostException(host + ": tests resolve no real hosts");
             }
 
@@ -106,7 +145,7 @@ public final class OfflineNetwork extends InetAddressResolverProvider {
                     return name;
                 }
                 String reverse = inet.getHostAddress();
-                if (!ownInterface(inet)) ATTEMPTS.add("reverse " + reverse);
+                if (!ownInterface(inet)) remember("reverse " + reverse);
                 throw new UnknownHostException(reverse + ": tests resolve no real hosts");
             }
         };

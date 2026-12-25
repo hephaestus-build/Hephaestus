@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -105,9 +105,7 @@ public class ReviewLookupData {
     public Mirrored mirror(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
         String server = server(type);
         connect(workspace, type);
-        var provider = providers
-                .findByTypeAndServerUrl(type, server)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
+        var provider = IdentityProviderFixtures.provider(providers, type, server);
         var repository = new Repository();
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));

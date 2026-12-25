@@ -130,7 +130,8 @@ class TeamMessageAdviceSourceIntegrationTest extends AbstractTeamDiscussionStora
         UUID answer = insert(composed("ANSWER", 1));
 
         var ending = HeldTransaction.holdIn(transactions, jdbc, () -> end(seen.version(), WITHDRAW));
-        var citing = CompletableFuture.runAsync(() -> rest(source(answer, 0, "ADVICE", revision)));
+        var citing = CompletableFuture.runAsync(
+                () -> rest(source(answer, 0, "ADVICE", revision)), Thread::startVirtualThread);
         ending.commitAfter(citing, () -> assertThat(citing).isNotDone());
 
         assertRefusedLater(citing);
@@ -143,7 +144,7 @@ class TeamMessageAdviceSourceIntegrationTest extends AbstractTeamDiscussionStora
 
         var citing =
                 HeldTransaction.holdIn(transactions, jdbc, () -> insertSource(source(answer, 0, "ADVICE", revision)));
-        var ending = CompletableFuture.runAsync(() -> end(seen.version(), WITHDRAW));
+        var ending = CompletableFuture.runAsync(() -> end(seen.version(), WITHDRAW), Thread::startVirtualThread);
         citing.commitAfter(ending, () -> assertThat(ending).isNotDone());
         ending.join();
 

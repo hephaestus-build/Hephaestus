@@ -46,6 +46,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -65,6 +66,7 @@ import tools.jackson.databind.node.ObjectNode;
  * that the restore left live is checked or suppressed; the barrier lifts only when none is pending. The barrier is
  * instance-wide, so each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
  */
+@Isolated("the instance has one restore barrier")
 class RestoreReconcileTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long WORKSPACE = 997_961L;

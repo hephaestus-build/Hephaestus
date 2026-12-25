@@ -699,7 +699,7 @@ That tag can have it as a file, or as the identity of its baseline.
 It leaves out what no changelog decides: runtime partitions, sequence positions, everything that an extension owns, and the names of not-null constraints.
 `pg_dump` and `pg_upgrade` restore some expressions in another form, so a list of varchar literals and a `BETWEEN` check each print as one form.
 The seeded release upgrade compares a fresh schema with an upgraded schema by these lines.
-The baseline's rows are not in the fingerprint, because administrators change them. `LiquibaseBaselineIntegrationTest` checks them on a fresh install.
+The baseline's rows are not in the fingerprint, because administrators change them. `LiquibaseBaselineDatabaseTest` checks them on a fresh install.
 
 From 1.0.0 on, a released change set never changes ([immutability policy](#changelog-immutability-policy), rule 1), and `master.xml` never changes.
 A future baseline needs a major release, an automated synchronization, and a decision record.

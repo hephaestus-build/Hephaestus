@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.MembershipView;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.List;
 import java.util.Objects;
@@ -44,7 +45,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldReadAWorkspaceAsTheActorOnItsActiveProviderWhenAnotherProviderWasLinkedFirst() {
         User gitlabActor = userRepository.saveAndFlush(
-                TestUserFactory.createUser(264_583_885L, "jordan-gitlab", ensureGitLabProvider()));
+                TestUserFactory.createUser(Unique.id(), Unique.name("jordan-gitlab"), ensureGitLabProvider()));
         User githubActor = persistUser("jordan-github");
         Account account = persistAccount("Two providers");
         link(account, gitlabActor);
@@ -61,7 +62,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
                 .contains(githubActor.getId());
 
         String token = "mock-jwt-user-sub-" + account.getId();
-        read(token, "/workspaces/actor-github/members/me")
+        read(token, "/workspaces/" + workspace.getWorkspaceSlug() + "/members/me")
                 .jsonPath("$.account.id")
                 .isEqualTo(Objects.requireNonNull(account.getId()).toString())
                 .jsonPath("$.role")
@@ -74,13 +75,13 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldReadAWorkspaceAsTheActorOnItsConnectedInstanceWhenAnotherInstanceOfTheProviderWasLinkedFirst() {
-        User saasActor =
-                userRepository.saveAndFlush(TestUserFactory.createUser(4_001L, "jordan-saas", ensureGitLabProvider()));
+        User saasActor = userRepository.saveAndFlush(
+                TestUserFactory.createUser(Unique.id(), Unique.name("jordan-saas"), ensureGitLabProvider()));
         User selfHostedActor = userRepository.saveAndFlush(TestUserFactory.createUser(
-                4_002L,
-                "ab12cde",
-                gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de"))));
+                Unique.id(),
+                Unique.name("ab12cde"),
+                IdentityProviderFixtures.provider(
+                        gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
         Account account = persistAccount("Two GitLab instances");
         link(account, saasActor);
         link(account, selfHostedActor);
@@ -96,7 +97,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
                 .contains(selfHostedActor.getId());
 
         String token = "mock-jwt-user-sub-" + account.getId();
-        read(token, "/workspaces/actor-lrz/members/me")
+        read(token, "/workspaces/" + workspace.getWorkspaceSlug() + "/members/me")
                 .jsonPath("$.account.id")
                 .isEqualTo(Objects.requireNonNull(account.getId()).toString())
                 .jsonPath("$.role")

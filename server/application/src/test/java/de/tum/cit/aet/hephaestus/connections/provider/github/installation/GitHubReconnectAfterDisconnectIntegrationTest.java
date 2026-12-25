@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,8 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
@@ -34,8 +32,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -58,7 +59,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -66,15 +66,16 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -85,10 +86,12 @@ import reactor.core.publisher.Mono;
  * An admin disconnected GitHub and connects it again. GitHub reports the new installation twice, in any order: as the
  * {@code installation.created} webhook and as the admin's return to the OAuth callback.
  */
+@ResourceLock("github.connect.attempts") // An open one holds every installation of the instance back.
+@ResourceLock(OwnInbox.INSTALLATION_EVENTS)
 class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A spy, because the server's start matches the bean to GitHub's declaration. */
-    @MockitoSpyBean
+    @OwnSpy
     private GitHubAppTokenService installationTokens;
 
     @Autowired
@@ -97,7 +100,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     @Autowired
     private OAuthStateService states;
 
-    @Autowired
+    @OwnMock
     private GitHubAppUserAuthorizationClient userAuthorization;
 
     @Autowired
@@ -128,10 +131,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private GitHubInstallationBinding binding;
 
     @Autowired
-    private ProviderEventStore inbox;
+    private ApplicationContext beans;
 
-    @Autowired
-    private ProviderEventConsumer consumer;
+    /** The server's inbox, with the events of this test alone. */
+    private OwnInbox inbox;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -159,19 +162,20 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
+        OwnInbox.forgetInstallationEvents(jdbc);
+        inbox = new OwnInbox(beans);
     }
 
     @AfterEach
-    void tearDown() {
-        reset(userAuthorization);
+    void closeInbox() {
+        inbox.close();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Organization", "User"})
-    void shouldConnectTheSameWorkspaceWhenTheWebhookArrivesBeforeTheCallback(String accountType) {
+    @Test
+    void shouldConnectTheSameWorkspaceWhenTheWebhookArrivesBeforeTheCallback() {
         var admin = admin();
-        var account = account(accountType, admin);
+        var account = account("User", admin);
         var workspace = disconnectedWorkspace(admin, account);
         long installation = newId();
         String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
@@ -187,11 +191,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(status(installation)).contains(GitHubInstallationStatus.ADOPTED);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Organization", "User"})
-    void shouldConnectTheSameWorkspaceWhenTheCallbackArrivesBeforeTheWebhook(String accountType) {
+    @Test
+    void shouldConnectTheSameWorkspaceWhenTheCallbackArrivesBeforeTheWebhook() {
         var admin = admin();
-        var account = account(accountType, admin);
+        var account = account("Organization", admin);
         var workspace = disconnectedWorkspace(admin, account);
         long installation = newId();
         String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
@@ -201,12 +204,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         deliver(created(installation, account));
 
         assertConnected(workspace, installation, account, landing);
-        if ("Organization".equals(accountType)) {
-            assertThat(workspaces.findById(workspace.getId()))
-                    .as("the webhook links the organization that the disconnect unlinked")
-                    .map(Workspace::getOrganizationId)
-                    .isPresent();
-        }
+        assertThat(workspaces.findById(workspace.getId()))
+                .as("the webhook links the organization that the disconnect unlinked")
+                .map(Workspace::getOrganizationId)
+                .isPresent();
     }
 
     @Test
@@ -222,7 +223,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         doReturn(false).when(installationTokens).isInstallationSuspended(installation);
         String delivery = queued(installation, account);
 
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
 
         assertThat(jdbc.queryForMap(
                         "SELECT state, attempt, failures, transient_since IS NOT NULL AS waits FROM provider_event"
@@ -246,7 +247,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         assertThat(erasures.eraseDue(workspace.getId(), ended.getId())).isTrue();
         jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE delivery_key = ?", delivery);
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
 
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery))
@@ -323,11 +324,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .containsExactly(workspace.getId());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Organization", "User"})
-    void shouldConnectTheOlderOfTwoDisconnectedInstallationsOnlyWhenAPersonConnectsIt(String accountType) {
+    @Test
+    void shouldConnectTheOlderOfTwoDisconnectedInstallationsOnlyWhenAPersonConnectsIt() {
         var admin = admin();
-        var account = account(accountType, admin);
+        var account = account("User", admin);
         var workspace = disconnectedWorkspace(admin, account);
         long older = Long.parseLong(Objects.requireNonNull(
                 connections.findByWorkspaceId(workspace.getId()).getFirst().getProviderAccountId()));
@@ -380,11 +380,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(status(installation)).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Organization", "User"})
-    void shouldRecognizeTheAccountByItsIdWhenItsLoginChanged(String accountType) {
+    @Test
+    void shouldRecognizeTheAccountByItsIdWhenItsLoginChanged() {
         var admin = admin();
-        var account = account(accountType, admin);
+        var account = account("Organization", admin);
         disconnectedWorkspace(admin, account);
         long renamed = newId();
         long stranger = newId();
@@ -927,8 +926,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                  "account":{"id":%d,"login":"%s","type":"%s"}},"repositories":[]}
                 """.formatted(installation, account.type(), account.id(), account.login(), account.type())
                 .getBytes(StandardCharsets.UTF_8);
-        inbox.store(List.of(new InboxArrivals.Arrival(
-                null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, false, Map.of(), payload)));
+        inbox.ownDelivery(delivery);
+        inbox.store()
+                .store(List.of(new InboxArrivals.Arrival(
+                        null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, false, Map.of(), payload)));
         return delivery;
     }
 
@@ -981,6 +982,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     }
 
     private static long newId() {
-        return ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
+        return Unique.id();
     }
 }

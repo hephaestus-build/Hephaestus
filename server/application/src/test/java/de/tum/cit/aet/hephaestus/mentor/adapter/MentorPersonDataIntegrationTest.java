@@ -7,13 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -25,17 +26,20 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -67,7 +71,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     private MentorPersonDataCatalog catalog;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private OwnerScope owners;
@@ -112,18 +116,74 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 workspace);
     }
 
+    /**
+     * One person with rows of each kind: a question of their own, a question that they asked a team, a sealed review and
+     * an ordering row. Beside them lie another member's question to the same team and the team's own sealed review,
+     * which names no person. Each store lists and erases the person's rows alone, and nobody else reaches one.
+     */
     @Test
-    void shouldListAndEraseThePersonsOwnRowsOfEveryStore() {
+    void shouldListAndEraseEveryRowOfThePersonInEachStoreAndNobodyElses() {
         Question own = personalQuestion(student);
+        Question asked = teamQuestion(student);
+        Review sealed = personalReview(student);
         orderingRow(student);
+        Review kept = teamReview();
 
         for (String store : STORES) {
-            assertThat(keys(select(store, student))).as(store).containsExactly(own.get(store));
-            assertThat(erase(store, student)).as(store).isOne();
+            var contributor = store(store);
+            assertThat(as(classmate, () -> contributor.select(scope(classmate))).rows())
+                    .as("%s for another person", store)
+                    .isEmpty();
+            assertThat(erase(store, classmate))
+                    .as("%s for another person", store)
+                    .isZero();
+            var nobody = new PersonScope(null, List.of(), List.of());
+            assertThat(contributor.select(nobody).rows())
+                    .as("%s for a person without an account", store)
+                    .isEmpty();
+            assertThat(inTransaction(() -> contributor.erase(new PersonDataSelection(List.of()), nobody)))
+                    .as("%s for a person without an account", store)
+                    .isZero();
+        }
+        Question colleagues = teamQuestion(classmate);
+
+        for (String store : STORES) {
+            var expected = new ArrayList<>(List.of(own.get(store)));
+            if (TEAM_QUESTION_STORES.contains(store)) expected.add(asked.get(store));
+            if (REVIEW_STORES.contains(store)) expected.add(sealed.get(store));
+            for (String key : expected)
+                assertThat(count(store, key)).as("%s before the erasure", store).isOne();
+            assertThat(keys(select(store, student)))
+                    .as("%s of the person", store)
+                    .containsExactlyInAnyOrderElementsOf(expected);
+            assertThat(erase(store, student)).as("%s of the person", store).isEqualTo(expected.size());
         }
 
         for (String store : STORES)
-            assertThat(count(store, own.get(store))).as(store).isZero();
+            assertThat(count(store, own.get(store)))
+                    .as("the person's own %s", store)
+                    .isZero();
+        for (String store : TEAM_QUESTION_STORES) {
+            assertThat(count(store, asked.get(store)))
+                    .as("the person's %s to the team", store)
+                    .isZero();
+            assertThat(count(store, colleagues.get(store)))
+                    .as("another member's %s to the team", store)
+                    .isOne();
+        }
+        assertReviewRows("the person's sealed", sealed, 0);
+        assertReviewRows("the team's sealed", kept, 1);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseSlackRows(workspace));
+
+        assertReviewRows("after Slack is disconnected, the team's sealed", kept, 1);
+    }
+
+    private void assertReviewRows(String whose, Review review, int rows) {
+        for (String store : REVIEW_STORES)
+            assertThat(count(store, review.get(store)))
+                    .as("%s %s", whose, store)
+                    .isEqualTo(rows);
     }
 
     /**
@@ -152,22 +212,36 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 assertThat(columns).containsExactlyInAnyOrderElementsOf(exported);
             });
         }
-    }
 
-    /**
-     * The export of the person's reply coverage holds every column of the table but the account, which is the person,
-     * and the erasure removes the whole row. A column that the schema adds or drops without the store fails this test.
-     */
-    @Test
-    void shouldExportEveryColumnOfThePersonsReplyCoverageButTheAccountAndEraseItsRow() {
-        Question own = personalQuestion(student);
+        // An export also carries the terms that admission froze on the attempt's personal route.
+        owner.update("""
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_model_id = 7, route_connection_id = 9,
+                    route_tier = 'CLOUD', route_price_id = 11, route_context_window_tokens = 128000,
+                    route_max_output_tokens = 4096, route_model_catalog = 'INSTANCE'
+                WHERE id = ?
+                """, own.attempt());
+        var attempts = store("mentor_attempt");
+
+        var exportedAttempts = as(student, () -> attempts.export(attempts.select(scope(student)), scope(student)));
+
+        var frozen = exportedAttempts.stream()
+                .filter(each -> each.path("id").asString().equals(own.get("mentor_attempt")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(frozen.path("route_model_catalog").asString()).isEqualTo("INSTANCE");
+        assertThat(frozen.path("route_tier").asString()).isEqualTo("CLOUD");
+        assertThat(frozen.path("route_price_id").asLong()).isEqualTo(11);
+        assertThat(frozen.path("route_context_window_tokens").asInt()).isEqualTo(128000);
+        assertThat(frozen.path("route_max_output_tokens").asInt()).isEqualTo(4096);
+
+        // The person's reply coverage: a column that the schema adds or drops without the store fails here.
         String sourceKey = "slack:v1:" + "c".repeat(40);
         owner.update("""
                 INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key)
                 VALUES (?, ?, ?, ?, ?)
                 """, workspace, sourceKey, student, own.request(), "slack:v1:" + "d".repeat(40));
-        var contributor = store("reply_coverage");
-        var records = as(student, () -> contributor.export(contributor.select(scope(student)), scope(student)));
+        var coverage = store("reply_coverage");
+        var records = as(student, () -> coverage.export(coverage.select(scope(student)), scope(student)));
         var columns = new ArrayList<>(owner.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
                         + " AND table_name = 'reply_coverage'",
@@ -210,107 +284,57 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(count("mentor_source", asked.get("mentor_source"))).isOne();
     }
 
+    /** Beside a question of their own, the person's export holds what they asked a team, and no other member's. */
     @Test
-    void shouldListAndEraseTheQuestionsThePersonAskedATeamAndNoOtherMembers() {
-        Question asked = teamQuestion(student);
-        Question colleagues = teamQuestion(classmate);
-
-        for (String store : TEAM_QUESTION_STORES) {
-            assertThat(keys(select(store, student))).as(store).containsExactly(asked.get(store));
-            assertThat(erase(store, student)).as(store).isOne();
-        }
-
-        for (String store : TEAM_QUESTION_STORES) {
-            assertThat(count(store, asked.get(store)))
-                    .as("the person's " + store)
-                    .isZero();
-            assertThat(count(store, colleagues.get(store)))
-                    .as("another member's " + store)
-                    .isOne();
-        }
-    }
-
-    @Test
-    void shouldExportTheTeamQuestionsOfOnlyThePerson() {
+    void shouldExportTheTeamQuestionsOfOnlyThePersonWithoutTheLeaseTokenAndTheReaders() {
+        Question own = personalQuestion(student);
         Question asked = teamQuestion(student);
         teamQuestion(classmate);
-        var store = store("mentor_source");
-        var selection = as(student, () -> store.select(scope(student)));
+        owner.update(
+                "UPDATE mentor_attempt SET lease_token = gen_random_uuid(), observed_epoch = 1, observed_at = now(),"
+                        + " observed_reader_epoch = 1, observed_readers = ARRAY['U-reader'] WHERE id IN (?, ?)",
+                own.attempt(),
+                asked.attempt());
 
-        var records = as(student, () -> store.export(selection, scope(student)));
-
-        assertThat(records).singleElement().satisfies(record -> {
-            assertThat(record.path("id").asString()).isEqualTo(asked.get("mentor_source"));
-            assertThat(record.path("owner_kind").asString()).isEqualTo("TEAM");
-            assertThat(record.path("team_id").asString()).isEqualTo(team.toString());
-            assertThat(record.has("account_id")).isFalse();
-        });
-        var edges = store("mentor_attempt_basis_edge");
-        var edgeSelection = as(student, () -> edges.select(scope(student)));
-        assertThat(as(student, () -> edges.export(edgeSelection, scope(student))))
+        var sources = exported("mentor_source");
+        assertThat(sources)
+                .extracting(record -> record.path("id").asString())
+                .containsExactlyInAnyOrder(own.get("mentor_source"), asked.get("mentor_source"));
+        assertThat(sources)
+                .filteredOn(record -> record.path("id").asString().equals(asked.get("mentor_source")))
                 .singleElement()
                 .satisfies(record -> {
-                    assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
+                    assertThat(record.path("owner_kind").asString()).isEqualTo("TEAM");
+                    assertThat(record.path("team_id").asString()).isEqualTo(team.toString());
+                    assertThat(record.has("account_id")).isFalse();
+                });
+
+        var edges = exported("mentor_attempt_basis_edge");
+        assertThat(edges)
+                .extracting(record -> record.path("attempt_id").asString())
+                .containsExactlyInAnyOrder(own.get("mentor_attempt"), asked.get("mentor_attempt"));
+        assertThat(edges)
+                .filteredOn(record -> record.path("attempt_id").asString().equals(asked.get("mentor_attempt")))
+                .singleElement()
+                .satisfies(record -> {
                     assertThat(record.path("ordinal").asInt()).isZero();
                     assertThat(record.path("ref_id").asString()).isEqualTo("message-" + asked.get("mentor_attempt"));
                     assertThat(record.has("account_id")).isFalse();
                 });
+
+        var attempts = exported("mentor_attempt");
+        assertThat(attempts)
+                .extracting(record -> record.path("id").asString())
+                .containsExactlyInAnyOrder(own.get("mentor_attempt"), asked.get("mentor_attempt"));
+        assertThat(attempts).allSatisfy(record -> {
+            assertThat(record.has("lease_token")).isFalse();
+            assertThat(record.has("observed_readers")).isFalse();
+        });
     }
 
-    @Test
-    void shouldKeepATeamsSealedReviewItsRequestAndItsAttemptWhenAMemberIsErasedOrSlackIsDisconnected() {
-        Review review = teamReview();
-        Question asked = teamQuestion(student);
-
-        for (String store : STORES) {
-            assertThat(keys(select(store, student))).as(store).doesNotContain(review.get(store));
-            erase(store, student);
-        }
-        new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseSlackRows(workspace));
-
-        assertThat(count("mentor_source", asked.get("mentor_source"))).isZero();
-        for (String store : REVIEW_STORES)
-            assertThat(count(store, review.get(store)))
-                    .as("the team's " + store)
-                    .isOne();
-    }
-
-    @Test
-    void shouldEraseThePersonsOwnSealedReviewAndItsRequest() {
-        Review review = personalReview(student);
-
-        for (String store : REVIEW_STORES) {
-            assertThat(keys(select(store, student))).as(store).containsExactly(review.get(store));
-            assertThat(erase(store, student)).as(store).isOne();
-        }
-
-        for (String store : REVIEW_STORES)
-            assertThat(count(store, review.get(store))).as(store).isZero();
-    }
-
-    @Test
-    void shouldSelectAndEraseNothingForAnotherPersonOrAPersonWithoutAnAccount() {
-        Question own = personalQuestion(student);
-        Question asked = teamQuestion(student);
-        orderingRow(student);
-
-        for (String store : STORES) {
-            var contributor = store(store);
-            assertThat(as(classmate, () -> contributor.select(scope(classmate))).rows())
-                    .as(store)
-                    .isEmpty();
-            assertThat(erase(store, classmate)).as(store).isZero();
-            var nobody = new PersonScope(null, List.of(), List.of());
-            assertThat(contributor.select(nobody).rows()).as(store).isEmpty();
-            assertThat(inTransaction(() -> contributor.erase(new PersonDataSelection(List.of()), nobody)))
-                    .as(store)
-                    .isZero();
-        }
-
-        for (String store : STORES)
-            assertThat(count(store, own.get(store))).as(store).isOne();
-        for (String store : TEAM_QUESTION_STORES)
-            assertThat(count(store, asked.get(store))).as("team " + store).isOne();
+    private List<JsonNode> exported(String store) {
+        var contributor = store(store);
+        return as(student, () -> contributor.export(contributor.select(scope(student)), scope(student)));
     }
 
     @Test
@@ -350,6 +374,11 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         Question colleagues = teamQuestion(classmate);
         long administrator = administrator();
 
+        // One store beside those of the mentor: a request that names no store at all does not run.
+        var personData = TestErasure.of(beans)
+                .only(Stream.concat(STORES.stream(), Stream.of("mentor_check_in"))
+                        .toArray(String[]::new))
+                .build();
         var preview = personData.preview(administrator, student, List.of());
         UUID id = Objects.requireNonNull(preview.request().getId());
         Map<String, Long> counts =
@@ -361,7 +390,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             STORES.forEach(selections::remove);
             owner.update("UPDATE person_data_request SET selections_json=? WHERE id=?", selections.toString(), id);
         }
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
 
         var completed = personData.get(id).request();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -419,53 +448,6 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             }
             status.setRollbackOnly();
         });
-    }
-
-    @Test
-    void shouldLeaveTheLeaseTokenAndTheReadersOutOfAnAttemptsExport() {
-        Question own = personalQuestion(student);
-        Question asked = teamQuestion(student);
-        owner.update(
-                "UPDATE mentor_attempt SET lease_token = gen_random_uuid(), observed_epoch = 1, observed_at = now(),"
-                        + " observed_reader_epoch = 1, observed_readers = ARRAY['U-reader'] WHERE id IN (?, ?)",
-                own.attempt(),
-                asked.attempt());
-        var store = store("mentor_attempt");
-
-        var records = as(student, () -> store.export(store.select(scope(student)), scope(student)));
-
-        assertThat(records)
-                .extracting(record -> record.path("id").asString())
-                .containsExactlyInAnyOrder(own.get("mentor_attempt"), asked.get("mentor_attempt"));
-        assertThat(records).allSatisfy(record -> {
-            assertThat(record.has("lease_token")).isFalse();
-            assertThat(record.has("observed_readers")).isFalse();
-        });
-    }
-
-    /** B4: a person's export carries the terms that admission froze on their attempt's personal route. */
-    @Test
-    void shouldExportThePersonalRouteTermsOfAnAttempt() {
-        Question own = personalQuestion(student);
-        owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_model_id = 7, route_connection_id = 9,
-                    route_tier = 'CLOUD', route_price_id = 11, route_context_window_tokens = 128000,
-                    route_max_output_tokens = 4096, route_model_catalog = 'INSTANCE'
-                WHERE id = ?
-                """, own.attempt());
-        var store = store("mentor_attempt");
-
-        var records = as(student, () -> store.export(store.select(scope(student)), scope(student)));
-
-        var record = records.stream()
-                .filter(each -> each.path("id").asString().equals(own.get("mentor_attempt")))
-                .findFirst()
-                .orElseThrow();
-        assertThat(record.path("route_model_catalog").asString()).isEqualTo("INSTANCE");
-        assertThat(record.path("route_tier").asString()).isEqualTo("CLOUD");
-        assertThat(record.path("route_price_id").asLong()).isEqualTo(11);
-        assertThat(record.path("route_context_window_tokens").asInt()).isEqualTo(128000);
-        assertThat(record.path("route_max_output_tokens").asInt()).isEqualTo(4096);
     }
 
     /**

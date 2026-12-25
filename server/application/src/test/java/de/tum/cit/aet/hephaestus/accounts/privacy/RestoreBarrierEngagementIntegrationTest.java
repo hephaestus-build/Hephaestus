@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -380,8 +381,8 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldTheFirstClaimWhenTheContextRefreshes() throws IOException {
         // This delete repeats safely, so only the instance hold can prevent its claim.
-        var workspace =
-                server.getBean(WorkspaceRepository.class).save(WorkspaceTestFixtures.activeWorkspace("claim-order"));
+        var workspace = server.getBean(WorkspaceRepository.class)
+                .save(WorkspaceTestFixtures.activeWorkspace(Unique.name("claim-order")));
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,

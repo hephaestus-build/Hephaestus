@@ -26,6 +26,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The scope of submitted work and its reviews with two team projects in one workspace. */
+@ResourceLock("the expiry of team versions")
 class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String RETENTION = "/admin/team-work/retention";

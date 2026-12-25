@@ -241,7 +241,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var deleting = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("DELETE FROM review WHERE id = ?", earlier));
 
-        var refused = CompletableFuture.supplyAsync(() -> post(resting));
+        var refused = CompletableFuture.supplyAsync(() -> post(resting), Thread::startVirtualThread);
         deleting.commitAfter(refused, () -> assertThat(refused).isNotDone());
 
         var failure = catchThrowable(refused::join);
@@ -313,7 +313,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var first = new AtomicReference<@Nullable TeamPostResult>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> first.set(posts.post(post)));
 
-        var second = CompletableFuture.supplyAsync(() -> post(post));
+        var second = CompletableFuture.supplyAsync(() -> post(post), Thread::startVirtualThread);
         holding.commitAfter(second, () -> assertThat(second).isNotDone());
 
         var written = written(Objects.requireNonNull(first.get()));
@@ -333,7 +333,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
             written(posts.post(silent(winner, request)));
         });
 
-        var losingPost = CompletableFuture.supplyAsync(() -> post(silent(loser, request)));
+        var losingPost = CompletableFuture.supplyAsync(() -> post(silent(loser, request)), Thread::startVirtualThread);
         holding.commitAfter(losingPost, () -> assertThat(losingPost).isNotDone());
 
         assertThat(losingPost.join()).isEqualTo(new TeamPostResult.Conflict());
@@ -350,7 +350,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var first = new AtomicReference<@Nullable TeamPostResult>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> first.set(posts.post(earlier)));
 
-        var second = CompletableFuture.supplyAsync(() -> post(later));
+        var second = CompletableFuture.supplyAsync(() -> post(later), Thread::startVirtualThread);
         holding.commitAfter(second, () -> assertThat(second).isNotDone());
 
         assertThat(written(Objects.requireNonNull(first.get())).seq()).isEqualTo(2);
@@ -363,7 +363,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var opened = new AtomicReference<@Nullable UUID>();
         var opening =
                 HeldTransaction.holdIn(transactions, jdbc, () -> opened.set(posts.open(place.id(), team, review)));
-        var again = CompletableFuture.supplyAsync(() -> open(review));
+        var again = CompletableFuture.supplyAsync(() -> open(review), Thread::startVirtualThread);
         opening.commitAfter(again, () -> assertThat(again).isNotDone());
         assertThat(again.join()).isEqualTo(opened.get()).isEqualTo(open(review));
         UUID discussion = again.join();
@@ -371,7 +371,8 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var taken = new ArrayList<Long>();
         var taking = HeldTransaction.holdIn(transactions, jdbc, () -> taken.add(sequence.next(place.id(), discussion)));
         var following = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(transactions.execute(status -> sequence.next(place.id(), discussion))));
+                () -> Objects.requireNonNull(transactions.execute(status -> sequence.next(place.id(), discussion))),
+                Thread::startVirtualThread);
         taking.commitAfter(following, () -> assertThat(following).isNotDone());
 
         assertThat(taken).containsExactly(1L);
@@ -399,7 +400,8 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 "SELECT 1 FROM team_item_version WHERE id = '" + seen.version() + "' FOR UPDATE",
                 "SELECT 1 FROM result WHERE id = '" + seen.result() + "' FOR UPDATE")) {
             var holder = HeldTransaction.holdIn(transactions, jdbc, () -> jdbc.queryForList(held));
-            var post = CompletableFuture.supplyAsync(() -> post(resting(review, "Look at the label", seen)));
+            var post = CompletableFuture.supplyAsync(
+                    () -> post(resting(review, "Look at the label", seen)), Thread::startVirtualThread);
             holder.commitAfter(post, () -> {
                 assertThat(post).isNotDone();
                 // The waiting post holds nothing of the thread yet.
@@ -440,7 +442,8 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         UUID late = teamReview(place, team);
         var withdrawing = HeldTransaction.holdIn(
                 transactions, jdbc, () -> end(withdrawn.version(), "state = 'WITHDRAWN', title = NULL"));
-        var refused = CompletableFuture.supplyAsync(() -> post(resting(late, "Look at the label", withdrawn)));
+        var refused = CompletableFuture.supplyAsync(
+                () -> post(resting(late, "Look at the label", withdrawn)), Thread::startVirtualThread);
         withdrawing.commitAfter(refused, () -> assertThat(refused).isNotDone());
         assertThatThrownBy(refused::join).hasCauseInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(threadsOf(late)).isZero();
@@ -450,7 +453,8 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var first = new AtomicReference<@Nullable TeamPostResult>();
         var posting = HeldTransaction.holdIn(
                 transactions, jdbc, () -> first.set(posts.post(resting(review, "Look at the label", seen))));
-        var after = CompletableFuture.runAsync(() -> end(seen.version(), "state = 'WITHDRAWN', title = NULL"));
+        var after = CompletableFuture.runAsync(
+                () -> end(seen.version(), "state = 'WITHDRAWN', title = NULL"), Thread::startVirtualThread);
         posting.commitAfter(after, () -> assertThat(after).isNotDone());
         after.join();
 
@@ -489,7 +493,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var line = silent(review, UUID.randomUUID());
         var advancing = HeldTransaction.holdIn(transactions, jdbc, () -> sequence.next(place.id(), discussion));
 
-        var tried = CompletableFuture.supplyAsync(() -> tryPost(line));
+        var tried = CompletableFuture.supplyAsync(() -> tryPost(line), Thread::startVirtualThread);
         advancing.commitAfter(tried, () -> assertThat(tried).isCompletedWithValue(new TeamPostResult.Busy()));
 
         assertThat(tried.join()).isEqualTo(new TeamPostResult.Busy());

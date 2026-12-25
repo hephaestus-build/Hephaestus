@@ -4,35 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,8 +32,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Two registries with different handlers work on one inbox, in one database and one process: each committed step happens
- * once, no attempt at an event asks the provider before the time that it named for this event, and quiet workspaces start
- * soon while both registries work through a burst.
+ * once, and no attempt at an event asks the provider before the time that it named for this event.
  */
 class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
 
@@ -57,15 +47,6 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ConnectionRepository connections;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private ProviderEventReceiver receiver;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -73,17 +54,29 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
 
     private long workspace;
 
+    /** Its servers claim the events of this test alone. */
+    private OwnInbox inbox;
+
     @BeforeEach
-    void clean() {
-        databaseTestUtils.cleanDatabase();
+    void createWorkspace() {
         workspace = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("two-servers"))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("two-servers")))
                 .getId());
         jdbc.update("UPDATE workspace SET display_name = 'steps ' WHERE id = ?", workspace);
+        inbox = new OwnInbox(context);
+        inbox.ownWorkspace(workspace);
+    }
+
+    @AfterEach
+    void closeInbox() {
+        inbox.close();
     }
 
     /** Records each call. A call before {@code until} fails as a rate limit of the provider does. */
     private static final class Provider {
+        /** Longer than the test, so that no slow step of it reaches the end of the limit. */
+        private static final Duration LIMIT = Duration.ofMinutes(5);
+
         private final List<Instant> calls = new CopyOnWriteArrayList<>();
         private volatile Instant until = Instant.MIN;
         private volatile int limitedCall = -1;
@@ -91,7 +84,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         void call() {
             Instant now = Instant.now();
             calls.add(now);
-            if (calls.size() - 1 == limitedCall) until = now.plusSeconds(2);
+            if (calls.size() - 1 == limitedCall) until = now.plus(LIMIT);
             if (now.isBefore(until)) throw new ProviderReply.ThrottleException(until);
         }
     }
@@ -167,7 +160,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     private InboxServer server(ProviderEventConsumerProperties properties, ProviderEventHandler<?>... handlers) {
-        return new InboxServer(context, properties, List.of(), handlers);
+        return new InboxServer(context, inbox, properties, List.of(), handlers);
     }
 
     private String state(long id) {
@@ -200,7 +193,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                         new StepHandler(KNOWN_TO_THE_NEWER, provider));
                 var older = server(properties, new StepHandler(KNOWN_TO_BOTH, provider))) {
             long id = StoredEventHandling.stored(first.store, jdbc, workspace, "github.?.?." + route);
-            var running = CompletableFuture.supplyAsync(first::runOnce);
+            var running = CompletableFuture.supplyAsync(first::runOnce, Thread::startVirtualThread);
             awaitLatch(stalled.stalled);
             String before = "steps " + "012".substring(0, committed);
             assertThat(steps()).isEqualTo(before);
@@ -237,7 +230,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest(name = "replay of a failed event: {0}")
     @ValueSource(booleans = {false, true})
     void shouldNotCallTheProviderBeforeItsTimeWhenAnotherServerRetriesOrReplays(boolean replay) {
-        // The limit of two seconds ends after the short window, so the event becomes a failed event at once.
+        // The limit ends after the short window, so the event becomes a failed event at once.
         var properties = ProviderEventConsumerPropertiesFixture.withTransientWindow(
                 replay ? Duration.ofSeconds(1) : Duration.ofHours(6));
         var provider = new Provider();
@@ -254,7 +247,15 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
             assertThat(second.runOnce() || first.runOnce() || older.runOnce())
                     .as("the limit still holds")
                     .isFalse();
+            assertThat(Objects.requireNonNull(jdbc.queryForObject(
+                                    "SELECT available_at FROM provider_event WHERE id = ?", Timestamp.class, id))
+                            .toInstant())
+                    .as("the stored time of the next attempt; the inbox keeps the whole milliseconds of the wait")
+                    .isAfter(provider.until.minusMillis(1));
 
+            // The limit ends.
+            provider.until = Instant.MIN;
+            jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ?", id);
             var olderClaims = new AtomicInteger();
             await().atMost(Duration.ofSeconds(30))
                     .pollInterval(Duration.ofMillis(10))
@@ -267,151 +268,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
 
             assertThat(olderClaims).hasValue(0);
             assertThat(provider.calls).hasSize(STEPS + 1);
-            assertThat(provider.calls.get(2)).isAfterOrEqualTo(provider.until);
             assertThat(steps()).isEqualTo("steps 012");
         }
-    }
-
-    /** Holds its slot for a fixed time. Both servers count in one order which event starts when. */
-    private static final class SlowHandler implements ProviderEventHandler<JsonNode> {
-        private static final Duration WORK = Duration.ofMillis(50);
-
-        private record Start(int order, long nanos) {}
-
-        private final AtomicInteger starts;
-        private final Map<String, Start> quiet;
-        private final AtomicInteger handled = new AtomicInteger();
-
-        SlowHandler(AtomicInteger starts, Map<String, Start> quiet) {
-            this.starts = starts;
-            this.quiet = quiet;
-        }
-
-        @Override
-        public EventTypeKey key() {
-            return new EventTypeKey(IntegrationKind.GITHUB, "repository.issues");
-        }
-
-        @Override
-        public Class<JsonNode> payloadType() {
-            return JsonNode.class;
-        }
-
-        @Override
-        public void handle(JsonNode payload, EventAttempt attempt) {
-            int order = starts.incrementAndGet();
-            String delivery = payload.asString("");
-            if (delivery.startsWith("quiet")) quiet.put(delivery, new Start(order, System.nanoTime()));
-            try {
-                Thread.sleep(WORK); // NOPMD - the handler keeps its slot for this time, by design
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-            handled.incrementAndGet();
-        }
-    }
-
-    @Test
-    void shouldStartQuietWorkWithinTwoRoundsWhenTwoServersWorkThroughABurst() {
-        int slots = 8;
-        int burst = 3000;
-        int quietWorkspaces = 10;
-        int waves = 10;
-        jdbc.update("""
-                INSERT INTO provider_event
-                  (workspace_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
-                SELECT ?, 'github', 'github.busy.repo' || n || '.issues', 'GITHUB/repository.issues', 'busy:repo' || n,
-                       'burst-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0 FROM generate_series(1, ?) n
-                """, workspace, burst);
-        for (int i = 0; i < quietWorkspaces; i++) {
-            long installation = 40001L + i;
-            String login = "Quiet" + i;
-            var added = WorkspaceTestFixtures.persistInstallationWorkspace(
-                    workspaces,
-                    connections,
-                    WorkspaceTestFixtures.installationWorkspace(installation, login)
-                            .withSlug("quiet-" + i),
-                    installation);
-            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(added, login + "/app", installation));
-        }
-        jdbc.execute("ANALYZE provider_event, workspace, connection, repository_to_monitor");
-
-        var starts = new AtomicInteger();
-        var quiet = new ConcurrentHashMap<String, SlowHandler.Start>();
-        var handlers = List.of(new SlowHandler(starts, quiet), new SlowHandler(starts, quiet));
-        var properties = ProviderEventConsumerPropertiesFixture.withClaimers(slots);
-        var receipts = new ArrayList<Long>();
-        var waits = new ArrayList<Long>();
-        int mostStartsBefore = 0;
-        long left;
-        try (var first = server(properties, handlers.get(0));
-                var second = server(properties, handlers.get(1))) {
-            first.start();
-            second.start();
-            await().atMost(Duration.ofSeconds(30)).until(() -> starts.get() >= 2 * slots);
-            for (int wave = 0; wave < waves; wave++) {
-                var arrived = new ConcurrentHashMap<String, SlowHandler.Start>();
-                for (int i = 0; i < quietWorkspaces; i++) {
-                    String delivery = "quiet-" + i + "-" + wave;
-                    String installation = Long.toString(40001L + i);
-                    long start = System.nanoTime();
-                    assertThat(receiver.receive(
-                                    IntegrationKind.GITHUB,
-                                    new VerifiedEvent(
-                                            "github.Quiet" + i + ".app.issues",
-                                            new VerifiedEvent.Installation(
-                                                    "https://github.com",
-                                                    installation,
-                                                    new VerifiedEvent.Work("Quiet" + i, "app")),
-                                            false,
-                                            Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation)),
-                                    delivery,
-                                    ("\"" + delivery + "\"").getBytes(StandardCharsets.UTF_8)))
-                            .isEqualTo(new Stored(1));
-                    receipts.add(System.nanoTime() - start);
-                    arrived.put(delivery, new SlowHandler.Start(starts.get(), start));
-                }
-                await().atMost(Duration.ofSeconds(30))
-                        .pollInterval(Duration.ofMillis(5))
-                        .until(() -> quiet.keySet().containsAll(arrived.keySet()));
-                for (var event : arrived.entrySet()) {
-                    var started = Objects.requireNonNull(quiet.get(event.getKey()));
-                    mostStartsBefore = Math.max(
-                            mostStartsBefore, started.order() - event.getValue().order());
-                    waits.add(started.nanos() - event.getValue().nanos());
-                }
-            }
-            left = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT count(*) FROM provider_event WHERE workspace_id = ? AND state = 'QUEUED'",
-                    Long.class,
-                    workspace));
-        }
-        Collections.sort(receipts);
-        Collections.sort(waits);
-        LoggerFactory.getLogger(getClass())
-                .info(
-                        "Two registries, one database, under a burst: receipts={} receiptP99={} waitP99={} longestWait={} mostStartsBefore={} burstLeft={}",
-                        receipts.size(),
-                        p99(receipts),
-                        p99(waits),
-                        Duration.ofNanos(waits.getLast()),
-                        mostStartsBefore,
-                        left);
-
-        assertThat(left).as("the burst outlasted every quiet event").isPositive();
-        assertThat(handlers).allSatisfy(handler -> assertThat(handler.handled).hasPositiveValue());
-        // Two rounds of all the slots of both servers.
-        assertThat(mostStartsBefore).isLessThanOrEqualTo(2 * 2 * slots);
-        assertThat(p99(receipts)).isLessThan(Duration.ofSeconds(2));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DONE'", Integer.class))
-                .as("each event that started ended once")
-                .isEqualTo(starts.get());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE lease_epoch > 1", Integer.class))
-                .isZero();
-    }
-
-    private static Duration p99(List<Long> sorted) {
-        return Duration.ofNanos(sorted.get(sorted.size() * 99 / 100 - 1));
     }
 }

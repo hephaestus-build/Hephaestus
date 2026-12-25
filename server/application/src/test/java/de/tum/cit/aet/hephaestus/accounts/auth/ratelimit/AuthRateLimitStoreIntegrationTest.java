@@ -9,9 +9,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.servlet.FilterChain;
 import java.time.Duration;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
@@ -39,6 +44,12 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private ConfigurableEnvironment environment;
 
     @Test
     void shouldShareOneLimitAcrossReplicasThroughThePostgresStore() throws Exception {
@@ -85,6 +96,41 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
             jdbc.update("DELETE FROM auth_rate_limit_bucket WHERE id = ?", key);
         }
     }
+
+    /**
+     * The filter that the server wires, with the configured limit and the server's store. The test profile turns the
+     * limits off, so {@link AuthRateLimitConfig} runs once more with them on.
+     */
+    @Test
+    void shouldRefuseAClientApprovalAfterTheConfiguredLimitWithTheFilterOfTheServer() {
+        String clientIp = "2001:db8:1::" + Integer.toHexString(UUID.randomUUID().hashCode() & 0xffff);
+        String key = "oauth-authz:ip:" + clientIp;
+        try {
+            new ApplicationContextRunner()
+                    .withInitializer(server -> server.getEnvironment().merge(environment))
+                    .withPropertyValues("hephaestus.auth.rate-limit.enabled=true")
+                    .withUserConfiguration(Limits.class, AuthRateLimitConfig.class)
+                    // A second context closes each closeable bean that it holds, also the pool of the first.
+                    .withBean(DataSource.class, () -> new DelegatingDataSource(dataSource))
+                    .withBean(RequestRoutes.class, () -> routes)
+                    .withBean(ObjectMapper.class, () -> objectMapper)
+                    .withBean(AuthMetrics.class, () -> metrics)
+                    .run(server -> {
+                        var filter = server.getBean(AuthRateLimitFilter.class);
+                        for (long i = 0; i < configured.oauthAuthorization().capacity(); i++)
+                            assertThat(authorize(filter, clientIp).getStatus()).isEqualTo(200);
+                        assertThat(authorize(filter, clientIp).getStatus()).isEqualTo(429);
+                    });
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_rate_limit_bucket WHERE id = ?", Long.class, key))
+                    .isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM auth_rate_limit_bucket WHERE id = ?", key);
+        }
+    }
+
+    /** Not a configuration class, so the test context does not load it as its own. */
+    @EnableConfigurationProperties(AuthRateLimitProperties.class)
+    static class Limits {}
 
     private static MockHttpServletResponse authorize(AuthRateLimitFilter filter, String clientIp) throws Exception {
         var request = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");

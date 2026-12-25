@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.Timestamp;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -28,7 +30,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
     private static final String RECEIVED = "support_share_received";
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -39,6 +41,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
     @Autowired
     private TransactionTemplate transactions;
 
+    private PersonDataService personData;
     private long workspace;
     private long person;
     private long other;
@@ -47,6 +50,7 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
 
     @BeforeEach
     void setUpAccounts() {
+        personData = TestErasure.of(beans).only(OWN, RECEIVED, "account").build();
         var owner = persistUser("support-share-erasure-owner");
         workspace = Objects.requireNonNull(
                 createWorkspace("support-share-erasure", "Shares", "share-erasure-org", AccountType.ORG, owner)
@@ -59,41 +63,32 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
                 Objects.requireNonNull(persistInstanceAdmin("Erasing admin").getId());
     }
 
+    /** A share to oneself is the person's own share: one store holds it, so its erasure counts it once. */
     @Test
-    void shouldDeleteBothShareStoresWithAReceiptEachWhenThePersonIsErased() {
-        UUID own = share(person, recipient);
-        UUID received = share(other, person);
+    void shouldDeleteEveryShareOfThePersonWithAReceiptForEachStoreWhenThePersonIsErased() {
+        share(person, recipient);
+        share(person, person);
+        share(other, person);
         UUID unrelated = share(other, recipient);
         var preview = personData.preview(administrator, person, List.of());
-        assertThat(mapper.readTree(preview.request().getCountsJson()).path(OWN).asLong())
-                .isOne();
-        assertThat(mapper.readTree(preview.request().getCountsJson())
-                        .path(RECEIVED)
-                        .asLong())
-                .isOne();
+        var counts = mapper.readTree(preview.request().getCountsJson());
+        assertThat(counts.path(OWN).asLong()).isEqualTo(2);
+        assertThat(counts.path(RECEIVED).asLong()).isOne();
+        // Both stores are live: a share after the preview goes too.
+        share(person, recipient);
+        share(other, person);
 
         UUID id = erase(preview.request().getId());
 
-        assertThat(shares()).containsExactly(unrelated).doesNotContain(own, received);
+        assertThat(shares()).containsExactly(unrelated);
         var receipts =
                 PersonDataStoreReceipt.read(mapper, personData.get(id).request().getCompletedJson());
         assertThat(receipts.get(OWN))
                 .isNotNull()
-                .satisfies(r -> assertThat(r.count()).isOne());
+                .satisfies(r -> assertThat(r.count()).isEqualTo(3));
         assertThat(receipts.get(RECEIVED))
                 .isNotNull()
-                .satisfies(r -> assertThat(r.count()).isOne());
-    }
-
-    @Test
-    void shouldDeleteAShareWhenItWasMadeAfterThePreview() {
-        var preview = personData.preview(administrator, person, List.of());
-        UUID late = share(person, recipient);
-        UUID lateReceived = share(other, person);
-
-        erase(preview.request().getId());
-
-        assertThat(shares()).doesNotContain(late, lateReceived).isEmpty();
+                .satisfies(r -> assertThat(r.count()).isEqualTo(2));
     }
 
     @Test
@@ -131,31 +126,9 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
         });
     }
 
-    /** A share to oneself is the person's own share: one store holds it, so its erasure counts it once. */
-    @Test
-    void shouldCountTheShareOnceWhenThePersonSharesWithThemselves() {
-        UUID self = share(person, person);
-        var preview = personData.preview(administrator, person, List.of());
-        assertThat(mapper.readTree(preview.request().getCountsJson()).path(OWN).asLong())
-                .isOne();
-        assertThat(mapper.readTree(preview.request().getCountsJson())
-                        .path(RECEIVED)
-                        .asLong())
-                .isZero();
-
-        UUID id = erase(preview.request().getId());
-
-        assertThat(shares()).doesNotContain(self);
-        var receipts =
-                PersonDataStoreReceipt.read(mapper, personData.get(id).request().getCompletedJson());
-        assertThat(receipts.get(OWN))
-                .isNotNull()
-                .satisfies(r -> assertThat(r.count()).isOne());
-    }
-
     private UUID erase(UUID id) {
         personData.requestErasure(id, administrator, true, false);
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         var request = personData.get(id).request();
         assertThat(request.getState())
                 .as("erasure failure: %s", request.getFailureCode())

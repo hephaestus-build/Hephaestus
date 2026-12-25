@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -59,6 +60,8 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private SyncConnections syncConnections;
+
+    private final String storedToken = Unique.name("stored");
 
     @Test
     void shouldDeduplicateProblemsAndRecoverOnlyAnExistingIncident() {
@@ -128,7 +131,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long workspace = connection.getWorkspaceId();
         ConnectionFencingToken first = connection.fencingToken();
         Connection stored = current(connection);
-        stored.setCredentials(new BearerToken("stored", null), converter);
+        stored.setCredentials(new BearerToken(storedToken, null), converter);
         ConnectionFencingToken second = connections.save(stored).fencingToken();
 
         recorder.reportUnconfirmedWebhooks(first, workspace, Set.of(), true);
@@ -228,11 +231,11 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         recorder.observeCredential(kind, workspace, "earlier", true);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
 
-        recorder.observeCredential(kind, workspace, "stored", true);
+        recorder.observeCredential(kind, workspace, storedToken, true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
 
-        recorder.observeCredential(kind, workspace, "stored", false);
+        recorder.observeCredential(kind, workspace, storedToken, false);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
     }
 
@@ -243,7 +246,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         ConnectionFencingToken first = connection.fencingToken();
         // The same text, stored again, is another credential.
         Connection stored = current(connection);
-        stored.setCredentials(new BearerToken("stored", null), converter);
+        stored.setCredentials(new BearerToken(storedToken, null), converter);
         ConnectionFencingToken second = connections.save(stored).fencingToken();
         assertThat(second).isNotEqualTo(first);
 
@@ -276,7 +279,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = active(IntegrationKind.SLACK);
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
-        recorder.observeCredential(IntegrationKind.SLACK, workspace, "stored", true);
+        recorder.observeCredential(IntegrationKind.SLACK, workspace, storedToken, true);
 
         recorder.reportEnded(id, workspace);
 
@@ -290,11 +293,11 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = connection(
                 kind,
                 switch (kind) {
-                    case SLACK -> new SlackConfig("T1", "Problem test", null);
+                    case SLACK -> new SlackConfig("T" + Unique.id(), "Problem test", null);
                     case GITLAB -> new GitLabConfig("https://gitlab.example.com", 42L, null);
                     default -> new OutlineConfig("https://wiki.example.com", "wiki-team");
                 });
-        connection.setCredentials(new BearerToken("stored", null), converter);
+        connection.setCredentials(new BearerToken(storedToken, null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.save(connection);
     }
@@ -485,7 +488,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Connection connection() {
-        return connection(IntegrationKind.SLACK, new SlackConfig("T1", "Problem test", null));
+        return connection(IntegrationKind.SLACK, new SlackConfig("T" + Unique.id(), "Problem test", null));
     }
 
     private Connection connection(IntegrationKind kind, ConnectionConfig config) {

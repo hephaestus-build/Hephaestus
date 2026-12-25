@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.WeeklyDigestTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -67,7 +69,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -79,10 +80,10 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization evidenceAuthorization;
 
-    @MockitoBean
+    @OwnMock
     ScmSourceFingerprints sourceFingerprints;
 
     @Autowired
@@ -161,10 +162,8 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
         workspaceId = scenario.workspace().getId();
         accountId = Objects.requireNonNull(scenario.account().getId());
         // The person-data write fence admits an account with an identity only.
-        IdentityProvider github = identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> identityProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider github = IdentityProviderFixtures.provider(
+                identityProviderRepository, IdentityProviderType.GITHUB, "https://github.com");
         Identity identity = new Identity();
         identity.setAccount(scenario.account());
         identity.setProviderId(Objects.requireNonNull(github.getId()));

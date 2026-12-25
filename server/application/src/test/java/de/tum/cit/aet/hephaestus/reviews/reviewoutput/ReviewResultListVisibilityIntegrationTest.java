@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -36,7 +37,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
@@ -70,7 +70,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SqlReadMeasurement reads;
 
-    @MockitoBean
+    @OwnMock
     private EvidenceAuthorization evidenceAuthorization;
 
     @BeforeEach

@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
@@ -80,7 +82,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
-    private static final String SERVER_URL = "https://gitlab.checkouts.example";
     private static final GitCredential CREDENTIAL = signIn("private-token");
 
     @Autowired
@@ -140,6 +141,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     @TempDir
     private Path temporary;
 
+    private final String host = Unique.name("gitlab") + ".example.test";
+    private final String serverUrl = "https://" + host;
     private IdentityProvider provider;
     private Workspace workspace;
     private Repository monitored;
@@ -154,12 +157,17 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        provider = providers.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL));
+        provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, serverUrl);
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connectionRows, WorkspaceTestFixtures.gitLabPatWorkspace("owner"), SERVER_URL);
+                workspaces,
+                connectionRows,
+                WorkspaceTestFixtures.gitLabPatWorkspace("owner").withSlug(Unique.slug("owner")),
+                serverUrl);
         var other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connectionRows, WorkspaceTestFixtures.gitLabPatWorkspace("other"), SERVER_URL);
+                workspaces,
+                connectionRows,
+                WorkspaceTestFixtures.gitLabPatWorkspace("other").withSlug(Unique.slug("other")),
+                serverUrl);
         readerUser = users.save(TestUserFactory.createUser(501L, "reader", provider));
         TestUserFactory.ensureAccountForUser(accounts, identities, readerUser);
         reader = memberships.accountIdForUser(readerUser.getId());
@@ -171,6 +179,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         hide(hidden);
         monitor(other, repository(204L, "other/repo"));
 
+        var transports = GitTransportFixtures.guarded();
         source = Files.createDirectory(temporary.resolve("source"));
         Files.createDirectory(source.resolve("src"));
         upstream = Git.init()
@@ -180,12 +189,11 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         GitTestFixtures.disableSigning(upstream.getRepository());
 
         credentials = mock(GitCredentials.class);
-        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(SERVER_URL + "/")))
+        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(serverUrl + "/")))
                 .thenReturn(Optional.of(CREDENTIAL));
         var properties = new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40);
         var locks = new GitRepositoryLockManager();
         var layout = new FabricLayout(temporary.resolve("fabric").toString());
-        var transports = GitTransportFixtures.guarded();
         var mirrors = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
         var snapshots =
                 new GitTreeSnapshots(mirrors, properties, locks, layout, transports, GitTransportFixtures.copyFence());
@@ -240,10 +248,10 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     void shouldGiveOneAnswerWhenALoadNamesARepositoryTheWorkspaceCannotSee() {
         long workspaceId = workspace.getId();
         for (String path : List.of(
-                "repos/gitlab.checkouts.example/other/repo",
-                "repos/gitlab.checkouts.example/owner/unmonitored",
-                "repos/gitlab.checkouts.example/owner/hidden@main",
-                "repos/gitlab.checkouts.example/owner/unknown",
+                "repos/" + host + "/other/repo",
+                "repos/" + host + "/owner/unmonitored",
+                "repos/" + host + "/owner/hidden@main",
+                "repos/" + host + "/owner/unknown",
                 "repos/github.com/owner/repo",
                 "repos/owner/repo")) {
             assertThatThrownBy(() -> loader.load(workspaceId, reader, path, () -> false))
@@ -268,15 +276,14 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
         String index = loader.index(workspace.getId(), reader);
         assertThat(index)
-                .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: !7")
+                .contains("`repos/" + host + "/owner/repo`, default branch `main`, open: !7")
                 .contains("@merge-request/<number>")
                 .doesNotContain("owner/hidden", "other/repo", "owner/unmonitored");
 
         Path directory;
-        try (var loaded =
-                loader.load(workspace.getId(), reader, "repos/gitlab.checkouts.example/owner/repo", () -> false)) {
+        try (var loaded = loader.load(workspace.getId(), reader, "repos/" + host + "/owner/repo", () -> false)) {
             directory = loaded.directory();
-            assertThat(loaded.path()).isEqualTo("repos/gitlab.checkouts.example/owner/repo");
+            assertThat(loaded.path()).isEqualTo("repos/" + host + "/owner/repo");
             assertThat(loaded.version()).isEqualTo(new ContextLoader.Version("main", head, "@" + head.substring(0, 7)));
             assertThat(directory.resolve(".git")).isDirectory();
             assertThat(directory.resolve("src/Main.java")).hasContent("class Main {}");
@@ -295,8 +302,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .contains(ScmContextLoader.NONE_CONFIRMED)
                 .doesNotContain("owner/repo");
         assertThat(loader.situation(workspace.getId(), reader)).isEmpty();
-        assertThatThrownBy(() -> loader.load(
-                        workspace.getId(), reader, "repos/gitlab.checkouts.example/owner/repo", () -> false))
+        assertThatThrownBy(() -> loader.load(workspace.getId(), reader, "repos/" + host + "/owner/repo", () -> false))
                 .isInstanceOfSatisfying(
                         ContextLoadException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ContextLoadException.Code.NOT_VISIBLE));
@@ -317,8 +323,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         monitored.setDefaultBranch("main");
         repositories.save(monitored);
 
-        try (var loaded = loader.load(
-                        workspace.getId(), reader, "repos/gitlab.checkouts.example/owner/repo@feature", () -> false);
+        try (var loaded = loader.load(workspace.getId(), reader, "repos/" + host + "/owner/repo@feature", () -> false);
                 var staged = new FileRepositoryBuilder()
                         .setGitDir(loaded.directory().resolve(".git").toFile())
                         .setMustExist(true)
@@ -390,7 +395,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         verify(git)
                 .ensureRepository(
                         eq(new RepositoryKey(workspace.getId(), monitored.getId())),
-                        eq(SERVER_URL + "/owner/repo.git"),
+                        eq(serverUrl + "/owner/repo.git"),
                         eq(CREDENTIAL),
                         any());
     }
@@ -426,7 +431,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
-        repository.setHtmlUrl(SERVER_URL + "/" + nameWithOwner);
+        repository.setHtmlUrl(serverUrl + "/" + nameWithOwner);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
@@ -455,7 +460,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         team.setOrganizationMissingSince(Instant.now());
         team.setName("Hidden work");
         team.setSlug("hidden-work");
-        team.setHtmlUrl(SERVER_URL + "/groups/owner/hidden-work");
+        team.setHtmlUrl(serverUrl + "/groups/owner/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         var settings = new WorkspaceTeamRepositorySettings(workspace, teams.save(team), repository);
         settings.setHiddenFromContributions(true);
@@ -469,7 +474,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         pr.setRepository(monitored);
         pr.setNumber(number);
         pr.setTitle("Reviewed change");
-        pr.setHtmlUrl(SERVER_URL + "/owner/repo/-/merge_requests/" + number);
+        pr.setHtmlUrl(serverUrl + "/owner/repo/-/merge_requests/" + number);
         pr.setState(PullRequest.State.OPEN);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());

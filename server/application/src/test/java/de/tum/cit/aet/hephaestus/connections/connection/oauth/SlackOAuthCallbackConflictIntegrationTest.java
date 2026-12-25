@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAut
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -42,9 +42,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -52,15 +52,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
+@ResourceLock("instance.public.address") // A test here stores another address of the instance.
 class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String GENERIC_CONFLICT = "This Slack workspace is already connected to another workspace in"
@@ -78,7 +73,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private IdentityRepository identityLinks;
 
-    @Autowired
+    @OwnMock
     private SlackOAuthClient slackOAuthClient;
 
     @Autowired
@@ -105,11 +100,6 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         when(slackOAuthClient.botIdentity(any()))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         when(slackOAuthClient.exchangeCode(any(), any())).thenReturn(access());
-    }
-
-    @AfterEach
-    void tearDown() {
-        reset(slackOAuthClient);
     }
 
     @Test
@@ -222,7 +212,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
             }
 
             CompletableFuture<ProblemDetail> loser =
-                    CompletableFuture.supplyAsync(() -> jsonCallback(target, stranger));
+                    CompletableFuture.supplyAsync(() -> jsonCallback(target, stranger), Thread::startVirtualThread);
             awaitBlockedOn(winnerXid, loser);
             winner.commit();
 
@@ -524,7 +514,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 return access();
             });
 
-            CompletableFuture<ProblemDetail> callback = CompletableFuture.supplyAsync(() -> jsonCallback(issued, 403));
+            CompletableFuture<ProblemDetail> callback =
+                    CompletableFuture.supplyAsync(() -> jsonCallback(issued, 403), Thread::startVirtualThread);
             awaitBlockedOn(changing.get(30, TimeUnit.SECONDS), callback);
             change.commit();
 

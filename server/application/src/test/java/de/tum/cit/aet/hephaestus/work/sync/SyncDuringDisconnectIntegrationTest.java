@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -174,9 +175,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IntegrationKind kind, String server) {
         IdentityProviderType type = IdentityProviderType.valueOf(kind.name());
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(type, server)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
+        IdentityProvider provider = IdentityProviderFixtures.provider(providers, type, server);
         String name = "repo-" + UUID.randomUUID();
         var repository = new Repository();
         repository.setNativeId(randomId());

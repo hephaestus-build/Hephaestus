@@ -1,17 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -19,6 +20,8 @@ import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /**
  * Which team threads and messages the database admits, how a message changes, and how both go (ADR 0165). Nothing writes
@@ -27,46 +30,60 @@ import org.springframework.beans.factory.annotation.Autowired;
 class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
     @Autowired
+    private ApplicationContext beans;
+
+    @Autowired
     private PersonDataService personData;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
 
     @Test
-    void shouldAdmitOnlyATeamReviewOfTheThreadsOwnTeamAndWorkspace() {
+    void shouldAdmitOneThreadForEachTeamReviewOfItsOwnTeamAndWorkspace() {
         UUID otherTeam = team(place, account(place, Account.Status.ACTIVE));
         Place elsewhere = place();
         UUID theirTeam = team(elsewhere, account(elsewhere, Account.Status.ACTIVE));
+        UUID own = teamReview(place, team);
+        UUID earlier = teamReview(place, team);
 
-        for (UUID refused : new UUID[] {
-            review(place, "PERSONAL", null, "ITEM_REVISION"),
-            review(place, "OPERATIONAL", null, "ITEM_REVISION"),
-            teamReview(place, otherTeam),
-            teamReview(elsewhere, theirTeam)
-        }) {
-            assertRefused(() -> thread(place, team, refused));
-        }
-        UUID ownReview = teamReview(place, team);
-        assertRefused(() -> thread(elsewhere, team, ownReview));
-        assertRefused(() -> thread(place, theirTeam, ownReview));
+        assertThreadRefused("a personal review", place, team, review(place, "PERSONAL", null, "ITEM_REVISION"));
+        assertThreadRefused("an operational review", place, team, review(place, "OPERATIONAL", null, "ITEM_REVISION"));
+        assertThreadRefused("a review of another team", place, team, teamReview(place, otherTeam));
+        assertThreadRefused("a review of another workspace", place, team, teamReview(elsewhere, theirTeam));
+        assertThreadRefused("a thread in another workspace", elsewhere, team, own);
+        assertThreadRefused("a thread of another workspace's team", place, theirTeam, own);
+        assertThreadRefused("another kind", place, team, "TOPIC", own, 0);
+        assertThreadRefused("no review", place, team, "REVIEW", null, 0);
+        assertThreadRefused("a negative position", place, team, "REVIEW", own, -1);
         assertThat(threads(team)).isOne();
+
+        thread(place, team, own);
+        assertThreadRefused("a second thread of the review", place, team, own);
+
+        remove(team);
+        thread(place, team, earlier);
+        assertThat(threads(team)).as("an earlier review of a removed team").isEqualTo(3);
     }
 
-    @Test
-    void shouldKeepOneThreadForEachReview() {
-        UUID review = teamReview(place, team);
-        thread(place, team, review);
-
-        assertRefused(() -> thread(place, team, review));
+    private void assertThreadRefused(String shape, Place in, UUID teamId, UUID review) {
+        assertThreadRefused(shape, in, teamId, "REVIEW", review, 0);
     }
 
-    @Test
-    void shouldRefuseAThreadOfAnotherKindWithoutAReviewOrWithANegativePosition() {
-        UUID review = teamReview(place, team);
+    private void assertThreadRefused(
+            String shape, Place in, UUID teamId, String kind, @Nullable UUID review, long lastSeq) {
+        assertThatThrownBy(() -> insertThread(UUID.randomUUID(), in, teamId, kind, review, lastSeq))
+                .as(shape)
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
 
-        assertRefused(() -> insertThread(UUID.randomUUID(), place, team, "TOPIC", review, 0));
-        assertRefused(() -> insertThread(UUID.randomUUID(), place, team, "REVIEW", null, 0));
-        assertRefused(() -> insertThread(UUID.randomUUID(), place, team, "REVIEW", review, -1));
+    /** As {@link #assertInsertRefused(Map)}, and names the shape that the database admitted. */
+    private void assertInsertRefused(String shape, Map<String, @Nullable Object> row) {
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    insertRow(row);
+                    status.setRollbackOnly();
+                }))
+                .as(shape)
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -87,45 +104,27 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     }
 
     @Test
-    void shouldAdmitAThreadForAnEarlierReviewOfATeamThatWasRemoved() {
-        UUID review = teamReview(place, team);
-        remove(team);
-
-        thread(place, team, review);
-
-        assertThat(threads(team)).isEqualTo(2);
-    }
-
-    @Test
-    void shouldKeepAMessageInItsThreadsTeamAndWorkspaceAtOnePosition() {
-        UUID otherTeam = team(place, account(place, Account.Status.ACTIVE));
+    void shouldAdmitAMemberMessageOnlyFromAnActiveMemberOfItsStandingTeam() {
+        long classmate = account(place, Account.Status.ACTIVE);
+        UUID otherTeam = team(place, classmate);
         Place elsewhere = place();
-        var outside = composed("ANSWER", 1);
+        long stranger = account(elsewhere, Account.Status.ACTIVE);
+        team(elsewhere, stranger);
 
-        assertInsertRefused(with(outside, "team_id", otherTeam));
-        assertInsertRefused(with(outside, "workspace_id", elsewhere.id()));
-        assertInsertRefused(with(composed("ANSWER", 1), "seq", 0));
-        insert(member(1));
-        assertInsertRefused(composed("ANSWER", 1));
-    }
-
-    @Test
-    void shouldAdmitAMemberMessageOfOneToFourThousandCharacters() {
-        insert(with(member(1), "body", "a"));
-        insert(with(member(2), "body", "a".repeat(4000)));
-
-        assertThat(count("team_id", team)).isEqualTo(2);
-    }
-
-    @Test
-    void shouldRefuseEveryOtherShapeOfAMemberMessage() {
-        var refused = new ArrayList<Map<String, @Nullable Object>>();
-        refused.add(with(member(1), "body", ""));
-        refused.add(with(member(1), "body", "a".repeat(4001)));
-        refused.add(with(member(1), "body", null));
-        refused.add(with(member(1), "author_account_id", null));
-        refused.add(with(member(1), "redacted_at", Instant.now().toString()));
-        refused.add(with(with(with(member(1), "author_account_id", null), "body", null), "redacted_at", "now"));
+        assertInsertRefused("another team than its thread's", with(composed("ANSWER", 1), "team_id", otherTeam));
+        assertInsertRefused(
+                "another workspace than its thread's", with(composed("ANSWER", 1), "workspace_id", elsewhere.id()));
+        assertInsertRefused("position 0", with(composed("ANSWER", 1), "seq", 0));
+        assertInsertRefused("an empty body", with(member(1), "body", ""));
+        assertInsertRefused("a body over the limit", with(member(1), "body", "a".repeat(4001)));
+        assertInsertRefused("no body", with(member(1), "body", null));
+        assertInsertRefused("no author", with(member(1), "author_account_id", null));
+        assertInsertRefused(
+                "words with a redaction time",
+                with(member(1), "redacted_at", Instant.now().toString()));
+        assertInsertRefused(
+                "redacted at its insert",
+                with(with(with(member(1), "author_account_id", null), "body", null), "redacted_at", "now"));
         Map<String, Object> mentorColumns = Map.of(
                 "status",
                 "COMPOSED",
@@ -143,181 +142,9 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
                 TWO_OPTIONS,
                 "revisits",
                 "[]");
-        for (var column : mentorColumns.entrySet()) {
-            refused.add(with(member(1), column.getKey(), column.getValue()));
-        }
-
-        for (var row : refused) {
-            assertInsertRefused(row);
-        }
-    }
-
-    @Test
-    void shouldRefuseAMentorMessageWithAnAuthorOrWithoutItsRequestAndStatus() {
-        for (String kind : new String[] {"REVIEW_FEEDBACK", "ANSWER"}) {
-            assertInsertRefused(with(composed(kind, 1), "author_account_id", author));
-            assertInsertRefused(with(composed(kind, 1), "request_id", null));
-            assertInsertRefused(with(composed(kind, 1), "status", null));
-            assertInsertRefused(with(composed(kind, 1), "status", "STALE"));
-        }
-        assertInsertRefused(with(composed("ANSWER", 1), "kind", "TOPIC"));
-    }
-
-    @Test
-    void shouldRequireTheBodyAndItsDigestOfAComposedMessage() {
-        insert(composed("ANSWER", 1));
-
-        assertInsertRefused(with(composed("ANSWER", 2), "body", null));
-        assertInsertRefused(with(composed("ANSWER", 2), "body_digest", null));
-        assertInsertRefused(with(composed("ANSWER", 2), "body_digest", "A".repeat(64)));
-        assertInsertRefused(with(composed("ANSWER", 2), "body_digest", "a".repeat(63)));
-    }
-
-    @Test
-    void shouldKeepAMessageThatWasNotComposedFreeOfContent() {
-        var empty = with(with(composed("REVIEW_FEEDBACK", 1), "status", "NOT_COMPOSED"), "body", null);
-        empty = with(empty, "body_digest", null);
-
-        for (var content : List.of(
-                with(empty, "body", "text"),
-                with(empty, "body_digest", DIGEST),
-                withChoice(empty),
-                with(empty, "revisits", "[]"))) {
-            assertInsertRefused(content);
-        }
-        insert(empty);
-    }
-
-    @Test
-    void shouldRefuseAnAnswerThatWasNotComposed() {
-        var answer = with(with(composed("ANSWER", 1), "status", "NOT_COMPOSED"), "body", null);
-
-        assertInsertRefused(with(answer, "body_digest", null));
-    }
-
-    @Test
-    void shouldPairAChoiceWithItsProblemAndKeepTheProblemsIdsTogether() {
-        var chosen = withChoice(composed("REVIEW_FEEDBACK", 1));
-
-        assertInsertRefused(with(chosen, "choice", null));
-        for (String column : new String[] {"choice_problem_id", "choice_practice_id", "choice_problem_identity"}) {
-            assertInsertRefused(with(chosen, column, null));
-            var only = composed("REVIEW_FEEDBACK", 1);
-            assertInsertRefused(with(only, column, chosen.get(column)));
-        }
-        insert(chosen);
-    }
-
-    @Test
-    void shouldRefuseAChoiceForAPracticeInAnotherWorkspace() {
-        var foreign = data.scenario();
-        assertThat(foreign.workspace().getId()).isNotEqualTo(place.id());
-        long foreignPractice = Objects.requireNonNull(foreign.practice().getId());
-
-        var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice_practice_id", foreignPractice);
-
-        assertInsertRefused(feedback);
-    }
-
-    @Test
-    void shouldAdmitOnlyAChoiceForAProblemOfItsTeamsOwnResult() {
-        long classmate = account(place, Account.Status.ACTIVE);
-        UUID otherTeam = team(place, classmate);
-        Place elsewhere = place();
-        long stranger = account(elsewhere, Account.Status.ACTIVE);
-        UUID theirTeam = team(elsewhere, stranger);
-        var personal = data.result(data.onOtherWork(place.scenario()), ResultOutcome.NOT_MET, Instant.now());
-        UUID personalProblem = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM problem WHERE result_id = ?", UUID.class, personal.getId()));
-        jdbc.update("UPDATE problem SET identity = ? WHERE id = ?", IDENTITY, personalProblem);
-        var own = teamProblem(place, team, author);
-        var feedback = composed("REVIEW_FEEDBACK", 1);
-
-        for (Chosen refused : new Chosen[] {
-            teamProblem(place, otherTeam, classmate),
-            teamProblem(elsewhere, theirTeam, stranger),
-            new Chosen(
-                    personalProblem,
-                    personal.getId(),
-                    personal.getPracticeId(),
-                    personal.getReviewId(),
-                    own.version(),
-                    IDENTITY),
-            new Chosen(UUID.randomUUID(), own.result(), own.practice(), own.review(), own.version(), IDENTITY)
-        }) {
-            assertInsertRefused(withChoice(feedback, refused));
-        }
-        assertInsertRefused(with(withChoice(feedback, own), "choice_problem_identity", "key:other"));
-        insert(withChoice(feedback, own));
-    }
-
-    @Test
-    void shouldKeepTheChoiceIdsWhenItsProblemIsDeleted() {
-        var problem = teamProblem(place, team, author);
-        UUID message = insert(withChoice(composed("REVIEW_FEEDBACK", 1), problem));
-
-        // The delete redacts the message, whose choice rests on the problem.
-        jdbc.update("DELETE FROM result WHERE id = ?", problem.result());
-
-        assertThat(row(message))
-                .containsEntry("choice", null)
-                .containsEntry("choice_problem_id", problem.problem())
-                .containsEntry("choice_practice_id", problem.practice())
-                .containsEntry("choice_problem_identity", IDENTITY);
-    }
-
-    @Test
-    void shouldAdmitOnlyAChoiceOfTwoOrThreeOptions() {
-        String option = "{\"id\": \"a\", \"text\": \"Keep it\"}";
-        for (String refused : new String[] {
-            "{}",
-            "[]",
-            "{\"options\": {}}",
-            "{\"options\": [" + option + "]}",
-            "{\"options\": [" + String.join(",", Collections.nCopies(4, option)) + "]}"
-        }) {
-            assertInsertRefused(with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice", refused));
-        }
-        insert(withChoice(composed("REVIEW_FEEDBACK", 1)));
-        UUID next = thread(place, team, teamReview(place, team));
-        var three = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "thread_id", next);
-        insert(with(three, "choice", "{\"options\": [" + String.join(",", option, option, option) + "]}"));
-    }
-
-    @Test
-    void shouldKeepChoicesAndRevisitsOnTheReviewFeedback() {
-        assertInsertRefused(withChoice(composed("ANSWER", 1)));
-        assertInsertRefused(with(composed("ANSWER", 1), "revisits", "[]"));
-        assertInsertRefused(with(composed("REVIEW_FEEDBACK", 1), "revisits", "{}"));
-
-        insert(with(withChoice(composed("REVIEW_FEEDBACK", 1)), "revisits", "[]"));
-    }
-
-    @Test
-    void shouldKeepOneReviewFeedbackInAThreadAndOneMessageForARequest() {
-        var first = composed("REVIEW_FEEDBACK", 1);
-        insert(first);
-
-        assertInsertRefused(composed("REVIEW_FEEDBACK", 2));
-        UUID next = thread(place, team, teamReview(place, team));
-        var repeated = with(composed("ANSWER", 1), "thread_id", next);
-        assertInsertRefused(with(repeated, "request_id", first.get("request_id")));
-    }
-
-    @Test
-    void shouldRefuseAMemberMessageFromSomeoneWhoIsNotAMemberOfTheTeam() {
-        long classmate = account(place, Account.Status.ACTIVE);
-        team(place, classmate);
-        Place elsewhere = place();
-        long stranger = account(elsewhere, Account.Status.ACTIVE);
-        team(elsewhere, stranger);
-
-        assertInsertRefused(with(member(1), "author_account_id", classmate));
-        assertInsertRefused(with(member(1), "author_account_id", stranger));
-    }
-
-    @Test
-    void shouldRefuseAMemberMessageFromAnAccountThatIsNotActive() {
+        mentorColumns.forEach((column, value) -> assertInsertRefused(column, with(member(1), column, value)));
+        assertInsertRefused("a member of another team", with(member(1), "author_account_id", classmate));
+        assertInsertRefused("someone of another workspace", with(member(1), "author_account_id", stranger));
         for (var status : new Account.Status[] {
             Account.Status.UNCLAIMED, Account.Status.BLOCKED, Account.Status.DELETING, Account.Status.DELETED
         }) {
@@ -330,25 +157,147 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
                     status.name(),
                     account);
 
-            assertInsertRefused(with(member(1), "author_account_id", account));
+            assertInsertRefused(status + " account", with(member(1), "author_account_id", account));
         }
+
+        insert(with(member(1), "body", "a"));
+        insert(with(member(2), "body", "a".repeat(4000)));
+        assertInsertRefused("a position that is taken", composed("ANSWER", 1));
+        assertThat(count("team_id", team)).isEqualTo(2);
+
+        remove(team);
+        assertInsertRefused("a removed team", member(3));
+    }
+
+    /** Each refused row differs in the named part alone from a row that the database then admits. */
+    @Test
+    void shouldAdmitOnlyACompleteMentorMessage() {
+        for (String kind : new String[] {"REVIEW_FEEDBACK", "ANSWER"}) {
+            assertInsertRefused(kind + " with an author", with(composed(kind, 1), "author_account_id", author));
+            assertInsertRefused(kind + " without a request", with(composed(kind, 1), "request_id", null));
+            assertInsertRefused(kind + " without a status", with(composed(kind, 1), "status", null));
+            assertInsertRefused(kind + " of an unknown status", with(composed(kind, 1), "status", "STALE"));
+            assertInsertRefused(kind + " without a body", with(composed(kind, 1), "body", null));
+            assertInsertRefused(kind + " without a digest", with(composed(kind, 1), "body_digest", null));
+            assertInsertRefused(
+                    kind + " with a capital digest", with(composed(kind, 1), "body_digest", "A".repeat(64)));
+            assertInsertRefused(kind + " with a short digest", with(composed(kind, 1), "body_digest", "a".repeat(63)));
+        }
+        assertInsertRefused("another kind", with(composed("ANSWER", 1), "kind", "TOPIC"));
+
+        var notComposed = with(
+                with(with(composed("REVIEW_FEEDBACK", 1), "status", "NOT_COMPOSED"), "body", null),
+                "body_digest",
+                null);
+        var choice = teamProblem(place, team, author);
+        assertInsertRefused("not composed, with a body", with(notComposed, "body", "text"));
+        assertInsertRefused("not composed, with a digest", with(notComposed, "body_digest", DIGEST));
+        assertInsertRefused("not composed, with a choice", withChoice(notComposed, choice));
+        assertInsertRefused("not composed, with revisits", with(notComposed, "revisits", "[]"));
+        assertInsertRefused("an answer that was not composed", with(notComposed, "kind", "ANSWER"));
+
+        assertInsertRefused("an answer with a choice", withChoice(composed("ANSWER", 1), choice));
+        assertInsertRefused("an answer with revisits", with(composed("ANSWER", 1), "revisits", "[]"));
+        assertInsertRefused("revisits that are no list", with(composed("REVIEW_FEEDBACK", 1), "revisits", "{}"));
+
+        insert(composed("ANSWER", 1));
+        var feedback = with(notComposed, "seq", 2);
+        insert(feedback);
+
+        assertInsertRefused("a second review feedback in the thread", composed("REVIEW_FEEDBACK", 3));
+        assertInsertRefused(
+                "a second message for the request",
+                with(composed("ANSWER", 3), "request_id", feedback.get("request_id")));
     }
 
     @Test
-    void shouldRefuseAMemberMessageInARemovedTeam() {
-        remove(team);
+    void shouldPairAChoiceOfTwoOrThreeOptionsWithItsProblem() {
+        var chosen = withChoice(composed("REVIEW_FEEDBACK", 1));
+        long foreignPractice = Objects.requireNonNull(data.scenario().practice().getId());
 
-        assertInsertRefused(member(1));
+        assertInsertRefused("a problem without a choice", with(chosen, "choice", null));
+        for (String column : new String[] {"choice_problem_id", "choice_practice_id", "choice_problem_identity"}) {
+            assertInsertRefused("a choice without " + column, with(chosen, column, null));
+            assertInsertRefused(column + " alone", with(composed("REVIEW_FEEDBACK", 1), column, chosen.get(column)));
+        }
+        assertInsertRefused("a practice of another workspace", with(chosen, "choice_practice_id", foreignPractice));
+        String option = "{\"id\": \"a\", \"text\": \"Keep it\"}";
+        for (String refused : new String[] {
+            "{}",
+            "[]",
+            "{\"options\": {}}",
+            "{\"options\": [" + option + "]}",
+            "{\"options\": [" + String.join(",", Collections.nCopies(4, option)) + "]}"
+        }) {
+            assertInsertRefused(refused, with(chosen, "choice", refused));
+        }
+
+        insert(with(chosen, "revisits", "[]"));
+        UUID next = thread(place, team, teamReview(place, team));
+        var three = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "thread_id", next);
+        insert(with(three, "choice", "{\"options\": [" + String.join(",", option, option, option) + "]}"));
+    }
+
+    @Test
+    void shouldAdmitOnlyAChoiceForAProblemOfItsTeamsOwnResultAndKeepItsIdsAfterTheProblem() {
+        long classmate = account(place, Account.Status.ACTIVE);
+        UUID otherTeam = team(place, classmate);
+        Place elsewhere = place();
+        long stranger = account(elsewhere, Account.Status.ACTIVE);
+        UUID theirTeam = team(elsewhere, stranger);
+        var personal = data.result(data.onOtherWork(place.scenario()), ResultOutcome.NOT_MET, Instant.now());
+        UUID personalProblem = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM problem WHERE result_id = ?", UUID.class, personal.getId()));
+        jdbc.update("UPDATE problem SET identity = ? WHERE id = ?", IDENTITY, personalProblem);
+        var own = teamProblem(place, team, author);
+        var feedback = composed("REVIEW_FEEDBACK", 1);
+
+        assertInsertRefused("another team", withChoice(feedback, teamProblem(place, otherTeam, classmate)));
+        assertInsertRefused("another workspace", withChoice(feedback, teamProblem(elsewhere, theirTeam, stranger)));
+        assertInsertRefused(
+                "a personal result",
+                withChoice(
+                        feedback,
+                        new Chosen(
+                                personalProblem,
+                                personal.getId(),
+                                personal.getPracticeId(),
+                                personal.getReviewId(),
+                                own.version(),
+                                IDENTITY)));
+        assertInsertRefused(
+                "an unknown problem",
+                withChoice(
+                        feedback,
+                        new Chosen(
+                                UUID.randomUUID(),
+                                own.result(),
+                                own.practice(),
+                                own.review(),
+                                own.version(),
+                                IDENTITY)));
+        assertInsertRefused(
+                "another identity", with(withChoice(feedback, own), "choice_problem_identity", "key:other"));
+        UUID message = insert(withChoice(feedback, own));
+
+        // The delete redacts the message, whose choice rests on the problem.
+        jdbc.update("DELETE FROM result WHERE id = ?", own.result());
+
+        assertThat(row(message))
+                .containsEntry("choice", null)
+                .containsEntry("choice_problem_id", own.problem())
+                .containsEntry("choice_practice_id", own.practice())
+                .containsEntry("choice_problem_identity", IDENTITY);
     }
 
     @Test
     void shouldEmptyAMessageThatIsInsertedBeforeTheAccountStartsToGo() throws Exception {
         var held = HeldTransaction.holdIn(transactions, jdbc, () -> insert(member(1)));
 
-        var leaving = CompletableFuture.runAsync(() -> deleting(author));
+        var leaving = CompletableFuture.runAsync(() -> deleting(author), Thread::startVirtualThread);
         held.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
         leaving.join();
-        personData.eraseForAccount(author);
+        ErasureFixtures.eraseAccount(TestErasure.of(beans).only("team_message").build(), author);
 
         assertThat(count("author_account_id", author)).isZero();
         assertThat(count("thread_id", thread)).isOne();
@@ -358,7 +307,7 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     void shouldRefuseAMessageThatWaitsForTheAccountToStartToGo() throws Exception {
         var held = HeldTransaction.holdIn(transactions, jdbc, () -> deleting(author));
 
-        var insert = CompletableFuture.runAsync(() -> insert(member(1)));
+        var insert = CompletableFuture.runAsync(() -> insert(member(1)), Thread::startVirtualThread);
         held.commitAfter(insert, () -> assertThat(insert).isNotDone());
 
         assertRefusedLater(insert);
@@ -370,14 +319,14 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
                 () -> jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, author);
 
         var inserting = HeldTransaction.holdIn(transactions, jdbc, () -> insert(member(1)));
-        var waiting = CompletableFuture.runAsync(leave);
+        var waiting = CompletableFuture.runAsync(leave, Thread::startVirtualThread);
         inserting.commitAfter(waiting, () -> assertThat(waiting).isNotDone());
         waiting.join();
         assertThat(count("author_account_id", author)).isOne();
 
         addToTeam(place, team, author);
         var leaving = HeldTransaction.holdIn(transactions, jdbc, leave);
-        var insert = CompletableFuture.runAsync(() -> insert(member(2)));
+        var insert = CompletableFuture.runAsync(() -> insert(member(2)), Thread::startVirtualThread);
         leaving.commitAfter(insert, () -> assertThat(insert).isNotDone());
         assertRefusedLater(insert);
     }
@@ -385,7 +334,7 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     @Test
     void shouldOrderATeamRemovalAndAMessageToThatTeam() throws Exception {
         var inserting = HeldTransaction.holdIn(transactions, jdbc, () -> insert(member(1)));
-        var removal = CompletableFuture.runAsync(() -> remove(team));
+        var removal = CompletableFuture.runAsync(() -> remove(team), Thread::startVirtualThread);
         inserting.commitAfter(removal, () -> assertThat(removal).isNotDone());
         removal.join();
         assertThat(count("thread_id", thread)).isOne();
@@ -394,7 +343,8 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
         UUID standingThread = thread(place, standing, teamReview(place, standing));
         var removing = HeldTransaction.holdIn(transactions, jdbc, () -> remove(standing));
         var insert = CompletableFuture.runAsync(
-                () -> insert(with(with(member(1), "team_id", standing), "thread_id", standingThread)));
+                () -> insert(with(with(member(1), "team_id", standing), "thread_id", standingThread)),
+                Thread::startVirtualThread);
         removing.commitAfter(insert, () -> assertThat(insert).isNotDone());
         assertRefusedLater(insert);
     }
@@ -414,7 +364,7 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
         var before = Map.of(here, row(here), there, row(there));
         var untouched = row(theirs);
 
-        personData.eraseForAccount(author);
+        ErasureFixtures.eraseAccount(personData, author);
 
         before.forEach((message, earlier) -> {
             var after = row(message);
@@ -491,8 +441,9 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     }
 
     @Test
-    void shouldRefuseEveryChangeOfAMentorMessageButItsRedaction() {
+    void shouldRefuseEveryChangeOfAMentorMessageButItsMarkedRedaction() {
         UUID message = insert(composed("ANSWER", 1));
+        var before = row(message);
 
         for (String change : new String[] {"body = 'Edited'", "seq = 2", "redacted_at = now()"}) {
             assertRefused(() -> set(message, change));
@@ -500,29 +451,19 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
         }
         assertRefused(() -> marked(() ->
                 set(message, "body = NULL, body_digest = NULL, redacted_at = now(), request_id = gen_random_uuid()")));
-    }
-
-    @Test
-    void shouldRefuseARedactionOfAMentorMessageWithoutTheFunctionsMark() {
-        UUID message = insert(composed("ANSWER", 1));
-        var before = row(message);
-
+        // A redaction without the mark of the redaction function.
         assertRefused(() -> set(message, "body = NULL, body_digest = NULL, redacted_at = now()"));
-
         assertThat(row(message)).isEqualTo(before);
-    }
 
-    @Test
-    void shouldRedactAMarkedMentorMessageAndKeepItsProblemIds() {
-        var feedback = withChoice(composed("REVIEW_FEEDBACK", 1));
-        UUID message = insert(with(feedback, "revisits", "[]"));
+        var feedback = withChoice(composed("REVIEW_FEEDBACK", 2));
+        UUID chosen = insert(with(feedback, "revisits", "[]"));
         String redaction = "body = NULL, body_digest = NULL, revisits = NULL, redacted_at = now()";
         // A redacted row keeps no choice.
-        assertRefused(() -> marked(() -> set(message, redaction)));
+        assertRefused(() -> marked(() -> set(chosen, redaction)));
 
-        marked(() -> set(message, redaction + ", choice = NULL"));
+        marked(() -> set(chosen, redaction + ", choice = NULL"));
 
-        assertThat(row(message))
+        assertThat(row(chosen))
                 .containsEntry("body", null)
                 .containsEntry("choice", null)
                 .containsEntry("choice_problem_id", feedback.get("choice_problem_id"))
@@ -531,8 +472,19 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     }
 
     @Test
-    void shouldDeleteTheDiscussionsOfADeletedTeamOnly() {
+    void shouldDeleteADiscussionWithItsReviewAndThoseOfADeletedTeamOnly() {
+        UUID review = teamReview(place, team);
+        UUID gone = thread(place, team, review);
+        insert(with(member(1), "thread_id", gone));
+        insert(with(composed("ANSWER", 2), "thread_id", gone));
         insert(member(1));
+
+        jdbc.update("DELETE FROM review WHERE id = ?", review);
+
+        assertThat(count("thread_id", gone)).isZero();
+        assertThat(threads(team)).isOne();
+        assertThat(count("thread_id", thread)).isOne();
+
         insert(composed("ANSWER", 2));
         UUID otherTeam = team(place, author);
         UUID otherThread = thread(place, otherTeam, teamReview(place, otherTeam));
@@ -554,20 +506,5 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
 
         assertThat(threads(team)).isZero();
         assertThat(count("team_id", team)).isZero();
-    }
-
-    @Test
-    void shouldDeleteAThreadAndItsMessagesWithItsReview() {
-        UUID review = teamReview(place, team);
-        UUID gone = thread(place, team, review);
-        insert(with(member(1), "thread_id", gone));
-        insert(with(composed("ANSWER", 2), "thread_id", gone));
-        insert(member(1));
-
-        jdbc.update("DELETE FROM review WHERE id = ?", review);
-
-        assertThat(count("thread_id", gone)).isZero();
-        assertThat(threads(team)).isOne();
-        assertThat(count("thread_id", thread)).isOne();
     }
 }

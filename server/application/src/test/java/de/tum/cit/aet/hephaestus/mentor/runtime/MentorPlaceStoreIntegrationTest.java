@@ -3,14 +3,15 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,7 +63,7 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
     private MentorPlaces places;
 
     @Autowired
-    private AccountPurger purger;
+    private ApplicationContext beans;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -290,7 +292,8 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID othersPlace = appPlace(other, null);
         message(other, othersPlace, "QUESTION", "event-1", request(other), null);
 
-        purger.purge(owner);
+        ErasureFixtures.eraseAccount(
+                TestErasure.of(beans).only("mentor_message", "mentor_place").build(), owner);
 
         assertThat(as(owner, () -> ownPlaces(owner))).isEmpty();
         assertThat(as(
