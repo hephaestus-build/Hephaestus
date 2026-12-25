@@ -4737,21 +4737,57 @@ tests:
               summary: A database transaction has been open for more than 5 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a large table with a quarter dead rows fires, a small one and a vacuumed one do not
+  - name: a large table with a quarter dead rows fires, a small one, a vacuumed one and one without counted rows do not
     interval: 5m
     input_series:
       - series: 'pg_stat_user_tables_n_dead_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="issue"}'
         values: "50000x20"
       - series: 'pg_stat_user_tables_n_live_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="issue"}'
         values: "200000x20"
+      - series: 'pg_stat_user_tables_autovacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="issue"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_vacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="issue"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_analyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="issue"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="issue"}'
+        values: "1x20"
       - series: 'pg_stat_user_tables_n_dead_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="label"}'
         values: "900x20"
       - series: 'pg_stat_user_tables_n_live_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="label"}'
         values: "100x20"
+      - series: 'pg_stat_user_tables_autovacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="label"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_vacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="label"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_analyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="label"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="label"}'
+        values: "1x20"
       - series: 'pg_stat_user_tables_n_dead_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
         values: "20000x20"
       - series: 'pg_stat_user_tables_n_live_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
         values: "1000000x20"
+      - series: 'pg_stat_user_tables_autovacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_vacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_analyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
+        values: "1x20"
+      - series: 'pg_stat_user_tables_n_dead_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+        values: "11700x20"
+      - series: 'pg_stat_user_tables_n_live_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+        values: "32000x20"
+      - series: 'pg_stat_user_tables_autovacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_vacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_analyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+        values: "0x20"
+      - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+        values: "0x20"
     alert_rule_test:
       - eval_time: 30m
         alertname: HephaestusDatabaseDeadRowsHigh

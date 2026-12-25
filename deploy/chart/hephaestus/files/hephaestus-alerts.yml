@@ -1655,10 +1655,16 @@ groups:
           summary: A database transaction has been open for more than 5 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The floor keeps a small table, where a few deleted rows are a large share, quiet.
+      # A hard stop of PostgreSQL loses the counters. Then n_live_tup counts only the rows written since, while
+      # autovacuum still knows the size of the table. A vacuum or an analyze counts all rows again.
       - alert: HephaestusDatabaseDeadRowsHigh
         expr: >-
           pg_stat_user_tables_n_dead_tup{job="postgresql"} > 10000
           and pg_stat_user_tables_n_dead_tup{job="postgresql"} > 0.2 * pg_stat_user_tables_n_live_tup{job="postgresql"}
+          and (
+            pg_stat_user_tables_autovacuum_count{job="postgresql"} + pg_stat_user_tables_vacuum_count{job="postgresql"}
+            + pg_stat_user_tables_autoanalyze_count{job="postgresql"} + pg_stat_user_tables_analyze_count{job="postgresql"}
+          ) > 0
         for: 1h
         labels:
           severity: warning
