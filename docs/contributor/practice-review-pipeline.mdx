@@ -2356,6 +2356,7 @@ Each write runs in the transaction of the fact that it records:
 Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
 The row of a team project is the exception: once it ended, the database refuses each change.
 A trial and a repository review write no row, because neither gives anybody feedback.
+
 The upgrade keeps the records of team reviews.
 For earlier reviews that a comment requested, it adds open records if the mentor still has to decide what to post.
 For other earlier reviews, the mentor can add a record when it works on the review again.
