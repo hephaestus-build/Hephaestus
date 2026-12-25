@@ -720,7 +720,9 @@ Only the claim writes it (`ReviewJobRepository.lockForClaim`). A requeue, a hand
 Thus, a waiting job still has the number of an attempt that no longer holds it.
 `ReviewJob.isHeldBy` says whether an attempt holds the job: the job runs, on the run of the attempt, with its number.
 The runs of one job never repeat a number, so a caller that does not know the run compares the number only.
-A write of an attempt to its job checks this first. `ReviewJob.endedUnder` is for what an attempt reads or releases after its end.
+A write that reports for an attempt or ends it checks this first. Other writes have their own condition.
+For example, the lease of a scan call has a random ID, `recordPreparationFailure` needs a failed job, and `expireCaptureInventory` needs a job that does not run.
+`ReviewJob.endedUnder` is for what an attempt reads or releases after its end.
 Only the run says if the lease of the holder is live, so a write that needs a live lease also asks `AgentRuns`. A write that locks both locks the job first.
 
 Reviews asks `AgentRuns` where a run stands. Only four queries of `ReviewJobRepository` that admit a claim still read `agent_run`:
