@@ -1254,7 +1254,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseInDatabaseToStartOrRestoreAWithdrawnAction() {
         String key = "withdraw:" + UUID.randomUUID();
         UUID id = actions.enqueue(notice(key, key, "first"));
-        assertRefused("55000", "UPDATE agent_action SET wanted = 'NOT_SENT' WHERE id = ?", id);
+        assertRefused("23514", "UPDATE agent_action SET wanted = 'NOT_SENT' WHERE id = ?", id);
         claimOwn(List.of(id));
         withdraw(key);
 

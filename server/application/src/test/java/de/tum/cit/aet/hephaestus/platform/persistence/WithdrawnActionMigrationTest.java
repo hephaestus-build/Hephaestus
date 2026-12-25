@@ -51,7 +51,7 @@ class WithdrawnActionMigrationTest {
         withdraw(database, "running");
         assertThatThrownBy(() -> withdraw(database, "waiting"))
                 .rootCause()
-                .hasMessageContaining("an action identity is immutable");
+                .hasMessageContaining("ck_agent_action_wanted");
         assertThat(PracticeMigrationFixture.column(database, ROWS))
                 .containsExactly("removal ADMITTED GONE", "running EXECUTING NOT_SENT", "waiting ADMITTED PRESENT");
     }
