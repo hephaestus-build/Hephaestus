@@ -7,8 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The workspace of an account at a provider that installed our app: which one it is, a new one, its name, and its
- * closing after the app was removed. Each command joins the caller's transaction and locks the workspace row. The pause
- * of a provider is not here: {@link WorkspaceRoots} has it.
+ * closing after the app was removed. A command that changes an existing workspace locks its row, and all but
+ * {@link #renameAccount} need the caller's transaction. The pause of a provider is not here: {@link WorkspaceRoots} has
+ * it.
  *
  * <p>A closed workspace is suspended and keeps its data. It reopens when the same account installs the app again:
  * {@link #lockForOrganization} does that for an organization, and {@link #reopen} for a personal account.

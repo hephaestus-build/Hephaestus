@@ -55,6 +55,8 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                         .getId();
                 if (workspaceId != null) link(workspaceId, organizationId);
             }
+        } else {
+            log.warn("Skipped the account of the installation: reason=noIdOrLogin, installationId={}", installationId);
         }
         if (!repositories.isEmpty()) monitor(installationId, repositories);
     }

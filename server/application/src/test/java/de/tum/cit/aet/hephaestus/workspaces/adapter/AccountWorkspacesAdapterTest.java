@@ -33,7 +33,7 @@ class AccountWorkspacesAdapterTest extends BaseUnitTest {
         workspace.setId(WORKSPACE);
         workspace.setWorkspaceSlug("acme");
         workspace.setAccountLogin("acme");
-        accounts = new AccountWorkspacesAdapter(workspaces, mock(), mock(), mock(), mock(), mock());
+        accounts = new AccountWorkspacesAdapter(workspaces, mock(), mock(), mock(), mock(), mock(), mock());
     }
 
     @Test

@@ -189,10 +189,9 @@ public class InstalledAccounts {
         long workspaceId = accountWorkspaces.create(
                 login, account.type(), "install-" + installation.id() + "-" + login, ownerAccountId, person);
         log.info(
-                "Created workspace from installation: workspaceId={}, installationId={}, ownerAccountId={}",
+                "Created workspace from installation: workspaceId={}, installationId={}",
                 workspaceId,
-                installation.id(),
-                ownerAccountId);
+                installation.id());
         return workspaceId;
     }
 }

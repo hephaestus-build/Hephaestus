@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -63,6 +64,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -280,6 +282,44 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         handle(installations, installationEvent("installation.created", newInstallationId(), accountId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    /** The new installation reads the workspace, and then waits for the uninstall of the one before it. */
+    @Test
+    void shouldReopenTheWorkspaceWhenTheNewInstallationWaitsForTheUninstall() throws Exception {
+        long installationId = newInstallationId();
+        long replacementId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var uninstall = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> binding.end(installationId));
+
+        var install = CompletableFuture.runAsync(() -> reinstall(replacementId, installationId));
+        uninstall.commitAfter(install, () -> assertThat(install).isNotDone());
+        install.get(20, TimeUnit.SECONDS);
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT closing_at IS NULL FROM workspace WHERE id = ?", Boolean.class, workspace.getId()))
+                .isTrue();
+        assertThat(installationState(workspace, replacementId)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldNotConnectTheWorkspaceWhenTheNewInstallationWaitsForAnOwnersDeletion() throws Exception {
+        long installationId = newInstallationId();
+        long replacementId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var deletion = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> jdbc.update(
+                        "UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId()));
+
+        var install = CompletableFuture.runAsync(() -> reinstall(replacementId, installationId));
+        deletion.commitAfter(install, () -> assertThat(install).isNotDone());
+        install.get(20, TimeUnit.SECONDS);
+
+        assertThat(installationConnections.findWorkspaceId(replacementId)).isEmpty();
+        assertThat(installationState(workspace, installationId)).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -757,6 +797,19 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     private static long newInstallationId() {
         return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
+    }
+
+    /** GitHub reports a new installation on the organization of {@link #installedWorkspace}. */
+    private void reinstall(long installationId, long accountId) {
+        binding.report(
+                new InstallationData(
+                        installationId,
+                        accountId,
+                        "uninstall-" + accountId,
+                        GitHubAccountType.ORGANIZATION,
+                        null,
+                        List.of()),
+                RepositorySelection.ALL);
     }
 
     private Workspace installedWorkspace(long installationId) throws Exception {

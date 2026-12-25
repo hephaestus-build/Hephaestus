@@ -384,7 +384,7 @@ public class GitHubInstallationBinding {
         NO_ACCOUNT
     }
 
-    /** Decides before the workspace is looked up, and records nothing: the account can have a workspace. */
+    /** It records nothing, because the account can have a workspace, which then takes the installation. */
     private NewWorkspace newWorkspace(InstallationData installation, boolean decided) {
         if (decided) return NewWorkspace.DECIDED;
         // While someone connects a workspace to GitHub, the installation can be theirs.
