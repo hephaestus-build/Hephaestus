@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.work.spi;
 
 import java.util.Collection;
 import java.util.List;
