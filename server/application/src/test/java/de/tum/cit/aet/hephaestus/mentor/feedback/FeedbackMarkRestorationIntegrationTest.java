@@ -1467,12 +1467,16 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     private String refusedRetry() {
-        long queued = Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM agent_action", Long.class));
+        long queued = queuedActions();
         var refusal = catchThrowableOfType(
                 ResponseStatusException.class, () -> store.retry(workspace.getId(), feedbackId, developerId));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action", Long.class))
-                .isEqualTo(queued);
+        assertThat(queuedActions()).isEqualTo(queued);
         return refusal.getMessage();
+    }
+
+    private long queuedActions() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspace.getId()));
     }
 
     @Test
