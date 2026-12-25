@@ -31,7 +31,8 @@ class PublicActivityObjectionService {
         copyFence.holdForCapture();
         if (!people.canClassify(workspaceId, userId)) throw new EntityNotFoundException("Contributor", userId);
         long accountId = memberships.accountIdForUser(userId);
-        if (!removals.holdForAccountWrite(accountId)) throw new EntityNotFoundException("Contributor", userId);
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT))
+            throw new EntityNotFoundException("Contributor", userId);
         memberships.setContributorHidden(workspaceId, accountId, hide);
     }
 }

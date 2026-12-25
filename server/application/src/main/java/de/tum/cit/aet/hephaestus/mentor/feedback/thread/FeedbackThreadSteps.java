@@ -150,7 +150,7 @@ class FeedbackThreadSteps {
                 refusal = FeedbackThreadStopReason.WITHDRAWN;
             else if (!permitted(workspaceId, owner, standing)) refusal = FeedbackThreadStopReason.NOT_PERMITTED;
         }
-        if (refusal == null && !removals.holdForAccountWrite(developer))
+        if (refusal == null && !removals.holdForAccount(developer, Removals.AccountWrite.CONTENT))
             refusal = FeedbackThreadStopReason.PERSON_SUPPRESSED;
         if (refusal != null) {
             stopped(row, ask, refusal);

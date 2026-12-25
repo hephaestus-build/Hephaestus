@@ -63,7 +63,7 @@ class FeedbackConversationClaims implements ConversationClaims {
                 || visibility.shown(workspaceId, List.of(feedbackId)).isEmpty()
                 || existing.get().getDeveloperId() != accountId
                 || existing.get().getDestination() != FeedbackDestination.CONVERSATION
-                || !removals.holdForAccountWrite(accountId)) return Optional.empty();
+                || !removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) return Optional.empty();
         owners.ofJob(accountId);
         var attemptStartedAt = copies.runningAttemptStartedAt(workspaceId, accountId, conversationTurnId, attempt);
         if (attemptStartedAt.isEmpty()) return Optional.empty();
@@ -110,7 +110,7 @@ class FeedbackConversationClaims implements ConversationClaims {
         // nothing of the recipient, and it is what lets the recipient's own erasure resolve the copy (#5449). The hold
         // locks the recipient's identities and account before the feedback and its copies, as a delivered receipt did.
         if (receipt.outcome() == ConversationCopyOutcome.DELIVERED
-                && !removals.holdForAccountWrite(existing.get().getDeveloperId()))
+                && !removals.holdForAccount(existing.get().getDeveloperId(), Removals.AccountWrite.CONTENT))
             throw conflict("Recipient processing is suppressed.");
         var locked = feedback.lockByIdAndWorkspaceId(fence.feedbackId(), workspaceId);
         if (locked.isEmpty()) return;

@@ -130,7 +130,8 @@ public class TeamProjectService {
      */
     public void addMember(long workspaceId, UUID teamId, long accountId) {
         holdForChange(workspaceId);
-        if (!removals.holdForAccountRecordWrite(accountId) || !workspaceLocks.holdMember(workspaceId, accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
+                || !workspaceLocks.holdMember(workspaceId, accountId)) {
             throw new EntityNotFoundException("member", Long.toString(accountId));
         }
         var team = standingTeam(workspaceId, teamId);
@@ -271,7 +272,7 @@ public class TeamProjectService {
                 .filter(found -> found.features().teamMentorEnabled())
                 .orElseThrow(TeamProjectService::joinRefused);
         UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(TeamProjectService::joinRefused);
-        if (!removals.holdForAccountRecordWrite(accountId)) throw joinRefused();
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) throw joinRefused();
         boolean joinedWorkspace = false;
         if (!workspaceLocks.holdMember(workspaceId, accountId)) {
             if (workspaceMemberships.membersFollowProviderRoster(workspaceId)) throw joinRefused();

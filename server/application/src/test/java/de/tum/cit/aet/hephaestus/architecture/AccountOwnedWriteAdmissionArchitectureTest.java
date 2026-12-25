@@ -148,15 +148,18 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .distinct())
                 .as("Store and delete a capture through CapturedWorkService")
                 .containsExactly(captures.getName());
-        for (String admission : List.of("holdMember", "delete"))
+        for (String admission : List.of("holdMember", "delete")) {
+            holdsAccountFor(
+                    Removals.AccountWrite.RECORD_UPDATE,
+                    captures.getMethods().stream()
+                            .filter(method -> method.getName().equals(admission)));
             assertThat(captures.getMethods().stream()
                             .filter(method -> method.getName().equals(admission))
                             .flatMap(method -> method.getMethodCallsFromSelf().stream()))
                     .as(admission)
                     .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                            && call.getName().equals("fromPrincipal"))
-                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Removals.class)
-                            && call.getName().equals("holdForAccountRecordUpdate"));
+                            && call.getName().equals("fromPrincipal"));
+        }
         assertThat(captures.getMethods().stream()
                         .filter(method -> method.getName().equals("submit"))
                         .flatMap(method -> method.getMethodCallsFromSelf().stream()))
@@ -179,9 +182,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Removals.class)
-                        && call.getName().equals("holdForAccountRecordWrite"));
+                        && call.getName().equals("fromPrincipal"));
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(admitWrite));
         assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class)
                         .getMethodCallsFromSelf())
                 .anyMatch(call -> call.getName().equals("admitWrite"));
@@ -211,9 +213,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         var admitWrite = checkIns.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Removals.class)
-                        && call.getName().equals("holdForAccountRecordWrite"));
+                        && call.getName().equals("fromPrincipal"));
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(admitWrite));
         assertThat(checkIns.getMethods().stream()
                         .filter(method -> method.getName().equals("create")
                                 || method.getName().equals("update")))
@@ -374,9 +375,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         // A team's prepare, commit and read take every current member's write fence after the team's binding.
         var enter = teamAttempts.getMethod("enter", ReviewScope.Team.class);
         teamBound(enter);
-        assertThat(enter.getMethodCallsFromSelf())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(Removals.class)
-                        && call.getName().equals("holdForAccountWrite"));
+        holdsAccountFor(Removals.AccountWrite.CONTENT, Stream.of(enter));
         for (var method : List.of(
                 teamAttempts.getMethod("prepare", TeamAttemptLease.class),
                 teamAttempts.getMethod("commit", TeamAttemptLease.class, Outcome.class),
@@ -431,11 +430,24 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         && call.getName().equals("ofJob"));
     }
 
+    /** The methods hold the account, and {@code kind} is the only kind of write that they name. */
+    private static void holdsAccountFor(Removals.AccountWrite kind, Stream<JavaMethod> methods) {
+        assertThat(methods.filter(method -> method.getMethodCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().isAssignableTo(Removals.class)
+                                && call.getName().equals("holdForAccount"))))
+                .isNotEmpty()
+                .allSatisfy(method -> assertThat(method.getFieldAccesses().stream()
+                                .filter(access -> access.getTargetOwner().isEquivalentTo(Removals.AccountWrite.class))
+                                .map(JavaFieldAccess::getName)
+                                .distinct())
+                        .as(method.getFullName())
+                        .containsExactly(kind.name()));
+    }
+
     private static void fenced(JavaMethod admit) {
+        holdsAccountFor(Removals.AccountWrite.CONTENT, Stream.of(admit));
         assertThat(admit.getMethodCallsFromSelf())
                 .as(admit.getFullName())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(Removals.class)
-                        && call.getName().equals("holdForAccountWrite"))
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
                         && call.getName().equals("ofJob"));
     }

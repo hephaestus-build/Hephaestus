@@ -113,7 +113,7 @@ public class CopyCorrectionTransactions {
             long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, boolean restore) {
         var recipient = feedback.developerOf(feedbackId, workspaceId);
         if (recipient.isEmpty()) return CorrectionAdmission.STOPPED;
-        boolean admitted = removals.holdForAccountWrite(recipient.get());
+        boolean admitted = removals.holdForAccount(recipient.get(), Removals.AccountWrite.CONTENT);
         var row = store.lock(workspaceId, feedbackId);
         if (row.getDeveloperId() != recipient.get())
             throw new IllegalStateException("The feedback changed its developer.");

@@ -44,7 +44,7 @@ class TeamVersionWithdrawals {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(long workspaceId, UUID teamId, UUID versionId, long accountId) {
         boolean admitted = workspaceLocks.holdActive(workspaceId)
-                && removals.holdForAccountRecordWrite(accountId)
+                && removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
                 && teams.lockCurrentMember(workspaceId, teamId, accountId);
         // One answer for each refusal, as for a version that does not exist.
         if (!admitted) throw notFound(versionId);

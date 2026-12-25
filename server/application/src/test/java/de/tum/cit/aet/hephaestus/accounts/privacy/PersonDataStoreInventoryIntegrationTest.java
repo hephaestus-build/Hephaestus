@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -239,14 +240,14 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         link.setProviderId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
-        Boolean heldBefore = tx.execute(status -> removals.holdForAccountWrite(accountId));
+        Boolean heldBefore = tx.execute(status -> removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT));
         assertThat(heldBefore).isTrue();
         UUID id = Objects.requireNonNull(tx.execute(status -> older.preview(adminId, accountId, List.of())))
                 .request()
                 .getId();
         tx.executeWithoutResult(status -> older.requestErasure(id, adminId, true, false));
 
-        Boolean accountHeld = tx.execute(status -> removals.holdForAccountWrite(accountId));
+        Boolean accountHeld = tx.execute(status -> removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT));
         Boolean identityHeld = tx.execute(status -> removals.holdForWrite(
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null))));
         assertThat(accountHeld).isFalse();

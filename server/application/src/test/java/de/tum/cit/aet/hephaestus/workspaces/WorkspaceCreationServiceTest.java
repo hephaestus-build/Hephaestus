@@ -108,7 +108,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
                         IntegrationKind.GITLAB, "my-group", null, GITLAB, TOKEN, Set.of(5L, 6L))))
                 .thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(true);
         Workspace workspace = TestEntities.workspace(11L, "first-source");
         when(workspaces.createWithSource("first-source", "First source", CONFIRMED, 3L))
                 .thenReturn(workspace);
@@ -122,7 +122,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         order.verify(transactionManager).getTransaction(any());
         // The copy fence comes before every row, as an erasure takes it.
         order.verify(copies).holdForCapture();
-        order.verify(removals).holdForAccountWrite(3L);
+        order.verify(removals).holdForAccount(3L, Removals.AccountWrite.CONTENT);
         order.verify(workspaces).createWithSource("first-source", "First source", CONFIRMED, 3L);
         order.verify(CONNECTION).attach(11L);
         order.verify(transactionManager).commit(any());
@@ -156,7 +156,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldRollBackTheWorkspaceWhenTheSourceCannotConnect() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(workspaces.createWithSource(anyString(), anyString(), any(), anyLong()))
                 .thenReturn(TestEntities.workspace(13L, "first-source"));
         doThrow(new IllegalStateException("not connected")).when(CONNECTION).attach(anyLong());
@@ -173,7 +173,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateNothingWhenTheAccountEndsWhileTheToolAnswers() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccountWrite(3L)).thenReturn(false);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(false);
 
         assertThatThrownBy(() -> service.create(request(null, null), false))
                 .isInstanceOf(AccessForbiddenException.class);
@@ -186,7 +186,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateNothingWhenTheInstanceAdminLosesTheRoleWhileTheToolAnswers() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.USER);
 
         assertThatThrownBy(() -> service.create(request(null, null), true))
@@ -201,7 +201,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateForTheInstanceAdminWhoKeepsTheRole() {
         when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccountWrite(3L)).thenReturn(true);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.INSTANCE_ADMIN);
         Workspace workspace = TestEntities.workspace(11L, "first-source");
         when(workspaces.createWithSource("first-source", "First source", CONFIRMED, 3L))

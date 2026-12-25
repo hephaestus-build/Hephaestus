@@ -84,14 +84,15 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     @Override
     @Transactional
     public PersonalReadiness status(long accountId) {
-        if (!removals.holdForAccountRecordWrite(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD))
+            return PersonalReadiness.PERSON_UNAVAILABLE;
         return statusWithFenceHeld(accountId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalAdmission admit(long accountId) {
-        if (!removals.holdForAccountRecordWrite(accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
             return new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
         }
         return decideWithFenceHeld(accountId);
@@ -114,7 +115,8 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalResultAuthority authorizeResult(PersonalRoute route) {
-        if (!removals.holdForAccountRecordWrite(route.accountId())) return PersonalResultAuthority.CONSENT_CHANGED;
+        if (!removals.holdForAccount(route.accountId(), Removals.AccountWrite.RECORD))
+            return PersonalResultAuthority.CONSENT_CHANGED;
         return PersonalAdmissionPolicy.authorizeResult(
                 consents.committedConsent(route.accountId()).orElse(null), route.tier());
     }

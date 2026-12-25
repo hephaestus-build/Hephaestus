@@ -32,7 +32,8 @@ class PersonalAiScopeConfirmation {
     }
 
     private PersonalReadiness confirmReadiness(long accountId, AiChoice shown) {
-        if (!removals.holdForAccountRecordUpdate(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD_UPDATE))
+            return PersonalReadiness.PERSON_UNAVAILABLE;
         if (!scope.confirmAiPersonalScope(accountId, shown)) {
             throw new ErrorResponseException(
                     HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("ai-choice"), null);

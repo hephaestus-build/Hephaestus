@@ -88,7 +88,7 @@ public class ConversationService {
      * @throws ConversationRejectedException when the account's data was erased or its erasure was requested
      */
     static void holdWrite(Removals removals, long accountId) {
-        if (!removals.holdForAccountWrite(accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.PERSON_ERASED);
         }
     }

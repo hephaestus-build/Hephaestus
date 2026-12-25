@@ -125,7 +125,7 @@ public class PersonalGoals {
 
     private long admitWrite(PersonAct act) {
         long accountId = owners.fromPrincipal(act);
-        if (!removals.holdForAccountRecordWrite(accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot change a goal.");
         }
         goals.lockOwner(accountId);

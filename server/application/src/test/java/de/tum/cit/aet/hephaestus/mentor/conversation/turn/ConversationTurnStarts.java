@@ -57,7 +57,8 @@ public final class ConversationTurnStarts {
         return Objects.requireNonNull(beans.getBean(TransactionTemplate.class).execute(status -> {
             var account = beans.getBean(ConversationRepository.class)
                     .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId);
-            if (account.isEmpty() || !beans.getBean(Removals.class).holdForAccountWrite(account.get()))
+            if (account.isEmpty()
+                    || !beans.getBean(Removals.class).holdForAccount(account.get(), Removals.AccountWrite.CONTENT))
                 return Optional.empty();
             return beans.getBean(AgentRuns.class)
                     .claimSubject(workspaceId, TurnRunsAdapter.subject(conversationId), Set.of(AgentRunKind.TURN))

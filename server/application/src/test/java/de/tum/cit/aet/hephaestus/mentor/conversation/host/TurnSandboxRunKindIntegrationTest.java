@@ -983,10 +983,10 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var observedRemovals = mock(Removals.class);
         Mockito.doAnswer(call -> {
                     entered.countDown();
-                    return removals.holdForAccountWrite(call.getArgument(0));
+                    return removals.holdForAccount(call.getArgument(0), Removals.AccountWrite.CONTENT);
                 })
                 .when(observedRemovals)
-                .holdForAccountWrite(conversation.getAccountId());
+                .holdForAccount(conversation.getAccountId(), Removals.AccountWrite.CONTENT);
         var observed = new ConversationTurns(
                 turnAccess,
                 beans.getBean(ConversationAccess.class),

@@ -105,7 +105,7 @@ public class MentorReviewIntakePass {
     @Transactional
     public int admit(long account, int limit) {
         if (limit <= 0 || !copies.tryHoldForCapture()) return 0;
-        boolean admitted = removals.holdForAccountWrite(account);
+        boolean admitted = removals.holdForAccount(account, Removals.AccountWrite.CONTENT);
         owners.ofJob(account);
         // A refused account writes no owner row; recording its events needs only the events' own locks.
         if (admitted) {

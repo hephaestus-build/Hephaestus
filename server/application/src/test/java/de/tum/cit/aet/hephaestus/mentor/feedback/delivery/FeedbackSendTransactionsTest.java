@@ -96,7 +96,7 @@ class FeedbackSendTransactionsTest {
     void setup() {
         when(store.lock(1, id)).thenReturn(row);
         when(parents.developerOf(id, 1)).thenReturn(Optional.of(2L));
-        when(removals.holdForAccountWrite(2)).thenReturn(true);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(actions.holds(owner)).thenReturn(true);
         when(store.hold(row)).thenReturn(true);
     }
@@ -349,7 +349,7 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldWithholdAsPersonSuppressedAndStartNoCopyWhenTheFenceCannotHoldTheRecipient() {
-        when(removals.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
         verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
@@ -357,14 +357,14 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
-        when(removals.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
     @Test
     void shouldAdmitACorrectionOnlyForTheCurrentLeaseHolder() {
-        when(removals.holdForAccountWrite(2)).thenReturn(true);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.ADMITTED);
         assertThat(corrections.admitCorrection(1, id, expired, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store, never()).withhold(any(), any());
@@ -383,7 +383,7 @@ class FeedbackSendTransactionsTest {
         when(store.check(row)).thenReturn(allowed());
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.ADMITTED);
         var order = inOrder(removals, store);
-        order.verify(removals).holdForAccountWrite(2);
+        order.verify(removals).holdForAccount(2, Removals.AccountWrite.CONTENT);
         order.verify(store).lock(1, id);
         order.verify(store).check(row);
         verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());

@@ -77,7 +77,7 @@ class TeamQuestionService {
         var answers = answering.getIfAvailable();
         if (answers == null) throw notFound(reviewId);
         boolean admitted = workspaceLocks.holdActive(workspaceId)
-                && removals.holdForAccountRecordWrite(asker)
+                && removals.holdForAccount(asker, Removals.AccountWrite.RECORD)
                 && teamAi.permitsTeamWork(workspaceId)
                 && guard.mayReadReview(workspaceId, reviewId, asker)
                 && reviewContent.available(workspaceId, reviewId);

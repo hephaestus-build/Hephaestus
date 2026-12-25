@@ -92,7 +92,7 @@ class TeamDecisionService {
     public TeamDecisionDTO record(long workspaceId, UUID teamId, RecordTeamDecisionRequestDTO request, long writer) {
         boolean admitted = workspaceLocks.holdActive(workspaceId)
                 && teamMentoring(workspaceId)
-                && removals.holdForAccountRecordWrite(writer)
+                && removals.holdForAccount(writer, Removals.AccountWrite.RECORD)
                 && teams.lockCurrentMember(workspaceId, teamId, writer);
         // One answer for each refusal, as for a team project that does not exist.
         if (!admitted) throw teamNotFound(teamId);

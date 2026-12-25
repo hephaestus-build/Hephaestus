@@ -55,7 +55,7 @@ public class TeamQuestionWithdrawals {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(long workspaceId, UUID reviewId, UUID messageId, long asker) {
         if (!workspaceLocks.holdActive(workspaceId)
-                || !removals.holdForAccountRecordWrite(asker)
+                || !removals.holdForAccount(asker, Removals.AccountWrite.RECORD)
                 || !guard.inAudienceForOwnWords(workspaceId, reviewId, asker)) throw notFound(reviewId);
         var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
         // The account tells a repeat by the author apart from a request by anyone else.

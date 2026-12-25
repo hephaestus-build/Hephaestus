@@ -140,7 +140,7 @@ public class FeedbackResponseService {
     }
 
     private void requireWritable(long developerId) {
-        if (!removals.holdForAccountWrite(developerId)) {
+        if (!removals.holdForAccount(developerId, Removals.AccountWrite.CONTENT)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account cannot change feedback responses.");
         }
     }

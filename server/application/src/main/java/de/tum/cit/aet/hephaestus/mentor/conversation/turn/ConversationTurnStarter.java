@@ -157,7 +157,7 @@ public class ConversationTurnStarter {
         if (turnRows.find(turn.getWorkspaceId(), turn.getId()).isEmpty())
             throw new ConversationLeaseLostException(turn.getId(), turn.getAttempt());
         boolean writable = turnRows.findAccountId(turn.getWorkspaceId(), turn.getId())
-                .map(removals::holdForAccountWrite)
+                .map(account -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 .orElse(false);
         if (!writable) return false;
         turns.admit(turn.getWorkspaceId(), turn.getId(), turn.getAttempt(), turn.getRunId(), admitted.toJson());

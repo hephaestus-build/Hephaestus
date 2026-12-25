@@ -53,7 +53,8 @@ class PersonalCallChecks {
         PersonalAttemptLeases bean = leases.getIfAvailable();
         if (bean == null || credential.route().accountId() != credential.accountId()) return false;
         return Boolean.TRUE.equals(ownTransaction.execute(
-                status -> removals.holdForAccountRecordWrite(credential.accountId()) && bean.isCurrent(credential)));
+                status -> removals.holdForAccount(credential.accountId(), Removals.AccountWrite.RECORD)
+                        && bean.isCurrent(credential)));
     }
 
     /**

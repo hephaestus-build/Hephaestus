@@ -306,7 +306,7 @@ public class ConversationTurnService {
         if (!kept.isEmpty()) copies.holdForCapture();
         // Before any row lock: a person erasure holds this fence while it deletes the ledger.
         boolean writable = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId)
-                .map(removals::holdForAccountWrite)
+                .map(account -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 .orElse(false);
         List<JsonNode> stored = writable ? kept : List.of();
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);

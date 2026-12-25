@@ -121,7 +121,7 @@ class ReviewAuthority {
     public boolean stillAllowed(ReviewScope scope, long workspace, UUID review) {
         return switch (scope) {
             case ReviewScope.Personal(long account) ->
-                removals.holdForAccountWrite(account)
+                removals.holdForAccount(account, Removals.AccountWrite.CONTENT)
                         && consenting(account)
                         && memberships.isActiveVisibleMember(workspace, account);
             case ReviewScope.WorkPlace ignored -> !noAiChosen(workspace, review);
@@ -137,7 +137,7 @@ class ReviewAuthority {
     }
 
     private Optional<Reason> personal(long account, SealedReviewRef review) {
-        if (!removals.holdForAccountWrite(account)) return Optional.of(Reason.OWNER_REFUSED);
+        if (!removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return Optional.of(Reason.OWNER_REFUSED);
         if (!consenting(account)) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);
         if (!memberships.holdActiveVisibleMember(review.workspaceId(), account))

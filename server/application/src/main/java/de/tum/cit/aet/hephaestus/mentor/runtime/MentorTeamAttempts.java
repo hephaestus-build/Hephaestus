@@ -547,7 +547,7 @@ public class MentorTeamAttempts {
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         var members = teams.currentMemberAccounts(team.workspaceId(), team.teamId());
         for (long account : members) {
-            if (!removals.holdForAccountWrite(account)) return null;
+            if (!removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return null;
         }
         return members;
     }

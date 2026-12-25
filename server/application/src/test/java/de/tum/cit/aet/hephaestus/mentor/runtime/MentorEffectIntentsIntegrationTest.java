@@ -875,7 +875,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 occurrence,
                 Instant.now().plus(Duration.ofHours(1)));
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-            assertThat(removals.holdForAccountWrite(account)).isTrue();
+            assertThat(removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+                    .isTrue();
             owners.ofJob(account);
             var _ = rows.insertOwner(account);
             var _ = rows.lockOwner(account);

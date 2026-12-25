@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -454,7 +455,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         });
 
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-        assertThat(removals.isAccountRemoved(accountId)).isFalse();
+        assertThat(removals.removedAccounts(Set.of(accountId))).isEmpty();
         verifyNoInteractions(bucket);
     }
 
@@ -482,7 +483,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
             return request;
         });
         Objects.requireNonNull(reply).get(10, TimeUnit.SECONDS).expectStatus().isNoContent();
-        assertThat(removals.isAccountRemoved(accountId)).isTrue();
+        assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
     }
 
     @Test
@@ -540,7 +541,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         } finally {
             meters.close();
         }
-        assertThat(removals.isAccountRemoved(accountId)).isTrue();
+        assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
         Boolean canIssue = transactions.execute(status -> accounts.lockForIssuance(accountId));
         assertThat(canIssue).isFalse();
 

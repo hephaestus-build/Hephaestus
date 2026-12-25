@@ -170,7 +170,7 @@ public class FeedbackSendTransactions {
             publication.itemOf(workspaceId, feedbackId).ifPresent(itemId -> itemLocks.lock(workspaceId, itemId));
         var recipient = feedback.developerOf(feedbackId, workspaceId);
         if (recipient.isEmpty()) return false;
-        boolean admitted = removals.holdForAccountWrite(recipient.get());
+        boolean admitted = removals.holdForAccount(recipient.get(), Removals.AccountWrite.CONTENT);
         feedback.lockCorrectionFamily(workspaceId, feedbackId);
         var row = store.lock(workspaceId, feedbackId);
         if (row.getDeveloperId() != recipient.get())

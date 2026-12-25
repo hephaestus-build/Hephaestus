@@ -72,7 +72,8 @@ class TeamMemberAuthorityIntegrationTest extends AbstractWorkspaceIntegrationTes
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         transactions.executeWithoutResult(status -> {
-            assertThat(removals.holdForAccountRecordWrite(student)).isTrue();
+            assertThat(removals.holdForAccount(student, Removals.AccountWrite.RECORD))
+                    .isTrue();
             assertThat(teams.lockCurrentMember(workspace, otherTeam, student)).isFalse();
             assertThat(teams.lockCurrentMember(workspace, team, student)).isTrue();
 
@@ -142,7 +143,8 @@ class TeamMemberAuthorityIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private boolean admitted(long workspaceId, UUID teamId) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            assertThat(removals.holdForAccountRecordWrite(student)).isTrue();
+            assertThat(removals.holdForAccount(student, Removals.AccountWrite.RECORD))
+                    .isTrue();
             return teams.lockCurrentMember(workspaceId, teamId, student);
         }));
     }

@@ -62,7 +62,8 @@ class FeedbackResponseServiceTest {
 
     @BeforeEach
     void setup() {
-        when(removals.holdForAccountWrite(anyLong())).thenReturn(true);
+        when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
+                .thenReturn(true);
         var stored = new AtomicReference<@Nullable FeedbackResponse>();
         doAnswer(call -> {
                     String resolution = call.getArgument(3);
@@ -143,7 +144,7 @@ class FeedbackResponseServiceTest {
 
     @Test
     void shouldRefuseAResponseDuringAccountErasure() {
-        when(removals.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThatThrownBy(() -> service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null))
                 .isInstanceOf(ResponseStatusException.class);
         verify(responses, never()).findByIdAndWorkspaceId(any(), anyLong());

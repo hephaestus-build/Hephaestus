@@ -105,7 +105,7 @@ public class CheckIns {
     @Transactional(propagation = Propagation.MANDATORY)
     public Admission admitAgreement(PersonAct act) {
         long account = owners.fromPrincipal(act);
-        if (!removals.holdForAccountRecordUpdate(account)) {
+        if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD_UPDATE)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot answer the choices.");
         }
         return new Admission(account);
@@ -165,7 +165,7 @@ public class CheckIns {
 
     private long admitWrite(PersonAct act) {
         long account = owners.fromPrincipal(act);
-        if (!removals.holdForAccountRecordWrite(account)) {
+        if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot change a check-in.");
         }
         return account;

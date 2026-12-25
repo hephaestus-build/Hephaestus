@@ -277,7 +277,7 @@ class TeamSubmissionService implements TeamSubmissions {
         copies.holdForCapture();
         if (!workspaceLocks.holdActive(sender.workspaceId())
                 || !teamMentorOn(sender.workspaceId())
-                || !removals.holdForAccountRecordWrite(sender.accountId())
+                || !removals.holdForAccount(sender.accountId(), Removals.AccountWrite.RECORD)
                 || !teams.lockCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId()))
             throw new TeamSubmissionRefusedException(UNAVAILABLE);
     }

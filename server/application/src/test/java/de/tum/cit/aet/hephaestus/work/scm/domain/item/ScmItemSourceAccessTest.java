@@ -148,13 +148,13 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ref = pullRequestWithNoAiCoAuthor(fixture);
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
-        when(fixture.removals().isAccountRemoved(8L)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(8L))).thenReturn(Set.of());
         when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
-        when(fixture.removals().isAccountRemoved(9L)).thenReturn(true);
+        when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.removals().isAccountRemoved(9L)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of());
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));

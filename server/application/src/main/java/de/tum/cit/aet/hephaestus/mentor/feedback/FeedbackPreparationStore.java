@@ -453,7 +453,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .composition(composition)
                 .createdAt(preparedAt)
                 .build();
-        if (!removals.holdForAccountWrite(draft.developerId()))
+        if (!removals.holdForAccount(draft.developerId(), Removals.AccountWrite.CONTENT))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");
         if (existing.isPresent()) {

@@ -460,7 +460,8 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             writerBackend.set(backend());
             holding.countDown();
             await(release);
-            assertThat(removals.holdForAccountRecordWrite(fixture.accountId())).isTrue();
+            assertThat(removals.holdForAccount(fixture.accountId(), Removals.AccountWrite.RECORD))
+                    .isTrue();
         })));
         try {
             assertThat(holding.await(30, SECONDS)).isTrue();

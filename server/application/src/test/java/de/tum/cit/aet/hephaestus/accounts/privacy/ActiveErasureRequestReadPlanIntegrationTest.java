@@ -69,9 +69,10 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         UUID job = UUID.randomUUID();
         request(state, job);
 
-        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, job))
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(job)).contains(job))
                 .isEqualTo(state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED);
-        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID())).isFalse();
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(UUID.randomUUID())))
+                .isEmpty();
     }
 
     /** #5621: a job that only its evidence copy names is stopped, through the selection that the store freezes. */
@@ -82,8 +83,10 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         request(state, mapper.writeValueAsString(Map.of("person_evidence_copy", copySelection(copied))));
         boolean active = state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED;
 
-        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, copied)).isEqualTo(active);
-        assertThat(removals.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID())).isFalse();
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(copied)).contains(copied))
+                .isEqualTo(active);
+        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(UUID.randomUUID())))
+                .isEmpty();
     }
 
     /** A read of many jobs answers for each job what its single check answers, through either kind of selection. */
@@ -104,7 +107,8 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
 
         assertThat(removals.held(Removals.Held.REVIEW_JOB, jobs))
                 .isEqualTo(jobs.stream()
-                        .filter(id -> removals.isHeld(Removals.Held.REVIEW_JOB, id))
+                        .filter(id -> removals.held(Removals.Held.REVIEW_JOB, Set.of(id))
+                                .contains(id))
                         .collect(Collectors.toSet()))
                 .isEqualTo(active ? Set.of(job, copied) : Set.of());
         assertThat(removals.held(Removals.Held.REVIEW_JOB, List.of())).isEmpty();
@@ -140,9 +144,6 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
                 assertThat(removals.held(other, asked))
                         .as("%s of %s", other, state)
                         .isEqualTo(held);
-                assertThat(removals.isHeld(other, row))
-                        .as("%s of %s", other, state)
-                        .isEqualTo(!held.isEmpty());
                 assertThat(new TransactionTemplate(transactionManager)
                                 .<Set<UUID>>execute(status -> removals.heldInSnapshot(other, asked)))
                         .as("%s of %s in the caller's transaction", other, state)
@@ -184,14 +185,12 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
     void shouldReadActiveErasuresThroughAnIndexWhenTheTableHoldsReceipts() {
         request(PersonDataRequest.State.COMPLETE, UUID.randomUUID());
 
-        var suppressed = reads.measure(() -> removals.isHeld(Removals.Held.REVIEW_JOB, UUID.randomUUID()));
         var suppressedJobs = reads.measure(
                 () -> removals.held(Removals.Held.REVIEW_JOB, List.of(UUID.randomUUID(), UUID.randomUUID())));
         var interrupted = reads.measure(() -> requests.findInterruptedForPerson(1L, "[]"));
         var suppressedResults =
                 reads.measure(() -> removals.held(Removals.Held.RESULT, List.of(UUID.randomUUID(), UUID.randomUUID())));
 
-        assertThat(plans.fullScans(suppressed.sql())).isEmpty();
         assertThat(plans.fullScans(suppressedJobs.sql())).isEmpty();
         assertThat(plans.fullScans(interrupted.sql())).isEmpty();
         assertThat(plans.fullScans(suppressedResults.sql())).isEmpty();

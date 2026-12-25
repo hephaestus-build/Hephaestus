@@ -42,7 +42,8 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     void shouldSeeTheRecipientLockedWhileAFenceHoldsIt() {
         var observation = new WriteObservation();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(removals.holdForAccountWrite(developerId)).isTrue();
+            assertThat(removals.holdForAccount(developerId, Removals.AccountWrite.CONTENT))
+                    .isTrue();
             observation.observe();
         });
         assertThat(observation.problems)

@@ -189,7 +189,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
         boolean holdAKey(IdentityProviderType type, String serverUrl, long accountId) {
             namespaces.registerIdentityProvider(type, serverUrl);
-            return removals.holdForAccountWrite(accountId);
+            return removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT);
         }
     }
 

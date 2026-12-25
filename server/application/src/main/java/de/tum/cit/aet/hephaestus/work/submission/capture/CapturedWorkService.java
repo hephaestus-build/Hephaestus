@@ -213,7 +213,8 @@ class CapturedWorkService implements MemberCaptures {
                     .collect(Collectors.toSet());
             workspaceLocks.holdForErasure(locked);
             // An erasure that came first deletes the work itself.
-            if (!removals.holdForAccountRecordUpdate(accountId)) throw new TeamSubmissionRefusedException(BUSY);
+            if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD_UPDATE))
+                throw new TeamSubmissionRefusedException(BUSY);
             // Read again: until the locks were held, a purge could delete a board and a capture could add one.
             var works = worksWithSource(accountId, sourceKey);
             if (!works.stream().allMatch(work -> locked.contains(work.workspaceId())))
@@ -275,7 +276,7 @@ class CapturedWorkService implements MemberCaptures {
         copies.holdForCapture();
         long accountId = owners.fromPrincipal(act);
         if (!workspaceLocks.holdActive(workspaceId)
-                || !removals.holdForAccountRecordUpdate(accountId)
+                || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD_UPDATE)
                 || !workspaceLocks.holdMember(workspaceId, accountId))
             throw new TeamSubmissionRefusedException(WORKSPACE_UNAVAILABLE);
         return accountId;

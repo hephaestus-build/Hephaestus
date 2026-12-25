@@ -92,7 +92,7 @@ public class PracticePageFeedbackService {
             return List.of();
         }
         long developerId = current.orElseThrow();
-        if (!removals.holdForAccountWrite(developerId)) {
+        if (!removals.holdForAccount(developerId, Removals.AccountWrite.CONTENT)) {
             return List.of();
         }
         var locked = lockedAsTheyStand(

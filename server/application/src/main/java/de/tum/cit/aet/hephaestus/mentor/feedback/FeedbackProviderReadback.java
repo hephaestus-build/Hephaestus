@@ -104,7 +104,7 @@ public class FeedbackProviderReadback {
                     .toList();
         var retained = snapshots;
         transactions.executeWithoutResult(status -> {
-            if (!removals.holdForAccountWrite(row.getDeveloperId())) return;
+            if (!removals.holdForAccount(row.getDeveloperId(), Removals.AccountWrite.CONTENT)) return;
             var locked =
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
             if (locked == null || locked.getDeveloperId() != row.getDeveloperId()) return;

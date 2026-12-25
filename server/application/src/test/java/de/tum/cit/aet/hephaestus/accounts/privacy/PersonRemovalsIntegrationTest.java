@@ -26,10 +26,12 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -122,8 +124,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         long otherAccountId = accountId(other);
         assertThat(removals.isRemoved(Objects.requireNonNull(alias.getId()), "42", null))
                 .isTrue();
-        assertThat(removals.isAccountRemoved(targetAccountId)).isTrue();
-        assertThat(removals.isAccountRemoved(otherAccountId)).isFalse();
+        assertThat(removals.removedAccounts(Set.of(targetAccountId))).containsExactly(targetAccountId);
+        assertThat(removals.removedAccounts(Set.of(otherAccountId))).isEmpty();
         assertThat(removals.isRemoved(Objects.requireNonNull(otherInstance.getId()), "42", null))
                 .isFalse();
         assertThat(removals.isRemoved(Objects.requireNonNull(otherType.getId()), "42", null))
@@ -193,8 +195,10 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         assertThat(sources.isSuppressed(workspaceId, "scm.issue", 812205L)).isTrue();
         assertThat(sources.isSuppressed(-1L, "scm.issue", 812205L)).isFalse();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(removals.holdForAccountWrite(otherAccountId)).isTrue();
-            assertThat(removals.holdForAccountWrite(targetAccountId)).isFalse();
+            assertThat(removals.holdForAccount(otherAccountId, Removals.AccountWrite.CONTENT))
+                    .isTrue();
+            assertThat(removals.holdForAccount(targetAccountId, Removals.AccountWrite.CONTENT))
+                    .isFalse();
         });
     }
 
@@ -248,7 +252,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
                 .as("login registration stores the bare origin of the same instance")
                 .isTrue();
-        assertThat(removals.isAccountRemoved(otherAccount)).isFalse();
+        assertThat(removals.removedAccounts(Set.of(otherAccount))).isEmpty();
         assertThat(removals.isRemoved(Objects.requireNonNull(instanceB.getId()), "42", null))
                 .as("another path on the same host is another instance, whose person 42 is someone else")
                 .isFalse();
@@ -370,11 +374,15 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     /** What a writer holds after each hold: the person's lock, and how it locks the account row. */
     enum WriterHold {
         HOLD_FOR_WRITE(RowLock.NONE, (removals, person, account) -> removals.holdForWrite(List.of(person))),
-        HOLD_FOR_ACCOUNT_WRITE(RowLock.SHARED, (removals, person, account) -> removals.holdForAccountWrite(account)),
-        HOLD_FOR_ACCOUNT_RECORD_WRITE(
-                RowLock.SHARED, (removals, person, account) -> removals.holdForAccountRecordWrite(account)),
-        HOLD_FOR_ACCOUNT_RECORD_UPDATE(
-                RowLock.EXCLUSIVE, (removals, person, account) -> removals.holdForAccountRecordUpdate(account)),
+        HOLD_FOR_CONTENT(
+                RowLock.SHARED,
+                (removals, person, account) -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT)),
+        HOLD_FOR_RECORD(
+                RowLock.SHARED,
+                (removals, person, account) -> removals.holdForAccount(account, Removals.AccountWrite.RECORD)),
+        HOLD_FOR_RECORD_UPDATE(
+                RowLock.EXCLUSIVE,
+                (removals, person, account) -> removals.holdForAccount(account, Removals.AccountWrite.RECORD_UPDATE)),
         HOLD_BEFORE_ADMISSION(RowLock.NONE, (removals, person, account) -> {
             removals.holdBeforeAdmission(List.of(person));
             return true;
@@ -454,6 +462,28 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         assertThat(writer.get(10, TimeUnit.SECONDS))
                 .as("this removal wrote no restriction")
                 .isTrue();
+    }
+
+    /** Each kind of write admits its own accounts, so a writer that names the wrong kind is refused or let through. */
+    @Test
+    void shouldAdmitTheAccountsThatTheKindOfWriteIsFor() {
+        long active = linkedAccount().id();
+        long unclaimed = linkedAccount().id();
+        jdbc.update("UPDATE account SET status = 'UNCLAIMED' WHERE id = ?", unclaimed);
+        long unlinked = linkedAccount().id();
+        jdbc.update("DELETE FROM identity WHERE account_id = ?", unlinked);
+
+        assertThat(admitted(active)).containsExactlyInAnyOrder(Removals.AccountWrite.values());
+        assertThat(admitted(unclaimed)).containsExactly(Removals.AccountWrite.CONTENT);
+        assertThat(admitted(unlinked))
+                .containsExactly(Removals.AccountWrite.RECORD, Removals.AccountWrite.RECORD_UPDATE);
+    }
+
+    private List<Removals.AccountWrite> admitted(long account) {
+        return Arrays.stream(Removals.AccountWrite.values())
+                .filter(kind -> Boolean.TRUE.equals(new TransactionTemplate(transactions)
+                        .execute(status -> removals.holdForAccount(account, kind))))
+                .toList();
     }
 
     private record LinkedAccount(long id, PersonIdentity person) {}

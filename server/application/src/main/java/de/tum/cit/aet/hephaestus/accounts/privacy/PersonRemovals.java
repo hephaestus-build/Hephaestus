@@ -53,12 +53,6 @@ public class PersonRemovals implements Removals {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public boolean isHeld(Held kind, UUID id) {
-        return frozenRows(kind, List.of(id)).contains(id);
-    }
-
-    @Override
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Set<UUID> heldInSnapshot(Held kind, Collection<UUID> ids) {
         return frozenRows(kind, ids);
@@ -90,11 +84,6 @@ public class PersonRemovals implements Removals {
                 new SqlArrayValue("text", names.toArray()),
                 new SqlArrayValue("text", names.stream().map(stores::get).toArray()),
                 new SqlArrayValue("uuid", ids.stream().distinct().toArray())));
-    }
-
-    @Override
-    public boolean isAccountRemoved(long accountId) {
-        return removedAccounts(Set.of(accountId)).contains(accountId);
     }
 
     @Override
@@ -149,25 +138,14 @@ public class PersonRemovals implements Removals {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdForAccountWrite(long accountId) {
-        return holdForAccountWrite(accountId, true, "FOR SHARE");
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdForAccountRecordWrite(long accountId) {
-        return holdForAccountWrite(accountId, false, "FOR SHARE");
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdForAccountRecordUpdate(long accountId) {
-        // The mode that erasure takes after its identity lock: a share lock that is upgraded later would deadlock
-        // two concurrent writers of the row.
-        return holdForAccountWrite(accountId, false, "FOR NO KEY UPDATE");
-    }
-
-    private boolean holdForAccountWrite(long accountId, boolean requiresIdentity, String rowLock) {
+    public boolean holdForAccount(long accountId, AccountWrite kind) {
+        boolean requiresIdentity = kind == AccountWrite.CONTENT;
+        String rowLock = switch (kind) {
+            case CONTENT, RECORD -> "FOR SHARE";
+            // The mode that erasure takes after its identity lock: a share lock that is upgraded later would deadlock
+            // two concurrent writers of the row.
+            case RECORD_UPDATE -> "FOR NO KEY UPDATE";
+        };
         var identities = identitiesOf(List.of(accountId));
         if ((requiresIdentity && identities.isEmpty()) || !holdIdentities(identities)) return false;
         return jdbc

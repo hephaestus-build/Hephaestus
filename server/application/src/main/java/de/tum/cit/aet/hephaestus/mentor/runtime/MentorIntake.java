@@ -127,7 +127,8 @@ public class MentorIntake implements MentorIngress {
         boolean starts = producer == Producer.MENTOR && (envelope.kind() == IngressKind.MESSAGE || deleted);
         if (stored == null && !starts) return new Admission.Admitted(eventId, null);
         long owner = stored == null ? author : stored;
-        if (!removals.holdForAccountWrite(owner)) return new Admission.Admitted(eventId, null);
+        if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT))
+            return new Admission.Admitted(eventId, null);
         owners.ofJob(owner);
         var _ = rows.insertOwner(owner);
         var _ = rows.lockOwner(owner);

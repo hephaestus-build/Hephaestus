@@ -79,7 +79,7 @@ public class ConversationTurns {
         var account = conversations.findAccountId(sandbox.workspaceId(), conversationId);
         // A suppressed or erased account can still end its run. The domain end omits its person data.
         account.ifPresent(accountId -> {
-            var _ = removals.holdForAccountWrite(accountId);
+            var _ = removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT);
             conversations.shareHistory(sandbox.workspaceId(), accountId);
         });
         if (!conversations.tryShareContext(sandbox.workspaceId())) throw busy();

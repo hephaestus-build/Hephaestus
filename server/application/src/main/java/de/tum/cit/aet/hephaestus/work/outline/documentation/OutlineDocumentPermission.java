@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,7 +77,7 @@ public class OutlineDocumentPermission {
                 throw conflict;
             }
             if (account.isPresent()) {
-                if (removals.isAccountRemoved(account.get())) return false;
+                if (removals.removedAccounts(Set.of(account.get())).contains(account.get())) return false;
                 var profile = accounts.find(account.get());
                 if (profile.isEmpty()
                         || (audience == SourceReadAudience.PROCESSING

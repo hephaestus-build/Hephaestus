@@ -30,8 +30,9 @@ class MentorCallSourceReads implements MentorCallSources {
         if (row == null) return false;
         return switch (OwnerKind.valueOf(row.getOwnerKind())) {
             case PERSONAL ->
-                removals.holdForAccountWrite(
-                        Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"));
+                removals.holdForAccount(
+                        Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"),
+                        Removals.AccountWrite.CONTENT);
             // A work place's attempt reads no person's row: the copy fence is all its call holds.
             case WORK_PLACE -> true;
             // A team's call names no account, so the copy fence alone holds an erasure back; one that admits later

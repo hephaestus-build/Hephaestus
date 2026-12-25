@@ -80,7 +80,7 @@ class MentoringPlans {
      */
     public MentoringPlanDTO publish(long workspaceId, UUID planId, long revision, long admin) {
         hold(workspaceId);
-        if (!removals.holdForAccountRecordWrite(admin)) {
+        if (!removals.holdForAccount(admin, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot publish a plan now.");
         }
         return change(workspaceId, planId, revision, plan -> {
@@ -207,8 +207,8 @@ class MentoringPlans {
 
     /** A person can be in the audience before they sign in for the first time. A contact must be able to say no. */
     private boolean holdAccount(Role role, long account) {
-        return removals.holdForAccountRecordWrite(account)
-                || (role == Role.AUDIENCE && removals.holdForAccountWrite(account));
+        return removals.holdForAccount(account, Removals.AccountWrite.RECORD)
+                || (role == Role.AUDIENCE && removals.holdForAccount(account, Removals.AccountWrite.CONTENT));
     }
 
     /** Writes only the difference, so it never brings back somebody who left or was erased since {@link #admit}. */

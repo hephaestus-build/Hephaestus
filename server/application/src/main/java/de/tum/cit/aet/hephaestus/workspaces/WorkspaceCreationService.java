@@ -85,7 +85,7 @@ class WorkspaceCreationService {
             // (ProviderSyncLocks).
             copies.holdForCapture();
             // The account can be erased while the tool answers. An erased account must not own a new workspace.
-            if (!removals.holdForAccountWrite(owner)) {
+            if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
                 throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
             }
             if (instanceAdminOnly && roles.hold(owner) != HeldRole.INSTANCE_ADMIN) {

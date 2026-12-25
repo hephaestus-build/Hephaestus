@@ -34,6 +34,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -224,7 +225,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         assertThat(removals.isRemoved(former, subject, TEAM)).isTrue();
         assertThat(removals.isRemoved(present, subject, TEAM)).isFalse();
         assertThat(removals.isRemoved(spelled, subject, TEAM)).isFalse();
-        assertThat(removals.isAccountRemoved(other)).isFalse();
+        assertThat(removals.removedAccounts(Set.of(other))).isEmpty();
         assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(status);
         assertThat(documents.findById(document.getId()).orElseThrow().getCreatedBySubject())
                 .isEqualTo(subject);
