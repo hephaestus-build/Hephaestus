@@ -569,7 +569,10 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("ids") Collection<UUID> ids,
             @Param("removedAt") @Nullable Instant removedAt);
 
-    /** A search hit: the message and an excerpt of its text around the query's words. */
+    /**
+     * A search hit: the message with its text, or an excerpt of a long text around the query's words. {@code ts_headline}
+     * drops short words at both ends, so a short message that starts with "No" would lose it.
+     */
     interface SearchHit {
         UUID getId();
 
@@ -594,7 +597,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             value = """
             SELECT e.id AS "id", e.conversation_id AS "conversationId", e.created_at AS "createdAt",
                    e.surface AS "surface", e.kind AS "kind",
-                   CASE WHEN CAST(:#{#search.query()} AS text) IS NULL THEN left(e.search_text, 300)
+                   CASE WHEN CAST(:#{#search.query()} AS text) IS NULL OR length(e.search_text) <= 300
+                        THEN left(e.search_text, 300)
                         ELSE ts_headline('simple', e.search_text, websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text)),
                                          'StartSel="",StopSel="",MaxFragments=1,MaxWords=50,MinWords=20')
                    END AS "excerpt"

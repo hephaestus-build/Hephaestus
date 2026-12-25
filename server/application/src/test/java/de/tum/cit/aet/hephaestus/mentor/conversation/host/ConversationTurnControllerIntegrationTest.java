@@ -676,6 +676,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         call("POST", "end", turn.getAttempt(), contract("end.request.json")).andExpect(status().isNoContent());
         String asked = "What did we say about the deployment?";
         turn = ConversationTurnStarts.askAndStart(beans, metrics, workspace.getId(), conversation.getId(), asked);
+        gateway = gateway(controller); // Each request names the run of the new turn.
 
         call("POST", "search", turn.getAttempt(), query)
                 .andExpect(status().isOk())

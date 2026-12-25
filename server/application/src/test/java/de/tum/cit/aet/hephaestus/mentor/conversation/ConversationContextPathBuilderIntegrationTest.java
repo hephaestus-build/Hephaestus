@@ -264,9 +264,9 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(path.get(2)).endsWith(" Later app question");
         assertThat(path.get(3)).isEqualTo("Later app answer");
         assertThat(found(turn, "slack")).isEmpty();
-        assertThat(found(turn, "early"))
-                .contains("Early app question", "Running app question")
-                .doesNotContain("Early app answer", "Slack question", "Slack answer", "Running app answer");
+        assertThat(found(turn, "early")).containsExactly("Early app question");
+        assertThat(found(turn, "running"))
+                .containsExactly("Running app question", "Later app question", "Later app answer");
 
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
