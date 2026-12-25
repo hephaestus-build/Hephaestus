@@ -534,6 +534,7 @@ jobs:
               - 'docs/admin/upgrade.mdx'
               - 'docs/admin/webhook-ingestion-operations.mdx'
               - 'docs/contributor/api-error-handling.mdx'
+              - 'docs/contributor/contracts.json'
               - 'docs/contributor/system-design.mdx'
               - 'docs/user/integrations.mdx'
               - 'scripts/check-gradle-verification-metadata.ts'
