@@ -208,7 +208,8 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 });
 
         assertThat(adapter.execute(repeated(false)))
-                .isEqualTo(new ActionResult.Done("{\"channelId\":\"D9\",\"ts\":\"101.0\",\"recipient\":null}"));
+                .isEqualTo(
+                        new ActionResult.Done("{\"channelId\":\"D9\",\"ts\":\"101.0\",\"recipient\":null}", "101.0"));
         verify(client, never()).postAdmitted(any(Long.class), any(), any());
     }
 

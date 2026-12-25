@@ -142,7 +142,8 @@ class WantedAndSeenMigrationTest {
     private static void action(TestDatabase database, String kind, String lane, String facts) {
         PracticeMigrationFixture.execute(database, """
                 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
-                VALUES (983101, 'wanted-983101', 'Wanted', 'wanted-983101', 'ORG', 'ACTIVE') ON CONFLICT DO NOTHING;
+                SELECT 983101, 'wanted-983101', 'Wanted', 'wanted-983101', 'ORG', 'ACTIVE'
+                WHERE NOT EXISTS (SELECT FROM workspace WHERE id = 983101);
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, payload,
                     max_attempts, next_attempt_at, created_at, updated_at, state, write_started_at, restore_outcome,
                     attempts, lease_epoch, leased_until, restore_barrier_at)

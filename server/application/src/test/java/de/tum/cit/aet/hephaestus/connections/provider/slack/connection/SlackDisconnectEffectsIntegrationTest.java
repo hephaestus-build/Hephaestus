@@ -165,9 +165,9 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         String key = "effects:" + action;
         jdbc.update("""
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, wanted,
-                    seen, max_attempts, payload)
+                    seen, max_attempts, payload, created_at, updated_at, next_attempt_at)
                 VALUES (?, ?, 'SLACK_NOTICE', ?, ?, ?, 'ADMITTED', 'PRESENT', 'NOTHING', 3,
-                    jsonb_build_object('text', CAST(? AS text)))
+                    jsonb_build_object('text', CAST(? AS text)), now(), now(), now())
                 """, action, workspaceId, key, key, key, WORDS);
         JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
         UUID source = UUID.randomUUID();
