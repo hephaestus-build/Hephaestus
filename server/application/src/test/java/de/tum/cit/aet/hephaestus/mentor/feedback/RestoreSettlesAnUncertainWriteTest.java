@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,7 +36,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -49,7 +47,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -204,11 +201,11 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         String project = monitorRestoreProject(kind, number);
         String providerTarget =
                 kind == IntegrationKind.GITLAB ? "gitlab:" + number + "!" + number : "github:" + number + "#" + number;
-        long workspaceId = workspace.getId();
-        doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
-        doReturn(Optional.of(new WorkRestoreTarget.Target(providerTarget, itemId, null, AT)))
-                .when(restoreTargets)
-                .restoreTarget(workspaceId, itemId);
+        workIs(
+                itemId,
+                providerTarget,
+                kind == IntegrationKind.GITLAB ? ScriptedGitLabNotes.SERVER : "https://github.com",
+                project);
         prepare(true);
         var uncertain = leaveBothCopiesUncertain();
         var summary = children().getFirst();

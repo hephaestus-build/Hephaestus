@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 @NamedInterface(name = "result", propagate = false)
-public class ResultFactsQuery {
+public class ResultFactsQuery implements StoredResults {
     private final ResultRepository results;
     private final ProblemRepository problems;
 
@@ -35,6 +36,11 @@ public class ResultFactsQuery {
         return results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
                 .map(Result::facts)
                 .toList();
+    }
+
+    @Override
+    public Set<UUID> keepingWords(long workspaceId, Collection<UUID> ids) {
+        return results.findIdsWithWords(workspaceId, ids.toArray(UUID[]::new));
     }
 
     /** The IDs of every problem of each of the results, in the order of the result. A result without one is absent. */

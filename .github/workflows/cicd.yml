@@ -534,6 +534,7 @@ jobs:
               - 'docs/admin/upgrade.mdx'
               - 'docs/admin/webhook-ingestion-operations.mdx'
               - 'docs/contributor/api-error-handling.mdx'
+              - 'docs/contributor/contracts.json'
               - 'docs/contributor/system-design.mdx'
               - 'docs/user/integrations.mdx'
               - 'scripts/check-gradle-verification-metadata.ts'
@@ -1661,9 +1662,10 @@ jobs:
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
       verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
 
-  # Package once; artifact checks, the image and the PostgreSQL drills independently consume the
-  # same JAR. A run that publishes every image packages even when its diff holds no code, such as a
-  # bot's pin bump in ci-kubernetes.yml, which carries no changeset and starts the Kubernetes legs.
+  # Package once; artifact checks, the image, the PostgreSQL drills and the suites independently consume
+  # the same JAR and main classes. The test classes ship in nothing, so `server-test-classes` compiles them.
+  # A run that publishes every image packages even when its diff holds no code, such as a bot's pin bump
+  # in ci-kubernetes.yml, which carries no changeset and starts the Kubernetes legs.
   server-package:
     name: Server package
     needs: [detect-changes]
@@ -1692,9 +1694,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Before Gradle starts: its daemon can keep the PATH that it started with, and the package step runs Node for
+      # the agent runtime in the JAR. So the daemon must find the pinned Node, not the one of the runner.
       - uses: ./.github/actions/setup-toolchain
         with:
-          install: "frozen"
+          install: "none"
       - name: Find the exact-commit merge-queue build
         id: reuse
         if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -1711,32 +1715,59 @@ jobs:
           path: server
       - uses: ./.github/actions/setup-caches
         if: steps.reuse.outputs.artifact-id == ''
+      # The production classes read neither the installed packages nor the web app, so they compile beside both.
+      # As in download-artifact-retry: the background shell holds the lock until it has written its status.
+      # Gradle gets no copy of the lock, because its daemon outlives the build.
+      - name: Start the server compile
+        id: compile
+        if: steps.reuse.outputs.artifact-id == ''
+        working-directory: server
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/server-compile"
+          mkdir "$dir"
+          exec 9>"$dir/lock"
+          flock 9
+          (
+            trap 'echo "$?" >"$dir/status"' EXIT
+            ./gradlew :application:compileJava -PcompileAnalysis=false 9>&-
+          ) </dev/null >"$dir/log" 2>&1 &
+          exec 9>&-
+      - uses: ./.github/actions/setup-toolchain
+        if: steps.reuse.outputs.artifact-id == ''
+        with:
+          install: "frozen"
       # The server packages the built web app (ADR 0100): this is the one build of the web app that ships.
-      # The production classes do not read it, so they compile beside it. Only the package step below reads both.
-      - name: Compile the server and build the web app
+      - name: Build the web app
         if: steps.reuse.outputs.artifact-id == ''
         run: |
           set -euo pipefail
-          (cd server && exec ./gradlew :application:compileJava -PcompileAnalysis=false) &
-          compile=$!
-          web=0
-          vp run build:webapp || web=$?
-          wait "$compile"
-          [ "$web" = 0 ]
+          vp run build:webapp
           # The shipped web app carries no source map (ADR 0071).
           if find webapp/dist -name '*.map' | grep .; then exit 1; fi
+      # Also after a failed install or web app build, so that one run shows every fault.
+      - name: Finish the server compile
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/server-compile"
+          flock "$dir/lock" true
+          cat "$dir/log"
+          [ -s "$dir/status" ] || { echo "::error::The server compile ended without a result"; exit 1; }
+          exit "$(cat "$dir/status")"
       - name: Package the server
         if: steps.reuse.outputs.artifact-id == ''
         working-directory: server
-        # The suites wait for these classes. The analysis does not change them, so it runs in the
+        # The image waits for this JAR. The analysis does not change its classes, so it runs in the
         # server quality leg instead of here.
-        run: ./gradlew :application:bootJar :application:testClasses -PcompileAnalysis=false
+        run: ./gradlew :application:bootJar :application:processTestResources -PcompileAnalysis=false
       - name: Validate the packaged server
         working-directory: server
         run: |
           set -euo pipefail
           test -d application/build/classes/java/main
-          test -d application/build/classes/java/test
+          test -d application/build/resources/main
+          test -d application/build/resources/test
           mapfile -t jars < <(find application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
           mapfile -t clients < <(find generated-clients/build/libs -maxdepth 1 -name 'hephaestus-generated-clients-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
           (( ${#jars[@]} == 1 ))
@@ -1749,7 +1780,6 @@ jobs:
           name: ${{ env.SERVER_BUILD_ARTIFACT }}
           path: |
             server/application/build/classes/java/main
-            server/application/build/classes/java/test
             server/application/build/resources
             server/application/build/libs/hephaestus-application-*.jar
             server/generated-clients/build/libs/hephaestus-generated-clients-*.jar
@@ -1759,12 +1789,52 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  # The classes of the Gradle suites, beside the package job, so that the image does not wait for them. This job
+  # compiles the main classes only as their classpath and does not upload them: every suite runs the main
+  # classes of `server-package`. It runs when a job that reads test classes can run: a leg of `Test`, or
+  # `Database migrations` in `Build`. A migration-only draft leaves each of them out.
+  server-test-classes:
+    name: Server test classes
+    needs: [detect-changes]
+    if: |
+      (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
+      needs.detect-changes.outputs.should_skip != 'true' && (
+        (needs.detect-changes.outputs.server-tests == 'true' && !(needs.detect-changes.outputs.migration-only == 'true' && needs.detect-changes.outputs.draft-tier == 'true')) ||
+        (needs.detect-changes.outputs.queue-tier == 'true' && (needs.detect-changes.outputs.api-clients == 'true' || needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.postgres-drill == 'true' || needs.detect-changes.outputs.build-config == 'true'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      # The main resources need the installed Node packages, and no test class needs the main resources.
+      - name: Compile the test classes
+        working-directory: server
+        run: ./gradlew :application:compileTestJava -PcompileAnalysis=false -x :application:processResources
+      - name: Validate the test classes
+        working-directory: server
+        run: |
+          set -euo pipefail
+          [ -n "$(find application/build/classes/java/test -name '*.class' -print -quit)" ]
+      - name: Upload the test classes
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: server-test-classes-${{ github.run_id }}
+          path: server/application/build/classes/java/test
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
   Build:
     uses: ./.github/workflows/ci-build.yml
-    needs: [detect-changes, server-package]
+    needs: [detect-changes, server-package, server-test-classes]
     # The explicit status function preserves a selected build when an ancestor was skipped. A layer of a
-    # stack packages the server only for Unit.
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' && needs.detect-changes.outputs.light-tier != 'true' }}
+    # stack packages the server only for Unit. `server-test-classes` is skipped when no suite here reads it.
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' && needs.server-test-classes.result != 'failure' && needs.detect-changes.outputs.light-tier != 'true' }}
     permissions:
       contents: read
       actions: read
@@ -1787,9 +1857,9 @@ jobs:
   Test:
     name: Server tests
     uses: ./.github/workflows/ci-tests.yml
-    needs: [detect-changes, server-package]
+    needs: [detect-changes, server-package, server-test-classes]
     if: |
-      !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result != 'failure' &&
+      !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result != 'failure' && needs.server-test-classes.result != 'failure' &&
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' &&
       needs.detect-changes.outputs.server-tests == 'true'
@@ -2245,6 +2315,7 @@ jobs:
         feedback-eval,
         Quality,
         server-package,
+        server-test-classes,
         Build,
         Browser-tests,
         upstream-images,
@@ -2289,6 +2360,7 @@ jobs:
                   "feedback-eval": "Feedback eval gate",
                   "Quality": "Quality",
                   "server-package": "Server package",
+                  "server-test-classes": "Server test classes",
                   "Build": "Build",
                   "Browser-tests": "Browser tests",
                   "upstream-images": "Pinned upstream images",
@@ -2428,6 +2500,7 @@ jobs:
             require workflow-lint "${{ needs.detect-changes.outputs.ci-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
             require feedback-eval "${{ needs.detect-changes.outputs.feedback-eval }}" "${{ needs.detect-changes.outputs.unfiltered }}"
             require server-package "${{ needs.detect-changes.outputs.server-tests }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.all-images }}" "${{ needs.detect-changes.outputs.e2e }}" "${{ needs.detect-changes.outputs.extension-e2e }}"
+            require server-test-classes "${{ needs.detect-changes.outputs.server-tests }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}"
             require Build "${{ needs.detect-changes.outputs.server }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
             require Test "${{ needs.detect-changes.outputs.server-tests }}"
             require Browser-tests "${{ needs.detect-changes.outputs.e2e }}" "${{ needs.detect-changes.outputs.extension-e2e }}" "${{ needs.detect-changes.outputs.unfiltered }}"
@@ -2647,6 +2720,14 @@ jobs:
   fail-fast-server-package:
     name: Stop the merge group early
     needs: [server-package]
+    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
+    permissions:
+      actions: write
+    uses: ./.github/workflows/merge-group-cancel.yml
+
+  fail-fast-server-test-classes:
+    name: Stop the merge group early
+    needs: [server-test-classes]
     if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
     permissions:
       actions: write

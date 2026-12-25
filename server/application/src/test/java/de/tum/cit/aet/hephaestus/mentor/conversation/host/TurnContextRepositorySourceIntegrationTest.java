@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -153,6 +154,31 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(carriesSource(run)).isFalse();
     }
 
+    /** What a fetched document names besides repositories binds too, each kind by its id, and marks no sandbox. */
+    @Test
+    void shouldBindTheWorkThatAFetchedDocumentNames() {
+        ConversationTurn turn = ask("What did my last review say?");
+        UUID result = UUID.randomUUID();
+        UUID feedback = UUID.randomUUID();
+        var contexts = fetching(List.of(
+                new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 41L, ISSUE),
+                new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 41L, ISSUE),
+                new ConversationBasis.Source(BasisSourceEdge.SourceKind.CHAT_THREAD, 42L, ISSUE),
+                ConversationBasis.Source.of(BasisSourceEdge.SourceKind.RESULT, result, ISSUE),
+                ConversationBasis.Source.of(BasisSourceEdge.SourceKind.FEEDBACK, feedback, ISSUE)));
+        SandboxRun run = claim(kind(contexts));
+
+        controller(contexts).document(run, new TurnContextController.LoadRequest(ISSUE));
+
+        assertThat(sources(turn.getId()))
+                .containsExactlyInAnyOrder(
+                        "PERSON 41 FETCH  null",
+                        "CHAT_THREAD 42 FETCH  null",
+                        "RESULT " + result.getLeastSignificantBits() + " FETCH  " + result,
+                        "FEEDBACK " + feedback.getLeastSignificantBits() + " FETCH  " + feedback);
+        assertThat(carriesSource(run)).isFalse();
+    }
+
     /** The last handoff of a load binds the repository at the loaded commit; a second load keeps the first commit. */
     @Test
     void shouldBindALoadedRepositoryAtTheCommitOfItsFirstLoad() {
@@ -259,8 +285,14 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private ConversationTurnContexts fetching(Set<Long> repositories) {
+        return fetching(repositories.stream()
+                .map(id -> new ConversationBasis.Source(BasisSourceEdge.SourceKind.REPOSITORY, id, ISSUE))
+                .toList());
+    }
+
+    private ConversationTurnContexts fetching(List<ConversationBasis.Source> sources) {
         var contexts = spy(ConversationTurnFixtures.contexts(beans));
-        doReturn(Optional.of(new ConversationTurnContexts.Fetched("{\"issue\":{}}", repositories)))
+        doReturn(Optional.of(new ConversationTurnContexts.Fetched("{\"issue\":{}}", sources)))
                 .when(contexts)
                 .document(any(), anyString());
         return contexts;

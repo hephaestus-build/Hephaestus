@@ -149,15 +149,21 @@ function lostItsRun(
 	return status === "WITHHELD" && started && hasText(reason) && RUN_ENDED_REASONS.has(reason);
 }
 
+/** A review that waits for its next attempt has started before, and that start is gone. */
+export function neverStarted(review: Pick<ReviewDetail, "status" | "runtime">): boolean {
+	return (
+		review.status === "QUEUED" &&
+		(review.runtime?.jobs ?? []).every((job) => job.attempt === 0 && job.startedAt === null)
+	);
+}
+
 /** The time before the first practice could run, while the first start is still known. */
 export function waitToStart(
 	review: Pick<ReviewDetail, "createdAt" | "status" | "runtime">,
 ): SharedStep[] {
 	const jobs = review.runtime?.jobs ?? [];
 	const started = firstStartedAt(jobs);
-	// A review that waits for its next attempt has started before, and that start is gone.
-	const neverStarted = review.status === "QUEUED" && jobs.every((job) => job.attempt === 0);
-	if (started === undefined && !neverStarted) {
+	if (started === undefined && !neverStarted(review)) {
 		return [];
 	}
 	return [

@@ -119,8 +119,8 @@ if (nodeTestShard !== "" && !/^[1-9]\d*\/[1-9]\d*$/u.test(nodeTestShard)) {
 	throw new Error(`HEPHAESTUS_NODE_TEST_SHARD must be <index>/<total>, not '${nodeTestShard}'`);
 }
 // Each native test file can start subprocesses. Bound file workers independently of task concurrency:
-// the suites run beside each other locally, and one after the other in a CI shard.
-const nodeTestConcurrency = nodeTestShard === "" ? 2 : 4;
+// the suites run beside each other locally. A CI job runs one of them at a time, on four cores.
+const nodeTestConcurrency = nodeTestShard !== "" || process.env.GITHUB_ACTIONS === "true" ? 4 : 2;
 const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard === "" ? "" : ` --test-shard=${nodeTestShard}`}`;
 // The web app's unit tests take the same shard with Vitest's own sharding. Each shard writes a blob report
 // without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole

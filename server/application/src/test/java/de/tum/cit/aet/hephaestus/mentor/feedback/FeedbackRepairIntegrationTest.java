@@ -35,8 +35,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -49,14 +50,17 @@ import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -262,11 +266,22 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     /** The next review cites its own result and the exact history that includes the earlier comment. */
     private FeedbackDraft correctionOf(UUID prior) {
+        return correctionOf(prior, supportingResult);
+    }
+
+    private FeedbackDraft correctionOf(UUID prior, Result summary) {
         var proposal = changed("Cover the exception path.", true);
-        var support = List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), null));
+        var basis = new ArrayList<>(proposal.basis());
+        if (!summary.getId().equals(supportingResult.getId()))
+            basis.add(new FeedbackBasisInput(summary.getId(), null, basis.size()));
         var trace = new FeedbackCompositionTrace(
                 proposal.copies().stream()
-                        .map(copy -> new FeedbackCompositionTrace.CopySupport(copy.kind(), copy.position(), support))
+                        .map(copy -> new FeedbackCompositionTrace.CopySupport(
+                                copy.kind(),
+                                copy.position(),
+                                List.of(new FeedbackCompositionTrace.Support(
+                                        (copy.kind() == FeedbackCopyKind.SUMMARY ? summary : supportingResult).getId(),
+                                        null))))
                         .toList(),
                 List.of(),
                 null,
@@ -296,7 +311,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 proposal.state(),
                 null,
                 proposal.body(),
-                proposal.basis(),
+                basis,
                 revised,
                 proposal.checks(),
                 trace,
@@ -1212,26 +1227,78 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         UUID prior = feedbackId;
         createReviewOn(itemId);
         supportingResult = negativeResult();
-        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        var edit = correctionOf(prior);
-        repairs.check(edit, prior, "checked");
-        seal("MENTOR");
-        UUID revision = submit(edit).pieces().getFirst().feedbackId();
+        UUID revision = submitCorrection(prior, supportingResult);
         provider.updateFailure = Failure.LIMITED;
         transport.sender().send(workspace.getId(), revision);
 
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            removal.lock(workspace.getId(), revision, developerId);
-            removal.ask(workspace.getId(), revision, developerId);
-        });
+        askToRemove(revision);
         provider.updateFailure = Failure.NONE;
         transport.sender().send(workspace.getId(), prior);
 
-        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior)
-                        .getFirst())
-                .as("the comment whose change was refused")
+        assertThat(provider.physical).isEmpty();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
                 .extracting(FeedbackCopy::getState)
-                .isEqualTo(FeedbackCopyState.RETRACTED);
+                .containsOnly(FeedbackCopyState.RETRACTED);
+    }
+
+    /** The edit has written nothing, so only the feedback that it edits names the comment. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void shouldRemoveTheCommentWhileItsEditWaitsForItsFirstAttempt(int edits) {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var lineage = new ArrayList<>(List.of(feedbackId));
+        for (int edit = 1; edit <= edits; edit++) {
+            if (edit > 1) transport.sender().send(workspace.getId(), lineage.getLast());
+            createReviewOn(itemId);
+            supportingResult = negativeResult();
+            lineage.add(submitCorrection(lineage.getLast(), supportingResult));
+        }
+
+        askToRemove(lineage.getLast());
+        for (UUID revision : lineage.reversed()) transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), lineage.getLast()))
+                .as("the edit that waited")
+                .extracting(FeedbackCopy::getState)
+                .containsOnly(FeedbackCopyState.WITHHELD);
+    }
+
+    @Test
+    void shouldKeepTheOtherCommentOfTheEditedFeedback() {
+        prepare(true);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        UUID prior = feedbackId;
+        createReviewOn(itemId);
+        Result other = negativeResult();
+        supportingResult = negativeResult();
+        submitCorrection(prior, other);
+
+        var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, Instant.now());
+        bind(card, supportingResult);
+        askToRemove(card.getId());
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
+                .filteredOn(copy -> copy.getRemovalAskedAt() != null)
+                .extracting(FeedbackCopy::getKind)
+                .containsExactly(FeedbackCopyKind.LINE_NOTE);
+    }
+
+    private UUID submitCorrection(UUID prior, Result summary) {
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        var edit = correctionOf(prior, summary);
+        repairs.check(edit, prior, "checked");
+        seal("MENTOR");
+        return submit(edit).pieces().getFirst().feedbackId();
+    }
+
+    private void askToRemove(UUID id) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            removal.lock(workspace.getId(), id, developerId);
+            removal.ask(workspace.getId(), id, developerId);
+        });
     }
 
     private UUID editBothComments(String draftId) {
@@ -1686,7 +1753,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                     })
                     .toList();
         });
-        var targets = mock(FeedbackTargetResolver.class);
+        var targets = FeedbackTargetResolverMocks.unmoved();
         when(targets.resolve(any())).thenReturn(target);
         when(targets.resolveExisting(any())).thenReturn(target);
         var readback = new FeedbackProviderReadback(
@@ -1708,12 +1775,13 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 List.of(provider),
                 transactions,
                 visibility,
+                targets,
                 Clock.systemUTC());
         var sender = new FeedbackSendService(
                 transactions,
                 targets,
                 List.of(provider),
-                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections),
+                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections, targets),
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 readback,
                 editor,

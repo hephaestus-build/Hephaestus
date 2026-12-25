@@ -63,7 +63,7 @@ public class ItemController {
         var item = items.require(ws.id(), itemId);
         Map<String, String> state;
         try {
-            state = items.pin(item, null).state();
+            state = items.currentState(item);
         } catch (ItemCaptureException unavailable) {
             return switch (unavailable.code()) {
                 case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD -> {

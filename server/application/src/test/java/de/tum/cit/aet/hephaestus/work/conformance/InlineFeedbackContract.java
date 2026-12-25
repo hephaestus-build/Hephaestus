@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -19,14 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
@@ -50,7 +42,13 @@ public interface InlineFeedbackContract {
     default void shouldExplainAnUnreadableReviewedRevision() {
         var scenario = inlineScenario(ScmFeedbackFixtures.resolver());
         var target = scenario.target();
-        var invalid = new FeedbackTarget(target.item(), target.integration(), new ItemVersion("invalid", "base"));
+        var place = target.reachable();
+        var invalid = new FeedbackTarget(
+                target.item(),
+                target.integration(),
+                new ItemVersion("invalid", "base"),
+                null,
+                new FeedbackTarget.Place(place.serverUrl(), place.subject(), place.nativeId(), "base", null));
         var publication = scenario.publication();
 
         assertThat(scenario.writer().postPackage(invalid, publication, (ids, done) -> true))
@@ -94,35 +92,18 @@ public interface InlineFeedbackContract {
         var connections = mock(
                 ActiveConnections.class,
                 withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
-        var repositories = mock(RepositoryRepository.class);
-        var pulls = mock(PullRequestRepository.class);
-        var providers = mock(IdentityProviderLookup.class);
-        var scenario = inlineScenario(new ScmFeedbackTargetResolver(
-                mock(ScmItemAccess.class),
-                mock(IssueRepository.class),
-                pulls,
-                mock(PullRequestReviewRepository.class),
-                repositories,
-                connections,
-                providers));
+        var scenario = inlineScenario(new ScmFeedbackTargetResolver(connections));
         assertThat(scenario.writer().kind()).isEqualTo(kind());
         var item = scenario.target().item();
         long workspace = item.workspaceId();
+        var place = scenario.target().reachable();
         var target = new FeedbackTarget(
                 item,
                 new WorkspaceConnectionRef(kind(), workspace, "T1", 11L),
-                scenario.target().version());
-        var repo = TestEntities.repository(23L, scenario.repository());
-        repo.setProviderId(1L);
-        when(providers.findById(1L))
-                .thenReturn(Optional.of(
-                        new IdentityProviderLookup.Provider(1L, kind().scmProviderType(), scenario.origin())));
-        long source = Objects.requireNonNull(item.sourceId());
-        var pull = TestEntities.pullRequest(source, 42, "Change");
-        pull.setRepository(repo);
-        pull.setNativeId(42L);
-        when(pulls.findByIdWithAuthorAndRepository(source)).thenReturn(Optional.of(pull));
-        when(repositories.isMonitored(workspace, 23L)).thenReturn(true);
+                scenario.target().version(),
+                null,
+                new FeedbackTarget.Place(
+                        scenario.origin(), place.subject(), place.nativeId(), place.base(), place.head()));
         when(connections.findActive(workspace))
                 .thenReturn(Optional.of(withProviderAccountId(token(kind(), 11L, scenario.origin()), "T1")));
 

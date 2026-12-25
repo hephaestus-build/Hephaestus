@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -162,21 +161,12 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var repository = monitoredRepository(original);
         var integration = access.authorize(WORKSPACE, repository);
         assertThat(integration).isEqualTo(original.toRef());
-        var pull = TestEntities.pullRequest(31L, 42, "Change");
-        pull.setRepository(repository);
-        var pulls = mock(PullRequestRepository.class);
-        when(pulls.findByIdWithAuthorAndRepository(31L)).thenReturn(Optional.of(pull));
         var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
-        var target = new FeedbackTarget(
-                item, integration, ScmVersion.pullRequest("a".repeat(40), "b".repeat(40), "Change", null));
-        var targets = new ScmFeedbackTargetResolver(
-                items,
-                mock(IssueRepository.class),
-                pulls,
-                mock(PullRequestReviewRepository.class),
-                repositories,
-                connections,
-                providers);
+        String base = "a".repeat(40), head = "b".repeat(40);
+        String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
+        var target = new FeedbackTarget(item, integration, ScmVersion.pullRequest(base, head, "Change", null))
+                .at(new FeedbackTarget.Place(origin(), subject, 42L, base, head));
+        var targets = new ScmFeedbackTargetResolver(connections);
         assertThat(targets.serverUrl(target, manifest().kind())).isEqualTo(origin());
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);

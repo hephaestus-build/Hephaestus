@@ -115,6 +115,10 @@ interface PullRequest {
 	readonly fork?: boolean;
 	/** The base is another pull request's branch, so the run is a layer of a stack. */
 	readonly layer?: boolean;
+	/** The diff changes the version, which makes a push to `main` repeat the source checks. */
+	readonly versionBump?: boolean;
+	/** The diff has a path that no quality leg names. */
+	readonly unnamedPath?: boolean;
 }
 
 /** What the opt-in step wrote: the live labels, base and draft state, or nothing after a failed read. */
@@ -196,7 +200,8 @@ function detect(
 			},
 			alias_base: { outputs: { commit: "base" } },
 			queue_run: { outputs: {} },
-			version_bump: { outputs: {} },
+			version_bump: { outputs: { changed: String(pullRequest.versionBump === true) } },
+			unnamed_paths: { outputs: { found: String(pullRequest.unnamedPath === true) } },
 			version: { outputs: { version: "1.0.0" } },
 			group_base: { outputs: {} },
 		},
@@ -453,6 +458,7 @@ const DRAFT_TIER = [
 	"Release notes",
 	"Security",
 	"Server package",
+	"Server test classes",
 	"Server tests / Architecture",
 	"Server tests / Unit",
 ].toSorted();
@@ -493,6 +499,23 @@ const QUEUE_ONLY = [
 function layerServerLegs(change: Record<string, string>): string[] {
 	return simulate({ draft: false, full: "false", layer: true }, change).legs.filter((leg) =>
 		/^(?:Build|Browser tests|Images|Image publication|Server)\b/u.test(leg),
+	);
+}
+
+/**
+ * One tracked file for each distinct selection of filters. A sample path for each pattern would miss the
+ * files that several patterns match and those that a pattern excludes.
+ */
+function trackedChanges(): Map<string, string> {
+	return new Map(
+		execFileSync("git", ["ls-files", "-z"], {
+			encoding: "utf8",
+			env: environmentWithoutGitRepository(),
+			maxBuffer: 64 * 1024 * 1024,
+		})
+			.split("\0")
+			.filter(Boolean)
+			.map((file) => [JSON.stringify(filterOutputs([file])), file]),
 	);
 }
 
@@ -593,7 +616,11 @@ void describe("ci-contract: draft tier", () => {
 		const migration = filterOutputs([
 			"server/application/src/main/resources/db/changelog/next/20260101000000.xml",
 		]);
-		assert.deepEqual(layerServerLegs(migration), ["Server package", "Server tests / Unit"]);
+		assert.deepEqual(layerServerLegs(migration), [
+			"Server package",
+			"Server test classes",
+			"Server tests / Unit",
+		]);
 		assert.deepEqual(
 			layerServerLegs(filterOutputs(["webapp/src/components/practice/PracticeCard.tsx"])),
 			[],
@@ -620,33 +647,72 @@ void describe("ci-contract: draft tier", () => {
 		);
 	});
 
+	// Without the classes a selected suite fails. Classes that no suite reads only take a runner.
+	void test("the test classes compile exactly when a suite that reads them runs", () => {
+		const seen = new Set<boolean>();
+		for (const file of trackedChanges().values()) {
+			const change = filterOutputs([file]);
+			for (const [pullRequest, event] of [
+				[{ draft: false, full: "false" }, "merge_group"],
+				[{ draft: false, full: "false" }, "pull_request"],
+				[{ draft: true, full: "false" }, "pull_request"],
+				[{ draft: false, full: "true" }, "pull_request"],
+				[{ draft: false, full: "false", layer: true }, "pull_request"],
+				[{ draft: false, full: "false", fork: true }, "pull_request"],
+				[{ draft: true, full: "false", fork: true }, "pull_request"],
+				[{ draft: false, full: "false" }, "workflow_dispatch"],
+				[{ draft: false, full: "false" }, "push"],
+				[{ draft: false, full: "false", versionBump: true }, "push"],
+				[{ draft: false, full: "false", unnamedPath: true }, "merge_group"],
+				[{ draft: false, full: "false", unnamedPath: true }, "pull_request"],
+			] as const) {
+				const { legs } = simulate(pullRequest, change, event);
+				const reads = legs.some((leg) =>
+					/^(?:Server tests \/|Build \/ Database migrations$)/u.test(leg),
+				);
+				seen.add(reads);
+				assert.equal(
+					legs.includes("Server test classes"),
+					reads,
+					JSON.stringify({ file, pullRequest, event, legs }),
+				);
+			}
+		}
+		assert.equal(seen.size, 2);
+	});
+
 	// The gate fails a merge group whose selected stage skipped, so its list must not name a stage that the
 	// stage's own condition skips for the same change.
 	void test("a merge group whose stages all pass is green for a change to any tracked file", async () => {
 		const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
 		const gated = needsOf(cicd, "all-ci-passed");
-		// One tracked file for each distinct selection of filters. A sample path for each pattern would miss
-		// the files that several patterns match and those that a pattern excludes.
-		const changes = new Map(
-			execFileSync("git", ["ls-files", "-z"], {
-				encoding: "utf8",
-				env: environmentWithoutGitRepository(),
-				maxBuffer: 64 * 1024 * 1024,
-			})
-				.split("\0")
-				.filter(Boolean)
-				.map((file) => [JSON.stringify(filterOutputs([file])), file]),
-		);
+		const changes = trackedChanges();
 		assert.ok(changes.size > 10);
+		// Between selections only the script and `NEEDS` differ, so the step runs once for each distinct pair.
+		// The expected status is part of the key: one pair with two expectations must fail.
+		const steps = new Map<
+			string,
+			{ file: string; script: string; needs: string; status: string }
+		>();
 		for (const file of changes.values()) {
 			const group = simulate({ draft: false, full: "false" }, filterOutputs([file]), "merge_group");
-			const results = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
-			const run = await runStep(render(verdict, results, group.outputs, { event: "merge_group" }), {
-				NEEDS: JSON.stringify(jobsOf(results)),
-				MERGE_GROUP: "true",
-			});
-			assert.deepEqual(run.outputs, { status: "success" }, `${file}: ${run.diagnosis}`);
+			const passed = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
+			const add = (results: typeof passed, status: string) => {
+				const script = render(verdict, results, group.outputs, { event: "merge_group" });
+				const needs = JSON.stringify(jobsOf(results));
+				steps.set(JSON.stringify([script, needs, status]), { file, script, needs, status });
+			};
+			add(passed, "success");
+			// The suites cannot run without the test classes, so a group that selects them needs that job too.
+			if (passed["server-test-classes"] === "success") {
+				add({ ...passed, "server-test-classes": "skipped" }, "failure");
+			}
 		}
+		for (const { file, script, needs, status } of steps.values()) {
+			const run = await runStep(script, { NEEDS: needs, MERGE_GROUP: "true" });
+			assert.deepEqual(run.outputs, { status }, `${file}: ${run.diagnosis}`);
+		}
+		assert.ok([...steps.values()].some(({ status }) => status === "failure"));
 	});
 
 	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {
@@ -742,6 +808,7 @@ void describe("ci-contract: draft tier", () => {
 				"Release notes",
 				"Security",
 				"Server package",
+				"Server test classes",
 				...READY_ONLY,
 			].toSorted(),
 		);

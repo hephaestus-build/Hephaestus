@@ -43,6 +43,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     boolean existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(Long workspaceId, Long id);
 
+    boolean existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(Long workspaceId, Long id);
+
     long deleteByWorkspaceId(Long workspaceId);
 
     /** One collection's live (non-tombstoned) document count — the single-row admin DTO figure. */

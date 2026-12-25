@@ -44,7 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -152,7 +152,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private MembershipRepository memberships;
 
     @Autowired
-    private ConversationPersonDataCatalog conversationCatalog;
+    private ConversationToolResultCopyPersonDataCatalog conversationCatalog;
 
     @Autowired
     private PersonDataRegistry registry;
@@ -840,10 +840,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataService serviceWith(PersonDataContributor source) {
-        PersonDataContributor toolResults = conversationCatalog.contributors().stream()
-                .filter(store -> store.store().equals(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
-                .findFirst()
-                .orElseThrow();
+        PersonDataContributor toolResults = conversationCatalog.contributors().getFirst();
         return new PersonDataService(
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
                 new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),

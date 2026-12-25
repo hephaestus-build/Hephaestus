@@ -37,7 +37,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
     private final ItemIndexService index;
     private final RecordedConnections connections;
-    private static final String ROLES = """
+    static final String ROLES = """
         SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT id,merged_by_id FROM issue
         UNION ALL SELECT issue_id,user_id FROM issue_assignee

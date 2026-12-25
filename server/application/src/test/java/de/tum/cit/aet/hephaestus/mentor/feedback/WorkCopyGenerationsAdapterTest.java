@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,11 +30,11 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -211,6 +210,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 List.of(provider),
                 transactions,
                 visibility,
+                FeedbackTargetResolverMocks.unmoved(),
                 Clock.systemUTC());
         var edited = newSender(provider, mock(SilentModeQuery.class), editor);
         edited.send(workspace.getId(), feedbackId);
@@ -293,6 +293,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 List.of(provider),
                 transactions,
                 visibility,
+                FeedbackTargetResolverMocks.unmoved(),
                 Clock.systemUTC());
 
         newSender(provider, mock(SilentModeQuery.class), editor).send(workspace.getId(), feedbackId);
@@ -411,7 +412,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     void editsAndReadsBackAnAnchoredPartInItsOriginalThread(
             IntegrationKind kind, String providerTarget, String nativeRef, String threadRef) {
         long workspaceId = workspace.getId();
-        doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
+        workIs(itemId, providerTarget);
         target = new FeedbackTarget(
                 target.item(),
                 new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
@@ -458,6 +459,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 List.of(writer),
                 transactions,
                 visibility,
+                FeedbackTargetResolverMocks.unmoved(),
                 Clock.systemUTC());
         var sender = newSender(writer, mock(SilentModeQuery.class), editor);
         sender.send(workspaceId, feedbackId);
@@ -480,7 +482,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     @ParameterizedTest
     @ValueSource(strings = {"github:123#31", "gitlab:123!31"})
     void refusesToAdoptAnAnchoredPartWithoutItsThread(String providerTarget) {
-        doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspace.getId(), itemId);
+        workIs(itemId, providerTarget);
         prepare(true);
         UUID original = newestAction();
         String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspace.getId(), "lost note");
@@ -561,6 +563,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 List.of(provider),
                 transactions,
                 visibility,
+                FeedbackTargetResolverMocks.unmoved(),
                 Clock.systemUTC());
     }
 

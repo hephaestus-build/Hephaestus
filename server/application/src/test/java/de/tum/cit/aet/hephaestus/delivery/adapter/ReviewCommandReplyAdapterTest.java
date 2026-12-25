@@ -279,7 +279,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         when(connections.holdForActivity(2L, 8L)).thenReturn(connected);
         // A new connection of the same kind does not stand in for the one that brought the command.
         when(connections.holdForActivity(2L, 9L)).thenReturn(true);
-        when(targets.find(2L, 3L)).thenReturn(monitored ? Optional.of("github:1#4") : Optional.empty());
+        when(targets.isReachable(2L, 3L)).thenReturn(monitored);
 
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isEqualTo(current);
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), true))
@@ -291,7 +291,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     void shouldAskTheActiveConnectionForAnAnswerThatWasQueuedWithoutOne() {
         when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
         var request = queue();
-        when(targets.find(2L, 3L)).thenReturn(Optional.of("github:1#4"));
+        when(targets.isReachable(2L, 3L)).thenReturn(true);
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isFalse();
 
         when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.of(9L));

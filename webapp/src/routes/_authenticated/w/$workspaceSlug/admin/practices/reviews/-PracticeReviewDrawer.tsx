@@ -69,6 +69,7 @@ import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { problemStatusOf } from "@/lib/problem-detail";
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
@@ -527,6 +528,9 @@ function FeedbackLevelRead({
 	return <FeedbackLevel {...props} {...controller} />;
 }
 
+/** How many reviews the sheet of a piece of work lists; the Reviews tab has all of them. */
+const WORK_REVIEWS = 20;
+
 function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { itemId: string }) {
 	const labelEvent = useEventLabel(workspaceSlug);
 	const traceQuery = useQuery({
@@ -539,27 +543,62 @@ function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { i
 		// An item outside the monitored repositories has no facts: asking again answers the same.
 		retry: false,
 	});
+	const running = reviewing(traceQuery.data);
+	const reviewsQuery = useQuery({
+		...listReviewsOptions({ path: { workspaceSlug }, query: { itemId, size: WORK_REVIEWS } }),
+		// The two reads poll on their own, so the end of a review can reach the trace first.
+		refetchInterval: (result) =>
+			running || result.state.data?.content.some(({ status }) => isActiveReview(status)) === true
+				? ACTIVE_REVIEW_POLL_MS
+				: false,
+	});
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const item = traceQuery.data?.item;
+	const traced = panelState(traceQuery, (trace) => ({
+		status: "ready" as const,
+		item: trace.item,
+	}));
+	// The item routes answer 404 for a team's work and for captured work (ADR 0167 decision 3). Its
+	// reviews still name it, so the sheet lists them without the events and facts it cannot read.
+	const untraced = problemStatusOf(traceQuery.error) === 404;
 	return (
 		<WorkLevel
 			{...props}
 			workspaceSlug={workspaceSlug}
-			item={panelState(traceQuery, (trace) => ({ status: "ready" as const, item: trace.item }))}
-			events={panelState(traceQuery, (trace) => ({
-				status: "ready" as const,
-				events: trace.events,
-			}))}
+			item={
+				untraced
+					? panelState(reviewsQuery, ({ content: [newest] }) =>
+							newest === undefined ? traced : { status: "ready" as const, item: newest.item },
+						)
+					: traced
+			}
+			events={
+				untraced
+					? undefined
+					: panelState(traceQuery, (trace) => ({
+							status: "ready" as const,
+							events: trace.events,
+						}))
+			}
 			eventLabel={labelEvent}
 			reviews={traceQuery.data?.reviews}
-			facts={panelState(factsQuery, ({ facts }) => ({ status: "ready" as const, facts }))}
+			reviewList={panelState(reviewsQuery, ({ content, totalElements }) => ({
+				status: "ready" as const,
+				reviews: content,
+				total: totalElements,
+			}))}
+			facts={
+				untraced
+					? undefined
+					: panelState(factsQuery, ({ facts }) => ({ status: "ready" as const, facts }))
+			}
 			onRequestReview={
 				item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind)
 					? () => request.ask(item.id)
 					: undefined
 			}
 			requesting={request.asking !== undefined}
-			requestBlocked={reviewing(traceQuery.data) ? REQUEST_BLOCKED.active : undefined}
+			requestBlocked={running ? REQUEST_BLOCKED.active : undefined}
 			requestOutcome={
 				<RequestOutcome
 					workspaceSlug={workspaceSlug}

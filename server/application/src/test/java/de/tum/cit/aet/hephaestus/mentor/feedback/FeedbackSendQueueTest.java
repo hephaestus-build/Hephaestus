@@ -10,8 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
-import java.util.Optional;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -31,8 +30,7 @@ class FeedbackSendQueueTest {
             mock(FeedbackRepository.class),
             mock(FeedbackCopyRepository.class),
             mock(FeedbackVisibilityService.class),
-            Optional.empty(),
-            mock(WorkDeliveryTarget.class),
+            mock(Evidence.class),
             mock(FeedbackBasisRepository.class),
             generations);
 

@@ -576,7 +576,11 @@ A staff read replaces it with a reason that also has other causes:
 | The start of a script run of a personal review | No start | Reviews and review detail |
 | `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
+| `ITEM_NOT_VISIBLE` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
+| `CONSENT_WITHHELD` of a capture | `ITEM_NOT_VISIBLE` | The answer to a review request, and log records |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
+
+The facts of a document or a Slack thread come from the stored work. They do not change with a person's AI choice.
 
 A trial is no personal review. The admin who started it reads each refusal and each script error.
 
@@ -2015,7 +2019,9 @@ Its `page_` values are the advice outcomes in the table above.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
-A call refused with `INPUTS_GONE` has no record: `mentor_review_call_refused_total` counts it.
+In the record, an end reason that is private to a person reads `AUTHORIZATION_CHANGED`.
+A call refused with `INPUTS_GONE`, or with a gateway reason that is private to a person, has no record.
+`mentor_review_call_refused_total` counts it.
 
 A person's or a work place's request waits out an outage that costs nothing.
 When a session of calls ends with a passing refusal and cost nothing, the runner gives the claim back.
@@ -2787,6 +2793,7 @@ Before the first send, the copy goes out in that send, with the same deadline.
 A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
 While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
 When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
+A retry is refused while a read did not find one of the copies.
 
 When newer feedback for the same person and work was queued, the removal posts nothing.
 Feedback that has no post yet then ends as replaced, also when a withdrawal ends.

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord.Outcome;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -62,7 +62,7 @@ public class PersonDataExternalRemoval {
     /** What the removal came to; empty while it may still run. The values of the reply deletes. */
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
-    private @Nullable Outcome outcome;
+    private @Nullable ErasureReplyOutcome outcome;
 
     /** Why the erasure ended a removal itself: {@code WAIT_BOUND} or {@code ROW_GONE}. */
     @Column(name = "last_code", length = 48)

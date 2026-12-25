@@ -45,6 +45,7 @@ env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 60
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
+  SERVER_TEST_CLASSES_ARTIFACT: server-test-classes-${{ github.run_id }}
 
 # Consumers must not recompile: API checks, browser tests and buildpacks share the package job's JAR.
 # docs/contributor/ci-cd.mdx § Build once owns the artifact contract.
@@ -246,6 +247,7 @@ jobs:
         with:
           phase: start
           artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -253,6 +255,7 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         with:
           phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait

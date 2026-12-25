@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-class GrantedOutlineContent implements OutlineContentClient {
+class GrantedOutlineContent implements OutlineContentClient, OutlineDeletionCheck {
     private final OutlineAccess access;
     private final OutlineKeys keys;
     private final OutlineApiClient client;
@@ -49,6 +50,16 @@ class GrantedOutlineContent implements OutlineContentClient {
     @Override
     public Optional<OutlineDocumentModel> getDocumentInfo(Grant grant, String documentId) {
         return read(grant, key -> client.getDocumentInfo(grant.serverUrl(), key, documentId));
+    }
+
+    @Override
+    public Optional<OutlineDocumentModel> findReadableDocument(Grant grant, String documentId) {
+        return read(grant, key -> client.findReadableDocument(grant.serverUrl(), key, documentId));
+    }
+
+    @Override
+    public boolean isCollectionDeleted(Grant grant, String collectionId) {
+        return read(grant, key -> client.isCollectionDeleted(grant.serverUrl(), key, collectionId));
     }
 
     @Override
