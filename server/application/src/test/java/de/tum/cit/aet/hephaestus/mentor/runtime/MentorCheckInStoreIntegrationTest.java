@@ -51,6 +51,20 @@ class MentorCheckInStoreIntegrationTest extends RealAuthIntegrationTest {
     private AccountPurger purger;
 
     @Test
+    void shouldExposeNeitherCheckInsNorFirstAgreements() {
+        String bearer = token(signup());
+        for (String path : List.of("/user/check-ins", "/user/first-agreement")) {
+            client.get()
+                    .uri(path)
+                    .headers(headers -> headers.setBearerAuth(bearer))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+    }
+
+    @Test
     void shouldRefuseASecondCheckInForTheSameCreateRequestOfOneAccount() {
         long owner = signup();
         long other = signup();

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
@@ -27,12 +26,10 @@ public record ConversationEntryDTO(
 
         @NonNull Kind kind,
 
-        @Schema(description = "Where the message was written; SYSTEM for a weekly digest")
+        @Schema(description = "Where the message was written")
         ConversationEntry.@NonNull Surface surface,
 
-        @Schema(
-                description =
-                        "The developer's words or Hephaestus's answer; for a weekly digest, the note that points Hephaestus to it; empty when the message was deleted")
+        @Schema(description = "The developer's words or Hephaestus's answer; empty when the message was deleted")
         @NonNull
         String text,
 
@@ -78,10 +75,6 @@ public record ConversationEntryDTO(
         @Schema(description = "The thread on this message; only on top-level messages that have one") @Nullable
         ConversationThreadSummaryDTO thread,
 
-        @Schema(description = "The weekly digest as it reads now; only on a weekly digest that was not erased")
-        @Nullable
-        WeeklyDigestDTO digest,
-
         @Schema(
                 description = "What Hephaestus opened for this answer and what it could not open; only on the last"
                         + " message of an answer. Its links are what it cited.")
@@ -92,6 +85,5 @@ public record ConversationEntryDTO(
     public enum Kind {
         USER,
         ANSWER,
-        DIGEST,
     }
 }

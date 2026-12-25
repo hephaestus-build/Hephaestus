@@ -192,36 +192,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .anyMatch(call -> call.getName().equals("admitWrite"));
     }
 
-    /**
-     * A check-in is written only by {@code CheckIns}, after it binds the owner from the principal and holds the
-     * account's record write fence, as a personal goal is. A goal Forget, by the
-     * owner or by a restore that forgets the goal again, only deletes the check-ins about the goal.
-     */
     @Test
-    void shouldAdmitCheckInWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository";
-        var checkIns = classes.get("de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns");
-        String goalForget = "de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals";
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().getName().equals(repository))
-                        .filter(call -> !call.getOriginOwner().getName().equals(checkIns.getName()))
-                        .filter(call -> !(call.getOriginOwner().getName().equals(goalForget)
-                                && call.getName().equals("deleteAboutGoal")))
-                        .map(call -> call.getDescription()))
-                .as("Write a check-in through CheckIns")
+    void shouldLeaveOnlyGoalRemovalForStoredCheckIns() {
+        var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository");
+        assertThat(repository.getMethods())
+                .extracting(method -> method.getName())
+                .containsExactly("deleteAboutGoal");
+        assertThat(classes.stream().filter(type -> type.getPackageName().endsWith(".mentor.checkin")))
                 .isEmpty();
-        var admitWrite = checkIns.getMethod("admitWrite", PersonAct.class);
-        assertThat(admitWrite.getMethodCallsFromSelf())
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"));
-        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(admitWrite));
-        assertThat(checkIns.getMethods().stream()
-                        .filter(method -> method.getName().equals("create")
-                                || method.getName().equals("update")))
-                .hasSize(2)
-                .allSatisfy(method -> assertThat(method.getMethodCallsFromSelf())
-                        .anyMatch(call -> call.getName().equals("admitWrite")));
     }
 
     /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */

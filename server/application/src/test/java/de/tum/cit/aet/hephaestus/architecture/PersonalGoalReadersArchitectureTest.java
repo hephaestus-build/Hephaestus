@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ErasableExportSources;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundle;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
-import de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns;
 import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController;
 import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals;
 import jakarta.persistence.Entity;
@@ -26,7 +25,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Only the owner's route, the owner's export and a private answer to the owner in the app read a personal goal (#4924,
- * #7583). The mentor's answer sources and the check-ins learn only which goal the owner keeps, by its id. No other
+ * #7583). The mentor's answer sources learn only which goal the owner keeps, by its id. No other
  * conversation, agent, review or Slack code may reach the words: not through the service or the export port, not by calling the controller, not through the entity with an {@code EntityManager}, not through a second mapping of the table, and not with SQL or JPQL.
  */
 class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
@@ -83,16 +82,16 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The owner's route, export, erasure and recovery, a turn in the app, the mentor's answer sources and the check-ins.
+     * The owner's route, export, erasure and recovery, a turn in the app and the mentor's answer sources.
      * The turn reads the words of the goal that the person saved for its workspace. The answer sources
-     * and the check-ins read only which goal the person keeps, as its id and never its words, under owner row-level
+     * read only which goal the person keeps, as its id and never its words, under owner row-level
      * security, as the owner route does.
      */
     @Test
-    void shouldLetOnlyTheOwnersPathsTheAppTurnTheAnswerSourcesAndTheCheckInsUseTheService() {
+    void shouldLetOnlyTheOwnersPathsTheAppTurnTheAnswerSourcesUseTheService() {
         noClasses()
                 .that()
-                .doNotBelongToAnyOf(PersonalGoalController.class, CheckIns.class)
+                .doNotBelongToAnyOf(PersonalGoalController.class)
                 .and()
                 .doNotHaveFullyQualifiedName(MEMORY + "PersonalGoalExportAdapter")
                 .and()
@@ -107,14 +106,14 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .belongToAnyOf(PersonalGoals.class)
                 .because("a personal goal is read only by its owner's route and export and for a private answer to the"
-                        + " owner, and the answer sources and the check-ins ask which goal the owner keeps")
+                        + " owner, and the answer sources ask which goal the owner keeps")
                 .check(classes);
     }
 
-    /** The answer sources and the check-ins must not reach the words through the service. */
+    /** The answer sources must not reach the words through the service. */
     @Test
     void shouldGiveOtherPackagesOnlyTheIdOfTheKeptGoal() {
-        var ids = Set.of("keptGoalId", "lockKeptGoalId");
+        var ids = Set.of("keptGoalId");
         assertThat(classes.stream()
                         .filter(type -> !type.getName().startsWith(MEMORY))
                         .flatMap(type -> type.getAccessesFromSelf().stream())
@@ -126,7 +125,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .isEmpty();
         assertThat(classes.get(PersonalGoals.class).getMethods().stream()
                         .filter(method -> ids.contains(method.getName())))
-                .hasSize(2)
+                .hasSize(1)
                 .allSatisfy(method -> assertThat(method.getRawReturnType().isEquivalentTo(UUID.class))
                         .isTrue());
     }
@@ -143,7 +142,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(MEMORY + "GoalForAnswer")
-                .because("no review, digest, team answer or Slack turn may contain the goal")
+                .because("no review, team answer or Slack turn may contain the goal")
                 .check(classes);
         // A caller of TurnGoal that only passes the result on depends on no GoalForAnswer.
         noClasses()

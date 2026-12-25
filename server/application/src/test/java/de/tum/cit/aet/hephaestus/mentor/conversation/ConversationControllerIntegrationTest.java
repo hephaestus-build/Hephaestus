@@ -241,11 +241,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
         Thread.sleep(5); // NOPMD - the next answer needs a later timestamp, which needs real elapsed time
         submit(main, "A question is not an answer.");
-        entryService.append(
-                workspace.getId(),
-                main.getId(),
-                ConversationLedgerFixtures.digest(UUID.randomUUID().toString()));
-        assertThat(lastAnswerAt()).as("a question or a digest").isEqualTo(stored(inThread));
+        assertThat(lastAnswerAt()).as("a question").isEqualTo(stored(inThread));
 
         redaction.redact(List.of(inThread.getId()));
         assertThat(lastAnswerAt()).as("an erased answer is not shown").isEqualTo(stored(first));

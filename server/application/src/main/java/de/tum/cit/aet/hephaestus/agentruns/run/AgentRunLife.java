@@ -30,8 +30,6 @@ import org.jspecify.annotations.Nullable;
  *       ({@link AgentRunHandler#requireLocked})
  *   <li>a move to another subject ({@link AgentRuns#moveQueued}), and the restart of a composition's plan, which sets
  *       only {@code startedAt}
- *   <li>{@link AgentRunKind#DIGEST}. It is retired, and no code queues it. The statements still keep its contact cutoff
- *       and its place behind the questions of its conversation
  * </ul>
  *
  * @param availableAt when the queued run is due; a retry's backoff and a hold move it later

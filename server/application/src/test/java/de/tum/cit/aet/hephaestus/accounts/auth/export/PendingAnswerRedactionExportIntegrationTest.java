@@ -314,7 +314,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         failed(request);
         var messages = jdbc.query("""
                 SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id
-                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER','DIGEST') AND e.redacted_at IS NULL
+                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER') AND e.redacted_at IS NULL
                 """, (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)), teammate);
         var leftOut = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             ownerScope.ofJob(teammate);
@@ -327,7 +327,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         var redacted = jdbc.queryForList("""
                 SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id
-                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER','DIGEST') AND e.redacted_at IS NOT NULL
+                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER') AND e.redacted_at IS NOT NULL
                 """, UUID.class, teammate);
         assertThat(redacted).isNotEmpty();
         assertThat(leftOut).containsAll(redacted);
@@ -346,7 +346,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         entry(in, conversation, account, read, "USER", "Read the file.", null);
         entry(in, conversation, account, read, "TOOL_RESULT", "", readResult());
         entry(in, conversation, account, read, "ANSWER", COPIED, null);
-        entry(in, conversation, account, null, "DIGEST", "A digest of the week.", null);
+        entry(in, conversation, account, null, "ANSWER", "A digest of the week.", null);
         return conversation;
     }
 

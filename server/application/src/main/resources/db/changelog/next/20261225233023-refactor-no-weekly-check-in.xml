@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798241423781-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="conversation_entry" columnName="kind"/>
+            <columnExists tableName="conversation_entry" columnName="payload"/>
+            <columnExists tableName="agent_run" columnName="kind"/>
+            <columnExists tableName="agent_run" columnName="state"/>
+            <columnExists tableName="agent_run" columnName="stop_reason"/>
+            <columnExists tableName="agent_run" columnName="ended_at"/>
+            <columnExists tableName="agent_run" columnName="leased_until"/>
+            <columnExists tableName="agent_run" columnName="hold_reason"/>
+            <columnExists tableName="agent_run" columnName="deferred_until"/>
+            <columnExists tableName="agent_run" columnName="holder"/>
+            <columnExists tableName="conversation_turn" columnName="surface"/>
+            <columnExists tableName="conversation_turn" columnName="status"/>
+            <columnExists tableName="conversation_turn" columnName="finished_at"/>
+        </preConditions>
+        <comment>Keep the original text, age and Slack references of retired digests. End outstanding runs without sending a message.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+CREATE OR REPLACE FUNCTION public.enforce_conversation_turn_run() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+ paired record;
+BEGIN
+ FOR paired IN
+  SELECT t.status, t.surface, t.id, r.state, r.kind, t.workspace_id, t.conversation_id, r.concurrency_key
+   FROM public.conversation_turn t JOIN public.agent_run r ON (r.id,r.workspace_id)=(t.run_id,t.workspace_id)
+   WHERE (TG_TABLE_NAME='conversation_turn' AND t.id=NEW.id)
+      OR (TG_TABLE_NAME='agent_run' AND t.run_id=NEW.id)
+ LOOP
+  IF paired.kind <> 'TURN' OR (paired.surface='SYSTEM' AND paired.status IN ('QUEUED','RUNNING'))
+     THEN
+   RAISE EXCEPTION 'a conversation turn needs its conversation run kind' USING ERRCODE='23514';
+  END IF;
+  IF paired.status IN ('QUEUED','RUNNING') AND paired.concurrency_key <> 'conversation:' || paired.conversation_id THEN
+   RAISE EXCEPTION 'a queued or running turn must use its conversation subject' USING ERRCODE='23514';
+  END IF;
+  IF NOT ((paired.status='QUEUED' AND paired.state='QUEUED')
+       OR (paired.status='RUNNING' AND paired.state='LEASED')
+       OR (paired.status='STOPPED' AND paired.state IN ('LEASED','ENDED'))
+       OR (paired.status IN ('DONE','FAILED') AND paired.state='ENDED')) THEN
+   RAISE EXCEPTION 'a turn that is % needs a run that agrees, not one that is %', paired.status, paired.state USING ERRCODE='23514';
+  END IF;
+ END LOOP;
+ RETURN NULL;
+END $$;
+
+-- Keep each old message in its thread. The payload held the obsolete list of weekly facts.
+UPDATE public.conversation_entry SET kind = 'ANSWER', payload = NULL WHERE kind = 'DIGEST';
+
+UPDATE public.conversation_turn SET status = 'STOPPED', finished_at = now()
+ WHERE surface = 'SYSTEM' AND status IN ('QUEUED','RUNNING');
+
+-- Only this transaction can change the immutable kind. Settle the deferred checks before restoring the guard.
+ALTER TABLE public.agent_run DISABLE TRIGGER agent_run_transition;
+UPDATE public.agent_run SET kind = 'TURN' WHERE kind = 'DIGEST' AND state = 'ENDED';
+UPDATE public.agent_run SET kind = 'TURN', state = 'ENDED', stop_reason = 'CANCELLED', ended_at = now(),
+    leased_until = NULL, hold_reason = NULL, deferred_until = NULL
+ WHERE kind = 'DIGEST';
+SET CONSTRAINTS ALL IMMEDIATE;
+ALTER TABLE public.agent_run ENABLE TRIGGER agent_run_transition;
+ALTER TABLE public.agent_run DROP CONSTRAINT ck_agent_run_kind,
+    ADD CONSTRAINT ck_agent_run_kind CHECK (
+        (holder = 'SANDBOX' AND kind IN ('REVIEW','REVIEW_COMPOSE','TURN','DRAFT_REPORT'))
+        OR (holder = 'SERVER' AND kind IN ('ANSWER','FEEDBACK'))) NOT VALID;
+ALTER TABLE public.conversation_entry DROP CONSTRAINT chk_conversation_entry_kind,
+    ADD CONSTRAINT chk_conversation_entry_kind CHECK (kind IN ('USER','ANSWER','TOOL_RESULT','SYSTEM','SUMMARY')) NOT VALID;
+        ]]></sql>
+        <rollback><stop>Restore the database backup from before the upgrade to recover digest membership.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798241423781-2" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.agent_run VALIDATE CONSTRAINT ck_agent_run_kind;
+ALTER TABLE public.conversation_entry VALIDATE CONSTRAINT chk_conversation_entry_kind;</sql>
+        <rollback><stop>Restore the database backup from before the upgrade to recover digest membership.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

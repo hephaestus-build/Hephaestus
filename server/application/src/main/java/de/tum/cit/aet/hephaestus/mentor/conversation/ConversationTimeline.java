@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
  * to them. Every read is the account's own: a conversation, entry or turn of another member is not found. The caller
  * binds that account as the transaction's owner first ({@code OwnerScope}).
  *
- * <p>The app shows the developer's messages, Hephaestus's messages and weekly digests ({@link ConversationEntryRepository#SHOWN}).
+ * <p>The app shows the developer's messages and Hephaestus's messages ({@link ConversationEntryRepository#SHOWN}).
  * {@link ConversationEntryViews} maps each message as the app shows it.
  */
 @Service

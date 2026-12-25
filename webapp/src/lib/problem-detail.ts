@@ -106,7 +106,7 @@ export function problemIsRetryable(err: unknown): boolean {
 
 const labelCodeSchema = z.object({ label: z.object({ code: z.string() }) });
 
-/** The catalog key that names why the server refused, such as `check-in.rejected.stopped`. */
+/** The catalog key that names why the server refused. */
 export function problemLabelCodeOf(err: unknown): string | undefined {
 	const parsed = labelCodeSchema.safeParse(err);
 	return parsed.success ? parsed.data.label.code : undefined;

@@ -75,7 +75,7 @@ function outcomesOf(entries: ConversationEntry[]): Map<string, TurnOutcome> {
 }
 
 interface Speaker {
-	author: "developer" | "hephaestus" | "digest" | "unknown";
+	author: "developer" | "hephaestus" | "unknown";
 	surface: ConversationEntry["surface"];
 	createdAt: Date;
 }
@@ -83,7 +83,6 @@ interface Speaker {
 export const AUTHORS = {
 	USER: "developer",
 	ANSWER: "hephaestus",
-	DIGEST: "digest",
 } as const satisfies Record<string, Speaker["author"]>;
 
 function speakerOf(entry: ConversationEntry): Speaker {
@@ -95,7 +94,6 @@ function speakerOf(entry: ConversationEntry): Speaker {
 function continues(previous: Speaker | undefined, next: Speaker): boolean {
 	return (
 		previous !== undefined &&
-		next.author !== "digest" &&
 		next.author !== "unknown" &&
 		previous.author === next.author &&
 		previous.surface === next.surface &&

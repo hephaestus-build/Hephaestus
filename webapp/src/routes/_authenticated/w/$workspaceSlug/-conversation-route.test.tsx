@@ -371,7 +371,7 @@ it("gives a draft back once Retry reads a conversation that could not be read on
 
 it("brings a linked message into view on a cold load, reading older pages until it arrives", async () => {
 	const fake = new ConversationFake("acme", { pageSize: 2 });
-	const linked = fake.add({ kind: "ANSWER", text: "The answer the digest links to" });
+	const linked = fake.add({ kind: "ANSWER", text: "The linked answer" });
 	fake.add({ kind: "USER", text: "A later question" });
 	fake.add({ kind: "ANSWER", text: "A later answer" });
 	fake.add({ kind: "USER", text: "The newest question" });
@@ -380,7 +380,7 @@ it("brings a linked message into view on a cold load, reading older pages until 
 	serve(fake);
 
 	renderRouteAtWithRouter(`/w/acme/conversation?entry=${linked.id}`);
-	await screen.findByText("The answer the digest links to", {}, ROUTE_RENDER_WAIT);
+	await screen.findByText("The linked answer", {}, ROUTE_RENDER_WAIT);
 	expect(reads).toStrictEqual([null, "4", "2"]);
 });
 
@@ -2285,41 +2285,16 @@ it("shows a source the developer can no longer read as gone, with none of its fo
 	screen.getByText("One thing stands out.");
 });
 
-it("nests Hephaestus's headings and a digest's sections under the page's headings without skipping a level", async () => {
+it("nests Hephaestus's headings under the page's headings without skipping a level", async () => {
 	const fake = new ConversationFake();
-	const answer = fake.add({
+	fake.add({
 		kind: "ANSWER",
 		text: "## Why\n\nThe reviewer could not see the reason.",
-	});
-	fake.add({
-		kind: "DIGEST",
-		surface: "SYSTEM",
-		text: "Weekly digest for 5–11 October 2026.",
-		digest: {
-			weekStart: "2026-10-05",
-			windowStart: "2026-10-04T22:00:00Z",
-			windowEnd: "2026-10-11T22:00:00Z",
-			timeZone: "Europe/Berlin",
-			feedback: [
-				{
-					feedbackId: "f8000000-0000-4000-8000-000000000004",
-					practiceSlug: "share-blockers",
-					practiceName: "Share blockers early",
-					destination: "CONVERSATION",
-					conversationEntryId: answer.id,
-					deliveredAt: "2026-10-08T10:00:00Z",
-					withdrawn: false,
-					replaced: false,
-				},
-			],
-			changes: [],
-			waiting: 0,
-		},
 	});
 	serve(fake);
 
 	renderRouteAtWithRouter("/w/acme/conversation");
-	await screen.findByRole("heading", { name: "Feedback that reached you" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "Why" }, ROUTE_RENDER_WAIT);
 
 	const levels = screen
 		.getAllByRole("heading")
@@ -2328,60 +2303,7 @@ it("nests Hephaestus's headings and a digest's sections under the page's heading
 		{ name: "Ask Hephaestus", level: 1 },
 		{ name: "Your conversation", level: 2 },
 		{ name: "Why", level: 3 },
-		{ name: "Feedback that reached you", level: 3 },
 	]);
-});
-
-it("links a weekly digest's feedback to its place in the conversation, and replies in the digest's thread", async () => {
-	giveRoom(ROOMY);
-	const fake = new ConversationFake();
-	const digest = fake.add({
-		kind: "DIGEST",
-		surface: "SYSTEM",
-		text: "Weekly digest for 5–11 October 2026. Read inputs/context/weekly_digest.json for it.",
-		digest: {
-			weekStart: "2026-10-05",
-			windowStart: "2026-10-04T22:00:00Z",
-			windowEnd: "2026-10-11T22:00:00Z",
-			timeZone: "Europe/Berlin",
-			feedback: [
-				{
-					feedbackId: "f8000000-0000-4000-8000-000000000003",
-					practiceSlug: "share-blockers",
-					practiceName: "Share blockers early",
-					destination: "CONVERSATION",
-					conversationEntryId: "e8000000-0000-4000-8000-000000000002",
-					conversationParentEntryId: "e8000000-0000-4000-8000-000000000001",
-					deliveredAt: "2026-10-08T10:00:00Z",
-					withdrawn: false,
-					replaced: false,
-				},
-			],
-			changes: [],
-			waiting: 0,
-		},
-	});
-	serve(fake);
-
-	renderRouteAtWithRouter("/w/acme/conversation");
-	const link = await screen.findByRole("link", { name: /In conversation/u }, ROUTE_RENDER_WAIT);
-	expect(link.getAttribute("href")).toBe(
-		"/w/acme/conversation?thread=e8000000-0000-4000-8000-000000000001&entry=e8000000-0000-4000-8000-000000000002",
-	);
-
-	await userEvent.click(
-		screen.getByRole("button", { name: "Reply in thread (Weekly digest, 5–11 October 2026)" }),
-	);
-	const panel = await screen.findByRole("complementary", { name: "Thread" });
-	await userEvent.type(
-		within(panel).getByRole("textbox", { name: "Reply in thread" }),
-		"Go through it with me{Enter}",
-	);
-	await waitFor(() =>
-		expect(
-			fake.submissions.map(({ text, parentEntryId }) => ({ text, parentEntryId })),
-		).toStrictEqual([{ text: "Go through it with me", parentEntryId: digest.id }]),
-	);
 });
 
 it("puts an example question into the composer of an empty conversation without sending it", async () => {

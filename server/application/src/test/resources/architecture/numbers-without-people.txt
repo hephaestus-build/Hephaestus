@@ -60,7 +60,6 @@ Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
 CatalogGroupDTO.position
 CatalogPracticeDTO.position
-CheckInDTO.revision  # revision of the signed-in owner's check-in
 ConfigAuditActorRefDTO.id  # identifier
 ConfigAuditEntryViewDTO.actingAccountId  # identifier
 ConfigAuditEntryViewDTO.actorAccountId  # identifier
@@ -498,7 +497,6 @@ TrialDTO.practiceVersionNumber
 UserInfoDTO.id  # identifier
 UserTeamsDTO.id  # identifier
 WebhookController.ingest()  # opaque: a webhook acknowledgement
-WeeklyDigestDTO.waiting  # the reader's own items
 WellKnownController.jwks()  # opaque: public signing keys
 WorkItemDTO.id  # identifier
 WorkItemDTO.number

@@ -101,7 +101,7 @@ export interface TimelineThreads {
 export interface ConversationTimelineProps {
 	/** Names the scroll region: the conversation, or one thread. */
 	label: string;
-	/** The workspace the links in messages and weekly digests open in. */
+	/** The workspace the links in messages open in. */
 	workspaceSlug: string;
 	/**
 	 * The name of that workspace, which the AI disclosure under the messages names as the one that

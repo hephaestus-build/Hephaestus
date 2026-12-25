@@ -17,7 +17,6 @@ import org.jspecify.annotations.Nullable;
  * {@link AgentRunRepository#SANDBOX_OFFER}. {@code AgentRunsIntegrationTest} gives the same queues to the SQL and to
  * {@link #offered}.
  *
- * <p>{@link #offered} leaves out {@link AgentRunKind#DIGEST}. It is retired, and no code queues it.
  */
 public final class AgentRunOrder {
     private AgentRunOrder() {}
@@ -167,7 +166,7 @@ public final class AgentRunOrder {
     private static Instant orderAge(Entry run) {
         return switch (run.life().kind()) {
             case REVIEW, DRAFT_REPORT -> dueSince(run);
-            case REVIEW_COMPOSE, TURN, DIGEST, ANSWER, FEEDBACK -> run.createdAt();
+            case REVIEW_COMPOSE, TURN, ANSWER, FEEDBACK -> run.createdAt();
         };
     }
 

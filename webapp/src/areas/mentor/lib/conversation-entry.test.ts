@@ -6,7 +6,6 @@ const E1 = "e0000000-0000-4000-8000-000000000001";
 const C1 = "c0000000-0000-4000-8000-000000000001";
 const C2 = "c0000000-0000-4000-8000-000000000002";
 const RESULT1 = "d0000000-0000-4000-8000-000000000001";
-const F1 = "f0000000-0000-4000-8000-000000000001";
 const T1 = "a0000000-0000-4000-8000-000000000001";
 const R1 = "b0000000-0000-4000-8000-000000000001";
 
@@ -46,43 +45,6 @@ describe("parseLiveEvent", () => {
 		expect(event.entry.thread?.lastReplyAt).toStrictEqual(new Date("2026-10-08T10:00:00Z"));
 		expect(event.entry.surface).toBe("SLACK");
 		expect(event.entry.links).toStrictEqual(ENTRY.links);
-	});
-
-	it("reads a weekly digest with its timestamps as dates", () => {
-		const event = parseLiveEvent(
-			"entry",
-			JSON.stringify({
-				...ENTRY,
-				kind: "DIGEST",
-				surface: "SYSTEM",
-				links: [],
-				digest: {
-					weekStart: "2026-10-05",
-					windowStart: "2026-10-04T22:00:00Z",
-					windowEnd: "2026-10-11T22:00:00Z",
-					timeZone: "Europe/Berlin",
-					feedback: [
-						{
-							feedbackId: F1,
-							practiceSlug: "explain-decisions",
-							practiceName: "Explain decisions",
-							destination: "CONVERSATION",
-							conversationEntryId: E1,
-							deliveredAt: "2026-10-06T09:00:00Z",
-							withdrawn: false,
-							replaced: false,
-						},
-					],
-					changes: [],
-					waiting: 1,
-				},
-			}),
-		);
-		assert(event?.type === "entry");
-		expect(event.entry.digest?.feedback[0]?.deliveredAt).toStrictEqual(
-			new Date("2026-10-06T09:00:00Z"),
-		);
-		expect(event.entry.digest?.waiting).toBe(1);
 	});
 
 	it("reads a running turn with the answer so far", () => {

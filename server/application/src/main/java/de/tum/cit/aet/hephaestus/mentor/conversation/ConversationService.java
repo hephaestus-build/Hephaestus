@@ -55,7 +55,7 @@ public class ConversationService {
 
     /**
      * The thread on {@code parentEntryId}, created on first use. A thread forks a main conversation at one of its
-     * messages: a question, an answer or a weekly digest. Threads do not nest.
+     * messages: a question or an answer. Threads do not nest.
      */
     @Transactional
     public Conversation openThread(long workspaceId, UUID parentEntryId) {

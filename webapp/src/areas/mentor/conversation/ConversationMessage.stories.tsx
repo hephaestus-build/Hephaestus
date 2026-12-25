@@ -10,14 +10,11 @@ import {
 	ANSWER,
 	ANSWER_WITH_FEEDBACK,
 	DEVELOPER,
-	DIGEST,
 	QUESTION,
 	SLACK_ANSWER,
 	SLACK_QUESTION,
-	WEEKLY_DIGEST,
 	WORKSPACE_SLUG,
 } from "./fixtures";
-import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
 const meta = preview.meta({
 	component: ConversationMessage,
@@ -228,17 +225,11 @@ export const Deleted = meta.story({
 	},
 });
 
-/** A weekly digest summarizes recorded work without a model. */
-export const Digest = meta.story({
-	args: {
-		message: DIGEST,
-		children: <WeeklyDigestCard digest={WEEKLY_DIGEST} workspaceSlug={WORKSPACE_SLUG} />,
-	},
+export const EarlierMessage = meta.story({
+	args: { message: { ...ANSWER, surface: "SYSTEM", text: "Your week in review" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Weekly digest")).toBeVisible();
-		await expect(canvas.queryByText("AI", { exact: true })).toBeNull();
-		await expect(canvas.getByText("5–11 October 2026")).toBeVisible();
-		await expect(canvas.queryByText(/weekly_digest\.json/u)).toBeNull();
+		await expect(canvas.getByText("Your week in review")).toBeVisible();
+		await expect(canvas.queryByText("Weekly digest")).toBeNull();
 	},
 });
 

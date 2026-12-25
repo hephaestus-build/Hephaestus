@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getRestoreNoticeQueryKey, listCheckInsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getRestoreNoticeQueryKey, getPersonalGoalQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { noteRestore } from "@/lib/restore-notice";
@@ -24,7 +24,7 @@ function setup(onNewRestore?: () => void) {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	client.setQueryData(listCheckInsQueryKey(), [{ id: "from-before-the-restore" }]);
+	client.setQueryData(getPersonalGoalQueryKey(), { words: "from-before-the-restore", revision: 1 });
 	const { result } = renderHook(() => useRestoreNotice(onNewRestore), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -44,7 +44,7 @@ describe("useRestoreNotice", () => {
 
 		const { client, result } = setup();
 
-		await waitFor(() => expect(client.getQueryData(listCheckInsQueryKey())).toBeUndefined());
+		await waitFor(() => expect(client.getQueryData(getPersonalGoalQueryKey())).toBeUndefined());
 		expect(result.current.banner.status).toBe("empty");
 	});
 
@@ -58,7 +58,7 @@ describe("useRestoreNotice", () => {
 			() => {
 				useRestoreNotice();
 				const identity = useQuery({
-					queryKey: listCheckInsQueryKey(),
+					queryKey: getPersonalGoalQueryKey(),
 					queryFn: async () => {
 						loads += 1;
 						return "Ada";
@@ -87,7 +87,7 @@ describe("useRestoreNotice", () => {
 		const { client, result } = setup();
 
 		await waitFor(() => expect(result.current.banner.status).toBe("shown"));
-		expect(client.getQueryData(listCheckInsQueryKey())).toBeDefined();
+		expect(client.getQueryData(getPersonalGoalQueryKey())).toBeDefined();
 	});
 
 	it("keeps the cache on the first read of a tab", async () => {
@@ -96,7 +96,7 @@ describe("useRestoreNotice", () => {
 		const { client, result } = setup();
 
 		await waitFor(() => expect(result.current.banner.status).toBe("shown"));
-		expect(client.getQueryData(listCheckInsQueryKey())).toBeDefined();
+		expect(client.getQueryData(getPersonalGoalQueryKey())).toBeDefined();
 	});
 
 	it("shows no banner and keeps the cache when the instance was never restored", async () => {
@@ -106,7 +106,7 @@ describe("useRestoreNotice", () => {
 		const { client, result } = setup();
 
 		await waitFor(() => expect(result.current.banner.status).toBe("empty"));
-		expect(client.getQueryData(listCheckInsQueryKey())).toBeDefined();
+		expect(client.getQueryData(getPersonalGoalQueryKey())).toBeDefined();
 	});
 
 	it("sends the restoredAt that it saw when the person dismisses, and then shows nothing", async () => {
@@ -166,7 +166,7 @@ describe("useRestoreNotice", () => {
 		const { result } = renderHook(
 			() => {
 				useRestoreNotice();
-				return useQuery({ queryKey: listCheckInsQueryKey(), queryFn: read });
+				return useQuery({ queryKey: getPersonalGoalQueryKey(), queryFn: read });
 			},
 			{
 				wrapper: ({ children }: { children: ReactNode }) => (
@@ -178,7 +178,7 @@ describe("useRestoreNotice", () => {
 		await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
 		beforeTheRestore.resolve("before the restore");
 
-		await waitFor(() => expect(client.isFetching({ queryKey: listCheckInsQueryKey() })).toBe(0));
+		await waitFor(() => expect(client.isFetching({ queryKey: getPersonalGoalQueryKey() })).toBe(0));
 		expect(result.current.data).toBe("after the restore");
 	});
 
@@ -190,7 +190,7 @@ describe("useRestoreNotice", () => {
 			reloads += 1;
 		});
 
-		await waitFor(() => expect(client.getQueryData(listCheckInsQueryKey())).toBeUndefined());
+		await waitFor(() => expect(client.getQueryData(getPersonalGoalQueryKey())).toBeUndefined());
 		expect(reloads).toBe(1);
 	});
 

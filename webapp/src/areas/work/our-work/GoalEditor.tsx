@@ -84,7 +84,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 				<p className="text-sm text-muted-foreground">
 					What you want to get better at, in your own words. Only you can see it. In the workspace
 					that you choose, the AI model that answers your private questions in the app reads it. No
-					review, digest or answer to a team contains it.
+					review or answer to a team contains it.
 				</p>
 			</div>
 			{state.status === "loading" && (

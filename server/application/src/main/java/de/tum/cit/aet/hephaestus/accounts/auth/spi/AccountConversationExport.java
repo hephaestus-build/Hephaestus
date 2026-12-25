@@ -6,14 +6,14 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The account's own messages, Hephaestus's replies without link quotes and its weekly digests (GDPR Art. 15(1)).
+ * The account's own messages, Hephaestus's replies without link quotes (GDPR Art. 15(1)).
  * Raw tool results stay out: they are where other people's data enters a conversation, which Art. 15(4) protects.
  * Redacted messages stay out too, as does a reply that showed feedback frozen by another person's erasure (#5622).
  */
 public interface AccountConversationExport {
     List<Message> messages(long accountId);
 
-    /** @param author {@code USER} for the account's own words, {@code ANSWER} for a reply, {@code DIGEST} for a digest */
+    /** @param author {@code USER} for the account's own words, {@code ANSWER} for a reply */
     record Message(
             String workspace,
             UUID conversationId,

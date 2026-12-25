@@ -127,11 +127,11 @@ describe("timelineRows", () => {
 		expect(shape(rows)).toStrictEqual(["day Thu Oct 08 2026", "e1", "e2", "e3"]);
 	});
 
-	it("never groups a weekly digest with the message before it", () => {
+	it("keeps answers on different surfaces separate", () => {
 		const rows = timelineRows({
 			entries: [
 				entry("e1", { kind: "ANSWER" }),
-				entry("e2", { kind: "DIGEST", surface: "SYSTEM" }),
+				entry("e2", { kind: "ANSWER", surface: "SYSTEM" }),
 			],
 			pending: [],
 			turns: [],

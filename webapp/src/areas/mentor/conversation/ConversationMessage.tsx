@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarDays } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
@@ -50,9 +49,6 @@ function authorName(message: Pick<ShownMessage, "kind">, developer: MessageAutho
 		case "USER": {
 			return developer.name;
 		}
-		case "DIGEST": {
-			return "Weekly digest";
-		}
 		case "ANSWER": {
 			return "Hephaestus";
 		}
@@ -96,9 +92,6 @@ function authorOf(message: ShownMessage, developer: MessageAuthor) {
 }
 
 function AuthorMark({ kind }: Pick<ShownMessage, "kind">) {
-	if (kind === "DIGEST") {
-		return <CalendarDays aria-hidden className="size-5" />;
-	}
 	if (kind === "ANSWER") {
 		return <HephaestusMark size={24} />;
 	}
@@ -113,8 +106,7 @@ function MessageBody({ message, streaming }: { message: ShownMessage; streaming:
 	if (message.deleted) {
 		return <p className="text-sm text-muted-foreground italic">This message was deleted.</p>;
 	}
-	// A weekly digest's stored line is for Hephaestus; the digest shows as its card, in `children`.
-	if (message.kind === "DIGEST" || !hasText(message.text)) {
+	if (!hasText(message.text)) {
 		return null;
 	}
 	return (
@@ -176,11 +168,11 @@ export interface ConversationMessageProps {
 	message: ShownMessage;
 	/** Signs the developer's own messages; Hephaestus's need none. */
 	developer?: MessageAuthor;
-	/** Groups a follow-up from the developer. Answers and digests keep their identity and disclosure. */
+	/** Groups a follow-up from the developer. Answers keep their identity and disclosure. */
 	grouped?: boolean;
 	/** The answer is still arriving. */
 	streaming?: boolean;
-	/** Shown under the words, such as a weekly digest's card, a thread summary, or where the turn stands. */
+	/** Shown under the words, such as a thread summary or where the turn stands. */
 	children?: ReactNode;
 	/** The message's actions, such as Copy, which a read-only conversation shows too. */
 	actions?: ReactNode;

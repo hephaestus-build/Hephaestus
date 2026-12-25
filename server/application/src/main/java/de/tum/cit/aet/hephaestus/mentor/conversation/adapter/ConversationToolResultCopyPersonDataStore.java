@@ -511,7 +511,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 SELECT e.id FROM conversation_entry e
                 JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
                 WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL
-                  AND (e.kind IN ('ANSWER','DIGEST','SYSTEM') OR (%s))
+                  AND (e.kind IN ('ANSWER','SYSTEM') OR (%s))
                   AND %s
                   AND %s
                 """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA, NAMES_A_SOURCE, OWNER),

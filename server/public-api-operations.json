@@ -543,10 +543,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/check-ins",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user/consent",
 		"access": "public",
 		"callers": [
@@ -564,10 +560,6 @@
 	},
 	{
 		"operation": "GET /user/features",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/first-agreement",
 		"access": "internal"
 	},
 	{
@@ -1338,10 +1330,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /user/check-ins/{checkInId}",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /user/passkeys/protection",
 		"access": "internal"
 	},
@@ -1706,10 +1694,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/check-ins",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /user/exports",
 		"access": "internal"
 	},
@@ -2054,10 +2038,6 @@
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "PUT /user/first-agreement",
-		"access": "internal"
 	},
 	{
 		"operation": "PUT /user/notification-preferences",
