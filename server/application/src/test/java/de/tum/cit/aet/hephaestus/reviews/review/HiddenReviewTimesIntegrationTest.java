@@ -26,11 +26,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -52,6 +54,15 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private JdbcTemplate template;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private TeamStorageData submitted;
 
     @Autowired
     private JsonMapper json;
@@ -229,6 +240,31 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         joinTeam();
         assertThat(ids(body(aroundIt))).contains(ofTeam.getReviewId());
         assertThat(ids(body(dayStart))).doesNotContain(ofTeam.getReviewId());
+    }
+
+    /** A private review is hidden from an administrator like a team's review, also in its place and its time window. */
+    @Test
+    void shouldListAPrivateReviewByItsUtcDay() {
+        long asker = Objects.requireNonNull(data.member(ws).getId());
+        var hidden = new PrivateReviewRows(template, transactions, submitted)
+                .review(data.onOtherWork(scm), asker, "Return the cup", HIDDEN_AT)
+                .reviewId();
+        jdbc.sql("UPDATE review SET created_at = :created WHERE id = :id")
+                .param("created", Timestamp.from(HIDDEN_AT))
+                .param("id", hidden)
+                .update();
+
+        assertThat(time(row(body("/practices/reviews?size=100"), hidden), "createdAt"))
+                .isEqualTo(DAY);
+        assertThat(ids(body("/practices/reviews?size=100&from=" + HIDDEN_AT.minusSeconds(60) + "&to="
+                        + HIDDEN_AT.plusSeconds(60))))
+                .doesNotContain(hidden);
+        assertThat(ids(body("/practices/reviews?size=100&from=" + DAY + "&to=" + DAY.plusSeconds(60))))
+                .contains(hidden);
+        assertThat(ids(
+                        body("/practices/reviews?size=100"),
+                        List.of(hidden, later.getReviewId(), earlier.getReviewId())))
+                .containsExactly(later.getReviewId(), earlier.getReviewId(), hidden);
     }
 
     /** R16: the overview counts a hidden review on its UTC day, with every other review of that day. */

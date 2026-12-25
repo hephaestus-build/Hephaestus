@@ -11,7 +11,7 @@
 			"pattern": "^[1-9][0-9]*$"
 		},
 		"kind": {
-			"const": "team.board"
+			"enum": ["team.board", "design.board"]
 		},
 		"versionId": {
 			"type": "string",

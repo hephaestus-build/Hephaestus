@@ -48,7 +48,7 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
         var controller = controller(mock(ProjectTeamRepository.class), mock(TeamWorkReads.class));
         UUID teamId = UUID.randomUUID();
         var session = new HostSessionPrincipal(
-                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
+                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, 2L, new HostTeamScope(2L, teamId));
         var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
 
         assertThatThrownBy(() -> controller.read(session, workspace, teamId))
@@ -65,7 +65,7 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
         var work = mock(TeamWorkReads.class);
         UUID teamId = UUID.randomUUID();
         var session = new HostSessionPrincipal(
-                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
+                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, 2L, new HostTeamScope(2L, teamId));
         var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
         var items = LongStream.rangeClosed(1, HostTeamDetailDTO.REVIEWED_ITEMS + 1L)
                 .mapToObj(id -> new TeamWorkReads.TeamItem(id, "team.board", null, UUID.randomUUID(), 1, Instant.EPOCH))
@@ -97,7 +97,7 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
         UUID unreviewed = UUID.randomUUID();
         UUID review = UUID.randomUUID();
         var session = new HostSessionPrincipal(
-                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
+                UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, 2L, new HostTeamScope(2L, teamId));
         var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
         var newest = new TeamWorkReads.TeamItem(9L, "team.board", null, UUID.randomUUID(), 2, Instant.EPOCH);
         var older = new TeamWorkReads.TeamItem(7L, "team.board", null, UUID.randomUUID(), 1, Instant.EPOCH);

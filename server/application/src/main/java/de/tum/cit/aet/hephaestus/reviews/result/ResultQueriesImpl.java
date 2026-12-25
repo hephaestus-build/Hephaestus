@@ -259,7 +259,7 @@ public class ResultQueriesImpl implements ResultQueries {
                         "SELECT placed.id,placed.position,placed.total FROM (SELECT rv.id,"
                                 + " row_number() OVER (PARTITION BY rv.item_id ORDER BY rv.created_at,rv.id::text)"
                                 + " AS position,count(*) OVER (PARTITION BY rv.item_id) AS total FROM review rv"
-                                + " WHERE rv.workspace_id=:ws AND rv." + TeamAudience.REVIEW
+                                + " WHERE rv.workspace_id=:ws AND " + TeamAudience.REVIEW_RV
                                 + " AND rv.item_id IN (SELECT listed.item_id FROM review"
                                 + " listed WHERE listed.workspace_id=:ws AND listed.id IN (:reviews)) AND EXISTS(SELECT 1"
                                 + JOIN

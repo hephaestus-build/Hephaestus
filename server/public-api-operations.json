@@ -2202,5 +2202,37 @@
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		"access": "internal"
+	},
+	{
+		"operation": "GET /host/workspaces",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /host/captures/{sourceKey}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/practices",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/latest-review",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/reviews/{reviewId}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/previews",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/submissions",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/reviews",
+		"access": "internal"
 	}
 ]

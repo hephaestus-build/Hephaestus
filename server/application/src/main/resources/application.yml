@@ -478,7 +478,8 @@ hephaestus:
             host-session:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_PERIOD:1m}
-            # An editor host's previews and submissions of team work — keyed by the session's account (ADR 0175)
+            # An editor host's previews and submissions of work, and its deletions of captured boards — keyed by the
+            # session's account (ADR 0175)
             host-submission:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_PERIOD:10m}

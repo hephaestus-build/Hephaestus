@@ -49,6 +49,11 @@ export function folderCitationIndex(value: unknown): {
 	 * to the text; admission checks that the result names that content as the limit.
 	 */
 	unreadOnlySourceKinds: Set<string>;
+	/**
+	 * How much of the work the sender put into a source, where the sender says so: `evidence.CapturedExtent` owns the
+	 * values. A source with an extent can still be captured whole.
+	 */
+	sourceExtents: Map<string, string>;
 	sourceFileSources: Map<string, string>;
 	/**
 	 * Files that the capture derived for scripts, by path: a script reads one, a session is not required to, and no
@@ -66,6 +71,7 @@ export function folderCitationIndex(value: unknown): {
 						availability: z.string(),
 						completeness: z.string().optional(),
 						limitations: z.array(z.string()).optional(),
+						extent: z.string().optional(),
 					}),
 					citation: z.strictObject({
 						side: z.enum(["REQUIRED", "OPTIONAL", "FORBIDDEN"]),
@@ -86,6 +92,7 @@ export function folderCitationIndex(value: unknown): {
 	const completeSourceKinds = new Set<string>();
 	const partialSourceKinds = new Set<string>();
 	const unreadOnlySourceKinds = new Set<string>();
+	const sourceExtents = new Map<string, string>();
 	const sourceFileSources = new Map<string, string>();
 	const derivedFileSources = new Map<string, string>();
 	const citationCapabilities = new Map<string, CitationCapabilities>();
@@ -93,6 +100,9 @@ export function folderCitationIndex(value: unknown): {
 		citationCapabilities.set(source.kind, source.citation);
 		if (source.state.availability === "AVAILABLE") {
 			availableSourceKinds.add(source.kind);
+			if (source.state.extent !== undefined) {
+				sourceExtents.set(source.kind, source.state.extent);
+			}
 			if (source.state.completeness === "COMPLETE") {
 				completeSourceKinds.add(source.kind);
 			} else if (source.state.completeness !== undefined) {
@@ -128,6 +138,7 @@ export function folderCitationIndex(value: unknown): {
 		completeSourceKinds,
 		partialSourceKinds,
 		unreadOnlySourceKinds,
+		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
 		citationCapabilities,

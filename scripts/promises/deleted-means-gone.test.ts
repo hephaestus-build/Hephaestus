@@ -9,7 +9,13 @@ import { test } from "node:test";
 
 import { connectWebhook, memberEvent, mergeRequestEvent } from "./gitlab-events.ts";
 import { deleteAccount, nothingStored } from "./own-data.ts";
-import { found, reviewedWorkspace } from "./reviewed-workspace.ts";
+import {
+	boardTexts,
+	found,
+	privateReviews,
+	reviewedBoard,
+	reviewedWorkspace,
+} from "./reviewed-workspace.ts";
 import { readEverything } from "./routes.ts";
 import { eventually, marker, type Person } from "./server.ts";
 import { addProject, received } from "./stand-in.ts";
@@ -17,8 +23,8 @@ import { accountOf, stored, teamAtProvider } from "./state.ts";
 
 // One test for both promises, because the server deletes one account at a time and refuses the next one meanwhile.
 void test("deleted means gone, and who is deleted does not come back", async (context) => {
-	const { people, place, secrets, onWork, workspace, mergeRequest, ids, more } =
-		await reviewedWorkspace();
+	const base = await reviewedWorkspace();
+	const { people, place, secrets, onWork, workspace, mergeRequest, ids, more } = base;
 	const { developer, colleague, owner, instanceAdmin } = people;
 	const [author, other] = workspace.people;
 	assert.ok(author !== undefined && other !== undefined);
@@ -44,6 +50,10 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 
 	const report = marker("report");
 	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
+	// No answer that `readEverything` gets has the texts of a private board, so only the search of the database looks for them.
+	const board = boardTexts();
+	const editor = await developer.inTheEditor(ids.accountId);
+	await reviewedBoard(place, editor, await privateReviews(base), board);
 	const kept = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await colleague.json("PUT", "/user/personal-goal", { words: kept.goal, revision: 0 });
@@ -91,6 +101,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 		onWork,
 		report,
 		title,
+		...board,
 		name: developer.name,
 		email: developer.email,
 	};
@@ -140,7 +151,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 			await send(mergeRequestEvent(workspace, theirs, other, control));
 			await send(memberEvent(team, other));
 			await arrival({ "/practices/items": control, "/teams": colleague.name });
-			await nobodySees({ ...gone, again });
+			await nobodySees({ ...gone, ...board, again });
 			await nothingStored({ ...words, again });
 		},
 	);

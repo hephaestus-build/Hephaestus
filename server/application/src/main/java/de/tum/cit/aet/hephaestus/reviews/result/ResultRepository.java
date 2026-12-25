@@ -30,7 +30,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId
-          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND q.""" + TeamAudience.REVIEW + """
+          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND\s""" + TeamAudience.REVIEW_Q + """
             )
             OR EXISTS (SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
               AND r.item_id=:itemId AND r.person_account_id=:account AND\s""" + TeamAudience.RESULT + """
@@ -199,8 +199,9 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
         WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
-           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
-           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED + " ORDER BY r.recorded_at, r.id",
+           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + TeamAudience.REVIEW_V + """
+           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED
+                    + " ORDER BY r.recorded_at, r.id",
             nativeQuery = true)
     List<Result> findLaterOpportunities(
             @Param("workspaceId") long workspaceId,

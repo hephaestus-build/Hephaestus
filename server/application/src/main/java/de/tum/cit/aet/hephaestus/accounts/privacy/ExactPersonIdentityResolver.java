@@ -221,6 +221,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 case SCM_SOURCES -> scmSources.addAll(ids);
                 // The work stays with the team after an erasure. A person's scope has no team item bucket.
                 case TEAM_ITEMS -> {}
+                // The store of captured work finds it by the account.
+                case CAPTURED_WORK -> {}
             }
         }
         return new PersonScope(

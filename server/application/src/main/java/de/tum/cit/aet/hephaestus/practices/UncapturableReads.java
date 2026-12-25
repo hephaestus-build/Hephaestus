@@ -16,7 +16,7 @@ public record UncapturableReads(String contract, String currentContract, List<Pr
 
     /**
      * Returns null when the catalog captures every declared read for the item kind under the definition's pin: the
-     * current contract, or its predecessor while every read source is identical in both.
+     * current contract, or an earlier one while every read source is identical in both.
      */
     public static @Nullable UncapturableReads of(
             ClasspathSourceCatalogRegistry catalogs, PracticeReads reads, String itemKind) {

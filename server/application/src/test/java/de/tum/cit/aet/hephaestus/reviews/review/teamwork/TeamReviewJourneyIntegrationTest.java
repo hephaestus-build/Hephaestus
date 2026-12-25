@@ -5,19 +5,27 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO.HostPrivateCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
+import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectRows;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,22 +33,28 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The first integrated proof of a team review: submit a pinned synthetic version from an editor, run the practice
@@ -121,6 +135,9 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private MembershipService memberships;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
@@ -170,6 +187,305 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertThat(stopped).hasStackTraceContaining(failure);
             assertThat(stopped.step).isEqualTo(missing);
         });
+    }
+
+    /** The same board without a team project: one member captures it, asks for its review and alone reads it. */
+    @ParameterizedTest
+    @EnumSource(CapturedExtent.class)
+    void shouldReviewAMembersOwnCaptureAndShowItToNobodyElse(CapturedExtent extent) {
+        var board = privateBoard(extent);
+        runtime.settleCiting(
+                board.review(),
+                board.capture().cited().stream().map(Captures.Cited::quote).toList());
+
+        assertThat(runtime.extentOf(board.review())).isEqualTo(extent.name());
+        var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).observations()).singleElement().satisfies(observation -> {
+            assertThat(observation.outcome()).isEqualTo(HostReviewDTO.Outcome.MET);
+            assertThat(observation.citations())
+                    .containsExactlyElementsOf(board.capture.cited().stream()
+                            .map(cited -> new HostPrivateCitationDTO(cited.elementId(), board.capture.label(cited)))
+                            .toList());
+        });
+        assertThat(jdbc.queryForList(
+                        "SELECT person_account_id FROM result WHERE review_id = ?", Long.class, board.review()))
+                .as("the result names nobody")
+                .hasSize(1)
+                .containsOnlyNulls();
+        // The row policy of the table hides a person's row from the application's role, so the owner reads it.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT concat_ws(':', audience, coalesce(account_id::text, 'nobody'), state, reason)"
+                                        + " FROM review_feedback WHERE review_id = ?",
+                                String.class,
+                                board.review()))
+                .as("the one record of the feedback is about the work and names nobody")
+                .containsExactly("WORK:nobody:SILENT:OBSERVATIONS_ONLY");
+        String staff = person(board.workspace(), "private-staff", WorkspaceRole.ADMIN);
+        var trace = host.get(staff, board.root() + "/practices/reviews/" + board.review() + "/trace")
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        var day = Objects.requireNonNull(trace).path("day").asString();
+        assertThat(trace)
+                .as("staff learn that a review ran, and neither what it found nor who asked")
+                .isEqualTo(JsonMapper.shared().readTree("""
+                        {"reviewId": "%s", "audience": "PERSONAL", "status": "COMPLETE", "day": "%s",
+                         "contentState": "HIDDEN", "content": null}
+                        """.formatted(board.review(), day)));
+        assertThat(day).as("the day alone, not the time of the request").endsWith("T00:00:00Z");
+        for (String path : List.of("/reviews/" + board.review(), "/reviews/" + board.review() + "/results"))
+            for (String reader : List.of(staff, board.session()))
+                host.get(reader, board.root() + path)
+                        .expectStatus()
+                        .isNotFound()
+                        .expectBody(Void.class);
+        host.get(host.pair(staff).accessToken(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    /** The member deletes the board while the model reads it: the review ends, and what it found is not stored. */
+    @Test
+    void shouldEndARunningPrivateReviewWithNoResultOnceItsBoardIsDeleted() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+
+        runtime.settleWith(
+                board.review(),
+                () -> http.delete()
+                        .uri("/host/captures/" + board.source())
+                        .headers(headers -> headers.setBearerAuth(board.editor()))
+                        .exchange()
+                        .expectStatus()
+                        .isNoContent()
+                        .expectBody(Void.class));
+
+        assertThat(jdbc.queryForList("SELECT id FROM result WHERE review_id = ?", UUID.class, board.review()))
+                .isEmpty();
+        assertThat(jdbc.queryForList("SELECT state FROM review_item WHERE review_id = ?", String.class, board.review()))
+                .containsExactly("WITHHELD");
+        var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).closed()).isTrue();
+        assertThat(read.evidenceAvailable()).isFalse();
+        assertThat(read.observations()).isEmpty();
+    }
+
+    /** The member turns AI off before the review starts, which cancels it, and later allows AI again. */
+    @Test
+    void shouldGiveTheMemberANewReviewAfterTheirOwnAiChoiceCancelledTheFirst() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        choose(board.session(), "NO_AI");
+        runtime.settle(board.review());
+        assertThat(statusOf(board.review())).isEqualTo("CANCELLED");
+
+        choose(board.session(), "CLOUD");
+        UUID second = asked(board.editor(), board.root(), board.version(), board.practice());
+
+        assertThat(second).isNotEqualTo(board.review());
+        runtime.settleCiting(
+                second,
+                board.capture().cited().stream().map(Captures.Cited::quote).toList());
+        assertThat(statusOf(second)).isEqualTo("COMPLETE");
+        assertThat(asked(board.editor(), board.root(), board.version(), board.practice()))
+                .as("a repeat")
+                .isEqualTo(second);
+    }
+
+    /**
+     * A board holds notes of other people, and a capture names no author. So the private review treats such a note as
+     * the team review of the same board does: the person who wrote it is not in the team either, and their own AI choice
+     * stops neither review, because Hephaestus cannot know whose note it is.
+     */
+    @Test
+    void shouldReadANoteOfAPersonWhoRefusesAiAsTheTeamReviewDoesAndNeverNameThem() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        String writer = refusing(board.workspace());
+        long practice = Objects.requireNonNull(course.practice().getId());
+        refusing(course.workspace());
+        var team = product.createTeamProject("Notes of others");
+        long member = product.twoMembers(team).getFirst();
+        product.offer(team, practice);
+        var capture = board.capture();
+        var submitted = product.submit(
+                member,
+                capture,
+                capture.version1(),
+                URI.create("https://www.figma.com/board/synthetic-others"),
+                UUID.randomUUID());
+        var teamReview = product.requestReview(member, submitted);
+
+        product.runReview(teamReview, capture.cited());
+        product.runReview(board.review(), capture.cited());
+
+        // Each review cites the note, so each read it.
+        assertThat(product.readInApp(member, teamReview).anchors()).hasSize(2);
+        var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).observations())
+                .singleElement()
+                .satisfies(observation -> assertThat(observation.citations()).hasSize(2));
+        for (UUID review : List.of(teamReview, board.review()))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT person_account_id FROM result WHERE review_id = ? UNION ALL"
+                                            + " SELECT account_id FROM review_feedback WHERE review_id = ?",
+                                    Long.class,
+                                    review,
+                                    review))
+                    .as("neither a result nor a feedback record names a person")
+                    .isNotEmpty()
+                    .containsOnlyNulls();
+        host.get(host.pair(writer).accessToken(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    /** The one rule that protects a note of another person: the workspace lets no AI read shared work. */
+    @Test
+    void shouldSendNoNoteOfAnotherPersonOnceTheWorkspaceLetsNoAiReadSharedWork() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        new TeamProjectRows(jdbc)
+                .teamMentoring(Objects.requireNonNull(board.workspace().getId()), false);
+
+        runtime.settle(board.review());
+
+        assertThat(statusOf(board.review())).isEqualTo("CANCELLED");
+        assertThat(runtime.extentOf(board.review()))
+                .as("no sandbox got the board")
+                .isNull();
+        assertThat(jdbc.queryForList("SELECT id FROM result WHERE review_id = ?", UUID.class, board.review()))
+                .isEmpty();
+    }
+
+    /** The app session of a new member who lets no AI read their work. */
+    private String refusing(Workspace workspace) {
+        String session = person(workspace, "note-writer", WorkspaceRole.MEMBER);
+        choose(session, "NO_AI");
+        return session;
+    }
+
+    /** The requester's choice decides the model although the results name nobody. */
+    @Test
+    void shouldUseOnlyTheModelThatTheOrganizationRunsWhenTheRequesterAllowsNoOther() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        choose(board.session(), "IN_HOUSE_ONLY");
+        runtime.settle(board.review());
+        assertThat(statusOf(board.review())).as("only a cloud model was ready").isEqualTo("CANCELLED");
+
+        runtime.bindInHouseReviewModel(board.workspace());
+        UUID second = asked(board.editor(), board.root(), board.version(), board.practice());
+
+        // The queued job pins the model that its run may use. The cloud model is still ready.
+        assertThat(jdbc.queryForList(
+                        "SELECT a.data_handling_tier FROM review_job j JOIN workspace_model_assignment a"
+                                + " ON a.workspace_model_id = (j.config_snapshot->'model'->>'modelId')::bigint"
+                                + " WHERE j.review_id = ?",
+                        String.class,
+                        second))
+                .containsExactly("IN_HOUSE");
+    }
+
+    private @Nullable String statusOf(UUID review) {
+        return jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, review);
+    }
+
+    private void choose(String session, String choice) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?",
+                choice,
+                McpAuthorizationFlow.accountId(session));
+    }
+
+    private UUID asked(String editor, String root, String version, long practice) {
+        return UUID.fromString(
+                posted(editor, root + "/host/reviews", Map.of("versionId", version, "practiceIds", List.of(practice)))
+                        .path("reviewId")
+                        .asString());
+    }
+
+    /**
+     * A member's captured board in a workspace without a team project, and the queued private review that they asked
+     * for.
+     */
+    private PrivateBoard privateBoard(CapturedExtent extent) {
+        var space = data.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
+        runtime.bindCloudReviewModel(space.workspace());
+        long workspace = Objects.requireNonNull(space.workspace().getId());
+        new TeamProjectRows(jdbc).teamMentoring(workspace, true);
+        var capture = Captures.figma();
+        String session = person(space.workspace(), "private-asker", WorkspaceRole.MEMBER);
+        choose(session, "CLOUD");
+        String editor = host.pair(session).accessToken();
+        String root = "/workspaces/" + space.workspace().getWorkspaceSlug();
+
+        var source = UUID.randomUUID();
+        String version = posted(
+                        editor,
+                        root + "/host/submissions",
+                        Map.of(
+                                "kind",
+                                ItemKind.CAPTURED_BOARD,
+                                "normalizer",
+                                "figma-selection/1",
+                                "document",
+                                Base64.getEncoder()
+                                        .encodeToString(capture.version1().getBytes(StandardCharsets.UTF_8)),
+                                "title",
+                                "Cup return",
+                                "sourceKey",
+                                source,
+                                "extent",
+                                extent.name(),
+                                "requestKey",
+                                UUID.randomUUID()))
+                .path("versionId")
+                .asString();
+        long practice = Objects.requireNonNull(space.practice().getId());
+        var review = asked(editor, root, version, practice);
+        return new PrivateBoard(space.workspace(), capture, session, editor, root, source, version, practice, review);
+    }
+
+    private record PrivateBoard(
+            Workspace workspace,
+            Captures.Capture capture,
+            String session,
+            String editor,
+            String root,
+            UUID source,
+            String version,
+            long practice,
+            UUID review) {}
+
+    private JsonNode posted(String token, String uri, Map<String, ?> body) {
+        return Objects.requireNonNull(http.post()
+                .uri(uri)
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .is2xxSuccessful()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private void journey(Captures.Capture capture) {

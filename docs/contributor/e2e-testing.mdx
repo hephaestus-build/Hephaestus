@@ -166,7 +166,7 @@ Thus, a test stays valid when a module of the server is written again.
 | `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer. It also sends one operation with two values, and compares the answers.                                |
 | `stand-in.ts` | Answers as GitLab and as a model provider, and keeps each request that the server sends.                                                       |
 | `api-description.ts` | Reads the operations and their inputs from `server/openapi.yaml`, and makes a well-formed request for each.                             |
-| `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. Each private text in it has a marker.                         |
+| `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. It also makes a board with its private review. Each private text in it has a marker. |
 | `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
 | `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
 | `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
@@ -221,6 +221,8 @@ GitLab gets no comment from them, but it gets the comment of a third workspace.
 The test does not cover Silent Mode, which is one setting for the instance and would stop the other tests.
 
 `The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
+They also put one into a board that the developer captured for themselves, and one into the result of its review.
+
 The first test finds each marker in the export of the developer or in the records that an instance admin sends them.
 After the deletion of the account, the second test finds none of them, and no name, in the answers and in the database.
 The search of the database reads every column of every table. It does not find a text that is encrypted or compressed.

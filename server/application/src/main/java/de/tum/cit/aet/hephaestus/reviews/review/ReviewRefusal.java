@@ -31,6 +31,10 @@ public enum ReviewRefusal {
     COMMITS_UNREADABLE,
     CANNOT_TRY,
     OWN_AI_CHOICE,
+    /** For a private review: the person who asks has not chosen yet which AI may work with them. */
+    NO_AI_CHOICE,
+    /** For a private review: the person who asks allows AI, and every ready review model is outside their choice. */
+    NO_ALLOWED_AI,
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
     TEAM_AI_NOT_PERMITTED,
