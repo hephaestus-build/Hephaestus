@@ -5,7 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
-import { WORDING_VERSION } from "./consent-wording";
+import { WORDING_VERSION } from "./consent-wording-version";
 import { ConsentPage, type ConsentPageProps, type ConsentSubmission } from "./ConsentPage";
 
 const notice = {
