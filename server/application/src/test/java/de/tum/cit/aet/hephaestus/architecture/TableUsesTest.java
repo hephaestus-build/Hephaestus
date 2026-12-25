@@ -15,6 +15,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
 
 @Tag("architecture")
 class TableUsesTest {
@@ -62,6 +64,62 @@ class TableUsesTest {
     }
 
     @Test
+    void shouldFindATableInEveryFormOfSql() {
+        String source = """
+            class Fixture {
+                @Query(value = "SELECT * FROM in_annotation WHERE id IN (SELECT 1)", // an open ( in a comment
+                       nativeQuery = true)
+                List<Long> annotated();
+                // jdbc.update("DELETE FROM in_comment WHERE id = 1"): a comment runs no SQL.
+                String escaped = \"""
+                        ends only here: \\\""" Use @Query(
+                        \""";
+                String hint = "Use @Query(";
+                void later() { jdbc.query("SELECT '--' AS separator, x.* FROM after_literal x"); }
+                void joined() { jdbc.update("DELETE FROM /* rows of a person */ " + "after_join WHERE id = ?", 1); }
+                String block = \"""
+                        SELECT 1 FROM first r, second x -- a comment FROM in_sql_comment
+                        JOIN after_comment e ON true
+                        \""";
+            }
+            """;
+        assertThat(named(SourceSql.statements(SourceSql.withoutQueryAnnotations(source))))
+                .as("the annotation is read from the compiled class, not from the source")
+                .containsExactlyInAnyOrder(
+                        read("after_literal"),
+                        written("after_join"),
+                        read("first"),
+                        read("second"),
+                        read("after_comment"));
+        assertThat(named(annotationSql(ConstantQueries.class)))
+                .containsExactlyInAnyOrder(
+                        read("after_constant"),
+                        read("in_count"),
+                        read("after_dashes"),
+                        read("after_dollar_quote"),
+                        read("after_identifier"));
+    }
+
+    @Test
+    void shouldFindAnEntityInEveryFormOfJpql() {
+        var entities = Map.of("Review", "review", "Result", "result", "Feedback", "feedback");
+        assertThat(annotationSql(EntityQueries.class).stream()
+                        .map(jpql -> TableUses.entities(jpql, entities))
+                        .toList())
+                .as("a list, a join on a condition, a subquery, a bulk change and a count query; never a path")
+                .containsExactlyInAnyOrder(
+                        Set.of(read("feedback"), read("review"), read("result")),
+                        Set.of(written("feedback"), read("result")),
+                        Set.of(read("feedback")),
+                        Set.of(read("review"), read("result")));
+        assertThat(SourceSql.statements("entities.createQuery(\"SELECT r FROM \" + \"Review r\", Review.class)"))
+                .as("a query that an entity manager creates")
+                .singleElement()
+                .satisfies(
+                        jpql -> assertThat(TableUses.entities(jpql, entities)).containsExactly(read("review")));
+    }
+
+    @Test
     void shouldRefuseAWriteInBothDirectionsAndAReadAgainstTheOrder() {
         assertThat(source("mentor.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
                 .as("a read in the order is free while the module is open")
@@ -72,6 +130,23 @@ class TableUsesTest {
                 .as("a closed module")
                 .isEqualTo(Map.of("Mentor", Map.of("Practices practice reads", 1)));
         assertThat(source("mentor.A", "SELECT * FROM feedback, shedlock")).isEmpty();
+    }
+
+    @Test
+    void shouldFindAUseAcrossTheBorderOfThePlatform() {
+        var platform = new Borders.Use(name("platform.A"), "account");
+        var module = new Borders.Use(name("mentor.A"), "shedlock");
+        var key = new Borders.Use("shedlock", "account");
+        var own = List.of(new Borders.Use(name("platform.A"), "shedlock"), new Borders.Use("feedback", "account"));
+        assertThat(TableUses.acrossPlatform(
+                        Map.of(TableUses.READS, List.of(platform, module), TableUses.KEY, List.of(key)),
+                        MODULES,
+                        SCHEMA))
+                .as("a module can read a table of the platform")
+                .isEqualTo(Map.of(TableUses.READS, Set.of(platform), TableUses.KEY, Set.of(key)));
+        assertThat(TableUses.acrossPlatform(
+                        Map.of(TableUses.DATABASE_WRITES, List.of(module), TableUses.WRITES, own), MODULES, SCHEMA))
+                .isEqualTo(Map.of(TableUses.DATABASE_WRITES, Set.of(module)));
     }
 
     @Test
@@ -119,6 +194,71 @@ class TableUsesTest {
                         MODULES,
                         SCHEMA)))
                 .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback key", 1)));
+    }
+
+    private static final String TABLE = "after_constant";
+
+    @SuppressWarnings({"unused", "UnusedNestedClass", "UnusedMethod"}) // Read by ArchUnit only.
+    private interface ConstantQueries extends Repository<Object, Long> {
+        @Query(
+                value = "SELECT * FROM /* rows */ " + TABLE,
+                countQuery = "SELECT count(*) FROM \"public\".\"in_count\" x",
+                nativeQuery = true)
+        List<Long> page();
+
+        @Query(
+                value = "SELECT '--' AS separator, r.* FROM after_dashes r WHERE r.note <> 'FROM in_literal'",
+                nativeQuery = true)
+        List<Long> separated();
+
+        @Query(value = "SELECT $$--$$ AS separator, r.* FROM public . after_dollar_quote r", nativeQuery = true)
+        List<Long> dollarQuoted();
+
+        @Query(value = "SELECT 1 AS \"revision$tag$\" FROM after_identifier", nativeQuery = true)
+        List<Long> dollarInAnIdentifier();
+    }
+
+    @SuppressWarnings({"unused", "UnusedNestedClass", "UnusedMethod"}) // Read by ArchUnit only.
+    private interface EntityQueries extends Repository<Object, Long> {
+        @Query(
+                "SELECT f FROM Feedback f, Review r JOIN Result s ON s.id = f.resultId JOIN f.review v WHERE v.id = r.id")
+        List<Object> joined();
+
+        @Query("UPDATE Feedback f SET f.state = 'READY' WHERE EXISTS (SELECT 1 FROM Result r WHERE r.id = f.resultId)")
+        void change();
+
+        @Query(
+                value = "SELECT f FROM Feedback f JOIN FETCH f.review",
+                countQuery = "SELECT count(r) FROM Review r JOIN Result s ON s.review = r JOIN Review o ON o.id = s.id")
+        List<Object> page();
+    }
+
+    private static List<String> annotationSql(Class<?> queries) {
+        return HephaestusArchitectureTest.classesWithTests.get(queries).getMethods().stream()
+                .flatMap(method -> SourceSql.annotationSql(method, false).stream())
+                .toList();
+    }
+
+    /** Each table that the statements name. The name of a fixture table says where it stands. */
+    private static Set<Named> named(List<String> statements) {
+        var known = Set.of(
+                "in_annotation",
+                "in_comment",
+                "in_sql_comment",
+                "in_literal",
+                "in_count",
+                "after_literal",
+                "after_join",
+                "after_comment",
+                "after_constant",
+                "after_dashes",
+                "after_dollar_quote",
+                "after_identifier",
+                "first",
+                "second");
+        return statements.stream()
+                .flatMap(sql -> TableUses.tables(sql, known).stream())
+                .collect(Collectors.toSet());
     }
 
     private static String name(String fixture) {

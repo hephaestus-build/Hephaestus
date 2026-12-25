@@ -126,9 +126,11 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -953,10 +955,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @Test
-    void shouldRetainFileCaptureRefusalWithoutWithholdingTheWholeScanPractice() {
-        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        var other = Objects.requireNonNull(new TransactionTemplate(transactions).execute(tx -> {
+    /** Lists a second file for the scan's practice, which nothing has reviewed yet. */
+    private Item listAnotherFile(Review scan) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(tx -> {
             var created = new Item();
             created.setWorkspaceId(scan.getWorkspaceId());
             created.setKind(new ItemKind("scm.file"));
@@ -979,6 +980,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .update();
             return created;
         }));
+    }
+
+    @Test
+    void shouldRetainFileCaptureRefusalWithoutWithholdingTheWholeScanPractice() {
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        var other = listAnotherFile(scan);
         var job = invocation(scan.getWorkspaceId(), scan.getId(), ReviewJobStatus.RUNNING);
         assignments.bind(
                 scan.getWorkspaceId(),
@@ -1401,6 +1408,62 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 current.getWorkspaceId(), current.getId(), Instant.now().plusSeconds(60));
         var id = new ReviewAssignmentId(current.getId(), result.getPracticeId(), result.getItemId());
         assertThat(store.reuse(current.getWorkspaceId(), id)).contains(result.getId());
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "REUSED, false, COMPLETE, DONE, -",
+                "REUSED, true, CANCELLED, DONE, -",
+                "REUSED_AND_UNREACHED, false, PARTIAL, WITHHELD, NOT_RUN",
+                "NONE, false, PARTIAL, WITHHELD, NOT_RUN"
+            })
+    void shouldEndAPracticeThatNoFileStartedAsDoneOnlyWhenTheScanReusedEveryPair(
+            String pairs, boolean cancelled, ReviewStatus end, ReviewPracticeStatus status, @Nullable String reason) {
+        var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, original);
+        var current = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(10));
+        long workspaceId = current.getWorkspaceId();
+        jdbc.sql("UPDATE review_practice SET status='QUEUED',listing_complete=:listed WHERE workspace_id=:ws AND"
+                        + " review_id=:review")
+                .param("listed", !pairs.equals("NONE"))
+                .param("ws", workspaceId)
+                .param("review", current.getId())
+                .update();
+        if (pairs.equals("NONE"))
+            jdbc.sql("DELETE FROM review_item WHERE workspace_id=:ws AND review_id=:review")
+                    .param("ws", workspaceId)
+                    .param("review", current.getId())
+                    .update();
+        reuse.reuseListed(workspaceId, current.getId(), Instant.now().plusSeconds(60));
+        if (pairs.equals("REUSED_AND_UNREACHED")) listAnotherFile(current);
+
+        if (cancelled) assertThat(reviews.cancel(workspaceId, current.getId())).isTrue();
+        else
+            reviews.complete(
+                    workspaceId,
+                    current.getId(),
+                    new ReviewCompletion(ReviewStatus.COMPLETE, null, Instant.now(), current.getOrderedAt()));
+
+        var report = query.report(workspaceId, current.getId());
+        assertThat(report.status()).isEqualTo(end);
+        assertThat(report.counts().reused()).isEqualTo(pairs.equals("NONE") ? 0 : 1);
+        assertThat(report.practices()).singleElement().satisfies(practice -> {
+            assertThat(practice.status()).isEqualTo(status);
+            assertThat(practice.reason()).isEqualTo(reason);
+        });
+        assertThat(summaries
+                        .summary(reports.require(workspaceId, current.getId()))
+                        .practices())
+                .singleElement()
+                .satisfies(practice -> {
+                    assertThat(practice.status()).isEqualTo(status);
+                    assertThat(practice.reason()).isEqualTo(reason);
+                    // The observation that the scan kept, not a claim that it recorded none.
+                    assertThat(Objects.requireNonNull(practice.results()).notMet())
+                            .isEqualTo(pairs.equals("NONE") ? 0 : 1);
+                });
     }
 
     @Test

@@ -4,8 +4,10 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -70,6 +72,15 @@ final class TableUses {
             "mentoring_plan",
             "mentoring_plan_person",
             "review_feedback");
+
+    /**
+     * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and
+     * only it writes its own tables. The two uses wait for a contract of the owner. A module can read a table of the
+     * platform.
+     */
+    static final Map<String, Set<Use>> PLATFORM_USES = Map.of(
+            READS, Set.of(new Use(RowSweepAdmissionKey.class.getName(), "jwt_signing_key")),
+            WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
@@ -266,7 +277,7 @@ final class TableUses {
                 String owner = modules.moduleOf(schema.tables().getOrDefault(use.used(), ""))
                         .orElse("");
                 if (module.isEmpty() || owner.isEmpty() || module.equals(owner)) continue;
-                boolean write = kind.equals(WRITES) || kind.equals(DATABASE_WRITES);
+                boolean write = writes(kind);
                 boolean closed = !kind.equals(KEY) && modules.closed().contains(owner);
                 if (!write && !closed && modules.isBelow(owner, module)) continue;
                 refused.computeIfAbsent(module, key -> new TreeMap<>())
@@ -275,5 +286,29 @@ final class TableUses {
             }
         });
         return refused;
+    }
+
+    /**
+     * The uses across the border of the platform, by kind: its own code or a trigger or a key of its tables uses a table of a
+     * module, or a module writes a table of the platform.
+     */
+    static Map<String, Set<Use>> acrossPlatform(
+            Map<String, ? extends Collection<Use>> uses, TargetModules modules, Schema schema) {
+        var across = new TreeMap<String, Set<Use>>();
+        uses.forEach((kind, places) -> {
+            for (Use use : places) {
+                boolean fromModule = modules.moduleOf(schema.tables().getOrDefault(use.user(), use.user()))
+                        .isPresent();
+                boolean ofModule = modules.moduleOf(schema.tables().getOrDefault(use.used(), ""))
+                        .isPresent();
+                if (fromModule ? !ofModule && writes(kind) : ofModule)
+                    across.computeIfAbsent(kind, key -> new TreeSet<>()).add(use);
+            }
+        });
+        return across;
+    }
+
+    private static boolean writes(String kind) {
+        return kind.equals(WRITES) || kind.equals(DATABASE_WRITES);
     }
 }

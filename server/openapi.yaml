@@ -974,7 +974,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GitHubInstallation"
-          description: The installation and its new workspace
+          description: The installation and its workspace
         "403":
           content:
             application/problem+json:
@@ -1012,8 +1012,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Create the installation's workspace, with the signed-in admin as its\
-        \ owner"
+      summary: "Give the installation its workspace: the one its GitHub account already\
+        \ has, or a new one that the signed-in admin owns"
       tags:
       - git-hub-installation-admin
   /admin/github-installations/{installationId}/decline:
@@ -7618,7 +7618,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PersonalGoal"
-          description: OK
+          description: Goal saved
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The person is not a member of the named workspace
         "4XX":
           content:
             application/problem+json:
@@ -15337,6 +15343,69 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Take your name off a Mentoring Plan
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}:
+    put:
+      description: "Marks the milestone as done, leaves it out or moves it some days\
+        \ later, for you alone. To take every change back, send OPEN with 0 days later.\
+        \ Nobody else sees your changes, and the plan stays as it is."
+      operationId: setOwnMilestone
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: The key of the milestone
+        in: path
+        name: milestone
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOwnMilestoneRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnMentoringPlan"
+          description: The plan with your change
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No published plan that is for you or names you, or the plan\
+            \ has no such milestone"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Say how far you are with a milestone
       tags:
       - Mentoring plans
   /workspaces/{workspaceSlug}/model-assignments:
@@ -29581,18 +29650,27 @@ components:
         installationId:
           type: integer
           format: int64
+        joinsWorkspace:
+          type: boolean
+          description: "Whether an adoption continues the workspace that the GitHub\
+            \ account already has, instead of creating one"
         receivedAt:
           type: string
           format: date-time
         status:
           $ref: "#/components/schemas/GitHubInstallationStatus"
+        waitsFor:
+          $ref: "#/components/schemas/GitHubInstallationWait"
+          description: What an undecided installation waits for; absent once an instance
+            admin decided on it
         workspaceSlug:
           type: string
-          description: The workspace that the adoption created; absent once that workspace
-            is deleted
+          description: The workspace that the adoption created or continued; absent
+            once that workspace is deleted
       required:
       - accountType
       - installationId
+      - joinsWorkspace
       - receivedAt
       - status
     GitHubInstallationClaim:
@@ -29613,6 +29691,7 @@ components:
       enum:
       - READY
       - AWAITING_APPROVAL
+      - WAITING_FOR_DELETION
       - DECLINED
       - SETTING_UP
     GitHubInstallationClaimRequest:
@@ -29632,6 +29711,12 @@ components:
       - PENDING
       - DECLINED
       - ADOPTED
+    GitHubInstallationWait:
+      type: string
+      enum:
+      - APPROVAL
+      - CONNECTION
+      - DELETION
     GitLabGroup:
       type: object
       description: GitLab group accessible to the provided access token
@@ -33580,37 +33665,60 @@ components:
         contactName:
           type: string
           description: The person whom you can ask about the plan
-        dates:
-          type: array
-          description: "Your date for each milestone of the plan, in the order of\
-            \ the plan"
-          items:
-            $ref: "#/components/schemas/OwnMilestoneDate"
         id:
           type: string
           format: uuid
+        ownMilestones:
+          type: array
+          description: "Your dates and your changes for each milestone of the plan,\
+            \ in the order of the plan"
+          items:
+            $ref: "#/components/schemas/OwnMilestone"
         plan:
           $ref: "#/components/schemas/MentoringPlanDocument"
         youAreContact:
           type: boolean
           description: True when you are that person
       required:
-      - dates
       - id
+      - ownMilestones
       - plan
       - youAreContact
-    OwnMilestoneDate:
+    OwnMilestone:
       type: object
       properties:
         date:
           type: string
-          example: 2027-01-15
+          description: "Your date: the date of the plan and your days later"
+          example: 2027-01-18
+        daysLater:
+          type: integer
+          format: int32
+        doneAt:
+          type: string
+          format: date-time
+          description: When you marked it as done
         milestone:
           type: string
           description: The key of the milestone
+        planDate:
+          type: string
+          description: The date of the plan
+          example: 2027-01-15
+        status:
+          $ref: "#/components/schemas/OwnMilestoneStatus"
       required:
       - date
+      - daysLater
       - milestone
+      - planDate
+      - status
+    OwnMilestoneStatus:
+      type: string
+      enum:
+      - OPEN
+      - DONE
+      - LEFT_OUT
     Owner:
       type: object
       properties:
@@ -33906,6 +34014,11 @@ components:
         revision:
           type: integer
           format: int64
+        usedIn:
+          $ref: "#/components/schemas/UsedIn"
+          description: "The workspace whose private answers use the goal. Without\
+            \ one, no answer uses it: it was saved outside a workspace or before answers\
+            \ used goals, or the person left the workspace."
         words:
           type: string
       required:
@@ -41390,6 +41503,12 @@ components:
           type: string
           maxLength: 500
           minLength: 0
+        workspaceSlug:
+          type: string
+          description: "The workspace whose private answers may use the goal, which\
+            \ the person must be a member of. Without one, no answer uses the goal."
+          maxLength: 64
+          minLength: 0
       required:
       - revision
       - words
@@ -41884,6 +42003,23 @@ components:
           description: PUBLISHED or WITHDRAWN
       required:
       - revision
+      - status
+    SetOwnMilestoneRequest:
+      type: object
+      description: Everything that a person says about one milestone. It replaces
+        what they said before.
+      properties:
+        daysLater:
+          type: number
+          format: decimal
+          description: How many days after the date of the plan you want to reach
+            it. 0 keeps that date
+          maximum: 365
+          minimum: 0
+        status:
+          $ref: "#/components/schemas/OwnMilestoneStatus"
+      required:
+      - daysLater
       - status
     SetPracticeStateRequest:
       type: object
@@ -44408,6 +44544,17 @@ components:
       - PRICED
       - NO_CHARGE
       - UNPRICED
+    UsedIn:
+      type: object
+      description: "One workspace of the account, by its address and its name."
+      properties:
+        workspaceName:
+          type: string
+        workspaceSlug:
+          type: string
+      required:
+      - workspaceName
+      - workspaceSlug
     UserInfo:
       type: object
       description: Information about a user from the git provider

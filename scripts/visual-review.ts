@@ -854,7 +854,9 @@ export function reviewRow(row: ReviewRow): string {
 		)
 		.join("");
 	const errors =
-		failures === "" ? "" : `<ul>${failures}</ul><p>Check this story in the Webapp stories job.</p>`;
+		failures === ""
+			? ""
+			: `<ul>${failures}</ul><p>Check this story in the Webapp Storybook build job.</p>`;
 	return `<section id="${html(row.id)}"><h3>${title}</h3>${changes}${instability}${errors}</section>`;
 }
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
@@ -26,6 +27,7 @@ public class ErasableExportSources {
     private final AccountPersonalContextExport personalContext;
     private final AccountCapturedWorkExport capturedWork;
     private final AccountPrivateReviewExport privateReviews;
+    private final AccountMentoringPlanExport mentoringPlans;
 
     ExportBundle addTo(ExportBundle bundle, long accountId) {
         return bundle.withErasableSources(new ExportBundle.ErasableSources(
@@ -33,9 +35,10 @@ public class ErasableExportSources {
                 teamMessages.messages(accountId),
                 feedback.received(accountId),
                 feedback.responses(accountId),
-                goals.words(accountId),
+                goals.goal(accountId),
                 personalContext.grants(accountId),
                 capturedWork.versions(accountId),
-                privateReviews.observations(accountId)));
+                privateReviews.observations(accountId),
+                mentoringPlans.milestones(accountId)));
     }
 }

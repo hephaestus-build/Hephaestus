@@ -167,7 +167,9 @@ void test("the nightly run checks the plays on main and nothing else of the qual
 	for (const job of [
 		"quality",
 		"webapp",
-		"webapp-stories",
+		"webapp-stories-1",
+		"webapp-stories-2",
+		"webapp-storybook-build",
 		"extension",
 		"tooling",
 		"windows",

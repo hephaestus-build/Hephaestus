@@ -209,6 +209,40 @@ public class GitHubInstallationBinding {
                                 !suspended)));
     }
 
+    /**
+     * What an installation without a workspace waits for.
+     *
+     * @param joinsWorkspace whether it gets no new workspace, because it belongs to the one that its account already
+     *     has. A workspace that reads GitHub with a token keeps the token and does not use the installation.
+     */
+    public record Outlook(GitHubInstallationWait waitsFor, boolean joinsWorkspace) {}
+
+    /**
+     * Foresees what {@link #report} and {@link #adopt} do with an installation that has no workspace, for the people who
+     * read about it. It locks and changes nothing, so the answer can be old when one of them runs. An
+     * organization's workspace that reads GitHub with a token is the exception: a report leaves it unchanged, also when
+     * this answers {@code CONNECTION}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Outlook foresee(@Nullable Long accountId, @Nullable String accountLogin, AccountType accountType) {
+        boolean joins = false;
+        boolean usesToken = false;
+        if (accountId != null && accountType == AccountType.ORGANIZATION) {
+            var ofOrganization = work.findForOrganization(accountId).orElse(null);
+            if (ofOrganization != null && (ofOrganization.purged() || ofOrganization.beingDeleted())) {
+                return new Outlook(GitHubInstallationWait.DELETION, false);
+            }
+            joins = ofOrganization != null;
+            usesToken = ofOrganization != null && connector.usesToken(ofOrganization.id());
+        } else if (accountId != null) {
+            joins = gitHubInstallations.joinsWorkspaceOfPerson(accountId);
+        }
+        // A report about an account that the filter excludes binds nothing, so only an adoption does.
+        boolean filtered = accountLogin != null && !scopeFilter.isOrganizationAllowed(accountLogin);
+        boolean approval = filtered || (gitHubInstallations.requiresApproval() && (!joins || usesToken));
+        return new Outlook(approval ? GitHubInstallationWait.APPROVAL : GitHubInstallationWait.CONNECTION, joins);
+    }
+
     private Reported bind(
             InstallationData installation, @Nullable RepositorySelection selection, @Nullable Long adminAccountId) {
         long installationId = installation.installationId();
@@ -328,7 +362,9 @@ public class GitHubInstallationBinding {
             log.info("Skipped installation: reason=alreadyDecided, installationId={}", installationId);
             return false;
         }
-        if (gitHubInstallations.awaitsDecision()
+        // While someone connects a workspace to GitHub, the installation can be theirs.
+        if (gitHubInstallations.requiresApproval()
+                || gitHubInstallations.isSomeoneConnecting()
                 || gitHubInstallations.belongsToDisconnectedWorkspace(
                         installation.accountId(), installation.accountType())) {
             recordWaiting(installation);

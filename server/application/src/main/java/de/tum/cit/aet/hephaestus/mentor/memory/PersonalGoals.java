@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
@@ -9,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The account's personal goal. Other packages of the mentor ask only for the id of the goal that the account keeps, and
- * {@code PersonalGoalReadersArchitectureTest} refuses each other call from them.
+ * The account's personal goal. Only a private answer to the person reads its words ({@link #goalForAnswer}). Other
+ * packages of the mentor ask for its id, and {@code PersonalGoalReadersArchitectureTest} refuses each other call.
  */
 @Service
 @ConditionalOnServerRole
@@ -33,21 +37,24 @@ public class PersonalGoals {
     private final PrivacyJournal journal;
     private final PersonDataErasureAudit erasureAudit;
     private final MentorCheckInRepository checkIns;
+    private final AccountMembershipQuery memberships;
 
     @Transactional(readOnly = true)
     public PersonalGoalDTO read(PersonAct act) {
         return goals.findById(owners.fromPrincipal(act))
-                .map(PersonalGoalDTO::of)
-                .orElseGet(() -> new PersonalGoalDTO(0L, null));
+                .map(this::shown)
+                .orElseGet(() -> new PersonalGoalDTO(0L, null, null));
     }
 
+    /** Saves the words, and the workspace whose answers may use them. A save without one takes the goal out of answers. */
     @Transactional
-    public PersonalGoalDTO save(PersonAct act, long revision, String words) {
+    public PersonalGoalDTO save(PersonAct act, long revision, String words, @Nullable String workspaceSlug) {
         long owner = admitWrite(act);
+        Long workspace = workspaceSlug == null ? null : ownWorkspace(owner, workspaceSlug);
         PersonalGoal goal = goals.findById(owner).orElseGet(() -> new PersonalGoal(owner));
         requireRevision(goal, revision);
-        goal.save(words);
-        return PersonalGoalDTO.of(goals.saveAndFlush(goal));
+        goal.save(words, workspace);
+        return shown(goals.saveAndFlush(goal));
     }
 
     @Transactional
@@ -67,7 +74,7 @@ public class PersonalGoals {
             journal.record(id, PrivacyJournalKind.RECORD_DELETED, refs);
         }
         erasureAudit.requestedByOwner(owner);
-        return PersonalGoalDTO.of(goal);
+        return shown(goal);
     }
 
     /**
@@ -89,10 +96,38 @@ public class PersonalGoals {
         return findKeptGoalId(accountId);
     }
 
+    /**
+     * The goal for one private answer to the account in the workspace. It is empty unless the person saved the goal for
+     * this workspace, so no other workspace's model gets the words. The caller's transaction binds the account as its
+     * owner.
+     */
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Optional<GoalForAnswer> goalForAnswer(long accountId, long workspaceId) {
+        return goals.findById(accountId)
+                .filter(goal -> Objects.equals(goal.getWorkspaceId(), workspaceId))
+                .flatMap(goal -> {
+                    UUID id = goal.getGoalId();
+                    String words = goal.getWords();
+                    return id == null || words == null ? Optional.empty() : Optional.of(new GoalForAnswer(id, words));
+                });
+    }
+
     /** The export publisher already holds the owner and export source fence. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable String wordsForExport(long accountId) {
-        return goals.findById(accountId).map(PersonalGoal::getWords).orElse(null);
+    public AccountPersonalGoalExport.@Nullable Goal goalForExport(long accountId) {
+        PersonalGoal goal = goals.findById(accountId).orElse(null);
+        if (goal == null) return null;
+        String words = goal.getWords();
+        if (words == null) return null;
+        Long workspace = goal.getWorkspaceId();
+        return new AccountPersonalGoalExport.Goal(
+                words,
+                workspace == null
+                        ? null
+                        : memberships
+                                .workspace(workspace)
+                                .map(AccountMembershipQuery.WorkspaceView::workspaceSlug)
+                                .orElse(null));
     }
 
     /** Forgets the restored goal again when it is one of {@code goalIds}. The caller's transaction binds the owner. */
@@ -115,6 +150,29 @@ public class PersonalGoals {
         goal.forget();
         goals.saveAndFlush(goal);
         checkIns.deleteAboutGoal(goal.getAccountId(), id);
+    }
+
+    /** The goal as its owner sees it. It names its workspace only while the person is a member there. */
+    private PersonalGoalDTO shown(PersonalGoal goal) {
+        Long workspace = goal.getWorkspaceId();
+        PersonalGoalDTO.UsedIn usedIn = workspace == null
+                ? null
+                : memberships.membershipsForAccount(goal.getAccountId()).stream()
+                        .filter(membership -> membership.workspaceId().equals(workspace))
+                        .map(membership ->
+                                new PersonalGoalDTO.UsedIn(membership.workspaceSlug(), membership.workspaceName()))
+                        .findFirst()
+                        .orElse(null);
+        return new PersonalGoalDTO(goal.getRevision(), goal.getWords(), usedIn);
+    }
+
+    private long ownWorkspace(long accountId, String slug) {
+        return memberships.membershipsForAccount(accountId).stream()
+                .filter(membership -> membership.workspaceSlug().equals(slug))
+                .map(AccountMembershipQuery.MembershipView::workspaceId)
+                .findFirst()
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "You are not a member of this workspace."));
     }
 
     private @Nullable UUID findKeptGoalId(long accountId) {

@@ -960,6 +960,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(running.getRunId())),
                 ZoneOffset.UTC,
                 model,
+                Optional.empty(),
                 sources);
         return new Read(running, text, List.copyOf(sources));
     }
