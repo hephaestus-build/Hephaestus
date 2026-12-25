@@ -259,8 +259,9 @@ After the restore, GitLab sends the work and the membership of the removed perso
 The test does not cover the files of a server, or what a model writes, because no agent runs in this job.
 
 `"No AI" means that no agent runs` asks a question as a person who chose "No AI" and as one who did not choose yet.
-It also requests a review of the work of the person who chose "No AI", as that person and as the owner. The server plans no run.
-After the choice allows it, their own question plans one, and their own review waits for one.
+It also requests a review of the work of the person who chose "No AI", as that person and as the owner.
+The server plans no run for the questions, and no review waits for an agent.
+After the choice allows it, their own question plans a run, and their own review waits.
 This server runs no agent, so the test does not show what happens to an answer that is already being written.
 
 `A deleted question is gone` finds the question in the database before its deletion, and nowhere after it.

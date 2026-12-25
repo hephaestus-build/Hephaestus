@@ -44,10 +44,9 @@ const send = async ({ owner, project, feedback }: Awaited<ReturnType<typeof read
 };
 
 void test("off means silent", async () => {
-	const all = await Promise.all([ready(), ready(), ready()]);
-	const [off, paused, running] = all;
+	const [off, paused, running] = await Promise.all([ready(), ready(), ready()]);
 	const settings = `${off.place}/practices/review-settings`;
-	await Promise.all(all.map(send));
+	await Promise.all([off, paused].map(send));
 
 	await off.owner.change(settings, { deliveryStatus: "PAUSED" });
 	await paused.owner.json("PATCH", `${paused.place}/status`, { status: "SUSPENDED" });
@@ -61,8 +60,8 @@ void test("off means silent", async () => {
 	assert.equal(ended, "WITHHELD");
 	await off.owner.change(settings, { deliveryStatus: "ACTIVE" });
 
-	// Its comment comes last, so the other sends have had their time, and the feedback that is on again too.
-	await release(running.project);
+	// Its send starts last. When its comment arrives, the others have had their time, also the feedback that is on again.
+	await running.owner.json("POST", `${running.feedback}/retry`);
 	await eventually("the comment that nobody stopped", async () => {
 		const { length } = await comments(running.project);
 		return length === 0 ? undefined : length;

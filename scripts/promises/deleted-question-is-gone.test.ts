@@ -19,5 +19,5 @@ void test("a deleted question is gone", async () => {
 	await nothingStored({ question });
 	const { answers } = await readEverything(developer, ids, more);
 	assert.deepEqual(found(secrets, answers.map(({ text }) => text).join("\n")), Object.keys(others));
-	assert.deepEqual(found({ question }, await exportOf(developer)), []);
+	assert.deepEqual(found({ question, goal: others.goal }, await exportOf(developer)), ["goal"]);
 });

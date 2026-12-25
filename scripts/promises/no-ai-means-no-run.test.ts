@@ -21,7 +21,7 @@ void test('"No AI" means that no agent runs', async () => {
 	const { people, place, workspace, mergeRequest } = await reviewedWorkspace();
 	const { developer, colleague, owner } = people;
 	await owner.change(`${place}/practices/review-settings`, { cooldownMinutes: 0 });
-	/** How many runs `action` plans. A review gets its run later, so its status shows whether it waits for one. */
+	/** How many runs `action` plans. This server plans one only for a question, so the status of a review counts instead. */
 	const planned = async (action: () => Promise<unknown>) => {
 		const before = await runsIn(workspace);
 		await action();
@@ -61,7 +61,7 @@ void test('"No AI" means that no agent runs', async () => {
 	assert.equal(whileOff, 0);
 	assert.deepEqual(await stored(refused), [], "a refused question was kept");
 
-	// Their own question plans a run, and their own review waits for one, as soon as the choice allows it.
+	// Their own question plans a run, and their own review waits for an agent, as soon as the choice allows it.
 	await choose(colleague, "CLOUD");
 	assert.equal(await planned(async () => ask(colleague)), 1);
 	await choose(developer, "CLOUD");
