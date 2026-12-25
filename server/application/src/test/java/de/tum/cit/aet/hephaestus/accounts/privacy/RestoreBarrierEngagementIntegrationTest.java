@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.adapter.PersonalGoalRecoveryAdapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
@@ -471,7 +470,6 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         context.register(
                 RestoreBarrierEngagement.class,
                 PersonDataRecovery.class,
-                PersonalGoalRecoveryAdapter.class,
                 RecoveryJournal.class,
                 RecoveryPeople.class,
                 RecoveryResearchSteps.class,

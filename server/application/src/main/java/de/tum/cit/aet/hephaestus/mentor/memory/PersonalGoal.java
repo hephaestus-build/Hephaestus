@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import jakarta.persistence.Column;

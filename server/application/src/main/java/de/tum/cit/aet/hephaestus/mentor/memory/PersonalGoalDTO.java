@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;

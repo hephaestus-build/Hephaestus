@@ -1,15 +1,15 @@
-package de.tum.cit.aet.hephaestus.accounts;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -19,6 +19,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * The account's personal goal. Other packages of the mentor ask only for the id of the goal that the account keeps, and
+ * {@code PersonalGoalReadersArchitectureTest} refuses each other call from them.
+ */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -28,7 +32,7 @@ public class PersonalGoals {
     private final PersonDataWriteFence writeFence;
     private final PrivacyJournal journal;
     private final PersonDataErasureAudit erasureAudit;
-    private final List<PersonalGoalForgetContributor> forgetContributors;
+    private final MentorCheckInRepository checkIns;
 
     @Transactional(readOnly = true)
     public PersonalGoalDTO read(PersonAct act) {
@@ -59,9 +63,7 @@ public class PersonalGoals {
                     || !journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, refs)) throw changed();
         } else {
             requireRevision(goal, revision);
-            goal.forget();
-            goals.saveAndFlush(goal);
-            forgetContributors.forEach(contributor -> contributor.goalForgotten(owner, id));
+            forget(goal, id);
             journal.record(id, PrivacyJournalKind.RECORD_DELETED, refs);
         }
         erasureAudit.requestedByOwner(owner);
@@ -91,6 +93,28 @@ public class PersonalGoals {
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable String wordsForExport(long accountId) {
         return goals.findById(accountId).map(PersonalGoal::getWords).orElse(null);
+    }
+
+    /** Forgets the restored goal again when it is one of {@code goalIds}. The caller's transaction binds the owner. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forgetAgain(long accountId, Set<UUID> goalIds) {
+        goals.findById(accountId).ifPresent(goal -> {
+            var id = goal.getGoalId();
+            if (goal.getWords() != null && id != null && goalIds.contains(id)) forget(goal, id);
+        });
+    }
+
+    /** Deletes the row with its account. The caller's transaction binds the owner. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void erase(long accountId) {
+        goals.deleteByAccountId(accountId);
+    }
+
+    /** The goal's words go, and with them the check-ins about the goal. */
+    private void forget(PersonalGoal goal, UUID id) {
+        goal.forget();
+        goals.saveAndFlush(goal);
+        checkIns.deleteAboutGoal(goal.getAccountId(), id);
     }
 
     private @Nullable UUID findKeptGoalId(long accountId) {
