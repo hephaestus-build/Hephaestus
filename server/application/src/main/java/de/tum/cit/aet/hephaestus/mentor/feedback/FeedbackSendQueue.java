@@ -318,7 +318,7 @@ public class FeedbackSendQueue {
      * Queues the existing readback of a write whose visibility stayed unknown after its send settled. The claimed
      * attempt still holds the started copy, so the send only reads back and never creates a provider copy; planned
      * siblings are withheld as unconfirmed. The readback is a new send, with its own bounded attempts.
-     * A withdrawal still needs that readback: a found copy can then be retracted, while absence releases its fence.
+     * A withdrawal still needs that readback: a found copy can then be retracted, while an absent one keeps its fence.
      * A settled retraction counts too: it corrects only posted copies and never reads a started one back.
      * The caller holds the feedback row lock.
      *

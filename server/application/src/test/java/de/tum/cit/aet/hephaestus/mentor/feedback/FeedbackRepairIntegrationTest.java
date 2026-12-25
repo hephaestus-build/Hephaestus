@@ -1235,11 +1235,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         provider.updateFailure = Failure.NONE;
         transport.sender().send(workspace.getId(), prior);
 
-        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior)
-                        .getFirst())
-                .as("the comment whose change was refused")
+        assertThat(provider.physical).isEmpty();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
                 .extracting(FeedbackCopy::getState)
-                .isEqualTo(FeedbackCopyState.RETRACTED);
+                .containsOnly(FeedbackCopyState.RETRACTED);
     }
 
     /** The edit has written nothing, so only the feedback that it edits names the comment. */
