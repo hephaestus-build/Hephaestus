@@ -29,9 +29,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { hasText } from "@/lib/text";
 
-/** The mirror lifecycle states, sourced from the generated DTO so they never drift. */
-export type OutlineMirrorState = OutlineCollection["state"];
-
 export interface OutlineCollectionRowProps {
 	collection: OutlineCollection;
 	/** Pause an ENABLED collection (reversible, no confirm — documents are kept). */
@@ -63,7 +60,7 @@ export function OutlineCollectionRow({
 	onRemove,
 }: OutlineCollectionRowProps) {
 	const label = collection.name ?? collection.collectionId;
-	const paused = collection.state === "PAUSED";
+	const deleted = collection.state === "DELETED";
 
 	return (
 		<TableRow>
@@ -80,85 +77,79 @@ export function OutlineCollectionRow({
 
 			<TableCell>
 				{/* Word + icon for every state (never color-only) so the status survives WCAG 1.4.1. */}
-				{paused ? (
-					<Badge variant="outline">
-						<PauseIcon className="size-3 text-muted-foreground" aria-hidden />
-						Paused
-					</Badge>
-				) : (
-					<Badge variant="success">
-						<CheckIcon className="size-3" aria-hidden />
-						Mirroring
-					</Badge>
-				)}
+				<MirrorStateBadge state={collection.state} />
 			</TableCell>
 
 			<TableCell>
-				<div className="flex items-center gap-2">
-					{collection.syncStatus === "PENDING" ? (
-						<Badge variant="secondary">
-							{/* The visible "Syncing…" text carries the meaning; hide the spinner from AT so the
-							row doesn't double-announce a generic "Loading" live region per collection. */}
-							<Spinner className="size-3" role="presentation" aria-hidden />
-							Syncing…
-						</Badge>
-					) : (
-						<Badge variant="outline">
-							<CheckIcon className="size-3 text-muted-foreground" aria-hidden />
-							Up to date
-						</Badge>
-					)}
-					{hasText(collection.lastSyncError) && (
-						<Popover>
-							<PopoverTrigger
-								render={
-									<Button
-										variant="ghost"
-										size="icon-xs"
-										className="text-destructive"
-										aria-label={`Sync error for ${label}`}
-									>
-										<TriangleAlertIcon aria-hidden />
-									</Button>
-								}
-							/>
-							<PopoverContent align="start" className="max-w-sm">
-								<PopoverTitle>Last sync failed</PopoverTitle>
-								<PopoverDescription className="break-words whitespace-pre-wrap select-text">
-									{collection.lastSyncError}
-								</PopoverDescription>
-							</PopoverContent>
-						</Popover>
-					)}
-					{collection.exportsSkippedForBudget !== null &&
-						collection.exportsSkippedForBudget > 0 && (
+				{deleted ? (
+					<span className="text-muted-foreground">No longer synced</span>
+				) : (
+					<div className="flex items-center gap-2">
+						{collection.syncStatus === "PENDING" ? (
+							<Badge variant="secondary">
+								{/* The visible "Syncing…" text carries the meaning; hide the spinner from AT so the
+								row doesn't double-announce a generic "Loading" live region per collection. */}
+								<Spinner className="size-3" role="presentation" aria-hidden />
+								Syncing…
+							</Badge>
+						) : (
+							<Badge variant="outline">
+								<CheckIcon className="size-3 text-muted-foreground" aria-hidden />
+								Up to date
+							</Badge>
+						)}
+						{hasText(collection.lastSyncError) && (
 							<Popover>
-								{/* A property of the last pass, so it sits with the pass's other outcome (the sync
-							error) rather than beside a count. Warning, not destructive — this is expected budget
-							throttling, and the next reconcile catches these up. */}
 								<PopoverTrigger
 									render={
 										<Button
 											variant="ghost"
 											size="icon-xs"
-											className="text-warning"
-											aria-label={`${collection.exportsSkippedForBudget} ${collection.exportsSkippedForBudget === 1 ? "document" : "documents"} skipped in ${label}`}
+											className="text-destructive"
+											aria-label={`Sync error for ${label}`}
 										>
 											<TriangleAlertIcon aria-hidden />
 										</Button>
 									}
 								/>
 								<PopoverContent align="start" className="max-w-sm">
-									<PopoverTitle>Some documents were skipped</PopoverTitle>
-									<PopoverDescription className="break-words">
-										The last sync skipped {collection.exportsSkippedForBudget}{" "}
-										{collection.exportsSkippedForBudget === 1 ? "document" : "documents"} because
-										the shared request budget ran out. The next sync picks up anything skipped.
+									<PopoverTitle>Last sync failed</PopoverTitle>
+									<PopoverDescription className="break-words whitespace-pre-wrap select-text">
+										{collection.lastSyncError}
 									</PopoverDescription>
 								</PopoverContent>
 							</Popover>
 						)}
-				</div>
+						{collection.exportsSkippedForBudget !== null &&
+							collection.exportsSkippedForBudget > 0 && (
+								<Popover>
+									{/* A property of the last pass, so it sits with the pass's other outcome (the sync
+								error) rather than beside a count. Warning, not destructive — this is expected budget
+								throttling, and the next reconcile catches these up. */}
+									<PopoverTrigger
+										render={
+											<Button
+												variant="ghost"
+												size="icon-xs"
+												className="text-warning"
+												aria-label={`${collection.exportsSkippedForBudget} ${collection.exportsSkippedForBudget === 1 ? "document" : "documents"} skipped in ${label}`}
+											>
+												<TriangleAlertIcon aria-hidden />
+											</Button>
+										}
+									/>
+									<PopoverContent align="start" className="max-w-sm">
+										<PopoverTitle>Some documents were skipped</PopoverTitle>
+										<PopoverDescription className="break-words">
+											The last sync skipped {collection.exportsSkippedForBudget}{" "}
+											{collection.exportsSkippedForBudget === 1 ? "document" : "documents"} because
+											the shared request budget ran out. The next sync picks up anything skipped.
+										</PopoverDescription>
+									</PopoverContent>
+								</Popover>
+							)}
+					</div>
+				)}
 			</TableCell>
 
 			<TableCell className="text-right">
@@ -171,18 +162,19 @@ export function OutlineCollectionRow({
 						}
 					/>
 					<DropdownMenuContent align="end">
-						{paused ? (
+						{collection.state === "PAUSED" && (
 							<DropdownMenuItem onSelect={() => onResume(collection)}>
 								<PlayIcon className="size-4" />
 								Resume
 							</DropdownMenuItem>
-						) : (
+						)}
+						{collection.state === "ENABLED" && (
 							<DropdownMenuItem onSelect={() => onPause(collection)}>
 								<PauseIcon className="size-4" />
 								Pause
 							</DropdownMenuItem>
 						)}
-						<DropdownMenuSeparator />
+						{!deleted && <DropdownMenuSeparator />}
 						<DropdownMenuItem variant="destructive" onSelect={() => onRemove(collection)}>
 							<Trash2Icon className="size-4" />
 							Remove and erase…
@@ -192,4 +184,30 @@ export function OutlineCollectionRow({
 			</TableCell>
 		</TableRow>
 	);
+}
+
+function MirrorStateBadge({ state }: { state: OutlineCollection["state"] }) {
+	switch (state) {
+		case "ENABLED":
+			return (
+				<Badge variant="success">
+					<CheckIcon className="size-3" aria-hidden />
+					Mirroring
+				</Badge>
+			);
+		case "PAUSED":
+			return (
+				<Badge variant="outline">
+					<PauseIcon className="size-3 text-muted-foreground" aria-hidden />
+					Paused
+				</Badge>
+			);
+		case "DELETED":
+			return (
+				<Badge variant="outline">
+					<Trash2Icon className="size-3 text-muted-foreground" aria-hidden />
+					Deleted in Outline
+				</Badge>
+			);
+	}
 }

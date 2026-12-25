@@ -64,6 +64,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -75,6 +76,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -1110,7 +1112,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void shouldClearTheOlderDocumentsOfADeletedCollection() {
+    void shouldClearEachDocumentOfADeletedCollection() {
         OutlineDocument undated = mirrored("doc-1");
         undated.setBodyMarkdown("# body");
         OutlineDocument older = mirrored("doc-2");
@@ -1131,7 +1133,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(older.isDeleted()).isTrue();
         // The time of the delivery is not a version of the document. A document that is restored must not look older.
         assertThat(older.getOutlineUpdatedAt()).isEqualTo(T1);
-        assertThat(newer.getBodyMarkdown()).isEqualTo("# newer");
+        // Outline cannot restore a collection, so an edit after the time of the delivery changes nothing.
+        assertThat(newer.isDeleted()).isTrue();
+        assertThat(newer.getBodyMarkdown()).isNull();
+        assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
         assertThat(collection.getLastSyncError()).contains("deleted in Outline");
         verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.COLLECTION, COLLECTION_ID);
     }
@@ -1391,6 +1396,139 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(LimitWaits.class));
         verify(outlineApiClient, never()).listDocuments(anyString(), anyString(), anyString(), any());
+    }
+
+    /** Somebody restored it from the archive after the live list and before the archived list, so it is in neither. */
+    @Test
+    void shouldKeepADocumentThatIsInNoListAndThatOutlineStillHas() {
+        OutlineDocument row = vanished("doc-1");
+        outlineHas(OutlineClientModels.document("doc-1", COLLECTION_ID, T1, null));
+
+        reconcile();
+
+        assertThat(row.isDeleted()).isFalse();
+        assertThat(row.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+    }
+
+    @Test
+    void shouldKeepAVanishedDocumentThatMovedToAnotherMirroredCollection() {
+        registerSecondCollection();
+        OutlineDocument row = vanished("doc-1");
+        outlineHas(OutlineClientModels.document("doc-1", COLLECTION_ID_B, T1, null));
+
+        reconcile();
+
+        assertThat(row.isDeleted()).isFalse();
+    }
+
+    @Test
+    void shouldRemoveAVanishedDocumentThatNoSyncWouldList() {
+        OutlineDocument draft = vanished("draft");
+        OutlineDocument inTheTrash = vanished("trash");
+        OutlineDocument movedAway = vanished("moved");
+        inMirror(draft, inTheTrash, movedAway);
+        outlineHas(OutlineClientModels.document("draft", COLLECTION_ID, null, null));
+        outlineHas(OutlineClientModels.document("trash", COLLECTION_ID, T1, T2));
+        outlineHas(OutlineClientModels.document("moved", "not-mirrored", T1, null));
+
+        reconcile();
+
+        assertThat(Stream.of(draft, inTheTrash, movedAway))
+                .allSatisfy(row -> assertThat(row.getBodyMarkdown()).isNull());
+    }
+
+    @Test
+    void shouldKeepAVanishedDocumentWhenOutlineDoesNotAnswerForIt() {
+        OutlineDocument row = vanished("doc-1");
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-1"))
+                .thenThrow(new OutlineApiException("Outline is down"));
+
+        reconcile();
+
+        assertThat(row.isDeleted()).isFalse();
+        assertThat(collection.getLastSyncError()).isNotNull();
+    }
+
+    @Test
+    void shouldStopAtTheNextVanishedDocumentWhenTheJobIsCancelled() {
+        OutlineDocument first = vanished("doc-1");
+        OutlineDocument second = vanished("doc-2");
+        inMirror(first, second);
+        var asked = new AtomicInteger();
+        when(outlineApiClient.findReadableDocument(eq(SERVER_URL), eq("token"), anyString()))
+                .thenAnswer(call -> {
+                    asked.incrementAndGet();
+                    return Optional.empty();
+                });
+        SyncExecutionHandle handle = mock(SyncExecutionHandle.class);
+        when(handle.isCancellationRequested()).thenAnswer(call -> asked.get() > 0);
+
+        service(10).syncWorkspace(REF, handle, SyncJobType.RECONCILIATION, EventAttempt.none());
+
+        assertThat(Stream.of(first, second).filter(OutlineDocument::isDeleted)).hasSize(1);
+        assertThat(asked).hasValue(1);
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(MirrorState.class)
+    void shouldClearACollectionWhoseDeletionWasNotReported(MirrorState before) {
+        OutlineDocument row = vanished("doc-1");
+        collection.setState(before);
+        // As in the database: only an enabled collection is synced.
+        lenient()
+                .when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
+                .thenAnswer(call -> collection.isEnabled() ? List.of(collection) : List.of());
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
+                .thenReturn(List.of());
+        lenient()
+                .when(outlineApiClient.isCollectionDeleted(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(true);
+        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
+
+        reconcile();
+
+        assertThat(row.isDeleted()).isTrue();
+        assertThat(row.getBodyMarkdown()).isNull();
+        assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
+        assertThat(collection.getSyncStatus())
+                .isEqualTo(before == MirrorState.DELETED ? SyncStatus.PENDING : SyncStatus.COMPLETE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheDocumentsOfACollectionThatIsOnlyHidden(boolean outlineFails) {
+        OutlineDocument row = vanished("doc-1");
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
+                .thenReturn(List.of());
+        var question = when(outlineApiClient.isCollectionDeleted(SERVER_URL, "token", COLLECTION_ID));
+        if (outlineFails) question.thenThrow(new OutlineApiException("Outline is down"));
+        else question.thenReturn(false);
+
+        reconcile();
+
+        assertThat(row.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getState()).isEqualTo(MirrorState.ENABLED);
+        assertThat(collection.getLastSyncError()).isNotNull();
+    }
+
+    private void reconcile() {
+        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
+    }
+
+    /** A mirrored document that no list of Outline has. */
+    private OutlineDocument vanished(String id) {
+        OutlineDocument row = mirrored(id);
+        row.setBodyMarkdown("# body");
+        inMirror(row);
+        return row;
+    }
+
+    private void outlineHas(OutlineDocumentModel document) {
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", Objects.requireNonNull(document.getId())))
+                .thenReturn(Optional.of(document));
     }
 
     private OutlineCollection registerSecondCollection() {

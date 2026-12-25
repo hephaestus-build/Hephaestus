@@ -288,6 +288,12 @@ The two guards are independent and both must hold before anything is tombstoned:
 be provably **complete**, *and* the job must be a **`RECONCILIATION`**. A budget-exhausted or
 truncated Outline pass therefore deletes nothing even on a reconcile.
 
+Outline has a third guard, because one pass reads its live list and its archived list one after the other.
+A document that somebody restores from the archive between the two reads is in neither list.
+So `OutlineDocumentSyncService#tombstoneVanished` asks `documents.info` for each absent document before it clears it.
+A collection that is absent from `collections.list` can also be hidden from the key.
+Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
+
 ### Tombstone ≠ erasure
 
 For issues and merge requests, two operations have distinct triggers and deliberately share no code.
@@ -469,7 +475,8 @@ For these, the compare and the write are one step, also when a sync writes the s
 - An Outline archive of a document without a version reads current provider state before it changes the mirror.
   A delete does the same if the delivery does not show the document as deleted, or has no version.
 - Any other Outline delete of a document clears the copy, unless the copy is newer.
-  The delete of a collection has no version. It clears the documents that are not newer than its delivery.
+  The delete of a collection clears each of its documents, also a newer one, because Outline cannot restore a collection.
+  It first sets the state of the collection to `DELETED`, and no later write can store a document in it.
 - A GitHub thread resolve or unresolve applies only if its event date is not older than the stored one.
   The thread stores that date also when the event finds the state it sets.
   Events of the same second keep their arrival order.
@@ -927,7 +934,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | --- | --- |
 | Job types and what each implies | `work.sync.SyncJobType` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
-| Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineMirrorRetentionService#tombstoneVanished` |
+| Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDocumentSyncService#tombstoneVanished` |
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |

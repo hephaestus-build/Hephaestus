@@ -97,6 +97,50 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
                 .isInstanceOf(OutlineApiException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {403, 404})
+    void shouldFindNoReadableDocumentWhenOutlineHidesItOrDoesNotHaveIt(int status) {
+        assertThat(answering(status, "{\"error\":\"authorization_error\"}")
+                        .findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isEmpty();
+    }
+
+    /** These say something about the key or the server, and nothing about the document or the collection. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {"401 | {\"error\":\"authentication_required\"}", "403 | {\"error\":\"user_suspended\"}", "503 | {}"
+            })
+    void shouldNotTakeARefusedKeyOrAFailureForAnAbsence(int status, String body) {
+        var client = answering(status, body);
+
+        assertThatThrownBy(() -> client.findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "200 | {\"data\":{\"id\":\"col-1\"}}           | false",
+                "403 | {\"error\":\"authorization_error\"}   | false",
+                "404 | {\"ok\":false,\"error\":\"not_found\"} | true"
+            })
+    void shouldReportADeletedCollectionOnlyWhenOutlineSaysSo(int status, String body, boolean deleted) {
+        assertThat(answering(status, body).isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+                .isEqualTo(deleted);
+    }
+
+    @Test
+    void shouldFailWhenAProxyAnswersThatItHasNoCollection() {
+        var client = answering(404, "<html>404 Not Found</html>");
+
+        assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
     @Test
     void shouldReadTheTeamAndTheUserOfAKey() {
         var client =

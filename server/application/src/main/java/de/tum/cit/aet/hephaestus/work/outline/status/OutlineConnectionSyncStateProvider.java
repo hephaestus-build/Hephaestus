@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClie
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
@@ -117,11 +116,8 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
                 null);
     }
 
-    /** {@code PAUSED} takes priority — a frozen collection's stale sync status would otherwise be misleading. */
+    /** A mirror state other than {@code ENABLED} takes priority: the sync status of such a collection says nothing. */
     private static String resourceState(OutlineCollection collection) {
-        if (collection.getState() == MirrorState.PAUSED) {
-            return "PAUSED";
-        }
-        return collection.getSyncStatus().name();
+        return (collection.isEnabled() ? collection.getSyncStatus() : collection.getState()).name();
     }
 }

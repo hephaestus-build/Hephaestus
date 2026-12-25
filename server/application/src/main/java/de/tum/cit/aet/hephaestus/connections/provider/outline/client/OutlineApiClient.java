@@ -60,6 +60,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineCollectionModel>>> COLLECTION_LIST =
             new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<OutlineResponse<OutlineCollectionModel>> COLLECTION_INFO =
+            new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineNavigationNode>>> COLLECTION_DOCUMENTS =
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineDocumentModel>>> DOCUMENT_LIST =
@@ -254,6 +256,34 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         return Optional.ofNullable(body == null ? null : body.data());
     }
 
+    /** {@link #getDocumentInfo}, but also empty on a 403 that is about this document and not about the key. */
+    public Optional<OutlineDocumentModel> findReadableDocument(String serverUrl, String token, String documentId) {
+        try {
+            return getDocumentInfo(serverUrl, token, documentId);
+        } catch (OutlineApiException e) {
+            if (hides(e)) return Optional.empty();
+            throw e;
+        }
+    }
+
+    /**
+     * Asks {@code collections.info} whether a collection is deleted. Only Outline's own {@code not_found} answer says so:
+     * a proxy can also answer 404, and that must not clear documents.
+     */
+    public boolean isCollectionDeleted(String serverUrl, String token, String collectionId) {
+        String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
+        try {
+            post(resolvedUrl, token, "/api/collections.info", Map.of("id", collectionId), COLLECTION_INFO);
+            return false;
+        } catch (OutlineApiException e) {
+            if (hides(e)) return false;
+            if (isNotFound(e)
+                    && e.getCause() instanceof WebClientResponseException wire
+                    && wire.getResponseBodyAsString().contains("\"not_found\"")) return true;
+            throw e;
+        }
+    }
+
     /**
      * Lists a collection's ARCHIVED documents ({@code documents.list} with {@code statusFilter:["archived"]}).
      * Outline's default listing excludes archived documents, so without this call the tombstone-by-absence
@@ -407,6 +437,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     private static boolean isForbidden(OutlineApiException e) {
         return (e.getCause() instanceof WebClientResponseException wire
                 && wire.getStatusCode().value() == 403);
+    }
+
+    /** A 403 about the one document or collection, and not about the key. */
+    private static boolean hides(OutlineApiException e) {
+        return isForbidden(e) && e.getCause() instanceof WebClientResponseException wire && !refusesKey(wire);
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */

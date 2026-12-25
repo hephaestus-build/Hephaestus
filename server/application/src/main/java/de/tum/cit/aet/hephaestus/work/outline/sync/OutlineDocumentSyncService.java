@@ -60,12 +60,12 @@ import org.springframework.stereotype.Service;
  * and the diff needs only timestamps, hashes and body presence. Only rows actually written are loaded whole.
  *
  * <p>This class only ever enumerates and upserts. Everything that <em>removes</em> mirrored content —
- * tombstoning, the deletion-by-absence sweep, and the body-size eviction — lives in
+ * tombstoning, clearing a deleted collection, and the body-size eviction — lives in
  * {@link OutlineMirrorRetentionService}; this class decides <em>whether</em> those may run, and the rules
  * below are exactly that decision.
  *
  * <p><b>Invariants.</b> Tombstone-by-absence needs BOTH guards to hold. It runs only on a clean pass (full
- * enumeration, nothing skipped for budget): losing visibility of a collection, a truncated enumeration
+ * enumeration, nothing skipped for budget), and Outline confirms each absence: losing visibility of a collection, a truncated enumeration
  * ({@link OutlineApiClient} throws rather than returning a short list), and an HTTP 429 all skip the sweep
  * instead of deleting documents. And it runs only on a {@link SyncJobType#RECONCILIATION} pass — a mirror
  * still being populated by an {@code INITIAL} job has nothing stale in it, and every document not fetched
@@ -168,13 +168,15 @@ public class OutlineDocumentSyncService {
         Instant now = Instant.now();
         BooleanSupplier cancelled = cancellationOf(handle);
         Map<String, OutlineCollectionModel> live = refreshCatalog(ctx, attempt);
+        clearDeletedCollections(ctx, live.keySet(), attempt);
         List<OutlineCollection> collections =
                 collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         int synced = syncCollections(handle, collections, cancelled, collection -> {
             if (!live.containsKey(collection.getCollectionId())) {
-                // Visibility loss ≠ deletion: never tombstone documents we merely cannot see.
+                // Outline did not say that it is deleted, and visibility loss ≠ deletion: never tombstone documents we
+                // merely cannot see.
                 recordCollectionError(
                         ctx, collection, "Collection is no longer visible to the Outline API key", attempt);
                 reportWarning(
@@ -196,6 +198,32 @@ public class OutlineDocumentSyncService {
                 synced,
                 pass.remaining(),
                 stale);
+    }
+
+    /**
+     * Clears the documents of each registered collection that Outline deleted, also of a paused one. The catalog cannot
+     * tell a deleted collection from one that the key does not see, so this asks for each that is missing there. One that
+     * is marked already is cleared again, for a run that stopped after the mark.
+     */
+    private void clearDeletedCollections(SyncContext ctx, Set<String> live, EventAttempt attempt) {
+        for (OutlineCollection row : mirroredCollections(ctx)) {
+            String collectionId = row.getCollectionId();
+            if (live.contains(collectionId)) continue;
+            try {
+                if (row.getState() == MirrorState.DELETED
+                        || ctx.limitWaits()
+                                .read(() -> outlineApiClient.isCollectionDeleted(ctx.grant(), collectionId))) {
+                    retention.clearDeletedCollection(ctx.grant().ref(), collectionId, attempt);
+                }
+            } catch (OutlineApiException | ObjectOptimisticLockingFailureException e) {
+                // The other collections still sync, and the next reconcile asks again.
+                log.warn(
+                        "outline.sync: could not clear a missing collection for workspaceId={}, collectionId={}: {}",
+                        ctx.workspaceId(),
+                        collectionId,
+                        e.getClass().getSimpleName());
+            }
+        }
     }
 
     /**
@@ -723,15 +751,10 @@ public class OutlineDocumentSyncService {
         // guard: an incomplete enumeration deletes nothing regardless of job type.
         // A document that another collection already listed has moved, not vanished. When that collection stopped
         // before it wrote the move, the mirrored row still names this one.
-        int tombstoned = type == SyncJobType.RECONCILIATION
-                ? retention.tombstoneVanished(ctx.grant(), collectionId, existing, pass.listed, now, attempt)
-                : 0;
-        if (tombstoned > 0) {
-            log.info(
-                    "outline.sync: tombstoned {} vanished document(s) in collection {} (workspaceId={})",
-                    tombstoned,
-                    collectionId,
-                    ctx.workspaceId());
+        if (type == SyncJobType.RECONCILIATION
+                && !tombstoneVanished(ctx, collectionId, existing, pass.listed, now, cancelled, attempt)) {
+            abortIncomplete(ctx, collectionId, attempt);
+            return true;
         }
         mirrorWriter.updateCollection(
                 ctx.grant(),
@@ -747,6 +770,53 @@ public class OutlineDocumentSyncService {
                 attempt);
         // The sweep and the line above write nothing for a grant that ended, so the run must not report success.
         return access.isCurrent(ctx.grant());
+    }
+
+    /**
+     * Tombstones the documents of the collection that {@code listed} does not contain. The caller must pass a complete
+     * enumeration.
+     *
+     * <p>Absence alone does not prove a deletion: the lists are read one after the other, and a document that somebody
+     * restores from the archive in between is in none. So Outline is asked for each one, and each answer is applied before
+     * the next question, so that a limit does not make the next pass start from the beginning.
+     *
+     * @return whether it got to the end, and was not cancelled
+     */
+    private boolean tombstoneVanished(
+            SyncContext ctx,
+            String collectionId,
+            Map<String, OutlineDocumentSnapshot> existing,
+            Set<String> listed,
+            Instant now,
+            BooleanSupplier cancelled,
+            EventAttempt attempt) {
+        int tombstoned = 0;
+        for (OutlineDocumentSnapshot doc : List.copyOf(existing.values())) {
+            String documentId = doc.documentId();
+            if (!collectionId.equals(doc.collectionId()) || listed.contains(documentId) || doc.isDeleted()) continue;
+            if (cancelled.getAsBoolean()) return false;
+            boolean stays = ctx.limitWaits()
+                    .read(() -> outlineApiClient.findReadableDocument(ctx.grant(), documentId))
+                    .filter(current -> isMirrorable(ctx, current))
+                    .isPresent();
+            if (!stays && retention.tombstone(ctx.grant(), documentId, now, existing, null, attempt)) tombstoned++;
+        }
+        if (tombstoned > 0) {
+            log.info(
+                    "outline.sync: tombstoned {} vanished document(s) in collection {} (workspaceId={})",
+                    tombstoned,
+                    collectionId,
+                    ctx.workspaceId());
+        }
+        return true;
+    }
+
+    /** Whether a sync would list the document: it is not deleted, not a draft, and in a collection that is mirrored. */
+    private boolean isMirrorable(SyncContext ctx, OutlineDocumentModel document) {
+        return document.getDeletedAt() == null
+                && document.getPublishedAt() != null
+                && document.getCollectionId() != null
+                && mirroredCollection(ctx, document.getCollectionId()).isPresent();
     }
 
     /**

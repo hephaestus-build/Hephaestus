@@ -52,6 +52,16 @@ class GrantedOutlineContent implements OutlineContentClient {
     }
 
     @Override
+    public Optional<OutlineDocumentModel> findReadableDocument(Grant grant, String documentId) {
+        return read(grant, key -> client.findReadableDocument(grant.serverUrl(), key, documentId));
+    }
+
+    @Override
+    public boolean isCollectionDeleted(Grant grant, String collectionId) {
+        return read(grant, key -> client.isCollectionDeleted(grant.serverUrl(), key, collectionId));
+    }
+
+    @Override
     public List<OutlineDocumentModel> listArchivedDocuments(Grant grant, String collectionId, PageReader pages) {
         return read(grant, key -> client.listArchivedDocuments(grant.serverUrl(), key, collectionId, pages));
     }

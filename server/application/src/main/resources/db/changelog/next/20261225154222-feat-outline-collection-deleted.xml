@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798213342978-1" author="hephaestus">
+        <comment>A mirrored Outline collection can be DELETED: Outline deleted it, and its documents are cleared. NOT VALID adds the wider check without a scan; the next change set validates it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE outline_collection DROP CONSTRAINT ck_outline_collection_state, ADD CONSTRAINT ck_outline_collection_state CHECK (state IN ('ENABLED', 'PAUSED', 'DELETED')) NOT VALID</sql>
+        <!-- The release before this one has no state for a deleted collection. It shows such a collection as paused. -->
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; UPDATE outline_collection SET state = 'PAUSED' WHERE state = 'DELETED'; ALTER TABLE outline_collection DROP CONSTRAINT ck_outline_collection_state, ADD CONSTRAINT ck_outline_collection_state CHECK (state IN ('ENABLED', 'PAUSED'))</sql></rollback>
+    </changeSet>
+    <changeSet id="1798213342978-2" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the table is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE outline_collection VALIDATE CONSTRAINT ck_outline_collection_state</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -26,6 +26,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
@@ -172,22 +174,23 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
         assertThat(resource.backfillPercent()).isNull();
     }
 
-    @Test
-    void resources_pausedCollection_reportsPausedRegardlessOfSyncStatus() {
-        OutlineCollection paused = new OutlineCollection();
-        paused.setId(102L);
-        paused.setWorkspaceId(WORKSPACE);
-        paused.setConnectionId(CONNECTION_ID);
-        paused.setCollectionId("col-2");
-        paused.setName("Archive");
-        paused.setState(MirrorState.PAUSED);
-        paused.setSyncStatus(SyncStatus.PENDING);
+    @ParameterizedTest
+    @EnumSource(value = MirrorState.class, names = "ENABLED", mode = EnumSource.Mode.EXCLUDE)
+    void resources_collectionThatIsNotSynced_reportsItsStateRegardlessOfSyncStatus(MirrorState state) {
+        OutlineCollection unsynced = new OutlineCollection();
+        unsynced.setId(102L);
+        unsynced.setWorkspaceId(WORKSPACE);
+        unsynced.setConnectionId(CONNECTION_ID);
+        unsynced.setCollectionId("col-2");
+        unsynced.setName("Archive");
+        unsynced.setState(state);
+        unsynced.setSyncStatus(SyncStatus.PENDING);
 
         when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
-                .thenReturn(List.of(paused));
+                .thenReturn(List.of(unsynced));
         when(documentRepository.countLiveByCollection(WORKSPACE, CONNECTION_ID)).thenReturn(List.of());
 
-        assertThat(provider().resources(REF, CONNECTION_ID).get(0).state()).isEqualTo("PAUSED");
+        assertThat(provider().resources(REF, CONNECTION_ID).get(0).state()).isEqualTo(state.name());
     }
 
     @Test
