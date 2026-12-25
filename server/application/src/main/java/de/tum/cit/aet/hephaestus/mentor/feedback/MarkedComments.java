@@ -35,7 +35,7 @@ public class MarkedComments {
             Set<UUID> marked,
             @Nullable MarkedCommentState state) {}
 
-    Read read(Feedback row) {
+    public Read read(Feedback row) {
         var own = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(row.getWorkspaceId(), row.getId());
         var marked = of(row);
         return new Read(own, marked, state(row, own, marked));
@@ -52,7 +52,7 @@ public class MarkedComments {
     }
 
     /** The marked copies whose comment can still be on the work with the words of this feedback. */
-    Set<UUID> onWork(Feedback row, Collection<FeedbackCopy> own, Set<UUID> marked) {
+    public Set<UUID> onWork(Feedback row, Collection<FeedbackCopy> own, Set<UUID> marked) {
         return own.stream()
                 .filter(copy -> marked.contains(copy.getId()) && canBeOnWork(row, copy))
                 .map(FeedbackCopy::getId)
@@ -70,7 +70,7 @@ public class MarkedComments {
     }
 
     /** The copies of this feedback that rest on a marked result. */
-    Set<UUID> of(Feedback row) {
+    public Set<UUID> of(Feedback row) {
         return copies.incorrectCopyIdsOf(row.getWorkspaceId(), List.of(row.getId()));
     }
 }

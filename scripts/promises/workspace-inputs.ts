@@ -194,9 +194,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
-	"Only a command on a comment that is on the work leaves one behind, and no comment is there.": [
-		"operationId",
-	],
 };
 
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
@@ -208,8 +205,8 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/activity\/people\/\{userId\}\S* (?:query team|path userId)$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
 		/\/practices\/reviews\/(?:(?:results|problems) query (?:item|practice|group|result)|tab-counts query resultId|feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
-	"The workspace has no review of a repository, no command and no removal at the provider.":
-		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/card\/commands\/\S* path feedbackId|\/provider-resource-cleanup path connectionId/u,
+	"The workspace has no review of a repository and no removal at the provider.":
+		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
 };
 
 const HERE = "/workspaces/{workspaceSlug}";

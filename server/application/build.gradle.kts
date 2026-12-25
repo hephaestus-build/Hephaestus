@@ -1034,8 +1034,8 @@ for ((taskName, command) in
                 // support_share keeps earlier shares until their age limit (ADR 0197).
                 // After the last share is deleted, one release can remove its hourly job and its
                 // person-data stores. A later release can then drop the table and this exclusion.
-                // card_command keeps the commands that people confirmed on a feedback card before those
-                // commands ended, for their export and erasure.
+                // card_command keeps the commands that people confirmed on a feedback card, for
+                // their export and erasure. Only an earlier release wrote it.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionMigratedSchemaTest
