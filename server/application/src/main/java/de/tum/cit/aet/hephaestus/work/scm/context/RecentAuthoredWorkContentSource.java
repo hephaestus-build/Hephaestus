@@ -58,6 +58,7 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+        ScmContextJson.nameItems(request.sources(), payload, "sourceId", OUTPUT_KEY);
         try {
             files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {

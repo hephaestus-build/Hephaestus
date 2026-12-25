@@ -441,18 +441,43 @@ Before the request completes, erasure redacts the answers that read the person's
 An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
 An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
 
-Hephaestus does not record which other data an answer used.
-Thus, erasure redacts each answer that comes after a note of what Hephaestus read, in these workspaces:
+Hephaestus also records which other work each answer could use.
+In the workspaces of the list below, erasure redacts each answer that could use one of these, and the later answers built on it:
+
+- An issue or a pull request that the person wrote or took part in.
+  A comment that GitHub or GitLab deleted after the answer counts too.
+- A repository that Hephaestus opened, if it has an issue or a pull request of the person.
+  A commit that is linked to the person counts too.
+- A pull request or an opened repository with a commit that has no linked author, or an unlinked co-author.
+  Nothing shows that this author is another person.
+  A commit whose author text an earlier erasure removed counts too.
+- A Slack thread in which the person wrote.
+- A Slack thread that lost a message or is gone.
+  This applies only if the workspace ever read a channel of the person's Slack workspace.
+- A result or feedback that this erasure deletes, or an older result whose text it clears.
+- Feedback that Hephaestus showed in an answer whose text is erased.
+- A repository, a result or feedback that Hephaestus no longer stores.
+  Nothing shows any more who wrote it.
+- A pull request that Hephaestus no longer stores.
+  This applies only if it had a commit with an unlinked author or co-author when Hephaestus read it.
+
+Some answers have no complete record: those from a release before this record, and those to a question about private work of a project team.
+Of these, erasure redacts each answer that comes after a note of what Hephaestus read.
+
+These are the workspaces:
 
 - Each workspace where the person's account is or was a member, unless the preview has only Outline identities.
 - Each workspace with an issue, a pull request, a review or a Slack thread of the person.
 - Each workspace that was connected to the person's Slack workspace and ever read a channel.
+- Each workspace with an answer whose record names the person.
 
 Other people in these workspaces lose those answers. With the default conversation retention, they can be up to 400 days old.
 Their own questions stay.
 
+An erasure that completed before 1.0.0 did not reach each older answer, and it does not run again.
+
 In other workspaces, erasure redacts only the answers that used the person's documents or feedback about the person.
-If an answer there still names the person, ask the owner of the conversation to select [**Delete this conversation**](../user/ask-hephaestus.mdx).
+If an answer still names the person, ask the owner of the conversation to select [**Delete this conversation**](../user/ask-hephaestus.mdx).
 
 The receipt keeps the acting instance admin, the state, the times and the numbers of rows. No page shows the numbers.
 It keeps no erased content and no identity of the person.
