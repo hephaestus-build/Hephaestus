@@ -62,7 +62,7 @@ Server tests / Unit, Architecture, Integration (review), Integration (affected),
 Browser tests / Webapp, Extension, Restarts
 Images / linux/amd64, linux/arm64, Tag unchanged images
 Image publication / Scan, Manifest
-Kubernetes / k3s 1.37 amd64, k3s 1.35 amd64, k3s 1.35 arm64, kind 1.35 Calico
+Kubernetes / k3s 1.37 amd64, k3s 1.37 amd64 drills, k3s 1.37 amd64 restore, k3s 1.35 amd64, k3s 1.35 arm64, kind 1.35 Calico
 CI Status Gate
 ```
 
@@ -1208,7 +1208,7 @@ That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run 
 The filter leaves out the content of the dashboards and the alert rules, because no cluster installs them. The tooling tests render the chart with both.
 
 A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
-It also runs the [replacement-storage recovery drill](#recovery-tests) when its inputs change.
+If the inputs of the [replacement-storage recovery drill](#recovery-tests) change, a second job, **Kubernetes / k3s 1.37 amd64 restore**, runs that drill.
 
 The queue tier and nightly runs add **Kubernetes / k3s 1.37 amd64 drills** on a separate cluster.
 It starts alongside the install/qualification job after the images are ready.
@@ -1218,7 +1218,9 @@ The merge group runs the conversation roll, which installs the release and rolls
 Eviction runs nightly, on release and on a CI dispatch with `eviction-drill=true`. It runs no eviction on a PR or merge group.
 The nightly and dispatch clusters run roll and eviction as native background steps, and `wait-all` requires both results.
 Eviction fixtures use their own namespace and a tainted disposable node.
-The qualification cluster owns chart lint, upgrade checks, adapter probes, recovery and new-node image prepull checks, so the drill cluster does not repeat them.
+
+The qualification cluster owns chart lint, upgrade checks, adapter probes and new-node image prepull checks.
+The drill cluster and the recovery cluster do not repeat them.
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.
@@ -2247,12 +2249,15 @@ To repeat a failure locally, run its class with `--tests`, or run the shard with
 
 ## Recovery tests
 
-The latest-minor `amd64` leg runs the replacement-storage recovery drill nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
+The job **Kubernetes / k3s 1.37 amd64 restore** runs the replacement-storage recovery drill on its own cluster nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
 The `kubernetes-recovery` path filter owns those inputs: the chart, PostgreSQL image, drill script and qualification workflows.
 A layer of a stack can reach the queue from the light tier, which runs no cluster. Thus, the merge group repeats the drill.
 
-The drill backs PostgreSQL up to a disposable S3-compatible server and archives a later WAL-only row.
-It removes the disposable source claim, provisions a fresh claim and volume on a replacement k3d node, and restores through the chart.
+The drill installs the release without backups. Then an upgrade turns backups on while the servers run, as an operator does.
+It backs PostgreSQL up to a disposable S3-compatible server and archives a later WAL-only row.
+A k3d node joins while the servers roll. It is the replacement node, and the source volume is never on it.
+
+The drill removes the disposable source claim, provisions a fresh claim and volume on the replacement node, and restores through the chart.
 The drill requires removal of the old volume, checks the replacement node and requires both rows after replay.
 It applies clone lockdown before application roles restart.
 It preserves the cluster configuration and Secrets. It does not rehearse recovery of those files or an off-node host failure.
