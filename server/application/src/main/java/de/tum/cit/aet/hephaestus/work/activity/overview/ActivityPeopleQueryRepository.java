@@ -136,7 +136,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                       WHERE f.workspace_id = :#{#scope.workspaceId()} AND f.team_id IN (:#{#scope.teamIds()}) AND il.issue_id = pr.id))
               ))
               AND (e.target_type <> 'review' OR (pr.author_id IS NULL OR pr.author_id <> e.actor_id))
-              AND """ + SHOWN;
+              AND""" + SHOWN;
     String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")"
             + " AND (:person = 0 OR e.actor_id = :person)\n" + COUNTED_EVENTS;
     String SOURCE = SOURCE_HEAD + PUBLIC_SOURCE + SOURCE_TAIL;
@@ -352,7 +352,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
           AND ((:own = true AND wm.account_id IS NOT NULL AND wm.left_at IS NULL) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
               WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
-                  AND """ + SHOWN + """
+                  AND""" + SHOWN + """
                   AND e.repository_id IN (:repositoryIds) AND EXISTS (
                   SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspace
                       AND m.name_with_owner = r.name_with_owner AND
@@ -408,7 +408,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                         SELECT 1 FROM workspace w JOIN organization o ON o.id = w.organization_id
                         WHERE w.id = :workspace AND o.provider_id = r.provider_id) OR EXISTS (
                         SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id
-                            AND """ + SHOWN + """
+                            AND""" + SHOWN + """
                     ))
                     ORDER BY r.name_with_owner
                     """,
@@ -457,7 +457,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String EARLIEST = """
             SELECT e.occurred_at FROM activity_event e JOIN repository r ON r.id = e.repository_id
             JOIN "user" u ON u.id = e.actor_id
-            WHERE e.workspace_id = :#{#scope.workspaceId()} AND """ + SHOWN + """
+            WHERE e.workspace_id = :#{#scope.workspaceId()} AND""" + SHOWN + """
                 AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (
                 SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :#{#scope.workspaceId()} AND m.name_with_owner = r.name_with_owner)
         """ + PUBLIC_REPOSITORY;
@@ -494,7 +494,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             )
             SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete,
                 (SELECT e.occurred_at FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                    WHERE e.workspace_id = :#{#scope.workspaceId()} AND """ + SHOWN + """
+                    WHERE e.workspace_id = :#{#scope.workspaceId()} AND""" + SHOWN + """
                         AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (SELECT 1 FROM monitors m
                         WHERE m.complete AND m.name_with_owner = r.name_with_owner)
         """;
@@ -527,7 +527,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             AND (:#{#scope.teamIds().isEmpty()} = true OR EXISTS (SELECT 1 FROM team_membership tm
                 WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
             AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND """ + SHOWN + """
+                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + """
                     AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
                     AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """, nativeQuery = true)
