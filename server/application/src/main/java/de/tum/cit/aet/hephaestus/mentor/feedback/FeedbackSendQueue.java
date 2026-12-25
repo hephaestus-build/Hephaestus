@@ -45,9 +45,10 @@ public class FeedbackSendQueue {
     /** The attempts of one send. A send whose write may have reached the provider reads back on each. */
     public static final int MAX_ATTEMPTS = 8;
 
-    /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
+    /** The payload field of a send that takes back only marked comments ({@link #queueMarkRemoval}). */
     private static final String ONLY_MARKED = "onlyMarked";
 
+    /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
     public static final String COPY_LANE = "copyLane";
 
     private static final String PREFIX = "feedback:";

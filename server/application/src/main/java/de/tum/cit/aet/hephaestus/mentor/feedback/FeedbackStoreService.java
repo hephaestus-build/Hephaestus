@@ -125,8 +125,9 @@ public class FeedbackStoreService implements FeedbackStore {
         }
         var marked = markedComments.onWork(row, children, markedComments.of(row));
         if (row.getDestination() == FeedbackDestination.ON_WORK && !marked.isEmpty()) {
-            // Accepted also while a send runs. A refusal would tell staff of a send that the developer's request
-            // queued, and that send gives these copies another try when it ends.
+            // Accepted also while a send runs: a refusal would tell staff of a send that the developer's request
+            // queued. When that send ends, a comment that is still posted gets another try. A comment whose restore was
+            // not confirmed gets one only if the developer asked for its removal; otherwise it needs a later retry.
             copies.askCorrectionAgain(workspaceId, feedbackId, marked);
             if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
             return;
