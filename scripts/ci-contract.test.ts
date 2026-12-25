@@ -477,7 +477,7 @@ void describe("ci-contract: tooling", () => {
 		for (const name of ["workflow-lint", "Quality", "upstream-images", "Security", "Test"]) {
 			const needs = {
 				"upstream-images": /needs: \[detect-changes, vulnerability-database\]/u,
-				Test: /needs: \[detect-changes, server-package\]/u,
+				Test: /needs: \[detect-changes, server-package, server-test-classes\]/u,
 			}[name];
 			assert.match(job(source, name), needs ?? /needs: \[detect-changes\]/u);
 			assert.match(

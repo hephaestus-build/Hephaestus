@@ -51,6 +51,7 @@ async function download(
 		artifactId = "",
 		artifacts = [7],
 		phases = [""],
+		overlap = false,
 	} = {},
 ) {
 	const action = asRecord(
@@ -107,12 +108,12 @@ async function download(
 			ARTIFACT_ID: artifactId,
 			DESTINATION: destination,
 		};
-		const run = async (phase: string) => {
+		const run = async (phase: string, target = destination) => {
 			try {
 				const stdout = await output(
 					"bash",
 					["-c", script.replace("--speed-time 30", "--speed-time 1")],
-					{ env: { ...env, PHASE: phase } },
+					{ env: { ...env, PHASE: phase, DESTINATION: target } },
 				);
 				return { code: 0, output: stdout };
 			} catch (error) {
@@ -123,6 +124,15 @@ async function download(
 		const results = [];
 		for (const phase of phases) {
 			results.push({ ...(await run(phase)), archives });
+		}
+		if (overlap) {
+			const paths = [destination, path.join(directory, "server/classes/test")];
+			for (const phase of ["start", "wait"]) {
+				for (const target of paths) {
+					// One after the other, as the steps of a job run.
+					results.push({ ...(await run(phase, target)), archives });
+				}
+			}
 		}
 		const result = results.at(-1);
 		assert.ok(result);
@@ -217,13 +227,14 @@ void test(
 	{ skip: process.platform !== "linux" },
 	async () => {
 		const phases = ["start", "wait"];
-		const [served, lost, altered, unstarted, twice] = await Promise.all([
+		const [served, lost, altered, unstarted, twice, both] = await Promise.all([
 			download(["trickle", "serve"], { phases }),
 			download(["error", "error", "error"], { phases }),
 			download(["serve"], { phases, digest: `sha256:${"0".repeat(64)}` }),
 			download(["serve"], { phases: ["wait"] }),
 			// Its wait also keeps the cleanup of the test from racing with the first download.
 			download(["trickle", "serve"], { phases: ["start", "start", "wait"] }),
+			download(["serve", "serve"], { phases: [], overlap: true }),
 		]);
 		assert.equal(served.code, 0, served.output);
 		assert.equal(served.content, "compiled");
@@ -247,6 +258,13 @@ void test(
 		assert.match(second.output, /::error::This job has already started a download/u);
 		assert.equal(twice.code, 0, twice.output);
 		assert.equal(twice.content, "compiled", "the refused start leaves the first download alone");
+		// restore-server-build starts a second download to a directory inside the first one's.
+		assert.deepEqual(
+			[...both.earlier, both].map(({ code }) => code),
+			[0, 0, 0, 0],
+			both.output,
+		);
+		assert.equal(both.archives, 2);
 	},
 );
 
@@ -265,6 +283,26 @@ void test("each background download has a wait after it in the same job", async 
 			["start", "wait"],
 			name,
 		);
+	}
+	const downloads = Map.groupBy(
+		steps.filter(
+			({ file, step }) =>
+				file.startsWith(".github/workflows/") &&
+				step.uses === ACTION &&
+				isRecord(step.with) &&
+				step.with.phase !== undefined,
+		),
+		({ file, job }) => `${file}: ${job}`,
+	);
+	assert.deepEqual([...downloads.keys()].toSorted(), [
+		".github/workflows/ci-images.yml: build",
+		".github/workflows/ci-images.yml: build-arm64",
+	]);
+	for (const [name, pair] of downloads) {
+		const [start, wait, ...more] = pair.map(({ step }) => asRecord(step.with, "with"));
+		assert.deepEqual([start?.phase, wait?.phase, more.length], ["start", "wait", 0], name);
+		// The wait finds its start by the path.
+		assert.equal(wait?.path, start?.path, name);
 	}
 });
 
@@ -366,17 +404,17 @@ void test("a cache restore that stalls becomes a miss, not a wait of ten minutes
 	}
 });
 
-void test("the setup actions limit the time of each image pull", async () => {
+void test("the setup actions and the image builds limit the time of each image pull", async () => {
 	const steps = await allSteps();
 	const pulls = steps
-		.filter(({ file }) => file.startsWith(".github/actions/"))
+		.filter(({ file }) => file.startsWith(".github/actions/") || file.endsWith("/ci-images.yml"))
 		.flatMap(({ file, step }) =>
 			(typeof step.run === "string" ? step.run : "")
 				.split("\n")
 				.filter((line) => line.includes("docker pull"))
 				.map((line) => ({ file, line })),
 		);
-	assert.ok(pulls.length >= 2);
+	assert.ok(pulls.length >= 3);
 	for (const { file, line } of pulls) {
 		assert.match(line, /timeout \d+m docker pull/u, file);
 	}

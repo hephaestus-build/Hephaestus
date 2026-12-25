@@ -824,13 +824,21 @@ export const PUBLISHED_IMAGE_LEGS = [
 ];
 
 /** The legs that publish nothing. They run beside Security, whose verdict the gate still needs. */
-export const LEGS_BESIDE_SECURITY = ["Quality", "server-package", "Test", "Build", "Browser-tests"];
+export const LEGS_BESIDE_SECURITY = [
+	"Quality",
+	"server-package",
+	"server-test-classes",
+	"Test",
+	"Build",
+	"Browser-tests",
+];
 
 /** The jobs that `cicd.yml` runs before the gate, in an order where each follows what it needs. */
 export const RUN_ORDER = [
 	"vulnerability-database",
 	"Security",
 	"server-package",
+	"server-test-classes",
 	"Quality",
 	"upstream-images",
 	"Test",
@@ -941,6 +949,13 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"all-images",
 		"e2e",
 		"extension-e2e",
+	],
+	"server-test-classes": [
+		"server-tests",
+		"api-clients",
+		"postgres-image",
+		"postgres-drill",
+		"build-config",
 	],
 	Build: [
 		"server",
