@@ -3427,7 +3427,7 @@ async function bashEnded(claim: string): Promise<boolean> {
 	}
 }
 
-/** From now on the fake answers each model call instead of asking for another command. */
+/** From now on the fake answers each model call instead of asking for another command, except for a `ROLL_HOLD` question. */
 async function releaseRollProvider(): Promise<void> {
 	await kubectl([
 		"-n",
@@ -3672,7 +3672,7 @@ export interface Copies {
 
 /**
  * A search that finds nothing before the deletion proves nothing, so each place must hold a text first. `later` is read
- * after another person got an answer, so the model had requests after the deletion, and the running turn had time for one.
+ * after another person got an answer, so the model had requests after the deletion.
  */
 export function deletionChecks(before: Copies, later: Copies): RollCheck[] {
 	let tables: string | undefined;
@@ -4177,7 +4177,6 @@ export async function turnRemoval(
 			(observed) => observed.trim() === "1",
 			"turn removal",
 		);
-		const tables = await tablesWith([deleted.marker]);
 		// The deletion also erases the answers of other people that read the workspace's data, but never their questions
 		// (docs/admin/dsms/personal-data-map.mdx § Shared source content and Hephaestus tool results).
 		const question = await psql(
@@ -4202,7 +4201,7 @@ export async function turnRemoval(
 			deletionChecks(
 				{ ...before, seen },
 				{
-					tables,
+					tables: await tablesWith([deleted.marker]),
 					sandbox: await sandboxPod(deleted.claim),
 					seen: await seenByFake(deleted.marker),
 				},

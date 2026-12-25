@@ -190,7 +190,7 @@ function messageText(content: unknown): string {
 
 /**
  * The turn-roll script for one model call: a `bash` command that runs for `ROLL_SECONDS`, again after each
- * result, until the drill releases the turn. Then a text that repeats each output the commands
+ * result, until the drill releases the turn. A `ROLL_HOLD` question gets it after the release too. Then a text that repeats each output the commands
  * printed, so the answer shows which `bash` calls succeeded.
  */
 export function rollStep(
