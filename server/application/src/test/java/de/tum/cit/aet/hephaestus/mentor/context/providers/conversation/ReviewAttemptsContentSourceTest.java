@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -352,7 +352,13 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 .thenReturn(Map.of(9L, new ItemRef(1, 9, new ItemKind("scm.pull_request"), 42L, null, null)));
         when(source.kinds()).thenReturn(Set.of(review.kind()));
         when(source.permits(review, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
-        var sources = mock(ConversationContextRequest.Sources.class);
+        var named = new ArrayList<String>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void scmItem(long itemId, String file) {
+                named.add(itemId + " " + file);
+            }
+        };
 
         new ReviewAttemptsContentSource(
                         jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
@@ -360,8 +366,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                         new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources),
                         new HashMap<>());
 
-        verify(sources).scmItem(42L, ReviewAttemptsContentSource.OUTPUT_KEY);
-        verifyNoMoreInteractions(sources);
+        assertThat(named).containsExactly("42 " + ReviewAttemptsContentSource.OUTPUT_KEY);
     }
 
     @Test

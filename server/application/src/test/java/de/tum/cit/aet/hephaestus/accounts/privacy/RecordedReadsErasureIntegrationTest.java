@@ -67,6 +67,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private static final long COLLEAGUES_REPOSITORY = 997202L;
     /** No row names it, also no item of the person. */
     private static final long REPOSITORY_THAT_IS_GONE = 997203L;
+
     private static final long PERSONS_THREAD = 997301L;
     private static final long COLLEAGUES_THREAD = 997302L;
     private static final long THREAD_THAT_LOST_A_MESSAGE = 997303L;
@@ -131,11 +132,13 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void seedWork() {
-        databaseTestUtils.cleanDatabase();
-        answered.clear();
         var gitlab = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://recorded-reads.example.test"));
-        var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        // Other tests register the same Slack.
+        transactions.executeWithoutResult(status -> providers.registerSourceInstance("SLACK", "https://slack.com"));
+        var slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseThrow();
         provider = Objects.requireNonNull(gitlab.getId());
         target = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "target", gitlab))
                 .getId());
@@ -313,8 +316,10 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "feedback that is gone",
                         "feedback that a taken answer showed");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(DISTINCT source_id) FROM basis_source_edge WHERE source_kind = 'PERSON'",
-                        Integer.class))
+                        "SELECT count(DISTINCT source_id) FROM basis_source_edge"
+                                + " WHERE source_kind = 'PERSON' AND workspace_id = ?",
+                        Integer.class,
+                        workspaceId))
                 .as("only the colleague is still named")
                 .isOne();
     }
@@ -380,7 +385,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         membership.setWorkspace(workspaces.findById(workspaceId).orElseThrow());
         membership.setId(new Membership.Id(workspaceId, colleague));
         memberships.saveAndFlush(membership);
-        turns.submit(
+        var asked = turns.submit(
                 workspaceId,
                 conversations.findOrCreateMain(workspaceId, colleague).getId(),
                 new ConversationTurnService.Question(
@@ -389,7 +394,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         UUID.randomUUID().toString(),
                         null,
                         null));
-        var turn = claims.claimNext().orElseThrow();
+        var turn = claims.claim(asked.turn());
         transactions.executeWithoutResult(status -> release.accept(turn));
         String path = "inputs/context/workspace.json";
         turns.end(
