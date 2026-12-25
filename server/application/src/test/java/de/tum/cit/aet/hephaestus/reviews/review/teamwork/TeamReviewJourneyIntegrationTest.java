@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO.HostPrivateCitationDTO;
@@ -11,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
@@ -134,6 +139,15 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private WorkspaceModelAssignmentRepository bindings;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -380,6 +394,27 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         String session = person(workspace, "note-writer", WorkspaceRole.MEMBER);
         choose(session, "NO_AI");
         return session;
+    }
+
+    /** The requester's choice decides the model although the results name nobody. */
+    @Test
+    void shouldUseOnlyTheModelThatTheOrganizationRunsWhenTheRequesterAllowsNoOther() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        choose(board.session(), "IN_HOUSE_ONLY");
+        runtime.settle(board.review());
+        assertThat(statusOf(board.review())).as("only a cloud model was ready").isEqualTo("CANCELLED");
+
+        AdmittedReviewJobFixtures.declaredReviewBinding(
+                board.workspace(), LlmDataOperator.OWN_ORGANISATION, connections, models, bindings);
+        UUID second = asked(board.editor(), board.root(), board.version(), board.practice());
+
+        // The queued job pins the model that its run may use. The cloud model is still ready.
+        assertThat(jdbc.queryForList(
+                        "SELECT c.slug FROM review_job j JOIN llm_connection c"
+                                + " ON c.id = (j.config_snapshot->'model'->>'connectionId')::bigint WHERE j.review_id = ?",
+                        String.class,
+                        second))
+                .containsExactly("review-own-organisation-" + board.workspace().getId());
     }
 
     private @Nullable String statusOf(UUID review) {

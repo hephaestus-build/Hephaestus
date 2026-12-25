@@ -516,24 +516,6 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
     }
 
     @Test
-    void shouldUseOnlyTheModelThatTheOrganizationRunsWhenTheRequesterAllowsNoOther() {
-        model(LlmDataOperator.OWN_ORGANISATION);
-        choose(asker, "IN_HOUSE_ONLY");
-        var stored =
-                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
-
-        UUID review = started(asker, stored.versionId());
-
-        // The job pins the model that its run may use.
-        assertThat(jdbc.queryForList(
-                        "SELECT DISTINCT c.slug FROM review_job j JOIN llm_connection c"
-                                + " ON c.id = (j.config_snapshot->'model'->>'connectionId')::bigint WHERE j.review_id = ?",
-                        String.class,
-                        review))
-                .containsExactly("review-own-organisation-" + workspace());
-    }
-
-    @Test
     void shouldTakeNoBoardAndStartNoReviewWhileTheWorkspaceLetsNoAiReadSharedWork() {
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
