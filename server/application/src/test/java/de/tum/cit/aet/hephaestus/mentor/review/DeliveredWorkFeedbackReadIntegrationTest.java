@@ -75,7 +75,6 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
     }
 
